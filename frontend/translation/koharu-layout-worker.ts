@@ -34,7 +34,9 @@ async function loadModel(weights: ArrayBuffer): Promise<InferenceSession> {
     executionProviders: device ? [{ name: 'webgpu', device, preferredLayout: nhwc ? 'NHWC' : 'NCHW' }] : ['wasm'],
     enableCpuMemArena: false,
     enableMemPattern: false,
-    ...(device ? { preferredOutputLocation: { masks: 'gpu-buffer' as const } } : {}),
+    // Keep outputs on the CPU. With preferredOutputLocation masks:'gpu-buffer',
+    // ORT 1.31 fails in OrtRun ("Failed to find allocator for device") on both
+    // graphs, so every page fell back to WASM and took ~55 s instead of ~5 s.
   });
   if (!useOriginalGraph && (!device || isNvidia(device.adapterInfo))) {
     try { return await makeSession(useHighResMaskMatmul(weights), Boolean(device)); }
@@ -91,8 +93,9 @@ async function detectPage(data: HighResRequest): Promise<void> {
     }).filter(d => d.box.right > d.box.left && d.box.bottom > d.box.top);
     detections = suppressDetections(detections);
     const maskQueries = [...new Set(detections.flatMap(d => [d.query, ...(supportByQuery.get(d.query) ?? [])]))];
-    const selectedMasks = device ? await readSelectedMasks(device, output.masks.gpuBuffer, maskQueries, HIGHRES_MASK_SIDE) : undefined;
-    const cpuMasks = device ? undefined : output.masks.data as Float32Array;
+    const selectedMasks = device && output.masks.location === 'gpu-buffer'
+      ? await readSelectedMasks(device, output.masks.gpuBuffer, maskQueries, HIGHRES_MASK_SIDE) : undefined;
+    const cpuMasks = selectedMasks ? undefined : await output.masks.getData() as Float32Array;
     // Release the full GPU result as soon as the selected masks have been copied.
     for (const tensor of Object.values(output)) tensor.dispose();
     output = undefined;
