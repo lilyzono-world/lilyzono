@@ -10,7 +10,7 @@
 - Removed Lilyzono for Photoshop: the plug-in, its local bridge (`lilyzono-web photoshop`, port 16343), `package-photoshop`, the download link and "Send to Photoshop". PSD import and export in the Studio are unchanged.
 - Removed unused code: the withdrawn Accelerator build helper, the Vercel sandbox backend, `render.yaml` and a duplicate Python dev server. Tests use snake_case names; helpers and fixtures live in `tests/helpers` and `tests/fixtures`. Brand artwork moved to `docs/brand`.
 - Tests, test helpers and the benchmark script are TypeScript (`.cts`, run directly by Node 22.18+), and the engine demo is `demo/demo.ts`, type-checked against `frontend/core`. The repository no longer contains hand-written JavaScript.
-- Lilyzono Native is no longer a separate download: the web Studio needs nothing installed, and Native is moving into the Windows app as an optional component. Removed the `native.html` page and its download links; old links redirect to the home page.
+- Lilyzono Native is no longer a separate download: the web Studio needs nothing installed, and Native is moving into the Windows app as an optional component. Removed the `native.html` page and its download links; old links redirect to the home page. The unused Studio client for the Native backend was removed as well.
 - Developer docs moved to `docs/`; new English README, contributing guide, notices and engine guide.
 
 ## [v0.5.0](https://github.com/lilyzono-world/lilyzono/tree/v0.5.0) — Smoother desktop app
