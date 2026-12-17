@@ -18,7 +18,7 @@ url = "2.5"
 tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
 wry = { version = "0.58.2", default-features = false }
 ureq = { version = "3.6", default-features = false, features = ["native-tls"] }
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+windows-sys = { version = "0.101", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
 
 [target.'cfg(all(windows, target_env = "msvc"))'.build-dependencies]
 tauri-winres = "0.3"
