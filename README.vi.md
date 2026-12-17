@@ -1,10 +1,16 @@
-# Lilyzono Core
+# Lilyzono · Desktop & Core
 
 [English](README.md) · **Tiếng Việt** · [Chạy thử](#chạy-thử) · [Tích hợp](#tích-hợp)
 
 [![Mở Lilyzono Web — dịch và dàn chữ manga ngay trên trình duyệt](docs/lilyzono-web.svg)](https://lilyzono.pages.dev/)
 
 **[Mở Lilyzono Web →](https://lilyzono.pages.dev/)** Muốn dịch cả chương truyện mà không cần cài môi trường lập trình? Dùng OCR để đọc lời thoại, dịch Nhật–Việt với **JVR 9**, rồi chỉnh font, ngắt dòng và vị trí từng bóng thoại trong Studio trước khi xuất ảnh.
+
+**[Tải bản Windows x64](https://github.com/lilyzono-world/lilyzono/releases)** · [Tự build ứng dụng Rust](desktop/README.md) · [Lịch sử phiên bản](CHANGELOG.md)
+
+Lilyzono Desktop dùng Rust và WebView2 để mở thẳng Studio trong cửa sổ riêng. Giải nén gói Windows rồi mở `Lilyzono.exe`. Ứng dụng cần mạng để tải giao diện Studio và có bộ nhớ đệm riêng nên có thể cần tải lại model, kể cả khi trình duyệt đã có sẵn.
+
+## Lilyzono Core
 
 Đây là **lõi xử lý ảnh và dàn chữ mã nguồn mở của Lilyzono x NVIDIA**. Dự án dùng Rust/WASM, TypeScript và ONNX Runtime Web để phát hiện chữ trong manga, tách mặt nạ từng vùng, phục hồi nền, dàn lời thoại bạn cung cấp và xuất PNG ở độ phân giải gốc.
 

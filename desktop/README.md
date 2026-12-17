@@ -1,0 +1,30 @@
+# Lilyzono Desktop · Windows x64
+
+[Download a Windows release](https://github.com/lilyzono-world/lilyzono/releases) · [Use Studio in your browser](https://lilyzono.pages.dev/#studio)
+
+Extract the entire ZIP and launch **Lilyzono.exe**. You need Windows 10/11 x64, the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and an internet connection to the live Studio. You don't need Node.js or Rust to run the release. Builds are not code-signed. Verify the ZIP using its SHA-256 checksum before opening it.
+
+**Tiếng Việt:** Giải nén toàn bộ gói rồi mở **Lilyzono.exe**. Bản Windows dùng Rust để quản lý cửa sổ và WebView2 để chạy Studio. Cần mạng để tải giao diện và tải model lần đầu. Nếu đã tải model bằng Chrome hoặc Edge, ứng dụng vẫn có thể cần tải lại vì sử dụng vùng lưu trữ riêng.
+
+## What runs where
+
+- Rust owns the native window, application icon, profile location and navigation policy. WebView2 opens the production `#studio` route. OCR, JVR, typesetting, projects and export use the hosted Studio, including its model downloads and provider-specific data policies. This is not a standalone offline inference runtime. No private Studio source, models or font binaries are embedded.
+- The application uses `%LOCALAPPDATA%\Lilyzono\WebView2` for its own web profile. Save projects and export your work before closing the app or clearing this directory. A new profile does not import your browser's models, logins, or drafts.
+- The window only navigates within Lilyzono's production origin. HTTPS popups open in the system browser. There is no local server, script injection or native file-command bridge. Use Studio's file picker, download and save actions.
+- To match the lettering, install licensed copies of **000 WildWords2 TB Roman** and **000 ObelixPro TB** or import them in Studio. Automatic large unboxed text uses the latter with a size-dependent white outline. Manual styles take precedence.
+
+## Build from source
+
+Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. From the repository root:
+
+```powershell
+cargo test --locked --release --manifest-path desktop/Cargo.toml
+cargo build --locked --release --manifest-path desktop/Cargo.toml
+.\desktop\target\release\Lilyzono.exe
+```
+
+The Windows release workflow uses MSVC and links Microsoft's WebView2 loader statically. GNU builds are for development and require MinGW binutils plus the matching x64 `WebView2Loader.dll` beside the executable. A desktop tag pins the native host and its dependencies, **not** the online Studio revision.
+
+## Publish an update
+
+Increment `desktop/Cargo.toml` and regenerate its lockfile, update `CHANGELOG.md`, test and commit. Create a new annotated `vMAJOR.MINOR.PATCH` tag matching the desktop version. Push the commit and the tag together. The Windows workflow checks the version and tests the host before publishing a ZIP and checksum to GitHub Releases. Do not move existing tags.

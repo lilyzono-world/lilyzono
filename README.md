@@ -1,4 +1,4 @@
-# Lilyzono Core
+# Lilyzono · Desktop & Core
 
 **English** · [Tiếng Việt](README.vi.md) · [Local demo](#try-it-locally) · [Browser API](#use-the-browser-api)
 
@@ -6,7 +6,13 @@
 
 **[Open Lilyzono Web →](https://lilyzono.pages.dev/)** Want to translate a chapter without building anything? Read the original dialogue with OCR, translate Japanese into Vietnamese with **JVR 9**, then fine-tune each balloon in Studio and export the finished pages.
 
-This repository contains the **open-source image and lettering engine behind Lilyzono x NVIDIA**. Detect text and sound effects, review the masks, restore artwork and render your own dialogue into a full-resolution PNG. The core runs in the browser with TypeScript, Rust/WebAssembly and ONNX Runtime Web. OCR, JVR, account services and the full editor belong to Lilyzono Web, not this package.
+**[Download for Windows x64](https://github.com/lilyzono-world/lilyzono/releases)** · [Build the Rust app](desktop/README.md) · [Release history](CHANGELOG.md)
+
+Lilyzono Desktop is a Rust application with a dedicated WebView2 window and profile. It opens the live Studio, so it needs an internet connection. It does not share your browser's cached models. Extract the Windows ZIP and launch `Lilyzono.exe`. See [desktop requirements](desktop/README.md).
+
+## Lilyzono Core
+
+This repository also contains the **open-source image and lettering engine behind Lilyzono x NVIDIA**. Detect text and sound effects, review the masks, restore artwork and render your own dialogue into a full-resolution PNG. The core runs in the browser with TypeScript, Rust/WebAssembly and ONNX Runtime Web. OCR, JVR, account services and the full editor belong to Lilyzono Web, not this package.
 
 The engine uses WebGPU, not CUDA. It prefers an NVIDIA adapter when the browser exposes one, supports other GPUs and falls back to WASM on CPU. This project is independent of NVIDIA.
 
