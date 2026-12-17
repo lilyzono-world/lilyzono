@@ -17,9 +17,6 @@ Tài liệu kỹ thuật nằm ở đây. Mã nguồn website nằm trong [site]
 - [Build và chạy Native](../native/README.md)
 - [Triển khai chế độ bảo trì](../deploy/maintenance/README.md)
 
-## Nghiên cứu và lịch sử
+## Nghiên cứu
 
 - [Nghiên cứu khung thoại](research/balloon-research.md)
-- [Kế hoạch Qt ban đầu — tài liệu lịch sử](archive/qt-roadmap.md)
-
-Kế hoạch Qt lưu trong mục lịch sử không mô tả kiến trúc hiện tại. Giữ lại để tham khảo, không dùng làm hướng dẫn đặt mã nguồn mới.

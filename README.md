@@ -37,7 +37,7 @@ npm start            # http://127.0.0.1:4173/
 | [crates/](crates/) | Rust libraries: [wasm-editor](crates/wasm-editor/) (WASM engine), [psd](crates/psd/), [script-core](crates/script-core/). |
 | [server/](server/src/) | Rust HTTP server, local desktop mode and CLI tools. |
 | [desktop/](desktop/) | Windows app (tao + wry WebView2). |
-| [native/](native/) | Native model backend. |
+| [native/](native/) | LibTorch model backend, to become an optional component of the Windows app. |
 | [site/](site/) | Hand-written static files of the website. The build assembles them with the bundles in `dist/site/` (not committed). |
 | [functions/](functions/) | Cloudflare Pages Functions. |
 | [demo/](demo/) | Standalone engine demo. |

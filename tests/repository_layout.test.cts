@@ -101,7 +101,14 @@ test('developer navigation has no broken local documentation links', () => {
     'docs/guides/huong-dan-su-dung.md',
     'docs/architecture/repository-layout.md',
     'docs/guides/koharu-pipeline.md',
-    'docs/archive/qt-roadmap.md',
+    'docs/guides/native-benchmark.md',
+    'docs/guides/web-gpu-benchmark.md',
+    'docs/research/balloon-research.md',
+    'desktop/README.md',
+    'native/README.md',
+    'deploy/maintenance/README.md',
+    'SECURITY.md',
+    'CHANGELOG.md',
   ]) {
     for (const [, href] of read(document).matchAll(/\]\(([^)]+)\)/g)) {
       if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#')) continue;
