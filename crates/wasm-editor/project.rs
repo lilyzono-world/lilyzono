@@ -1,4 +1,7 @@
-use std::{cell::RefCell, io::{Cursor, Read}};
+use std::{
+    cell::RefCell,
+    io::{Cursor, Read},
+};
 use zip::ZipArchive;
 
 #[derive(Default)]
@@ -29,7 +32,8 @@ pub extern "C" fn project_input(length: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn project_open() -> bool {
     PROJECT.with_borrow_mut(|project| {
-        let Ok(mut archive) = ZipArchive::new(Cursor::new(std::mem::take(&mut project.input))) else {
+        let Ok(mut archive) = ZipArchive::new(Cursor::new(std::mem::take(&mut project.input)))
+        else {
             return false;
         };
         if archive.len() > 1000 {
@@ -37,8 +41,12 @@ pub extern "C" fn project_open() -> bool {
         }
         let mut remaining = MAX_TOTAL;
         for index in 0..archive.len() {
-            let Ok(file) = archive.by_index_raw(index) else { return false };
-            let Some(left) = remaining.checked_sub(file.size()) else { return false };
+            let Ok(file) = archive.by_index_raw(index) else {
+                return false;
+            };
+            let Some(left) = remaining.checked_sub(file.size()) else {
+                return false;
+            };
             remaining = left;
         }
         project.archive = Some(archive);
@@ -67,14 +75,31 @@ pub extern "C" fn project_list() -> usize {
 pub extern "C" fn project_entry() -> usize {
     PROJECT.with_borrow_mut(|project| {
         project.output.clear();
-        let Some(archive) = &mut project.archive else { return 0 };
-        let Ok(name) = std::str::from_utf8(&project.input) else { return 0 };
-        let Ok(file) = archive.by_name(name) else { return 0 };
-        let limit = if name == "project.json" { 4 * 1024 * 1024 } else { MAX_ENTRY };
-        if file.size() > limit || file.take(limit + 1).read_to_end(&mut project.output).is_err() {
+        let Some(archive) = &mut project.archive else {
+            return 0;
+        };
+        let Ok(name) = std::str::from_utf8(&project.input) else {
+            return 0;
+        };
+        let Ok(file) = archive.by_name(name) else {
+            return 0;
+        };
+        let limit = if name == "project.json" {
+            4 * 1024 * 1024
+        } else {
+            MAX_ENTRY
+        };
+        if file.size() > limit
+            || file
+                .take(limit + 1)
+                .read_to_end(&mut project.output)
+                .is_err()
+        {
             return 0;
         }
-        if project.output.len() as u64 > limit { return 0 }
+        if project.output.len() as u64 > limit {
+            return 0;
+        }
         project.output.len()
     })
 }

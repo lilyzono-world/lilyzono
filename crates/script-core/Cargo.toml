@@ -3,9 +3,7 @@ name = "lilyzono-script"
 version = "1.0.0"
 edition = "2024"
 publish = false
-
-[lib]
-path = "lib.rs"
+license = "MIT"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

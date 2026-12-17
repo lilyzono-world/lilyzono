@@ -1,13 +1,17 @@
 # Release history
 
-## Unreleased
+## [v0.6.0](https://github.com/lilyzono-world/lilyzono/tree/v0.6.0) — Studio layout for the app
 
+- Studio opens in a layout made for the app: one toolbar from scanning to typesetting, a clear This page / All pages switch and the Ctrl+Enter shortcut on the main button.
+- Rendered, clean, original, compare and mask views are always one click away, and each tool shows its shortcut key.
+- Progress and errors appear as a small card over the page instead of pushing it down. The web Studio in a browser is unchanged.
 - The web Studio, server, native backend and engine moved here from `lilyzono-web`, replacing the hand-copied engine subset. The engine API now lives in `frontend/core/` and builds on the same modules as the Studio. Core fixes kept: lettering presets accept RGB arrays, the LaMa worker only loads the pinned model.
 - Website sources moved to `site/`; builds go to `dist/` and are no longer committed. Pushes to `main` deploy the website to Cloudflare Pages. Download packages are served from GitHub Releases.
 - Removed Lilyzono for Photoshop: the plug-in, its local bridge (`lilyzono-web photoshop`, port 16343), `package-photoshop`, the download link and "Send to Photoshop". PSD import and export in the Studio are unchanged.
 - Removed unused code: the withdrawn Accelerator build helper, the Vercel sandbox backend, `render.yaml` and a duplicate Python dev server. Tests use snake_case names; helpers and fixtures live in `tests/helpers` and `tests/fixtures`. Brand artwork moved to `docs/brand`.
 - Tests, test helpers and the benchmark script are TypeScript (`.cts`, run directly by Node 22.18+), and the engine demo is `demo/demo.ts`, type-checked against `frontend/core`. The repository no longer contains hand-written JavaScript.
 - Lilyzono Native is no longer a separate download: the web Studio needs nothing installed, and Native is moving into the Windows app as an optional component. Removed the `native.html` page and its download links; old links redirect to the home page.
+- Rust code is formatted with rustfmt and CI checks it. The `psd` and `script-core` crates use the standard `src/` layout, and every package declares the MIT license. Added `.editorconfig`.
 - Developer docs moved to `docs/`; new English README, contributing guide, notices and engine guide.
 
 ## [v0.5.0](https://github.com/lilyzono-world/lilyzono/tree/v0.5.0) — Smoother desktop app

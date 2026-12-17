@@ -49,7 +49,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         args.as_slice(),
         [flag] if flag == "--help" || flag == "-h" || flag == "help"
     ) {
-        print!("{}", HELP_TEXT.replace("{version}", env!("CARGO_PKG_VERSION")));
+        print!(
+            "{}",
+            HELP_TEXT.replace("{version}", env!("CARGO_PKG_VERSION"))
+        );
         return Ok(());
     }
     if args == ["assign-lines"] {

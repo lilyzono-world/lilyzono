@@ -1,5 +1,10 @@
 /// Fits a smooth base plane (x - mx, y - my) -> [R, G, B] over unmasked pixels.
-fn fit_plane(width: usize, height: usize, rgba: &[u8], covered: &[bool]) -> (f64, f64, [[f64; 3]; 3]) {
+fn fit_plane(
+    width: usize,
+    height: usize,
+    rgba: &[u8],
+    covered: &[bool],
+) -> (f64, f64, [[f64; 3]; 3]) {
     let mut sum_x = 0.0;
     let mut sum_y = 0.0;
     let mut count = 0usize;
@@ -20,7 +25,11 @@ fn fit_plane(width: usize, height: usize, rgba: &[u8], covered: &[bool]) -> (f64
     let mut xy = 0.0;
     let mut yy = 0.0;
     let mut acc = [[0.0; 3]; 3];
-    let mut chan_samples = [Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count)];
+    let mut chan_samples = [
+        Vec::with_capacity(count),
+        Vec::with_capacity(count),
+        Vec::with_capacity(count),
+    ];
 
     for y in 0..height {
         for x in 0..width {
@@ -298,7 +307,10 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
     let key_for = |x: usize, y: usize| -> (i32, i32) {
         let xi = x as i32;
         let yi = y as i32;
-        ((xi * d - yi * c).rem_euclid(det), (a * yi - b * xi).rem_euclid(det))
+        (
+            (xi * d - yi * c).rem_euclid(det),
+            (a * yi - b * xi).rem_euclid(det),
+        )
     };
 
     let mut keys: Vec<(i32, i32)> = Vec::with_capacity(det as usize);
@@ -386,7 +398,9 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
 
     let lookup = |x: usize, y: usize| -> Option<[f64; 3]> {
         let key = key_for(x, y);
-        keys.iter().position(|&k| k == key).map(|slot| medians[slot])
+        keys.iter()
+            .position(|&k| k == key)
+            .map(|slot| medians[slot])
     };
 
     let mut synthesized: Vec<(usize, [u8; 3])> = Vec::with_capacity(covered_count);
@@ -425,7 +439,8 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
             };
             let base = eval_plane(mx, my, &plane, x, y);
             let rgb = [0, 1, 2].map(|ch| (base[ch] + res_fill[ch]).round().clamp(0.0, 255.0) as u8);
-            let synth_lum = (2.0 * f64::from(rgb[0]) + 5.0 * f64::from(rgb[1]) + f64::from(rgb[2])) / 8.0;
+            let synth_lum =
+                (2.0 * f64::from(rgb[0]) + 5.0 * f64::from(rgb[1]) + f64::from(rgb[2])) / 8.0;
             if synth_lum < inner_min_lum - 18.0 || synth_lum > inner_max_lum + 18.0 {
                 out_of_range += 1;
             }

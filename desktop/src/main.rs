@@ -8,7 +8,8 @@ mod update;
 
 use url::Url;
 
-const STUDIO: &str = "https://lilyzono.pages.dev/#studio";
+// `shell=desktop` switches Studio to its app layout; browsers never send it.
+const STUDIO: &str = "https://lilyzono.pages.dev/?shell=desktop#studio";
 
 fn secure_link(input: &str) -> Option<Url> {
     let url = Url::parse(input).ok()?;

@@ -87,13 +87,8 @@ pub(crate) fn mask(width: usize, height: usize, rgba: &[u8], out: &mut Vec<u8>) 
         // it only when its full dark stroke has a bright edge and stays away
         // from the crop boundary, where the surrounding artwork continues.
         let narrow_side = width.min(height);
-        let compact = span * 2 <= narrow_side
-            || (span * 10 <= narrow_side * 7 && bright_edge == n);
-        let is_ink = !edge
-            && dark > 0
-            && bright_edge * 10 >= n * 9
-            && compact
-            && n >= 2;
+        let compact = span * 2 <= narrow_side || (span * 10 <= narrow_side * 7 && bright_edge == n);
+        let is_ink = !edge && dark > 0 && bright_edge * 10 >= n * 9 && compact && n >= 2;
         if is_ink {
             letters += usize::from(dark >= 6 && r - l >= 2 && b - t >= 2);
             selected += n;

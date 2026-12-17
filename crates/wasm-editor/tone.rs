@@ -32,7 +32,12 @@ pub(crate) fn match_patch_tone(
 ) {
     let area = width * height;
     let bytes = area * 4;
-    if width < 3 || height < 3 || original.len() != bytes || drawn.len() != bytes || mask.len() != bytes {
+    if width < 3
+        || height < 3
+        || original.len() != bytes
+        || drawn.len() != bytes
+        || mask.len() != bytes
+    {
         return;
     }
 
@@ -103,7 +108,10 @@ pub(crate) fn match_patch_tone(
             }
             let lum = |idx: usize| -> i32 {
                 let q = idx * 4;
-                (i32::from(original[q]) * 2 + i32::from(original[q + 1]) * 5 + i32::from(original[q + 2])) / 8
+                (i32::from(original[q]) * 2
+                    + i32::from(original[q + 1]) * 5
+                    + i32::from(original[q + 2]))
+                    / 8
             };
             let center = lum(i);
             let high_grad = [i - 1, i + 1, i - width, i + width]
@@ -119,9 +127,8 @@ pub(crate) fn match_patch_tone(
     }
 
     let delta = if diffs[0].len() >= MIN_SAMPLES {
-        let shift = diffs.map(|channel_diffs| {
-            median_i16(channel_diffs).clamp(-MAX_DELTA, MAX_DELTA)
-        });
+        let shift =
+            diffs.map(|channel_diffs| median_i16(channel_diffs).clamp(-MAX_DELTA, MAX_DELTA));
         let peak = shift.iter().fold(0.0_f32, |acc, &v| acc.max(v.abs()));
         if peak >= MIN_APPLY_DELTA {
             shift
