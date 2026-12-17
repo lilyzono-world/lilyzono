@@ -58,7 +58,7 @@ function pageFiles(spec: string): string[] {
     const setup = await cdp.evaluate(`(async()=>{
       await caches.delete('lilyzono-highres-masks-v1');
       window.api=await import('/assets/${bundle}');
-      window.worker=new Worker('/assets/ja-en-worker.js?bench${cpu ? '&cpu=1' : ''}${process.env.BENCH_ORIGINAL_GRAPH === '1' ? '&highresOriginal=1' : ''}',{type:'module'});
+      window.worker=new Worker('/assets/ja-en-worker.js?bench${process.env.BENCH_ORIGINAL_GRAPH === '1' ? '&highresOriginal=1' : ''}',{type:'module'});
       window.run=(type,input)=>new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>reject(Error(type+' timed out')),1200000);
         worker.onmessage=({data})=>{if(data.progress){(window.progressLog??=[]).push([Math.round(performance.now()),data.progress]);return;}clearTimeout(timer);data.error?reject(Error(data.error)):resolve(data.result);};worker.postMessage({type,input});
@@ -85,11 +85,11 @@ function pageFiles(spec: string): string[] {
         const t2=performance.now();
         const entries=api.identifyBlocks(layout.map((e,i)=>({...e,ja:texts[i]??'',translation:e.kind==='dialogue'?sample[i%sample.length]:''})));
         let scene=api.emptyScene(w,h);
-        const masks=await run('scene-detect',{image,entries,scene});
+        const masks=await run('scene-detect',{image,entries,scene${cpu ? ',cpuOnly:true' : ''}});
         scene=api.commitScene(scene,masks,'masks');
         const t3=performance.now();
         const ids=masks.filter(block=>block.mask).map(block=>block.id);
-        const cleaned=ids.length?await run('scene-inpaint',{image,entries,scene,ids,keepScreentone:true}):[];
+        const cleaned=ids.length?await run('scene-inpaint',{image,entries,scene,ids,keepScreentone:true${cpu ? ',cpuOnly:true' : ''}}):[];
         scene=api.commitScene(scene,cleaned,'cleanup');
         const t4=performance.now();
         const overlay=await api.composeScene(scene,entries);
