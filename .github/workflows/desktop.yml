@@ -42,6 +42,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           name: Lilyzono-Windows-x64
@@ -50,6 +55,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum -c Lilyzono-Windows-x64.zip.sha256
+          # The app's update notice shows the first bullets of these notes, so
+          # the CHANGELOG entry for this tag comes first and the install text
+          # goes under its own heading.
+          awk -v tag="## [$GITHUB_REF_NAME]" 'index($0, tag) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then echo "CHANGELOG.md has no entry for $GITHUB_REF_NAME"; exit 1; fi
+          printf '\n### Install\n\nWindows x64 · Extract the ZIP over the previous folder and open Lilyzono.exe. Requires Microsoft Edge WebView2 Runtime and an internet connection for Studio. The desktop version identifies the Rust host; Studio updates separately.\n' >> notes.md
           gh release create "$GITHUB_REF_NAME" Lilyzono-Windows-x64.zip Lilyzono-Windows-x64.zip.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Lilyzono Desktop $GITHUB_REF_NAME" \
-            --notes 'Windows x64 · Extract the ZIP and open Lilyzono.exe. Requires Microsoft Edge WebView2 Runtime and an internet connection for Studio. The desktop version identifies the Rust host; Studio updates separately.'
+            --notes-file notes.md

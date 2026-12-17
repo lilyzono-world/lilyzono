@@ -11,7 +11,7 @@ Lilyzono reads, translates, cleans and letters comic pages you are allowed to wo
 | Use it | What you get |
 | --- | --- |
 | **[Lilyzono Web](https://lilyzono.pages.dev/)** | The full Studio in the browser: reader, chapter scan, OCR, translation (Google, your own API key, on-device Index-Translate 9B / Hy-MT3, JVR for Japanese → Vietnamese), cleanup, lettering and PNG/PSD/ZIP export. |
-| **[Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest)** | A Rust + WebView2 window for the Studio with its own profile. Extract the ZIP and run `Lilyzono.exe`. See [desktop/](desktop/README.md). |
+| **[Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest)** | A Rust + WebView2 window for the Studio with its own profile and update notices. Extract the ZIP and run `Lilyzono.exe`. See [desktop/](desktop/README.md). |
 | **[Engine](docs/engine.md)** | The detection, restoration and lettering modules as a small browser API with a local demo. |
 
 New here? Read the [user guide (Vietnamese)](docs/guides/huong-dan-su-dung.md).
