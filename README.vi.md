@@ -1,5 +1,7 @@
 # Lilyzono · Desktop & Core
 
+[![Core checks](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
+
 [English](README.md) · **Tiếng Việt** · [Chạy thử](#chạy-thử) · [Tích hợp](#tích-hợp)
 
 [![Mở Lilyzono Web — dịch và dàn chữ manga ngay trên trình duyệt](docs/lilyzono-web.svg)](https://lilyzono.pages.dev/)
@@ -68,3 +70,5 @@ Lời thoại tự động được căn giữa, viết hoa, giãn dòng 1,31 l�
 Có thể ngắt dòng thủ công hoặc tùy chỉnh `style` để đổi cỡ chữ, căn lề, màu, viền, đổ bóng, khoảng cách ký tự, xoay, uốn cong và viết dọc. Xem [mã dàn chữ](frontend/local-typeset/lettering.ts), [phần vẽ lên Canvas](frontend/local-typeset/lettering-paint.ts) và [ví dụ nạp font](README.md#letter-a-page).
 
 Xem [ví dụ API](README.md#use-the-browser-api), [cách kiểm thử](README.md#development), [quy định đóng góp](CONTRIBUTING.md) và [nguồn gốc thành phần](NOTICE.md). Mã do Lilyzono phát triển được phát hành theo [MIT](LICENSE); model và thành phần bên thứ ba giữ điều khoản riêng.
+
+Báo lỗi hoặc góp ý qua [issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Lỗ hổng bảo mật xin báo riêng theo [chính sách bảo mật](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).

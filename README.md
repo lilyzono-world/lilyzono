@@ -1,5 +1,7 @@
 # Lilyzono · Desktop & Core
 
+[![Core checks](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
+
 **English** · [Tiếng Việt](README.vi.md) · [Local demo](#try-it-locally) · [Browser API](#use-the-browser-api)
 
 [![Open Lilyzono Web — translate and letter manga in your browser](docs/lilyzono-web.svg)](https://lilyzono.pages.dev/)
@@ -110,6 +112,8 @@ cargo test --locked --manifest-path crates/wasm-editor/Cargo.toml
 ```
 
 Build before testing: the test suite exercises the generated WASM. The automated tests use synthetic inputs and mock Canvas, GPU and worker boundaries; they are not a hardware performance benchmark. See [Contributing](CONTRIBUTING.md).
+
+Questions and ideas go in [issues](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Report vulnerabilities privately as described in the [security policy](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
