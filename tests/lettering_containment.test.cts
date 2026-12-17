@@ -195,3 +195,21 @@ test('Vietnamese manga keeps each connected balloon share inside its measured ba
     }
   }
 });
+
+test('Vietnamese dialogue keeps two-syllable words on one line when the balloon allows it', async () => {
+  const { compoundGaps } = runInNewContext(bundleFrontend(`export { compoundGaps } from './local-typeset/vi-compounds.js'`) + ';frontend');
+  assert.deepEqual([...compoundGaps('CẢM GIÁC CÓ GÌ ĐÓ KHÔNG ỔN...!')], [0, 5]);
+  assert.deepEqual([...compoundGaps('ĐÓ, LÀ "CẢM GIÁC"')], [2]);
+  const text = 'NẾU CẬU MUỐN CHIẾN ĐẤU THÌ CỨ VIỆC, TÔI KHÔNG NGẠI ĐÂU.';
+  const joins = [...compoundGaps(text)];
+  assert.deepEqual(joins, [3, 6]);
+  const balloon = box(.30, .10, .38, .30);
+  const style = { mangaVi: true, uppercase: true, leading: 1.31, align: 'center' };
+  const entry = { kind: 'dialogue', ja: '戦いたいなら', translation: text, room: balloon, source: balloon, balloon, style };
+  const fitted = async extra => (await layout({ width: 1000, height: 1000, language: 'vi', entries: [{ ...entry, ...extra }], psdFont: 'Arial' })).positions[0];
+  const loose = await fitted({}), kept = await fitted({ joins });
+  const together = lines => lines.some(line => line.includes('CHIẾN ĐẤU')) && lines.some(line => line.includes('CỨ VIỆC'));
+  assert.ok(!together(loose.lines), JSON.stringify(loose.lines));
+  assert.ok(together(kept.lines), JSON.stringify(kept.lines));
+  assert.ok(kept.size >= Math.floor(loose.size * 0.8), `${kept.size} vs ${loose.size}`);
+});

@@ -11,6 +11,7 @@ import {
 import { type LayoutLayerSpec, type LayoutPosition, type LayoutResult, PageJsonOp } from '../types/wasm.js';
 import { isDisplayLettering } from './display-lettering.js';
 import { balanceMangaVi } from './manga-vi.js';
+import { withCompoundGaps } from './vi-compounds.js';
 import { pixelBox } from './geometry.js';
 import { letteringContours } from './lettering-contour.js';
 import {
@@ -505,7 +506,7 @@ async function layOutPage(
       core,
       PageJsonOp.LAYOUT,
       {
-        entries: regions,
+        entries: language === 'vi' ? withCompoundGaps(regions) : regions,
         width,
         height,
         uniform,

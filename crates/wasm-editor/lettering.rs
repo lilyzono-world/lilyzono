@@ -70,6 +70,7 @@ fn balloon_lines(
     style: &LetteringStyle,
     (bounds, frame): (&Bounds, Rect),
     preferred_min: usize,
+    joins: &[usize],
 ) -> Option<Vec<String>> {
     let words: Vec<_> = text.split_whitespace().collect();
     if text.contains('\n') || !(1..=128).contains(&words.len()) {
@@ -116,6 +117,9 @@ fn balloon_lines(
                     if advance > width {
                         break;
                     }
+                    if end < count && joins.contains(&(end - 1)) {
+                        continue;
+                    }
                     let orphan = end == start + 1 && row_count > 1 && count >= row_count * 2;
                     let sentence_break =
                         end < count && words[end - 1].ends_with(['.', '!', '?', '…']);
@@ -146,6 +150,15 @@ fn balloon_lines(
     None
 }
 
+/// True when a row ends inside one of the word pairs in `joins`.
+fn splits_join(rows: &[String], joins: &[usize]) -> bool {
+    let mut words = 0;
+    rows.iter().rev().skip(1).rev().any(|row| {
+        words += row.split_whitespace().count();
+        words > 0 && joins.contains(&(words - 1))
+    })
+}
+
 fn fit(
     text: &str,
     [w, h]: [f64; 2],
@@ -155,6 +168,7 @@ fn fit(
     style: &LetteringStyle,
     compact: bool,
     bounds: Option<(&Bounds, Rect)>,
+    joins: &[usize],
 ) -> Option<(u32, Vec<String>)> {
     let contains = |rows: &[String], size| {
         bounds.is_none_or(|(bounds, frame)| {
@@ -169,11 +183,20 @@ fn fit(
             )
         })
     };
+    let kept = |size| {
+        bounds
+            .filter(|_| shape == "balloon" && !joins.is_empty())
+            .and_then(|room| balloon_lines(text, size, index, h, style, room, 1, joins))
+            .filter(|rows| contains(rows, size))
+    };
     let wrap = |size| {
         if shape == "balloon" {
-            bounds
-                .and_then(|room| balloon_lines(text, size, index, h, style, room, 1))
-                .filter(|rows| contains(rows, size))
+            kept(size)
+                .or_else(|| {
+                    bounds
+                        .and_then(|room| balloon_lines(text, size, index, h, style, room, 1, &[]))
+                        .filter(|rows| contains(rows, size))
+                })
                 .or_else(|| lines(text, size, w, "ellipse", index))
         } else {
             lines(text, size, w, shape, index)
@@ -195,6 +218,22 @@ fn fit(
             lo = size + 1;
         } else {
             hi = size - 1;
+        }
+    }
+    // A slightly smaller size is better than splitting a two-syllable word.
+    if let Some((size, rows)) = best.as_ref()
+        && splits_join(rows, joins)
+    {
+        let lower = (0.8 * *size as f64).ceil() as u32;
+        if let Some(found) = (lower..*size).rev().find_map(|smaller| {
+            kept(smaller)
+                .filter(|rows| {
+                    rows.len() as f64 * f64::from(smaller) * style.leading <= h
+                        && rows.iter().all(|s| advance(s, smaller, index) <= w)
+                })
+                .map(|rows| (smaller, rows))
+        }) {
+            best = Some(found);
         }
     }
     if compact
@@ -317,6 +356,7 @@ struct Lettering<'a> {
     compact: bool,
     english: bool,
     bounds: Option<Bounds>,
+    joins: Vec<usize>,
 }
 
 impl Lettering<'_> {
@@ -331,6 +371,7 @@ impl Lettering<'_> {
             &self.style,
             self.compact,
             self.bounds.as_ref().map(|bounds| (bounds, frame)),
+            &self.joins,
         )?;
         Some(Placed {
             frame,
@@ -606,6 +647,15 @@ pub fn layout(input: &Value) -> Option<Value> {
             compact,
             english: english_auto,
             bounds,
+            joins: item["joins"]
+                .as_array()
+                .map(|gaps| {
+                    gaps.iter()
+                        .filter_map(|gap| gap.as_u64())
+                        .map(|gap| gap as usize)
+                        .collect()
+                })
+                .unwrap_or_default(),
         };
         let mut placed = lettering.fit(frame, limit, shape);
         // Give automatic Vietnamese dialogue breathing room instead of always
@@ -625,8 +675,14 @@ pub fn layout(input: &Value) -> Option<Value> {
             let extra = frame.height() > 1.55 * frame.width()
                 && text.split_whitespace().count() >= 2 * base.rows.len();
             let preferred = base.rows.len() + usize::from(extra);
-            let wrap = |n| balloon_lines(text, size, index, height, style, (bounds, frame), n);
-            if let Some(rows) = wrap(preferred).or_else(|| wrap(base.rows.len()))
+            let wrap = |n, joins: &[usize]| {
+                balloon_lines(text, size, index, height, style, (bounds, frame), n, joins)
+            };
+            let joins = &lettering.joins;
+            if let Some(rows) = wrap(preferred, joins)
+                .or_else(|| wrap(base.rows.len(), joins))
+                .or_else(|| wrap(preferred, &[]))
+                .or_else(|| wrap(base.rows.len(), &[]))
                 && bounds.fits(
                     frame,
                     &rows,
@@ -660,6 +716,7 @@ pub fn layout(input: &Value) -> Option<Value> {
                 &lettering.style,
                 true,
                 lettering.bounds.as_ref().map(|bounds| (bounds, frame)),
+                &[],
             )
             .map(|(size, rows)| Placed {
                 frame,

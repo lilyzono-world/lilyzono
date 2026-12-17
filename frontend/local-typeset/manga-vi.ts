@@ -1,3 +1,5 @@
+import { VI_COMPOUNDS } from './vi-compounds.js';
+
 // Keep the page fitter in charge of geometry. Only move breaks between whole
 // words at the fitted size, retaining the row count and the original ink budget.
 const weakEnd = new Set('của với và từ để vì mà những các một đang sẽ đã khi nếu cho tại về được rất là cái bị phải'.split(' '));
@@ -13,7 +15,8 @@ const joined = new Set([
 function breakCost(a: string, b: string): number {
   if (/^[,.;:!?…%”)\]]/u.test(b) || /[(“\[]$/u.test(a)) return 20;
   if (/[.!?…,:;]$/u.test(a)) return -0.16;
-  if (joined.has(`${a} ${b.replace(/[,.;:!?…]+$/u, '')}`)) return 1.6;
+  const pair = `${a} ${b.replace(/[,.;:!?…]+$/u, '')}`;
+  if (joined.has(pair) || VI_COMPOUNDS.has(pair)) return 1.6;
   if (a === 'là' && b !== 'gì') return 0.12;
   return weakEnd.has(a) ? 0.65 : 0;
 }

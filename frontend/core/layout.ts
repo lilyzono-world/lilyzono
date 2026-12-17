@@ -1,6 +1,7 @@
 import type { EditorCoreExports, LayoutResult, PageJsonContract } from '../types/wasm.js';
 import { PageJsonOp } from '../types/wasm.js';
 import { balanceMangaVi } from '../local-typeset/manga-vi.js';
+import { withCompoundGaps } from '../local-typeset/vi-compounds.js';
 import { editorCore, pageJson } from '../local-typeset/wasm.js';
 
 type LayoutInput = PageJsonContract[2]['req'];
@@ -12,7 +13,8 @@ export async function layout(input: LayoutInput, measure: Measure): Promise<Layo
 }
 
 export function fitLayout(core: EditorCoreExports, input: LayoutInput, measure: Measure): LayoutResult {
-  const res = pageJson(core, PageJsonOp.LAYOUT, input, measure);
+  const res = pageJson(core, PageJsonOp.LAYOUT,
+    input.language === 'vi' ? { ...input, entries: withCompoundGaps(input.entries) } : input, measure);
   for (const [layerIndex, pos] of res.positions.entries()) {
     const region = input.entries[pos.index];
     const st = region.style;
