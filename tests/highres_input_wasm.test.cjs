@@ -6,7 +6,7 @@ const { runInThisContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cjs');
 
 const { highResInput, prepareHighResInput } = runInThisContext(`(() => {${bundleFrontend(`export * from './translation/highres-input.js';`)}; return frontend; })()`);
-const moduleBytes = readFileSync(join(__dirname, '../dist/assets/koharu-page.wasm'));
+const moduleBytes = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
 const core = new WebAssembly.Instance(new WebAssembly.Module(moduleBytes), { canvas: { measure: () => 0 } }).exports;
 
 function fixture(w, h, seed) {

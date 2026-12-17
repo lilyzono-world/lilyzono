@@ -24,11 +24,11 @@ pub fn postscript(family: &str) -> &str {
     if family == "Arial" {
         return "ArialMT";
     }
-    if family == "000 ObelixPro TB" {
-        return "000ObelixProTB";
-    }
     if family == "Comic Neue" {
         return "ComicNeue-Bold";
+    }
+    if family == "000 ObelixPro TB" {
+        return "000ObelixProTB";
     }
     if family == "Patrick Hand" {
         return "PatrickHand-Regular";

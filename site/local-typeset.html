@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f5f3ee" />
+  <title>Dịch và dàn chữ trên máy · Lilyzono</title>
+  <link rel="canonical" href="https://lilyzono.pages.dev/local-typeset.html" />
+  <meta name="description" content="Dịch và dàn chữ Manga ngay trên trình duyệt với xóa nền LaMa, OCR và xuất PNG/PSD." />
+  <meta property="og:title" content="Dịch và dàn chữ trên máy · Lilyzono" />
+  <meta property="og:description" content="Đọc manga Nhật, dịch và dàn chữ trực tiếp trên máy 100% trên trình duyệt." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://lilyzono.pages.dev/local-typeset.html" />
+  <meta property="og:image" content="https://lilyzono.pages.dev/assets/og-preview.png?v=e0686384" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://lilyzono.pages.dev/assets/og-preview.png?v=e0686384" />
+  <link rel="icon" type="image/png" href="assets/icon.png?v=e2ddcd77" />
+  <script src="assets/theme.js?v=db29cb35"></script>
+  <link rel="stylesheet" href="styles.css?v=a2a96852" />
+  <link rel="stylesheet" href="assets/local-typeset.css?v=4eefea65" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="./" class="brand" data-ga-button="standalone_home"><img src="assets/icon.png?v=e2ddcd77" width="34" height="34" alt="" />Lilyzono</a>
+      <div class="header-actions">
+        <a href="./#workspace" class="btn btn-secondary" data-ga-button="standalone_workspace">Về trình dàn chữ</a>
+        <button id="theme-toggle" class="btn btn-secondary theme-toggle" type="button" aria-label="Giao diện tối" aria-pressed="false" hidden data-ga-button="standalone_theme">
+          <span class="theme-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main class="container app-main local-typeset">
+    <div class="intro">
+      <div>
+        <h1>Dịch và dàn chữ trên máy</h1>
+        <p>Đọc manga Nhật, dịch và dàn chữ ngay trong trình duyệt.</p>
+      </div>
+    </div>
+    <form id="local-typeset-form" class="workspace-card input-section">
+      <fieldset id="local-typeset-settings">
+        <label>Xử lý SFX
+          <select id="local-typeset-sfx-mode">
+            <option value="keep" selected>Không xóa SFX · nhanh hơn</option>
+            <option value="remove">Xóa cả SFX · kỹ hơn</option>
+          </select>
+        </label>
+        <p class="field-note">Không xóa SFX: chỉ xử lý thoại, giữ nguyên chữ ngoài bóng.</p>
+        <label class="field">
+          <span class="field-label">Ảnh manga</span>
+          <input id="local-typeset-files" type="file" accept="image/png,image/jpeg,image/webp" multiple required data-ga-button="standalone_images">
+        </label>
+        <label class="field">
+          <span class="field-label">Model dịch trong trình duyệt</span>
+          <select id="local-typeset-model" data-ga-button="standalone_model">
+            <option value="index-translate-9b">Index-Translate 9B</option>
+            <option value="jvr-9-quality">JVR 9 Quality · Nhật → Việt (~6,7 GB)</option>
+            <option value="jvr-lite">JVR 7 Lite · Nhật → Việt (~4,2 GB)</option>
+            <option value="jvr">JVR 7 · Nhật → Việt (~15,8 GB)</option>
+            <option value="hy-mt3-vi">Hy-MT3 1.8B · Nhật → Việt (nhẹ ~1,4 GB)</option>
+            <option value="hy-mt3">Hy-MT3 · Nhật → English</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Dịch sang</span>
+          <select id="local-typeset-language">
+            <option value="vi" selected>Tiếng Việt</option>
+            <option value="en">Tiếng Anh</option>
+          </select>
+        </label>
+        <label class="field local-typeset-notes">
+          <span class="field-label">Xưng hô và thuật ngữ (tùy chọn)</span>
+          <textarea id="local-typeset-instructions" rows="2" maxlength="700" placeholder="凪 → Nagi"></textarea>
+        </label>
+      </fieldset>
+      <p id="local-typeset-model-note" class="field-note">Index-Translate 9B · Nhật → Việt / Anh. Lần đầu tải khoảng 5,8 GB và lưu trên thiết bị. Dịch ngay trong trình duyệt, không cần llama-server. Nên dùng máy có ít nhất 16 GB RAM.</p>
+      <p id="local-typeset-storage" class="field-note" role="status"></p>
+      <div class="workspace-actions">
+        <button id="local-typeset-run" class="btn btn-primary" type="submit" data-ga-button="standalone_run">Dịch và dàn chữ</button>
+        <button id="local-typeset-clear-models" class="btn btn-secondary" type="button" hidden data-ga-button="standalone_clear_cache">Xóa model đã lưu</button>
+      </div>
+      <details id="gai-bang-fonts" class="inline-details">
+        <summary data-ga-button="preset_fonts_toggle">Font Typeset Gái Băng</summary>
+        <label class="field">
+          <span class="field-label">Thêm font trên thiết bị</span>
+          <input type="file" accept=".ttf,.otf" multiple data-ga-button="choose_preset_fonts">
+        </label>
+        <p class="field-note">Lilyzono tự chọn font theo khung thoại. File font được lưu trong trình duyệt này.</p>
+        <p class="field-note" role="status"></p>
+      </details>
+      <p id="local-typeset-status" class="local-typeset-status" role="status" hidden></p>
+    </form>
+    <section id="local-typeset-results" aria-label="Trang đã dàn chữ" hidden></section>
+    <p class="field-note"><a href="disclaimer.html" target="_blank" rel="noopener" data-ga-button="standalone_disclaimer">Miễn trừ trách nhiệm</a></p>
+  </main>
+  <script type="module" src="assets/bundles/local-typeset-7LDSRJP7.js"></script>
+</body>
+</html>

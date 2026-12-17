@@ -108,7 +108,112 @@ export function redrawWindows(
   });
 }
 
+const CONTEXT = 64;
 const MIN_WINDOW = 160;
+
+function windowSide(span: number, available?: number, margin = span <= 96 ? 48 : CONTEXT): number {
+  const desired = Math.ceil((span + 2 * margin) / 32) * 32;
+  const ceiling =
+    available === undefined ? MODEL_SIDE : Math.min(MODEL_SIDE, Math.ceil(available / 32) * 32);
+  return Math.max(MIN_WINDOW, Math.min(ceiling, desired));
+}
+
+function positionedWindow(
+  box: PixelBox,
+  panel: PixelBox | null | undefined,
+  regions: RedrawPiece[],
+  width: number,
+  height: number,
+  margin?: number,
+): RedrawWindow {
+  const w = windowSide(box.right - box.left, panel ? panel.right - panel.left : undefined, margin);
+  const h = windowSide(box.bottom - box.top, panel ? panel.bottom - panel.top : undefined, margin);
+  const left = windowStart(box.left, box.right, w, width, panel?.left, panel?.right);
+  const top = windowStart(box.top, box.bottom, h, height, panel?.top, panel?.bottom);
+  return {
+    box: asPixelBox({ left, top, right: left + w, bottom: top + h }),
+    panel,
+    regions,
+  };
+}
+
+const BOX_EDGES = ['left', 'top', 'right', 'bottom'] as const;
+
+export function widerRedrawWindow(
+  window: RedrawWindow,
+  width: number,
+  height: number,
+): RedrawWindow | null {
+  const { panel, regions, box } = window;
+  const lettering = regions.map(region => region.box).reduce(merged);
+  const wider = positionedWindow(lettering, panel, regions, width, height, 112);
+  if (BOX_EDGES.every(edge => box[edge] === wider.box[edge])) return null;
+  return wider;
+}
+
+export function fullRedrawWindow(
+  { box, panel, regions }: RedrawWindow,
+  width: number,
+  height: number,
+): RedrawWindow | null {
+  const lettering = regions.map(region => region.box).reduce(merged);
+  const left = windowStart(lettering.left, lettering.right, MODEL_SIDE, width, panel?.left, panel?.right);
+  const top = windowStart(lettering.top, lettering.bottom, MODEL_SIDE, height, panel?.top, panel?.bottom);
+  const full = asPixelBox({ left, top, right: left + MODEL_SIDE, bottom: top + MODEL_SIDE });
+  return BOX_EDGES.every(edge => box[edge] === full[edge]) ? null : { box: full, panel, regions };
+}
+
+function windowCost(box: PixelBox): number {
+  return windowSide(box.right - box.left) * windowSide(box.bottom - box.top);
+}
+
+export function compactRedrawWindows(
+  regions: ReadonlyArray<RedrawRegionInput>,
+  width: number,
+  height: number,
+): RedrawWindow[] {
+  const groups: RedrawWindow[] = [];
+  for (const { box, drawMask, panel, index } of regions) {
+    for (let top = box.top; top < box.bottom; top += CORE_SIDE) {
+      for (let left = box.left; left < box.right; left += CORE_SIDE) {
+        const piece = asPixelBox({
+          left,
+          top,
+          right: Math.min(box.right, left + CORE_SIDE),
+          bottom: Math.min(box.bottom, top + CORE_SIDE),
+        });
+        groups.push({ box: piece, panel, regions: [{ box: piece, drawMask, index }] });
+      }
+    }
+  }
+  // Coalesce the pairs with the greatest reduction in inference pixels.
+  while (groups.length > 1) {
+    let saving = 0;
+    let selected: { a: number; b: number; box: PixelBox } | undefined;
+    for (let a = 0; a < groups.length; a++) {
+      for (let b = a + 1; b < groups.length; b++) {
+        const first = groups[a].box, second = groups[b].box;
+        if (!samePanel(groups[a].panel, groups[b].panel)) continue;
+        const box = merged(first, second);
+        if (box.right - box.left > CORE_SIDE || box.bottom - box.top > CORE_SIDE) continue;
+        const reduction = windowCost(first) + windowCost(second) - windowCost(box);
+        if (reduction > saving) {
+          saving = reduction;
+          selected = { a, b, box };
+        }
+      }
+    }
+    if (!selected) break;
+    const { a, b, box } = selected;
+    groups[a].box = box;
+    groups[a].regions.push(...groups[b].regions);
+    groups.splice(b, 1);
+  }
+  return groups.map(({ box, panel, regions: groupRegions }) =>
+    positionedWindow(box, panel, groupRegions, width, height),
+  );
+}
+
 const WIDE_MIN_WINDOW = 288;
 
 function widePositionedWindow(
@@ -200,4 +305,19 @@ export function wideContextRedrawWindows(
     pieces.splice(best.b, 1);
   }
   return pieces.map(item => item.window);
+}
+
+/** Give large lettering wider native context, then infer at model resolution.
+ * The output selection stays at native resolution; the expanded window is only context.
+ */
+export function contextualRedrawWindow(window: RedrawWindow, width: number, height: number): RedrawWindow {
+  const { panel, regions } = window;
+  const ink = regions.map(region => region.box).reduce(merged);
+  const side = Math.min(1024, Math.max(768,
+    Math.ceil(Math.max(ink.right - ink.left, ink.bottom - ink.top) * 2 / 32) * 32));
+  const w = Math.min(side, panel ? panel.right - panel.left : width);
+  const h = Math.min(side, panel ? panel.bottom - panel.top : height);
+  const left = windowStart(ink.left, ink.right, w, width, panel?.left, panel?.right);
+  const top = windowStart(ink.top, ink.bottom, h, height, panel?.top, panel?.bottom);
+  return { box: asPixelBox({ left, top, right: left + w, bottom: top + h }), panel, regions };
 }

@@ -1,3 +1,8 @@
+import { dilateAlphaBuffer } from './mask-editor.js';
+
+const lumaAt = (rgba: Uint8ClampedArray, idx4: number): number =>
+  0.299 * rgba[idx4] + 0.587 * rgba[idx4 + 1] + 0.114 * rgba[idx4 + 2];
+
 /**
  * Checks whether the unmasked neighborhood immediately surrounding a masked region
  * is a smooth color gradient or shaded background suitable for Telea Fast-Marching inpainting,
@@ -336,48 +341,214 @@ export function teleaInpaintRegion(
   return out;
 }
 
-export function dilateAlphaBuffer(
-  rgba: Uint8ClampedArray,
+/**
+ * Protects speech balloon outlines and panel borders from accidental user mask overhang:
+ * trims dark ink pixels sitting in the outer 3px rim of a mask whenever they connect directly
+ * to continuous unmasked dark border pixels outside the mask.
+ */
+export function guardMaskAgainstBorders(
+  pageRgba: Uint8ClampedArray,
+  maskRgba: Uint8ClampedArray,
   width: number,
   height: number,
-  radius: number,
 ): Uint8ClampedArray {
-  const r = Math.max(0, Math.min(12, Math.round(radius)));
-  if (r <= 0 || width <= 0 || height <= 0) return rgba.slice();
-  const horiz = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    for (let x = 0; x < width; x++) {
-      let maxA = 0;
-      const x0 = Math.max(0, x - r);
-      const x1 = Math.min(width - 1, x + r);
-      for (let kx = x0; kx <= x1; kx++) {
-        const a = rgba[(row + kx) * 4 + 3];
-        if (a > maxA) {
-          maxA = a;
-          if (maxA === 255) break;
+  const out = new Uint8ClampedArray(maskRgba);
+  const total = width * height;
+  if (total <= 0 || pageRgba.length < total * 4 || maskRgba.length < total * 4) return out;
+
+  const isDarkBorderOutside = (ux: number, uy: number): boolean => {
+    let darkCount = 0;
+    for (let dy = -2; dy <= 2; dy++) {
+      const yy = uy + dy;
+      if (yy < 0 || yy >= height) continue;
+      for (let dx = -2; dx <= 2; dx++) {
+        const xx = ux + dx;
+        if (xx < 0 || xx >= width) continue;
+        const n4 = (yy * width + xx) * 4;
+        if (maskRgba[n4 + 3] < 16 && lumaAt(pageRgba, n4) < 75) {
+          darkCount++;
+          if (darkCount >= 3) return true;
         }
       }
-      horiz[row + x] = maxA;
     }
-  }
-  const out = new Uint8ClampedArray(rgba.length);
-  out.set(rgba);
+    return false;
+  };
+
   for (let y = 0; y < height; y++) {
-    const y0 = Math.max(0, y - r);
-    const y1 = Math.min(height - 1, y + r);
-    const row = y * width;
     for (let x = 0; x < width; x++) {
-      let maxA = 0;
-      for (let ky = y0; ky <= y1; ky++) {
-        const a = horiz[ky * width + x];
-        if (a > maxA) {
-          maxA = a;
-          if (maxA === 255) break;
+      const i4 = (y * width + x) * 4;
+      if (maskRgba[i4 + 3] < 16) continue;
+      if (lumaAt(pageRgba, i4) >= 65) continue;
+
+      let inOuterRim = false;
+      for (let dy = -3; dy <= 3 && !inOuterRim; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) {
+          inOuterRim = true;
+          break;
+        }
+        for (let dx = -3; dx <= 3; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= width || maskRgba[(yy * width + xx) * 4 + 3] < 16) {
+            inOuterRim = true;
+            break;
+          }
         }
       }
-      out[(row + x) * 4 + 3] = maxA;
+      if (!inOuterRim) continue;
+
+      let connectedToBorder = false;
+      for (let dy = -3; dy <= 3 && !connectedToBorder; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        for (let dx = -3; dx <= 3; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= width) continue;
+          const n4 = (yy * width + xx) * 4;
+          if (maskRgba[n4 + 3] < 16 && lumaAt(pageRgba, n4) < 65 && isDarkBorderOutside(xx, yy)) {
+            connectedToBorder = true;
+            break;
+          }
+        }
+      }
+
+      if (connectedToBorder) {
+        out[i4 + 3] = 0;
+      }
     }
   }
+
   return out;
+}
+
+/**
+ * Starts from a uniform base dilation and selectively adds up to `maxExtra` pixels
+ * where high-contrast outlined or drop-shadowed typography leaves bright white halos (luma >= 215)
+ * or dark outlines (luma <= 70) clinging to a contrasting masked stroke core.
+ */
+export function computeAdaptiveMaskDilation(
+  pageRgba: Uint8ClampedArray,
+  maskRgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  baseRadius = 3,
+  maxExtra = 3,
+): Uint8ClampedArray {
+  let cur = dilateAlphaBuffer(maskRgba, width, height, baseRadius);
+  if (maxExtra <= 0 || pageRgba.length < width * height * 4) return cur;
+
+  for (let pass = 0; pass < maxExtra; pass++) {
+    const next = new Uint8ClampedArray(cur);
+    let grew = false;
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const idx = y * width + x;
+        const i4 = idx * 4;
+        if (cur[i4 + 3] >= 16) continue;
+
+        const lum = lumaAt(pageRgba, i4);
+        const isWhiteHalo = lum >= 215;
+        const isDarkHalo = lum <= 70;
+        if (!isWhiteHalo && !isDarkHalo) continue;
+
+        let adjMask = false;
+        for (const [dx, dy] of [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ]) {
+          const n4 = ((y + dy) * width + (x + dx)) * 4;
+          if (cur[n4 + 3] >= 16) {
+            adjMask = true;
+            break;
+          }
+        }
+        if (!adjMask) continue;
+
+        let adjContrastCore = false;
+        for (let dy = -3; dy <= 3 && !adjContrastCore; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= height) continue;
+          for (let dx = -3; dx <= 3; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= width) continue;
+            const n4 = (yy * width + xx) * 4;
+            if (cur[n4 + 3] < 16) continue;
+            const nLum = lumaAt(pageRgba, n4);
+            if ((isWhiteHalo && nLum <= 115) || (isDarkHalo && nLum >= 175)) {
+              adjContrastCore = true;
+              break;
+            }
+          }
+        }
+        if (!adjContrastCore) continue;
+
+        // Avoid growing dark pixels that look like straight outside panel borders
+        if (isDarkHalo) {
+          let darkOutside = 0;
+          for (let oy = -2; oy <= 2; oy++) {
+            const yy = y + oy;
+            if (yy < 0 || yy >= height) continue;
+            for (let ox = -2; ox <= 2; ox++) {
+              const xx = x + ox;
+              if (xx < 0 || xx >= width) continue;
+              const o4 = (yy * width + xx) * 4;
+              if (cur[o4 + 3] < 16 && lumaAt(pageRgba, o4) <= 70) darkOutside++;
+            }
+          }
+          if (darkOutside >= 5) continue;
+        }
+
+        next[i4] = 239;
+        next[i4 + 1] = 68;
+        next[i4 + 2] = 68;
+        next[i4 + 3] = 255;
+        grew = true;
+      }
+    }
+    cur = next;
+    if (!grew) break;
+  }
+
+  return cur;
+}
+
+/**
+ * Splits tall webtoon or high-DPI scan pages into overlapping vertical strips so UNet glyph
+ * segmentation retains crisp resolution on tiny text and furigana instead of downscaling to 1024px once.
+ */
+export function planVerticalUnetTiles(
+  width: number,
+  height: number,
+  maxSide = 1024,
+): Array<{ top: number; height: number }> {
+  if (width <= 0 || height <= 0) return [];
+  if (height <= width * 1.65 || height <= 1600) {
+    return [{ top: 0, height }];
+  }
+  const tileH = Math.min(height, Math.max(width, Math.max(maxSide, 1280)));
+  if (tileH >= height) return [{ top: 0, height }];
+
+  const overlap = 160;
+  const step = Math.max(256, tileH - overlap);
+  const tiles: Array<{ top: number; height: number }> = [];
+  let top = 0;
+
+  while (tiles.length < 6) {
+    if (top + tileH >= height) {
+      tiles.push({ top: Math.max(0, height - tileH), height: Math.min(tileH, height) });
+      break;
+    }
+    tiles.push({ top, height: tileH });
+    top += step;
+  }
+
+  if (tiles.length === 6) {
+    const last = tiles[tiles.length - 1];
+    if (last.top + last.height < height) {
+      tiles[tiles.length - 1] = { top: Math.max(0, height - tileH), height: Math.min(tileH, height) };
+    }
+  }
+  return tiles;
 }

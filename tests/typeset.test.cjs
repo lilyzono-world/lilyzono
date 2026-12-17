@@ -5,8 +5,8 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cjs');
 
-const wasm = readFileSync(join(__dirname, '../dist/assets/koharu-page.wasm'));
-const bundle = bundleFrontend(`export { layout, loadLetteringFont, typeset } from './index.js';`);
+const wasm = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
+const bundle = bundleFrontend(`export { layout, loadLetteringFont, typeset } from './core/index.js';`);
 const room = { left: .1, top: .1, right: .55, bottom: .55 };
 const source = { left: .25, top: .22, right: .39, bottom: .4 };
 const dialogue = { kind: 'dialogue', ja: '', translation: 'Đợi tớ nhé!', source, room };

@@ -1,4 +1,5 @@
 import { onnxFields, type ProtoField } from './onnx-fields.js';
+/** The only LaMa graph the GPU worker will load, whatever a request says. */
 export const MODEL_URL = 'https://huggingface.co/mayocream/lama-manga-onnx/resolve/b55497aadbfcb9740e1ed16f008268d71b4f3f79/lama-manga.onnx';
 
 // Read only the input/output declarations in the pinned ONNX graph. The

@@ -2,8 +2,8 @@
 name = "lilyzono-page"
 version = "1.0.0"
 edition = "2024"
-publish = false
 license = "MIT"
+publish = false
 
 [lib]
 path = "lib.rs"
@@ -11,6 +11,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 hypher = { version = "0.1.8", default-features = false, features = ["english"] }
+lilyzono-script = { path = "../script-core" }
+zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+crc32fast = "1"
+lilyzono-psd = { path = "../psd" }
 serde_json = "1"
 image = { version = "0.25", default-features = false }
 

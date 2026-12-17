@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#e8eff8" />
+  <script src="assets/theme.js?v=blue-workspace"></script>
+  <title>Lilyzono – Đọc &amp; Dịch Manga · Manhwa · Manhua Trên Trình Duyệt</title>
+  <link rel="canonical" href="https://lilyzono.pages.dev/" />
+  <meta name="description" content="Đọc &amp; dịch Manga (Nhật), Manhwa (Hàn), Manhua (Trung) bằng Vision API hoặc OCR cục bộ 100% trên trình duyệt. Xóa nền LaMa, dàn chữ contour, xuất CBZ/PDF/PNG/PSD." />
+  <meta property="og:title" content="Lilyzono – Đọc &amp; Dịch Manga · Manhwa · Manhua Trên Trình Duyệt" />
+  <meta property="og:description" content="Đọc tệp truyện cá nhân, lưu tiến độ và ghi chú. Dịch và chỉnh sửa nội dung bạn có quyền sử dụng." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://lilyzono.pages.dev/" />
+  <meta property="og:site_name" content="Lilyzono" />
+  <meta property="og:image" content="https://lilyzono.pages.dev/assets/og-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Lilyzono – Đọc &amp; Dịch Manga, Manhwa, Manhua 100% trên trình duyệt" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Lilyzono – Đọc &amp; Dịch Manga · Manhwa · Manhua" />
+  <meta name="twitter:description" content="Dịch Manga/Manhwa/Manhua bằng Vision API, Google Dịch hoặc OCR cục bộ + xóa nền LaMa và dàn chữ Studio ngay trên trình duyệt." />
+  <meta name="twitter:image" content="https://lilyzono.pages.dev/assets/og-preview.png" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/app.min.css?v=bundle" />
+</head>
+<body class="studio" data-app-mode="read">
+  <header class="site-header">
+    <div class="header-inner">
+      <a id="brand-home" href="#top" class="brand" data-ga-button="brand_home">
+        <img src="assets/icon.png" alt="" width="30" height="30" />
+        <span>Lilyzono</span>
+      </a>
+      <nav class="desk-menus" id="desk-menus" data-edit-only aria-label="Lệnh Studio"></nav>
+      <span class="desk-document-title" id="desk-document-title" data-edit-only></span>
+      <div class="project-tools" data-edit-only aria-label="Tệp dự án">
+        <button type="button" id="open-project" class="btn btn-ghost" data-ga-button="open_project" data-i18n="header.openLzp">Mở LZP</button>
+        <input type="file" id="project-file" accept=".lzp" hidden />
+        <button type="button" id="open-layer-file" class="btn btn-ghost" data-ga-button="open_layer_file" data-i18n="header.openPsd">Mở PSD</button>
+        <input type="file" id="layer-file" accept=".psd,.psb,.png,.jpg,.jpeg,.webp,image/vnd.adobe.photoshop" hidden />
+      </div>
+      <div class="header-actions">
+        <button type="button" id="reader-mode-pill" class="reader-mode-pill" data-read-only title="Đổi cách dịch" data-i18n-title="header.modePillTitle" data-ga-button="reader_mode_pill">Google Dịch</button>
+        <button type="button" id="open-translator-config" class="btn btn-ghost translator-config-btn" aria-haspopup="dialog" aria-controls="translator-config-dialog" title="Cấu hình model dịch" data-i18n-title="header.configTitle" aria-label="Cấu hình model dịch" data-i18n-aria="header.configTitle" data-ga-button="translator_config_open">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span data-i18n="header.config">Cấu hình</span>
+        </button>
+        <a id="download-photoshop" class="btn btn-ghost photoshop-download" data-edit-only
+           title="Tải Lilyzono for Photoshop 1.1 (ZIP · Photoshop 2023 · Windows)"
+           data-i18n-title="header.photoshopTitle"
+           href="https://lilyzono.pages.dev/downloads/Lilyzono-for-Photoshop-1.1.zip" download data-ga-button="photoshop_download">Photoshop ↗</a>
+        <a id="join-discord" class="btn discord-link" href="https://discord.gg/H8TKBS5xdZ" target="_blank" rel="noopener noreferrer"
+           data-ga-button="join_discord" title="Tham gia Discord của Lilyzono" data-i18n-title="header.discord"
+           aria-label="Tham gia Discord của Lilyzono" data-i18n-aria="header.discord">
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+            <path fill-rule="evenodd" d="M20.3 4.4a20 20 0 0 0-4.9-1.5l-.6 1.3a18.4 18.4 0 0 0-5.6 0l-.6-1.3a20 20 0 0 0-4.9 1.5C.6 9 .1 13.5.5 17.9a20 20 0 0 0 6 3l1.3-2.1a13 13 0 0 1-2.1-1l.5-.4a14.3 14.3 0 0 0 11.6 0l.5.4a13 13 0 0 1-2.1 1l1.3 2.1a20 20 0 0 0 6-3c.5-5.2-.7-9.7-3.2-13.5ZM8.1 14.9a2.1 2.4 0 1 1 0-4.8 2.1 2.4 0 1 1 0 4.8Zm7.8 0a2.1 2.4 0 1 1 0-4.8 2.1 2.4 0 1 1 0 4.8Z"/>
+          </svg>
+          <span>Discord</span>
+        </a>
+        <a id="about-feedback" class="btn btn-ghost" href="https://github.com/lilyzono-rs/helloworld" target="_blank" rel="noopener noreferrer"
+           data-ga-button="about_feedback" title="Feedback trên GitHub" data-i18n-title="header.feedbackTitle"
+           aria-label="Feedback trên GitHub" data-i18n-aria="header.feedbackTitle">
+          <svg class="github-mark" aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+            <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+          </svg>
+          <span>Feedback</span>
+        </a>
+        <button type="button" id="open-guide" class="btn btn-ghost" data-ga-button="quick_guide_open" aria-haspopup="dialog" aria-controls="quick-guide" title="Hướng dẫn" data-i18n-title="header.quickGuide" aria-label="Hướng dẫn" data-i18n-aria="header.quickGuide">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 1v14"/></svg>
+          <span data-i18n="header.quickGuide">Hướng dẫn</span>
+        </button>
+        <button id="ui-lang-toggle" class="btn btn-ghost lang-toggle" type="button" aria-label="Switch interface to English" aria-pressed="false" title="Switch UI to English" data-ga-button="ui_lang_toggle">EN</button>
+        <button id="open-shortcuts" class="btn btn-ghost shortcuts-toggle" type="button" aria-label="Phím tắt Studio" title="Phím tắt (?)" data-ga-button="shortcuts_open" data-i18n-aria="header.shortcutsAria" data-i18n-title="header.shortcutsTitle">?</button>
+        <button id="theme-toggle" class="btn btn-ghost theme-toggle" type="button" aria-label="Giao diện tối" aria-pressed="false" hidden data-ga-button="theme_toggle" data-i18n-aria="header.themeAria">
+          <span class="theme-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="app-mode-tabs" role="tablist" aria-label="Chế độ sử dụng">
+        <button type="button" id="mode-read-tab" role="tab" aria-selected="true" aria-controls="reader-view" data-ga-button="mode_read" data-i18n="nav.read">Đọc</button>
+        <button type="button" id="mode-edit-tab" role="tab" aria-selected="false" aria-controls="workspace" tabindex="-1" data-ga-button="mode_edit" data-i18n="nav.edit">Chỉnh sửa</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="app-main">
+    <section id="reader-view" class="reader-view" role="tabpanel" aria-labelledby="mode-read-tab">
+      <!-- include: raw-picker -->
+      <!-- include: chapter-reader -->
+      <div id="reader-window-drop-overlay" class="reader-drop-overlay" hidden aria-hidden="true">
+        <div class="reader-drop-overlay-card">
+          <strong data-i18n="drop.overlayTitle">Thả tệp truyện để mở</strong>
+          <span data-i18n="drop.overlaySub">CBZ · ZIP · PDF · Thư mục · Ảnh</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="workspace" class="workspace-card" role="tabpanel" aria-labelledby="mode-edit-tab" aria-label="Không gian dàn chữ" hidden>
+      <form id="process-form" class="workbench">
+        <!-- include: page-dock -->
+
+        <!-- include: canvas -->
+
+        <aside class="inspector" aria-label="Bảng công cụ">
+          <div class="inspector-tabs" role="tablist" aria-label="Bảng công cụ">
+            <button type="button" id="dock-layers" role="tab" aria-selected="false" aria-controls="dock-layers-panel" tabindex="-1" data-ga-button="dock_layers" data-i18n="studio.tabLayers">Lớp</button>
+            <button type="button" id="dock-edit" role="tab" aria-selected="false" aria-controls="dock-edit-panel" tabindex="-1" hidden data-ga-button="dock_edit" data-i18n="studio.tabDialogue">Lời thoại</button>
+            <button type="button" id="dock-settings" role="tab" aria-selected="true" aria-controls="dock-settings-panel" data-ga-button="dock_settings" data-i18n="studio.tabAssistant">Trợ lý</button>
+            <button type="button" id="dock-raw" role="tab" aria-selected="false" aria-controls="raw-download-section" tabindex="-1" hidden data-ga-button="dock_raw" data-i18n="studio.tabRead">Đọc truyện</button>
+          </div>
+          <div class="inspector-body">
+            <section class="studio-layers" id="dock-layers-panel" role="tabpanel" aria-labelledby="dock-layers" tabindex="0" hidden></section>
+            <!-- include: translation-settings -->
+            <div class="inspector-edit" id="dock-edit-panel" role="tabpanel" aria-labelledby="dock-edit" hidden></div>
+          </div>
+        </aside>
+      </form>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <span data-i18n="footer.note">Lilyzono xử lý tệp cục bộ trên trình duyệt — không lưu trữ hay phân phối truyện bản quyền.</span>
+    <a href="disclaimer.html" data-ga-button="footer_disclaimer" data-i18n="footer.disclaimer">Miễn trừ trách nhiệm và bản quyền</a>
+  </footer>
+
+  <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-title">
+    <div class="shortcuts-head">
+      <h2 id="shortcuts-title" data-i18n="dialog.shortcutsTitle">Phím tắt Lilyzono</h2>
+      <button id="close-shortcuts" type="button" class="btn btn-ghost" aria-label="Đóng bảng phím tắt" data-ga-button="close_shortcuts">×</button>
+    </div>
+    <p class="shortcuts-group-title" data-i18n="dialog.shortcutsReaderGroup">Đọc truyện</p>
+    <dl class="shortcuts-list">
+      <div><dt><kbd>←</kbd> / <kbd>→</kbd> / <kbd>A</kbd> / <kbd>D</kbd></dt><dd>Chuyển trang ở chế độ 1 Trang / 2 Trang</dd></div>
+      <div><dt><kbd>O</kbd></dt><dd>Chuyển bản gốc / bản dịch</dd></div>
+      <div><dt><kbd>V</kbd> (giữ phím)</dt><dd>Soi nhanh bản gốc trong khi giữ phím</dd></div>
+      <div><dt><kbd>T</kbd></dt><dd>Đổi nền trang đọc (Tự động / Sáng / Giấy ấm / Tối dịu)</dd></div>
+      <div><dt><kbd>F</kbd></dt><dd>Bật / tắt toàn màn hình đọc</dd></div>
+      <div><dt><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></dt><dd>Độ rộng đọc Hẹp / Vừa / Rộng</dd></div>
+      <div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Chap trước / Chap sau</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Thoát toàn màn hình hoặc quay lại chọn chap</dd></div>
+    </dl>
+    <p class="shortcuts-group-title" data-i18n="dialog.shortcutsStudioGroup">Chỉnh sửa (Studio)</p>
+    <dl class="shortcuts-list">
+      <div><dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Chạy Dịch và dàn chữ</dd></div>
+      <div><dt><kbd>Space</kbd> + kéo chuột</dt><dd>Di chuyển (pan) vùng trang</dd></div>
+      <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Hoàn tác chỉnh sửa thoại / khung</dd></div>
+      <div><dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd></dt><dd>Làm lại thao tác vừa hoàn tác</dd></div>
+      <div><dt><kbd>[</kbd> / <kbd>PageUp</kbd></dt><dd>Trang trước</dd></div>
+      <div><dt><kbd>]</kbd> / <kbd>PageDown</kbd></dt><dd>Trang sau</dd></div>
+      <div><dt><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></dt><dd>Phóng to, thu nhỏ, đặt lại 100%</dd></div>
+      <div><dt><kbd>O</kbd></dt><dd>Bật / tắt xem ảnh gốc</dd></div>
+      <div><dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd data-i18n="dialog.shortcutViewLayers">Đổi màn hiển thị: Thành phẩm / Bản sạch / Bản gốc / So sánh / Lớp Mask</dd></div>
+      <div><dt><kbd>M</kbd> / <kbd>X</kbd> / <kbd>K</kbd></dt><dd data-i18n="dialog.shortcutMaskTools">Cọ tô Mask / Tẩy Mask / Kéo khung Mask (giữ Shift nối thẳng)</dd></div>
+      <div><dt><kbd>,</kbd> / <kbd>.</kbd></dt><dd data-i18n="dialog.shortcutBrushSize">Giảm / tăng cỡ cọ nhanh (hoặc Shift + lăn chuột)</dd></div>
+      <div><dt><kbd>H</kbd></dt><dd data-i18n="dialog.shortcutToggleBoxes">Hiện / ẩn lớp khung thoại trên ảnh</dd></div>
+      <div><dt><kbd>Double-click</kbd> / <kbd>Enter</kbd></dt><dd data-i18n="dialog.shortcutInlineEdit">Sửa lời thoại trực tiếp ngay trên bóng chữ</dd></div>
+      <div><dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd data-i18n="dialog.shortcutNudgeBox">Nhích vị trí khung thoại (giữ Shift để đi 10px)</dd></div>
+      <div><dt><kbd>Tab</kbd></dt><dd data-i18n="dialog.shortcutCycleBox">Chuyển qua lại các vùng thoại trên trang</dd></div>
+      <div><dt><kbd>R</kbd> / <kbd>B</kbd> / <kbd>E</kbd> / <kbd>S</kbd></dt><dd data-i18n="dialog.shortcutCanvasTools">Công cụ khung chữ / bút che / tẩy che / Clone Stamp</dd></div>
+      <div><dt><kbd>Alt + Click</kbd> / <kbd>Shift + Click</kbd></dt><dd data-i18n="dialog.shortcutPaintPro">Hút màu / Vẽ đường thẳng bằng cọ</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Thoát công cụ đang chọn</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd>Mở / đóng bảng phím tắt này</dd></div>
+    </dl>
+  </dialog>
+
+  <dialog id="translator-config-dialog" class="shortcuts-dialog translator-config-dialog" aria-labelledby="translator-config-title">
+    <div class="shortcuts-head">
+      <h2 id="translator-config-title" data-i18n="dialog.translatorConfigTitle">Cấu hình model dịch</h2>
+      <button id="close-translator-config" type="button" class="btn btn-ghost btn-sm" aria-label="Đóng" data-i18n-aria="dialog.close" data-i18n="dialog.close" data-ga-button="translator_config_close">Đóng</button>
+    </div>
+    <div id="translator-config-slot" class="translator-config-slot"></div>
+  </dialog>
+
+  <div id="lilyzono-toast" class="lilyzono-toast" role="status" aria-live="polite" hidden></div>
+  <div id="app-update-banner" class="app-update-banner" role="status" aria-live="polite" hidden>
+    <span data-i18n="app.updateReady">Đã có bản cập nhật mới của Lilyzono.</span>
+    <div class="app-update-actions">
+      <button type="button" id="app-update-reload" class="btn btn-primary btn-sm" data-ga-button="app_update_reload" data-i18n="app.updateReload">Tải lại</button>
+      <button type="button" id="app-update-dismiss" class="btn btn-ghost btn-sm" data-ga-button="app_update_dismiss" data-i18n="app.updateLater">Để sau</button>
+    </div>
+  </div>
+
+  <!-- include: chapter-scan -->
+  <!-- include: layer-editor -->
+
+  <script type="module" src="assets/lilyzono.js?v=jvr-7"></script>
+</body>
+</html>

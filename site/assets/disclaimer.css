@@ -1,0 +1,30 @@
+.disclosure {
+  max-width: 45rem;
+  padding-block: clamp(2rem, 7vw, 5rem);
+  font-size: .94rem;
+  line-height: 1.65;
+}
+.disclosure h1 {
+  margin-bottom: 1.5rem;
+  font: 800 clamp(1.85rem, 5vw, 2.65rem)/1.15 var(--display);
+}
+.disclosure h2 {
+  margin-bottom: .45rem;
+  font: 700 1.18rem/1.3 var(--display);
+}
+.disclosure p + p { margin-top: .85rem; }
+.disclosure > p + section { margin-top: 2rem; }
+.disclosure > footer { color: var(--muted); font-size: .87rem; }
+.disclosure h1, .disclosure h2 { text-wrap: balance; }
+.disclosure { overflow-wrap: anywhere; }
+.disclosure section + section, .disclosure > footer {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+.disclosure a { color: var(--accent); text-underline-offset: .17em; }
+@media (max-width: 420px) {
+  .site-header .header-inner { gap: 8px; flex-wrap: wrap; padding-block: 8px; }
+  .site-header .brand { font-size: 1.2rem; gap: 6px; }
+  .site-header .header-actions .btn-secondary { padding-inline: 9px; }
+}

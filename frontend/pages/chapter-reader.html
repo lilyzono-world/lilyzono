@@ -1,0 +1,142 @@
+<section id="chapter-reader" class="chapter-reader output-section" aria-labelledby="chapter-reader-heading" hidden>
+  <div class="reader-progress-track" aria-hidden="true">
+    <div id="chapter-reader-progress" class="reader-progress-fill"></div>
+  </div>
+  <button id="chapter-reader-edge" type="button" aria-controls="chapter-reader-bar" data-ga-button="reader_show_tools" aria-label="Hiện thanh công cụ" data-i18n-aria="reader.showTools"></button>
+  <div id="chapter-reader-bar" class="chapter-reader-bar">
+    <div class="chapter-reader-heading">
+      <div class="chapter-reader-title-row">
+        <button id="chapter-reader-back" type="button" class="btn btn-ghost" data-ga-button="reader_choose_chapter" data-i18n="reader.back">← Chap</button>
+        <h2 id="chapter-reader-heading" tabindex="-1"></h2>
+        <div class="chapter-nav-group">
+          <button id="chapter-reader-prev-chap" type="button" class="btn btn-ghost" hidden data-ga-button="reader_prev_chap" data-i18n="reader.prevChap">‹ Trước</button>
+          <button id="chapter-reader-next-chap" type="button" class="btn btn-ghost" hidden data-ga-button="reader_next_chap" data-i18n="reader.nextChap">Sau ›</button>
+        </div>
+        <button id="chapter-reader-translate-page" type="button" class="btn btn-primary btn-sm" data-ga-button="reader_translate_page">Dịch trang này</button>
+        <button id="chapter-reader-mobile-controls" type="button" class="btn btn-ghost reader-mobile-controls-btn" aria-expanded="false" aria-controls="chapter-reader-controls" data-ga-button="reader_mobile_menu" data-i18n="reader.controlsToggle">Điều chỉnh</button>
+      </div>
+      <p id="chapter-reader-status" class="raw-status" role="status"></p>
+    </div>
+    <div id="chapter-reader-controls" class="chapter-reader-controls">
+      <div class="reader-controls-sheet-head">
+        <strong data-i18n="reader.controlsTitle">Điều chỉnh hiển thị</strong>
+        <button id="chapter-reader-controls-close" type="button" class="btn btn-ghost btn-sm" aria-label="Đóng bảng điều chỉnh" data-ga-button="reader_menu_close" data-i18n="official.close">Đóng</button>
+      </div>
+      <div id="chapter-reader-smart" class="reader-smart-tools" role="group" aria-label="Dịch khi đọc">
+        <label class="reader-smart-provider">
+          <span data-i18n="reader.processingModel">Model xử lý ảnh</span>
+          <select id="chapter-reader-cleanup-strategy" data-ga-button="reader_cleanup_model"></select>
+        </label>
+        <label class="reader-smart-provider">
+          <span data-i18n="reader.translationModel">Model dịch</span>
+          <select id="chapter-reader-provider" data-ga-button="reader_model">
+            <option value="file" disabled hidden data-i18n="studio.tabFile">Chọn Model xử lý ảnh</option>
+            <option value="free" data-i18n="local.provFreeTitle">Google Dịch</option>
+            <option value="api">API Key</option>
+            <option value="index-translate-9b">Index-Translate 9B</option>
+            <option value="hy-mt3-vi">Hy-MT3 1.8B · JA → VI</option>
+            <option value="hy-mt3">Hy-MT3 · JA → EN</option>
+            <option value="jvr-9-quality">JVR 9 Quality · JA → VI (~6,7 GB)</option>
+            <option value="jvr-lite">JVR 7 Lite · JA → VI (~4,2 GB)</option>
+            <option value="jvr">JVR 7 · JA → VI (~15,8 GB)</option>
+          </select>
+        </label>
+        <select id="chapter-reader-api-model" aria-label="Model API" data-i18n-aria="reader.apiModel" data-ga-button="reader_chapter_api_model" hidden></select>
+        <button id="chapter-reader-config-btn" type="button" class="btn btn-ghost btn-sm" aria-haspopup="dialog" aria-controls="translator-config-dialog" title="Cấu hình model dịch" data-i18n-title="header.configTitle" data-i18n="header.config" data-ga-button="reader_chapter_config">Cấu hình</button>
+        <label class="reader-smart-ahead" id="chapter-reader-ahead">
+          <span id="chapter-reader-ahead-label">Tự dịch trước</span>
+          <select id="chapter-reader-lookahead" data-ga-button="reader_lookahead">
+            <option id="chapter-reader-ahead-off" value="0" selected>Tắt</option>
+            <option id="chapter-reader-ahead-two" value="2">2 trang</option>
+            <option id="chapter-reader-ahead-three" value="3">3 trang</option>
+          </select>
+        </label>
+        <button id="chapter-reader-translate-all" type="button" class="btn btn-ghost btn-sm" data-ga-button="reader_translate_all">Dịch cả chương</button>
+      </div>
+      <label class="field reader-jump-field">
+        <span class="field-label visually-hidden">Đến trang</span>
+        <select id="chapter-reader-jump" aria-label="Nhảy tới trang"></select>
+      </label>
+      <button id="chapter-reader-version" type="button" class="btn btn-secondary" hidden title="Chuyển bản gốc / bản dịch (Phím O)" data-ga-button="chapter_reader_version" data-i18n="reader.viewOriginal">Bản gốc</button>
+      <button id="chapter-reader-compare" type="button" class="btn btn-ghost" hidden aria-pressed="false" data-ga-button="reader_compare">So sánh</button>
+      <button id="chapter-reader-fit" type="button" class="btn btn-ghost" title="Alt + lăn chuột để thu phóng trang" data-ga-button="chapter_reader_fit" data-i18n="reader.fit">Vừa</button>
+      <button id="chapter-reader-fullscreen" type="button" class="btn btn-ghost" aria-pressed="false" title="Toàn màn hình (Phím F)" data-ga-button="reader_fullscreen" data-i18n="reader.fullscreen">Toàn màn hình</button>
+      <button id="chapter-reader-retry" type="button" class="btn btn-primary" hidden data-ga-button="chapter_reader_retry" data-i18n="reader.retry">Dịch tiếp</button>
+      <button id="chapter-reader-pause" type="button" class="btn btn-secondary" hidden data-ga-button="reader_pause" data-i18n="reader.pause">Tạm dừng</button>
+      <button id="chapter-reader-skip" type="button" class="btn btn-ghost" hidden data-ga-button="reader_skip_page" data-i18n="reader.skipPage">Bỏ qua trang lỗi</button>
+      <button id="chapter-reader-open-edit" type="button" class="btn btn-ghost" data-ga-button="reader_open_edit" data-i18n="reader.openStudio">Studio</button>
+      <button id="chapter-reader-advanced-toggle" type="button" class="btn btn-ghost" aria-controls="chapter-reader-advanced" aria-expanded="false" data-ga-button="reader_advanced">Nâng cao</button>
+      <div id="chapter-reader-advanced" role="group" aria-labelledby="chapter-reader-advanced-toggle" hidden>
+        <div id="chapter-reader-layout-pills" class="reader-layout-pills" role="group" aria-label="Kiểu đọc">
+          <button id="chapter-reader-layout-auto" type="button" data-layout="auto" aria-pressed="false" data-ga-button="reader_layout_auto">Tự động</button>
+          <button type="button" data-layout="vertical" aria-pressed="true" data-ga-button="reader_layout_vertical" data-i18n="reader.layoutVertical">Dọc</button>
+          <button type="button" data-layout="horizontal-rtl" aria-pressed="false" data-ga-button="reader_layout_single" data-i18n="reader.layoutSingle">1 Trang</button>
+          <button type="button" data-layout="horizontal-ltr" aria-pressed="false" data-ga-button="reader_layout_ltr" data-i18n="reader.layoutLtr">1T (T→P)</button>
+          <button type="button" data-layout="spread-rtl" aria-pressed="false" data-ga-button="reader_layout_spread" data-i18n="reader.layoutSpread">2 Trang</button>
+        </div>
+        <div class="reader-layout-pills" role="group" aria-labelledby="reader-next-key-label">
+          <span class="field-label" id="reader-next-key-label" data-i18n="reader.nextKey">Sang trang sau · Chạm hoặc nhấn phím</span>
+          <button id="reader-next-right" type="button" data-ga-button="reader_next_right" aria-pressed="true" data-i18n="reader.nextRight">→ Phải (D)</button>
+          <button id="reader-next-left" type="button" data-ga-button="reader_next_left" aria-pressed="false" data-i18n="reader.nextLeft">← Trái (A)</button>
+        </div>
+        <details id="reader-preset-fonts">
+          <summary data-i18n="reader.fonts">Font chữ · Gái Băng</summary>
+          <p class="field-note" role="status"></p>
+          <label class="field">
+            <span class="field-label" data-i18n="studio.addFonts">Thêm font (.ttf, .otf, .woff2)</span>
+            <input type="file" accept=".ttf,.otf,.woff2" multiple data-ga-button="reader_import_fonts" />
+          </label>
+          <p class="field-note" data-i18n="reader.fontNote">Dùng chung với Chỉnh sửa, chỉ lưu trong trình duyệt này. Nạp WildWords2 TB Roman cho thoại thường.</p>
+        </details>
+        <div id="chapter-reader-width-pills" class="reader-layout-pills reader-width-pills" role="group" aria-label="Độ rộng trang đọc">
+          <button type="button" data-reader-width="narrow" aria-pressed="false" data-ga-button="reader_width_narrow" data-i18n="reader.widthNarrow">Hẹp</button>
+          <button type="button" data-reader-width="medium" aria-pressed="true" data-ga-button="reader_width_medium" data-i18n="reader.widthMedium">Vừa</button>
+          <button type="button" data-reader-width="wide" aria-pressed="false" data-ga-button="reader_width_wide" data-i18n="reader.widthWide">Rộng</button>
+        </div>
+        <div id="chapter-reader-surface-pills" class="reader-layout-pills reader-surface-pills" role="group" aria-label="Nền trang đọc">
+          <button type="button" data-reader-surface="auto" aria-pressed="true" data-ga-button="reader_surface" data-i18n="reader.surfaceAuto">Tự động</button>
+          <button type="button" data-reader-surface="light" aria-pressed="false" data-ga-button="reader_surface" data-i18n="reader.surfaceLight">Sáng</button>
+          <button type="button" data-reader-surface="sepia" aria-pressed="false" data-ga-button="reader_surface" data-i18n="reader.surfaceSepia">Ấm</button>
+          <button type="button" data-reader-surface="dark" aria-pressed="false" data-ga-button="reader_surface" data-i18n="reader.surfaceDark">Tối</button>
+        </div>
+        <label class="field visually-hidden">
+          <span class="field-label">Kiểu đọc</span>
+          <select id="chapter-reader-layout" data-ga-button="chapter_reader_layout">
+            <option id="chapter-reader-auto-option" value="auto">Tự động theo khổ ảnh</option>
+            <option value="vertical">Đọc dọc</option>
+            <option value="horizontal-rtl">Đọc ngang · Phải → trái (Manga)</option>
+            <option value="horizontal-ltr">Đọc ngang · Trái → phải</option>
+            <option value="spread-rtl">Đọc ngang · 2 trang (Manga)</option>
+          </select>
+        </label>
+        <button id="chapter-reader-peek" type="button" class="btn btn-ghost" hidden aria-pressed="false" title="Giữ nút này hoặc giữ phím V để soi bản gốc" data-ga-button="reader_peek_orig" data-i18n="reader.holdPeek">Soi (V)</button>
+        <button id="chapter-reader-export-cbz" type="button" class="btn btn-secondary" hidden title="Tải toàn bộ trang đã dịch thành tệp .cbz" data-ga-button="reader_export_cbz" data-i18n="reader.exportCbz">CBZ</button>
+        <button id="chapter-reader-export-pdf" type="button" class="btn btn-secondary" hidden title="Tải toàn bộ trang đã dịch thành tệp .pdf" data-ga-button="reader_export_pdf" data-i18n="reader.exportPdf">PDF</button>
+        <button id="chapter-reader-seamless" type="button" class="btn btn-ghost" aria-pressed="false" title="Đọc dọc liền mạch không khe hở (Webtoon/Manhwa)" data-ga-button="reader_seamless" data-i18n="reader.seamless">Liền mạch</button>
+        <button id="chapter-reader-crop" type="button" class="btn btn-ghost" aria-pressed="true" data-ga-button="reader_auto_crop">Tự cắt lề</button>
+        <button id="chapter-reader-rename" type="button" class="btn btn-ghost" hidden data-ga-button="reader_rename_scan" data-i18n="scan.rename">Đổi tên</button>
+        <div id="chapter-reader-extras"></div>
+        <p id="chapter-reader-edit-hint">Nhấp đúp vào lời thoại đã dịch để sửa ngay trên trang.</p>
+      </div>
+    </div>
+  </div>
+  <div id="chapter-reader-sheet-backdrop" class="reader-sheet-backdrop" hidden></div>
+  <div id="chapter-reader-end" class="reader-peek-badge" role="status" hidden></div>
+  <div id="chapter-reader-peek-badge" class="reader-peek-badge" role="status" hidden data-i18n="reader.peekBadge">Đang soi bản gốc</div>
+  <div id="chapter-reader-live-pill" class="reader-live-pill" role="status" hidden></div>
+  <div id="chapter-reader-pages" class="chapter-reader-pages"></div>
+  <div id="chapter-reader-end-nav" class="chapter-reader-end-nav" hidden>
+    <button id="chapter-end-prev" type="button" class="btn btn-secondary" data-ga-button="reader_end_prev" data-i18n="reader.prevChapLong">‹ Chương trước</button>
+    <button id="chapter-end-next" type="button" class="btn btn-primary" data-ga-button="reader_end_next" data-i18n="reader.nextChapLong">Chương tiếp theo ›</button>
+  </div>
+  <div id="chapter-reader-nav" class="chapter-reader-nav" hidden>
+    <button id="chapter-reader-prev" type="button" class="btn btn-secondary" data-ga-button="chapter_reader_prev" data-i18n="reader.prevPage">← Trang trước</button>
+    <span id="chapter-reader-counter" class="chapter-reader-counter" role="status"></span>
+    <button id="chapter-reader-next" type="button" class="btn btn-secondary" data-ga-button="chapter_reader_next" data-i18n="reader.nextPage">Trang sau →</button>
+  </div>
+  <div id="chapter-reader-scrubber" class="reader-scrubber" hidden>
+    <span id="chapter-reader-scrub-label" class="reader-scrub-label">Trang 1 / 1</span>
+    <input id="chapter-reader-range" class="reader-scrub-range" type="range" min="1" max="1" value="1" aria-label="Thanh kéo chọn trang" data-ga-button="reader_scrub" />
+    <span id="chapter-reader-scrub-pct" class="reader-scrub-pct">100%</span>
+  </div>
+</section>

@@ -1,0 +1,111 @@
+/* Personal library additions. Keep the original directory and backup controls. */
+#official-library-section,
+#official-library-section .official-library-controls,
+#official-library-section .official-library-card {
+  min-inline-size: 0;
+}
+
+.library-shelves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.library-shelves .library-shelf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  min-inline-size: 0;
+  text-align: start;
+}
+
+.library-shelf[aria-pressed="true"],
+.library-favorite[aria-pressed="true"] {
+  color: var(--accent-on);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.library-shelf-count {
+  font-variant-numeric: tabular-nums;
+  font-size: .75rem;
+  opacity: .85;
+}
+
+.library-card {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.library-card .official-manga-meta,
+.library-card .official-card-actions {
+  overflow-wrap: anywhere;
+}
+
+.library-card .official-card-actions .btn {
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+.library-card .library-note-input,
+.library-card .library-source-select,
+.library-card .library-status {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.library-card-preferences {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.library-status-label {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  color: var(--muted);
+  font-size: .75rem;
+}
+
+.library-card .library-status,
+.library-favorite {
+  min-block-size: 36px;
+}
+
+.library-favorite {
+  white-space: normal;
+}
+
+.library-card-progress {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: .78rem;
+  overflow-wrap: anywhere;
+}
+
+.library-card-progress p { margin: 0; }
+.library-card-progress strong { color: var(--ink); }
+.library-no-matches { grid-column: 1 / -1; }
+
+.library-shelves .btn:focus-visible,
+.library-card :is(.btn, select, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  #official-library-section .official-library-grid { grid-template-columns: minmax(0, 1fr); }
+  .library-shelves .library-shelf,
+  .library-card .library-status,
+  .library-card .library-favorite,
+  .library-card .official-card-actions .btn { min-block-size: 44px; }
+  #reader-insights-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #reader-insights-metrics .reader-insight-stat { overflow-wrap: anywhere; }
+}

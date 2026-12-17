@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cjs');
-const bytes = readFileSync(process.env.LETTERING_WASM || join(__dirname, '../dist/assets/koharu-page.wasm'));
+const bytes = readFileSync(process.env.LETTERING_WASM || join(__dirname, '../dist/site/assets/koharu-page.wasm'));
 const decoder = new TextDecoder();
 const measure = (text, size) => Array.from(text).reduce((sum, char) => sum + (char === ' ' ? .3 : .55) * size, 0);
 const box = (left, top, right, bottom) => ({ left, top, right, bottom });

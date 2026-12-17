@@ -2,7 +2,7 @@
 //! 3fb220a6c3e265e765d95dfd14d155b0a2f23779 (MIT).
 //! measure.rs glyph_mask/block/ink/crop retained; the single-tile Leptonica
 //! Otsu call is implemented for WASM with the same 0.1 score-valley rule.
-//! See docs/licenses/koharu-mit.txt and docs/licenses/leptonica.txt.
+//! See site/licenses/koharu-mit.txt and site/licenses/leptonica.txt.
 use crate::highres_morphology::{Connectivity, Norm, close, connected_components, dilate};
 use image::{GrayImage, ImageBuffer, Luma, RgbImage, imageops};
 use std::cell::RefCell;

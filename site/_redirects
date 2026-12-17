@@ -1,0 +1,8 @@
+/notices /disclaimer 301
+/notices.html /disclaimer 301
+/notices/ /disclaimer 301
+/9router-nginx.txt /vps-nginx.txt 301
+# Release packages are attached to GitHub Releases instead of being committed.
+/downloads/Lilyzono-for-Photoshop-1.1.zip https://github.com/lilyzono-world/lilyzono/releases/download/photoshop-v1.1/Lilyzono-for-Photoshop-1.1.zip 302
+/downloads/Lilyzono-Native-Windows.zip https://github.com/lilyzono-world/lilyzono/releases/download/native-v1.0.0/Lilyzono-Native-Windows.zip 302
+/downloads/Lilyzono-Native-Windows.zip.sha256 https://github.com/lilyzono-world/lilyzono/releases/download/native-v1.0.0/Lilyzono-Native-Windows.zip.sha256 302

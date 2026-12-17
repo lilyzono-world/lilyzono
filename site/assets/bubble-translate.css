@@ -1,0 +1,66 @@
+#chapter-reader[data-bubble-selecting] .chapter-page-view > img[src^="blob:"]:not([hidden]) {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+.reader-bubble-selection {
+  position: fixed;
+  z-index: 24;
+  pointer-events: none;
+  outline: 2px solid #168df2;
+  box-shadow: 0 0 0 3px #fff;
+  background: rgb(22 141 242 / 10%);
+}
+
+.reader-bubble-overlay {
+  position: fixed;
+  z-index: 39;
+  inset-block-start: calc(max(3.5rem, env(safe-area-inset-top)) + .5rem);
+  inset-inline-end: max(.6rem, env(safe-area-inset-right));
+  width: min(23rem, calc(100% - 1.2rem));
+  max-height: 52dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .7rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: .75rem;
+  box-shadow: 0 10px 32px rgb(0 0 0 / 24%);
+  font-size: .875rem;
+}
+
+.reader-bubble-overlay[hidden],
+.reader-bubble-overlay [hidden],
+.reader-bubble-selection[hidden] { display: none; }
+
+.reader-bubble-heading,
+.reader-bubble-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4rem;
+}
+
+.reader-bubble-heading h3 { margin: 0; font-size: 1rem; }
+.reader-bubble-overlay p { margin: .4rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.reader-bubble-overlay .btn { min-height: 40px; }
+.reader-bubble-text { padding: .35rem .55rem; border-inline-start: 2px solid var(--accent); }
+.reader-bubble-text p { margin-block: .2rem; }
+.reader-bubble-actions { justify-content: flex-start; margin-block-start: .35rem; }
+
+/* In selection mode the hint itself doesn't intercept taps on the scan. */
+.reader-bubble-overlay[data-state="select"] { pointer-events: none; }
+.reader-bubble-overlay[data-state="select"] button { pointer-events: auto; }
+
+@media (max-width: 760px) {
+  .reader-bubble-overlay {
+    inset-block-start: calc(2.75rem + env(safe-area-inset-top));
+    max-height: 45dvh;
+  }
+}

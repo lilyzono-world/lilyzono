@@ -25,6 +25,7 @@ export function canOpenSfxRoom(entry: DialogueEntry): boolean {
 export function openSfxRooms(
   core: EditorCoreExports,
   artwork: HTMLCanvasElement,
+  cleanup: CanvasImageSource,
   entries: ReadonlyArray<DialogueEntry>,
   { positions, overflow }: LayoutResult,
   scale = 1,
@@ -78,6 +79,7 @@ export function openSfxRooms(
     probe.width = laneWidth;
     probe.height = laneHeight;
     context.drawImage(artwork, left, top, laneWidth, laneHeight, 0, 0, laneWidth, laneHeight);
+    context.drawImage(cleanup, left, top, laneWidth, laneHeight, 0, 0, laneWidth, laneHeight);
     for (const taken of occupied) {
       if (
         taken.index === index ||

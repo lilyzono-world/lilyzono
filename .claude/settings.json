@@ -5,7 +5,9 @@
       "Read(./target/**)",
       "Read(./crates/wasm-editor/target/**)",
       "Read(./desktop/target/**)",
+      "Read(./native/target/**)",
       "Read(./dist/**)",
+      "Read(./build/**)",
       "Read(./package-lock.json)"
     ]
   }

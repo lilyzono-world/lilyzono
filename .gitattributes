@@ -1,1 +1,3 @@
 * text=auto eol=lf
+*.bat text eol=crlf
+deploy/vercel/*.sh text eol=lf

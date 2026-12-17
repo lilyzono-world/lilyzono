@@ -21,7 +21,7 @@ const version = env.versions.web, file = 'ort-wasm-simd-threaded.asyncify';
 env.wasm.numThreads = visionThreads;
 env.webgpu.powerPreference = 'high-performance';
 env.wasm.wasmPaths = { mjs: new URL(`/assets/${file}.mjs?v=${version}`, worker.location.origin).href,
-  wasm: new URL(`/assets/${file}.wasm?v=${version}`, worker.location.origin).href };
+  wasm: `https://cdn.jsdelivr.net/npm/onnxruntime-web@${version}/dist/${file}.wasm` };
 const progress = (message: string) => worker.postMessage({ progress: message });
 
 let model: InferenceSession | undefined;

@@ -1,0 +1,92 @@
+.page-dock > #studio-batch-open {
+  align-self: flex-start;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: .78rem;
+}
+
+#studio-batch-dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(86dvh, 760px);
+  box-sizing: border-box;
+  margin: auto;
+  padding: clamp(12px, 3vw, 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 12px 42px #06152b48;
+}
+#studio-batch-dialog::backdrop { background: #06152b80; }
+#studio-batch-dialog header,
+#studio-batch-dialog .studio-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#studio-batch-dialog header { justify-content: space-between; }
+#studio-batch-dialog h2 { margin: 0; font: 700 1.25rem/1.2 var(--display); }
+#studio-batch-dialog p { margin: 8px 0; color: var(--muted); }
+#studio-batch-dialog #studio-batch-status { color: var(--ink); font-weight: 650; }
+#studio-batch-dialog #studio-batch-hint { font-size: .82rem; }
+#studio-batch-dialog .btn { min-height: 36px; }
+#studio-batch-dialog .studio-batch-field { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: .79rem; }
+#studio-batch-dialog .studio-batch-field select {
+  min-height: 36px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+#studio-batch-dialog #studio-batch-queue {
+  display: grid;
+  gap: 4px;
+  max-height: 32dvh;
+  margin: 12px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: decimal inside;
+  scrollbar-gutter: stable;
+}
+#studio-batch-dialog #studio-batch-queue li {
+  padding: 7px 10px;
+  min-width: 0;
+  border-radius: 6px;
+  background: var(--muted-surface);
+  overflow-wrap: anywhere;
+}
+#studio-batch-dialog #studio-batch-queue small { display: block; margin-top: 4px; color: var(--muted); }
+#studio-batch-dialog .studio-batch-badge {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 5px;
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font-size: .75rem;
+}
+#studio-batch-dialog [data-batch-state="running"] .studio-batch-badge { color: var(--ink); border-color: var(--accent); }
+#studio-batch-progress { width: 100%; margin-bottom: 8px; accent-color: var(--accent); }
+#studio-batch-dialog .studio-batch-exports {
+  margin-top: 14px;
+  padding-top: 12px;
+  align-items: end;
+  border-top: 1px solid var(--line);
+}
+#studio-batch-dialog .studio-batch-exports .studio-batch-field:first-child { flex: 1 1 150px; max-width: 100%; }
+#studio-batch-dialog [hidden] { display: none !important; }
+
+@media (min-width: 761px) {
+  .studio[data-app-mode="edit"] .page-dock > #studio-batch-open {
+    align-self: stretch;
+    margin: 0 2px 8px;
+    font-size: var(--desk-text, .78rem);
+  }
+}
+@media (max-width: 760px) {
+  .page-dock > #studio-batch-open { grid-column: 1 / -1; justify-self: start; }
+  #studio-batch-dialog { max-height: calc(100dvh - 24px); }
+  #studio-batch-dialog .btn, #studio-batch-dialog .studio-batch-field select { min-height: 42px; }
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "include": [
+    "/api/official/*",
+    "/api/raw/*",
+    "/downloads/Lilyzono-for-Photoshop-2023.zip",
+    "/app.js",
+    "/chapter-reader.js",
+    "/balloon-research.md",
+    "/step7-content-matching.md",
+    "/step7-meaning-review.md"
+  ],
+  "exclude": []
+}

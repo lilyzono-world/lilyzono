@@ -1,0 +1,12 @@
+[package]
+name = "lilyzono-psd"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+photocraft-psd = { git = "https://github.com/storytold/photocraft", rev = "d6b97e5b4b1d9a03c3ef9b904dd5de864f5e8aa8" }
+serde = { version = "1", features = ["derive"] }

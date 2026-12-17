@@ -1,0 +1,34 @@
+<aside class="page-dock" aria-labelledby="images-heading">
+  <header class="dock-heading">
+    <h2 id="images-heading" data-i18n="studio.pages">Trang</h2>
+    <span id="page-count" class="dock-count" aria-label="Số trang">0</span>
+    <button type="button" id="desk-add-pages" data-ga-button="desk_add_pages" class="desk-add-pages" aria-label="Thêm trang" data-i18n-aria="studio.addPages">+</button>
+  </header>
+  <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,.zip,.cbz,.pdf,.lzp,.psd,.psb" multiple hidden />
+  <button id="add-pages" type="button" class="btn btn-secondary" data-ga-button="add_pages"><span aria-hidden="true" class="add-mark">+</span><span id="add-pages-label" data-i18n="studio.addPages">Thêm ảnh</span></button>
+  <p id="page-empty" class="page-empty" data-i18n="studio.noPages">Chưa có trang.</p>
+  <div id="file-selection" class="file-selection" hidden>
+    <div class="file-selection-head">
+      <strong id="file-summary" aria-live="polite"></strong>
+      <button id="clear-files" type="button" class="text-button" data-ga-button="clear_files" data-i18n="studio.clearFiles">Bỏ tất cả</button>
+    </div>
+    <ol id="file-list" class="file-list" aria-label="Thứ tự trang"></ol>
+  </div>
+  <dialog id="clear-pages-dialog" class="clear-pages-dialog" aria-labelledby="clear-pages-heading">
+    <h2 id="clear-pages-heading" data-i18n="studio.clearPagesHeading">Bỏ toàn bộ ảnh?</h2>
+    <p data-i18n="studio.clearPagesDesc">Kết quả và chỉnh sửa của bộ ảnh đang mở sẽ bị xóa.</p>
+    <div class="workspace-actions">
+      <button id="cancel-clear-pages" type="button" class="btn btn-secondary" autofocus data-ga-button="cancel_clear_pages" data-i18n="studio.keepPages">Giữ ảnh</button>
+      <button id="confirm-clear-pages" type="button" class="btn btn-primary" data-ga-button="confirm_clear_pages" data-i18n="studio.confirmClearPages">Bỏ tất cả</button>
+    </div>
+  </dialog>
+  <dialog id="close-page-dialog" class="clear-pages-dialog" aria-labelledby="close-page-heading">
+    <h2 id="close-page-heading" data-i18n="studio.closePageHeading">Đóng trang này?</h2>
+    <p id="close-page-message"></p>
+    <div class="workspace-actions">
+      <button id="cancel-close-page" type="button" class="btn btn-secondary" autofocus data-ga-button="cancel_close_page" data-i18n="studio.keepPage">Giữ trang</button>
+      <button id="confirm-close-page" type="button" class="btn btn-primary" data-ga-button="confirm_close_page" data-i18n="studio.closePage">Đóng trang</button>
+    </div>
+  </dialog>
+  <div class="dock-footer"><span id="image-limit" data-i18n="studio.pageLimit">Tối đa 50 trang</span></div>
+</aside>

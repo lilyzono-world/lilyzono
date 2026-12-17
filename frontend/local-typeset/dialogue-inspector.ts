@@ -1,0 +1,1572 @@
+import { trackFeatureUse } from '../analytics.js';
+import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { QUICK_PRONOUN_PAIRS } from '../translation/pronoun-memory.js';
+import { hasBlockGeometry, identifyBlocks, sceneBlock } from './image-scene.js';
+import { maybeById } from '../types/dom.js';
+import {
+  asNormalizedBox,
+  type DialogueEntry,
+  type EntryStyle,
+  type FontRole,
+  type HistorySnapshot,
+  type HistoryState,
+  type NormalizedBox,
+  type PageHistory,
+  type PageState,
+  type TextShape,
+} from '../types/domain.js';
+import {
+  ensureExtraFontsLoaded,
+  listAvailableFonts,
+  MANGA_DIALOGUE_FONT,
+  MANGA_DIALOGUE_LEADING,
+  preparePresetFonts,
+  prepareVietnameseRoleFonts,
+} from './preset-fonts.js';
+
+const initialBox = asNormalizedBox({ left: 0.25, top: 0.4, right: 0.75, bottom: 0.6 });
+const labelDefs = {
+  font: ['dyn.inspector.styleFont', 'Font của vùng'],
+  size: ['dyn.inspector.styleSize', 'Cỡ chữ (px)'],
+  leading: ['dyn.inspector.styleLeading', 'Giãn dòng'],
+  fill: ['dyn.inspector.styleFill', 'Màu chữ'],
+  align: ['dyn.inspector.styleAlign', 'Căn chữ'],
+  stroke: ['dyn.inspector.styleStroke', 'Viền (px)'],
+  strokeFill: ['dyn.inspector.styleStrokeFill', 'Màu viền'],
+  bold: ['dyn.inspector.styleBold', 'Đậm'],
+  italic: ['dyn.inspector.styleItalic', 'Nghiêng'],
+  uppercase: ['dyn.inspector.styleUppercase', 'IN HOA'],
+  letterSpacing: ['dyn.inspector.styleLetterSpacing', 'Giãn chữ (px)'],
+  vertical: ['dyn.inspector.styleVertical', 'Chữ dọc'],
+  fillEnd: ['dyn.inspector.styleFillEnd', 'Màu chuyển sắc'],
+  curve: ['dyn.inspector.styleCurve', 'Uốn cong'],
+  rotate: ['dyn.inspector.styleRotate', 'Xoay (°)'],
+  shadow: ['dyn.inspector.styleShadow', 'Đổ bóng'],
+} as const;
+
+export type KoharuPresetId = 'dialogue' | 'manga' | 'manga-vi' | 'thought' | 'narration' | 'shout' | 'dark' | 'sfx';
+
+export interface KoharuStylePreset {
+  id: KoharuPresetId;
+  i18nKey: string;
+  viLabel: string;
+  fontRole: FontRole;
+  kind?: DialogueEntry['kind'];
+  style: EntryStyle;
+}
+
+function rgbToHex(value: unknown, fallback: string): string {
+  if (Array.isArray(value) && value.length >= 3) {
+    const hex = value
+      .slice(0, 3)
+      .map(n => Math.max(0, Math.min(255, Math.round(Number(n) || 0))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+}
+
+function hexToRgb(hex: string): [number, number, number] | undefined {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) return undefined;
+  return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+}
+
+export const KOHARU_STYLE_PRESETS: readonly KoharuStylePreset[] = [
+  {
+    id: 'dialogue',
+    i18nKey: 'dyn.inspector.presetDialogue',
+    viLabel: 'Thoại',
+    fontRole: 'normal',
+    style: {
+      font: MANGA_DIALOGUE_FONT,
+      leading: MANGA_DIALOGUE_LEADING,
+      bold: false,
+      italic: false,
+      uppercase: undefined,
+      fill: [0, 0, 0],
+      strokeFill: [255, 255, 255],
+      stroke: 0,
+      align: 'center',
+      shadow: false,
+      letterSpacing: 0,
+    },
+  },
+  {
+    id: 'manga',
+    i18nKey: 'dyn.inspector.presetManga',
+    viLabel: 'Thoại manga',
+    fontRole: 'normal',
+    style: {
+      font: MANGA_DIALOGUE_FONT,
+      leading: MANGA_DIALOGUE_LEADING,
+      align: 'center',
+      bold: false,
+      italic: false,
+      uppercase: undefined,
+      stroke: 0,
+      shadow: false,
+      letterSpacing: 0,
+      vertical: false,
+      curve: 0,
+      rotate: 0,
+    },
+  },
+  {
+    id: 'manga-vi',
+    i18nKey: 'dyn.inspector.presetMangaVi',
+    viLabel: 'Manga Việt',
+    fontRole: 'normal',
+    style: {
+      mangaVi: true, font: MANGA_DIALOGUE_FONT, leading: 1.31,
+      uppercase: true, bold: false, italic: false, align: 'center',
+      fill: [0, 0, 0], strokeFill: [255, 255, 255], stroke: 0,
+      vertical: false, shadow: false, letterSpacing: 0, curve: 0, rotate: 0, fillEnd: undefined,
+    },
+  },
+  {
+    id: 'thought',
+    i18nKey: 'dyn.inspector.presetThought',
+    viLabel: 'Suy nghĩ',
+    fontRole: 'thought',
+    style: {
+      font: 'Lora',
+      bold: false,
+      italic: true,
+      uppercase: false,
+      fill: [30, 41, 59],
+      strokeFill: [255, 255, 255],
+      stroke: 0,
+      align: 'center',
+      shadow: false,
+      letterSpacing: 0,
+    },
+  },
+  {
+    id: 'narration',
+    i18nKey: 'dyn.inspector.presetNarration',
+    viLabel: 'Tường thuật',
+    fontRole: 'square',
+    style: {
+      font: 'Be Vietnam Pro',
+      bold: false,
+      italic: false,
+      uppercase: false,
+      fill: [15, 23, 42],
+      strokeFill: [255, 255, 255],
+      stroke: 0,
+      align: 'left',
+      shadow: false,
+      letterSpacing: 0,
+    },
+  },
+  {
+    id: 'shout',
+    i18nKey: 'dyn.inspector.presetShout',
+    viLabel: 'Hét / Nhấn',
+    fontRole: 'sfx',
+    style: {
+      font: 'Bangers',
+      bold: true,
+      italic: false,
+      uppercase: true,
+      fill: [0, 0, 0],
+      strokeFill: [255, 255, 255],
+      stroke: 3,
+      align: 'center',
+      shadow: false,
+      letterSpacing: 0.5,
+    },
+  },
+  {
+    id: 'dark',
+    i18nKey: 'dyn.inspector.presetDark',
+    viLabel: 'Nền tối',
+    fontRole: 'normal',
+    style: {
+      font: 'Be Vietnam Pro',
+      bold: true,
+      italic: false,
+      uppercase: false,
+      fill: [255, 255, 255],
+      strokeFill: [0, 0, 0],
+      stroke: 3,
+      align: 'center',
+      shadow: true,
+      letterSpacing: 0,
+    },
+  },
+  {
+    id: 'sfx',
+    i18nKey: 'dyn.inspector.presetSfx',
+    viLabel: 'SFX',
+    fontRole: 'sfx',
+    kind: 'free_text',
+    style: {
+      font: 'Bangers',
+      bold: true,
+      italic: false,
+      uppercase: true,
+      fill: [220, 38, 38],
+      strokeFill: [255, 255, 255],
+      stroke: 4,
+      align: 'center',
+      shadow: true,
+      letterSpacing: 1,
+    },
+  },
+];
+
+export interface CustomStylePreset {
+  id: string;
+  name: string;
+  fontRole?: FontRole;
+  style: EntryStyle;
+}
+
+const CUSTOM_PRESETS_STORAGE_KEY = 'lilyzono.custom.presets';
+const MAX_CUSTOM_PRESETS = 12;
+
+export function loadCustomStylePresets(): CustomStylePreset[] {
+  try {
+    const raw = globalThis.localStorage?.getItem?.(CUSTOM_PRESETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is CustomStylePreset =>
+          Boolean(item && typeof item.id === 'string' && typeof item.name === 'string' && item.style && typeof item.style === 'object'),
+      )
+      .slice(0, MAX_CUSTOM_PRESETS);
+  } catch {
+    return [];
+  }
+}
+
+function writeCustomStylePresets(list: ReadonlyArray<CustomStylePreset>): CustomStylePreset[] {
+  const trimmed = list.slice(0, MAX_CUSTOM_PRESETS);
+  try {
+    globalThis.localStorage?.setItem?.(CUSTOM_PRESETS_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {}
+  return trimmed;
+}
+
+export function saveCustomStylePreset(
+  name: string,
+  style: EntryStyle,
+  fontRole?: FontRole,
+): CustomStylePreset[] {
+  const cleanName = name.trim().slice(0, 24);
+  if (!cleanName) return loadCustomStylePresets();
+  const existing = loadCustomStylePresets().filter(item => item.name.toLowerCase() !== cleanName.toLowerCase());
+  const nextItem: CustomStylePreset = {
+    id: `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    name: cleanName,
+    ...(fontRole ? { fontRole } : {}),
+    style: { ...style },
+  };
+  return writeCustomStylePresets([nextItem, ...existing]);
+}
+
+export function deleteCustomStylePreset(id: string): CustomStylePreset[] {
+  const next = loadCustomStylePresets().filter(item => item.id !== id);
+  return writeCustomStylePresets(next);
+}
+
+type StyleKey = keyof typeof labelDefs;
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function button(text: string, analyticsName: string): HTMLButtonElement {
+  const node = element('button', text);
+  node.dataset.gaButton = analyticsName;
+  node.type = 'button';
+  node.className = 'btn btn-secondary';
+  return node;
+}
+
+function field(label: string, control: HTMLElement): HTMLLabelElement {
+  const wrap = element('label');
+  wrap.className = 'field';
+  const caption = element('span', label);
+  caption.className = 'field-label';
+  wrap.append(caption, control);
+  return wrap;
+}
+
+export interface DialogueInspectorHandle {
+  wrapper: HTMLDivElement;
+  statusLine: HTMLParagraphElement;
+  choose(next: number, focus?: boolean, open?: boolean): void;
+  add(room: NormalizedBox, text?: string, unplacedIndex?: number): void;
+  duplicateSelected(): boolean;
+  action(name: 'remove' | 'undo' | 'redo'): boolean;
+  applyBatchStyle(style: EntryStyle, font: string): void;
+  replaceText(find: string, replaceWith: string, caseSensitive: boolean): number;
+  applyTranslations(translations: ReadonlyArray<string>, label?: string): void;
+  applySources(sources: ReadonlyArray<{ id: string; text: string }>): void;
+  setExternalHover(i: number): void;
+  setEntryTranslation(i: number, text: string): void;
+  nudgeSize(delta: number): void;
+  resetAutoSize(): void;
+  applyPreset(presetId: string): boolean;
+  toggleVisibility(i?: number): void;
+  retranslateSelected(): void;
+  readonly entries: DialogueEntry[];
+  readonly unplaced: string[];
+  readonly font: string;
+  readonly selected: number;
+  readonly history: PageHistory;
+  changeRoom(i: number, room: NormalizedBox): void;
+}
+
+export function createDialogueInspector(
+  page: PageState,
+  {
+    onChange,
+    onSelect,
+    notify,
+    onRetranslateEntry,
+    onHover,
+    onApplyChapterStyle,
+    onFindReplaceChapter,
+    onAutoContrast,
+    onAutoContrastPage,
+  }: {
+    onChange: () => void;
+    onSelect: (open: boolean) => void;
+    notify: (message: string, error?: boolean) => void;
+    onRetranslateEntry?: (entry: DialogueEntry, extraInstruction?: string) => Promise<string>;
+    onHover?: (index: number) => void;
+    onApplyChapterStyle?: (style: EntryStyle, font: string) => number;
+    onFindReplaceChapter?: (find: string, replaceWith: string, caseSensitive: boolean) => { pages: number; replacements: number };
+    onAutoContrast?: (entry: DialogueEntry) => Promise<{ dark: boolean; luma: number } | null>;
+    onAutoContrastPage?: () => Promise<Array<{ dark: boolean; luma: number }> | null>;
+  },
+): DialogueInspectorHandle {
+  let state: HistoryState = {
+    entries: page.entries,
+    unplaced: page.unplaced ?? [],
+    font: page.font || 'Arial',
+  };
+  let index = state.entries.length ? 0 : -1;
+  const past: HistorySnapshot[] = page.history?.past.slice() ?? [];
+  const future: HistorySnapshot[] = page.history?.future.slice() ?? [];
+  let revision = page.history?.current ?? t('dyn.inspector.initialRev', 'Bản ban đầu');
+  let lastEdit: { key: string; time: number } | undefined;
+  const wrapper = element('div');
+  wrapper.className = 'local-typeset-edits dialogue-inspector';
+  const toolbar = element('div');
+  toolbar.className = 'dialogue-actions';
+  const addButton = button(t('dyn.inspector.add', 'Thêm vùng chữ'), 'dialogue_add');
+  const undoButton = button(t('dyn.inspector.undo', 'Hoàn tác'), 'dialogue_undo');
+  const redoButton = button(t('dyn.inspector.redo', 'Làm lại'), 'dialogue_redo');
+  toolbar.append(addButton, undoButton, redoButton);
+  const list = element('ol');
+  list.className = 'dialogue-list';
+  list.setAttribute('aria-label', t('dyn.inspector.listAria', 'Lớp thoại'));
+  const details = element('section');
+  details.className = 'dialogue-properties';
+  const headRow = element('div');
+  headRow.className = 'dialogue-head-row';
+  const heading = element('h3');
+  const coordsBadge = element('small');
+  coordsBadge.className = 'dialogue-coords';
+  headRow.append(heading, coordsBadge);
+  const japanese = element('textarea');
+  japanese.rows = 2;
+  japanese.lang =
+    page.sourceLang === 'ko'
+      ? 'ko'
+      : page.sourceLang === 'zh'
+        ? 'zh'
+        : page.sourceLang === 'auto'
+          ? ''
+          : 'ja';
+  const sourceLabelKey: [string, string] =
+    page.sourceLang === 'ko'
+      ? ['dyn.inspector.srcKo', 'Chữ Hàn']
+      : page.sourceLang === 'zh'
+        ? ['dyn.inspector.srcZh', 'Chữ Trung']
+        : page.sourceLang === 'auto'
+          ? ['dyn.inspector.srcAuto', 'Chữ gốc']
+          : ['dyn.inspector.srcJa', 'Chữ Nhật'];
+  const sourceField = field(t(sourceLabelKey[0], sourceLabelKey[1]), japanese);
+  const translation = element('textarea');
+  translation.rows = 3;
+  translation.lang = page.language;
+  const translationField = field(t('dyn.inspector.translation', 'Bản dịch'), translation);
+  const retranslateBubble = onRetranslateEntry ? button(t('dyn.inspector.retranslate', 'Dịch lại'), 'dialogue_retranslate') : null;
+  const pronounSelect = onRetranslateEntry ? element('select') : null;
+  const retranslatePronounBtn = onRetranslateEntry
+    ? button(t('dyn.inspector.retranslatePronoun', 'Đổi xưng hô'), 'retranslate_pronoun')
+    : null;
+  if (pronounSelect && retranslatePronounBtn) {
+    pronounSelect.className = 'pronoun-quick-select';
+    pronounSelect.setAttribute('aria-label', 'Chọn cặp xưng hô dịch lại');
+    pronounSelect.append(...QUICK_PRONOUN_PAIRS.map(pair => new Option(pair, pair)));
+    retranslatePronounBtn.className = 'btn btn-ghost btn-sm';
+  }
+  const duplicateBtn = button(t('dyn.inspector.duplicate', 'Nhân bản'), 'dialogue_duplicate');
+  const visibility = button(t('dyn.inspector.hide', 'Ẩn chữ'), 'dialogue_visibility');
+  const remove = button(t('dyn.inspector.remove', 'Xóa vùng'), 'dialogue_remove');
+  const controls = element('div');
+  controls.className = 'dialogue-actions';
+  controls.append(...(retranslateBubble ? [retranslateBubble] : []), duplicateBtn, visibility, remove);
+  const pronounRetranslateRow = pronounSelect && retranslatePronounBtn ? element('div') : null;
+  if (pronounRetranslateRow && pronounSelect && retranslatePronounBtn) {
+    pronounRetranslateRow.className = 'pronoun-retranslate-row';
+    pronounRetranslateRow.append(pronounSelect, retranslatePronounBtn);
+  }
+
+  const typography = element('div');
+  typography.className = 'dialogue-typography';
+  const styleInputs = {} as Record<StyleKey, HTMLInputElement | HTMLSelectElement>;
+  const fontQuickSelect = element('select');
+  fontQuickSelect.className = 'font-quick-select';
+  fontQuickSelect.setAttribute('aria-label', 'Chọn nhanh font');
+  const categoryLabels: Record<'custom' | 'preset' | 'builtin', string> = {
+    custom: 'Đã nạp',
+    preset: 'Gái Băng',
+    builtin: 'Có sẵn',
+  };
+  const syncFontChoices = (): void => {
+    const fonts = listAvailableFonts();
+    const datalistId = 'lilyzono-font-datalist';
+    let datalist = maybeById<HTMLDataListElement>(datalistId);
+    if (!datalist && typeof document.body?.appendChild === 'function') {
+      datalist = element('datalist');
+      datalist.id = datalistId;
+      document.body.appendChild(datalist);
+    }
+    if (datalist) {
+      datalist.replaceChildren(
+        ...fonts.map(({ family }) => {
+          const opt = element('option');
+          opt.value = family;
+          return opt;
+        }),
+      );
+    }
+    const previous = styleInputs.font?.value.trim() ?? '';
+    fontQuickSelect.replaceChildren(
+      new Option(t('dyn.inspector.fontAutoPage', 'Theo trang (tự động)'), ''),
+      ...fonts.map(({ family, category }) => {
+        const opt = new Option(`${family} · ${categoryLabels[category]}`, family);
+        if (opt.style) opt.style.fontFamily = `"${family}", sans-serif`;
+        return opt;
+      }),
+    );
+    if (previous && fonts.some(item => item.family === previous)) {
+      fontQuickSelect.value = previous;
+    } else {
+      fontQuickSelect.value = '';
+    }
+  };
+  const stepSize = (delta: number): void => {
+    const current = state.entries[index];
+    if (!current) return;
+    const raw = current.style?.size;
+    const base = typeof raw === 'number' && Number.isFinite(raw) ? raw : 18;
+    const next = Math.min(300, Math.max(5, Math.round(base + delta)));
+    const inputEl = styleInputs.size as HTMLInputElement;
+    inputEl.value = String(next);
+    replace(
+      index,
+      { style: { ...current.style, size: next } },
+      { keepFields: true, merge: `${index}:size`, feature: 'typography_size' },
+    );
+  };
+  const resetAutoSize = (): void => {
+    const current = state.entries[index];
+    if (!current) return;
+    const inputEl = styleInputs.size as HTMLInputElement;
+    if (inputEl) inputEl.value = '';
+    const nextStyle: EntryStyle = { ...current.style };
+    delete nextStyle.size;
+    replace(index, { style: nextStyle }, { keepFields: true, label: 'Cỡ chữ tự động', feature: 'typography_size_auto' });
+  };
+  const presetStrip = element('div');
+  presetStrip.className = 'koharu-style-presets';
+  const presetButtons = new Map<KoharuPresetId, HTMLButtonElement>();
+  for (const preset of KOHARU_STYLE_PRESETS) {
+    const presetBtn = button(t(preset.i18nKey, preset.viLabel), 'preset_style');
+    presetBtn.className = 'btn btn-ghost btn-sm koharu-preset-btn';
+    presetBtn.dataset.preset = preset.id;
+    presetBtn.addEventListener('click', () => applyPreset(preset.id));
+    presetButtons.set(preset.id, presetBtn);
+    presetStrip.append(presetBtn);
+  }
+  const applyPreset = (presetId: string): boolean => {
+    const preset = KOHARU_STYLE_PRESETS.find(item => item.id === presetId);
+    const current = state.entries[index];
+    if (!preset || !current) return false;
+    ensureExtraFontsLoaded();
+    void prepareVietnameseRoleFonts().then(loaded => {
+      if (loaded.size && state.entries[index]) onChange();
+    });
+    const nextStyle: EntryStyle = { ...current.style, ...preset.style };
+    if (!preset.style.mangaVi) delete nextStyle.mangaVi;
+    replace(
+      index,
+      {
+        fontRole: preset.fontRole,
+        ...(preset.kind ? { kind: preset.kind } : {}),
+        style: nextStyle,
+      },
+      { label: `Mẫu ${t(preset.i18nKey, preset.viLabel)}`, feature: 'preset_style' },
+    );
+    return true;
+  };
+  const customPresetWrap = element('span');
+  customPresetWrap.className = 'koharu-custom-presets';
+  const savePresetBtn = button(t('dyn.inspector.presetSave', '+ Lưu mẫu'), 'preset_save');
+  savePresetBtn.className = 'btn btn-ghost btn-sm koharu-preset-btn koharu-preset-save';
+  const savePresetForm = element('div');
+  savePresetForm.className = 'custom-preset-form';
+  savePresetForm.hidden = true;
+  const savePresetInput = element('input');
+  savePresetInput.type = 'text';
+  savePresetInput.maxLength = 24;
+  savePresetInput.placeholder = t('dyn.inspector.presetSaveName', 'Tên mẫu kiểu…');
+  const savePresetConfirm = button(t('dyn.inspector.presetSaveOk', 'Lưu'), 'preset_save_confirm');
+  savePresetConfirm.className = 'btn btn-primary btn-sm';
+  savePresetForm.append(savePresetInput, savePresetConfirm);
+  const renderCustomPresets = (): void => {
+    const customList = loadCustomStylePresets();
+    const chips = customList.map(preset => {
+      const chip = element('span');
+      chip.className = 'koharu-custom-preset-chip';
+      const applyBtn = button(preset.name, 'preset_custom');
+      applyBtn.className = 'btn btn-ghost btn-sm koharu-preset-btn';
+      applyBtn.dataset.customPreset = preset.id;
+      applyBtn.addEventListener('click', () => {
+        const current = state.entries[index];
+        if (!current) return;
+        ensureExtraFontsLoaded();
+        replace(
+          index,
+          {
+            ...(preset.fontRole ? { fontRole: preset.fontRole } : {}),
+            style: { ...current.style, ...preset.style },
+          },
+          { label: `Mẫu ${preset.name}`, feature: 'preset_custom' },
+        );
+      });
+      const delBtn = button('×', 'preset_delete');
+      delBtn.className = 'btn btn-ghost btn-sm koharu-preset-del';
+      delBtn.setAttribute('aria-label', `Xóa mẫu ${preset.name}`);
+      delBtn.addEventListener('click', () => {
+        deleteCustomStylePreset(preset.id);
+        renderCustomPresets();
+      });
+      chip.append(applyBtn, delBtn);
+      return chip;
+    });
+    customPresetWrap.replaceChildren(...chips);
+  };
+  renderCustomPresets();
+  savePresetBtn.addEventListener('click', () => {
+    savePresetForm.hidden = !savePresetForm.hidden;
+    if (!savePresetForm.hidden) {
+      savePresetInput.value = '';
+      savePresetInput.focus?.();
+    }
+  });
+  const submitCustomPreset = (): void => {
+    const current = state.entries[index];
+    const name = savePresetInput.value.trim();
+    if (!current || !name) return;
+    saveCustomStylePreset(name, current.style ?? {}, current.fontRole);
+    savePresetForm.hidden = true;
+    savePresetInput.value = '';
+    renderCustomPresets();
+    notify(tf('dyn.inspector.presetSaved', 'Đã lưu mẫu "{name}".', { name }));
+  };
+  savePresetConfirm.addEventListener('click', submitCustomPreset);
+  savePresetInput.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      submitCustomPreset();
+    } else if (ev.key === 'Escape') {
+      savePresetForm.hidden = true;
+    }
+  });
+  presetStrip.append(customPresetWrap, savePresetBtn, savePresetForm);
+
+  const applyContrastStyle = (base: EntryStyle | undefined, dark: boolean): EntryStyle =>
+    dark
+      ? { ...base, fill: [255, 255, 255], strokeFill: [0, 0, 0], stroke: 3, shadow: true }
+      : { ...base, fill: [0, 0, 0], strokeFill: [255, 255, 255], stroke: 0, shadow: false };
+
+  const runAutoContrast = onAutoContrast;
+  const autoContrastBtn = runAutoContrast
+    ? button(t('dyn.inspector.autoContrast', 'Tự cân màu nền'), 'typography_contrast')
+    : null;
+  if (autoContrastBtn && runAutoContrast) {
+    autoContrastBtn.className = 'btn btn-ghost btn-sm koharu-contrast-btn';
+    autoContrastBtn.addEventListener('click', () => {
+      const targetIndex = index;
+      const current = state.entries[targetIndex];
+      if (!current) return;
+      autoContrastBtn.disabled = true;
+      void runAutoContrast(current)
+        .then(res => {
+          if (!res || index !== targetIndex || !state.entries[targetIndex]) return;
+          replace(
+            targetIndex,
+            { style: applyContrastStyle(state.entries[targetIndex].style, res.dark) },
+            { label: 'Tự cân màu nền', feature: 'typography_contrast' },
+          );
+        })
+        .catch(error => notify(error instanceof Error ? error.message : String(error), true))
+        .finally(() => {
+          autoContrastBtn.disabled = false;
+        });
+    });
+  }
+  const quickStyle = element('div');
+  quickStyle.className = 'dialogue-quick-style';
+  const quickStyleKeys = new Set<StyleKey>(['size', 'align', 'bold', 'italic', 'uppercase', 'fill', 'strokeFill']);
+  let fontQuickWrap: HTMLElement | undefined;
+  let fillEndToggle: HTMLInputElement | undefined;
+
+  const styleLabels = new Map<StyleKey, HTMLElement>();
+  let sizeAutoBtn: HTMLButtonElement | undefined;
+  for (const [key, [i18nKey, viLabel]] of Object.entries(labelDefs) as Array<[StyleKey, readonly [string, string]]>) {
+    const label = t(i18nKey, viLabel);
+    const control = key === 'align' ? element('select') : element('input');
+    if (key === 'align') {
+      (control as HTMLSelectElement).append(
+        new Option('Trái', 'left'),
+        new Option('Giữa', 'center'),
+        new Option('Phải', 'right'),
+      );
+    } else {
+      const input = control as HTMLInputElement;
+      if (key === 'fill' || key === 'strokeFill' || key === 'fillEnd') input.type = 'color';
+      if (key === 'bold' || key === 'italic' || key === 'shadow' || key === 'uppercase' || key === 'vertical') {
+        input.type = 'checkbox';
+      }
+      if (key === 'font') {
+        input.type = 'text';
+        input.maxLength = 150;
+        input.placeholder = page.font || 'Arial';
+        input.setAttribute('list', 'lilyzono-font-datalist');
+      }
+      const limits = (
+        {
+          size: [5, 300, 1],
+          leading: [1, 2.5, 0.01],
+          stroke: [0, 24, 0.5],
+          letterSpacing: [-4, 20, 0.5],
+          curve: [-100, 100, 5],
+          rotate: [-45, 45, 1],
+        } as Partial<Record<StyleKey, [number, number, number]>>
+      )[key];
+      if (limits) {
+        input.type = 'number';
+        input.min = String(limits[0]);
+        input.max = String(limits[1]);
+        input.step = String(limits[2]);
+        input.placeholder = key === 'leading' ? '1.19' : key === 'letterSpacing' || key === 'curve' ? '0' : 'Tự động';
+      }
+    }
+    styleInputs[key] = control;
+    if (key === 'size') {
+      const sizeRow = element('div');
+      sizeRow.className = 'size-field';
+      const sizeCaption = element('span', label);
+      sizeCaption.className = 'size-field-label';
+      const stepper = element('div');
+      stepper.className = 'size-stepper';
+      const minus = button('−', 'typography_size_step');
+      minus.className = 'btn btn-ghost size-step';
+      minus.setAttribute('aria-label', 'Giảm cỡ chữ 2px');
+      minus.addEventListener('click', () => stepSize(-2));
+      const plus = button('+', 'typography_size_step');
+      plus.className = 'btn btn-ghost size-step';
+      plus.setAttribute('aria-label', 'Tăng cỡ chữ 2px');
+      plus.addEventListener('click', () => stepSize(2));
+      sizeAutoBtn = button('Auto', 'typography_size_auto');
+      sizeAutoBtn.className = 'btn btn-ghost size-auto';
+      sizeAutoBtn.title = t('dyn.inspector.sizeAutoTitle', 'Đặt lại cỡ chữ tự động vừa khung');
+      sizeAutoBtn.addEventListener('click', resetAutoSize);
+      stepper.append(minus, control, plus, sizeAutoBtn);
+      sizeRow.append(sizeCaption, stepper);
+      styleLabels.set(key, sizeCaption);
+      quickStyle.append(sizeRow);
+    } else if (key === 'font') {
+      fontQuickWrap = field(t('dyn.inspector.styleFont', 'Font'), fontQuickSelect);
+      const wrap = field(label, control);
+      styleLabels.set(key, wrap.firstElementChild as HTMLElement);
+      typography.append(wrap);
+    } else if (key === 'fillEnd') {
+      const gradRow = element('div');
+      gradRow.className = 'gradient-field';
+      fillEndToggle = element('input');
+      fillEndToggle.type = 'checkbox';
+      fillEndToggle.className = 'gradient-toggle';
+      fillEndToggle.setAttribute('aria-label', t('dyn.inspector.gradientToggle', 'Bật màu chuyển sắc'));
+      gradRow.append(fillEndToggle, control);
+      const wrap = field(label, gradRow);
+      styleLabels.set(key, wrap.firstElementChild as HTMLElement);
+      typography.append(wrap);
+    } else {
+      const wrap = field(label, control);
+      styleLabels.set(key, wrap.firstElementChild as HTMLElement);
+      if (quickStyleKeys.has(key)) quickStyle.append(wrap);
+      else typography.append(wrap);
+    }
+  }
+  if (fontQuickWrap) quickStyle.prepend(fontQuickWrap);
+  if (autoContrastBtn) quickStyle.append(autoContrastBtn);
+  quickStyle.prepend(presetStrip);
+  const shape = element('select');
+  shape.append(
+    new Option(t('dyn.inspector.shapeAuto', 'Tự động'), ''),
+    new Option(t('dyn.inspector.shapeBlock', 'Chữ nhật'), 'block'),
+    new Option(t('dyn.inspector.shapeEllipse', 'Elip'), 'ellipse'),
+    new Option(t('dyn.inspector.shapeDiamond', 'Hình thoi'), 'diamond'),
+  );
+  const shapeField = field(t('dyn.inspector.shapeLabel', 'Dáng chữ'), shape);
+  typography.append(shapeField);
+  const applyPageStyle = button(t('dyn.inspector.applyPageStyle', 'Áp dụng kiểu cho cả trang'), 'typography_apply_page');
+  applyPageStyle.className = 'btn btn-secondary dialogue-apply-page';
+  typography.append(applyPageStyle);
+  const runBatchContrast = onAutoContrastPage;
+  const batchContrastBtn = runBatchContrast
+    ? button(t('dyn.inspector.batchContrast', 'Tự cân màu cả trang'), 'batch_contrast')
+    : null;
+  if (batchContrastBtn && runBatchContrast) {
+    batchContrastBtn.className = 'btn btn-secondary dialogue-apply-page';
+    batchContrastBtn.addEventListener('click', () => {
+      if (!state.entries.length) return;
+      batchContrastBtn.disabled = true;
+      void runBatchContrast()
+        .then(results => {
+          if (!results || !results.length) return;
+          const nextEntries = state.entries.map((entry, idx) => {
+            const res = results[idx];
+            return res ? { ...entry, style: applyContrastStyle(entry.style, res.dark) } : entry;
+          });
+          commit({ ...state, entries: nextEntries }, index, {
+            label: 'Tự cân màu cả trang',
+            feature: 'batch_contrast',
+          });
+          notify(
+            tf('dyn.inspector.batchContrastDone', 'Đã tự cân màu nền cho {count} khung thoại.', {
+              count: nextEntries.length,
+            }),
+          );
+        })
+        .catch(error => notify(error instanceof Error ? error.message : String(error), true))
+        .finally(() => {
+          batchContrastBtn.disabled = false;
+        });
+    });
+    typography.append(batchContrastBtn);
+  }
+  const applyChapterStyleBtn = onApplyChapterStyle
+    ? button(t('dyn.inspector.applyChapter', 'Áp dụng cả chương'), 'dialogue_apply_all')
+    : null;
+  if (applyChapterStyleBtn) {
+    applyChapterStyleBtn.className = 'btn btn-secondary dialogue-apply-page';
+    typography.append(applyChapterStyleBtn);
+  }
+  const role = element('select');
+  role.append(
+    new Option(t('dyn.inspector.roleNormal', 'Thoại thường'), 'normal'),
+    new Option(t('dyn.inspector.roleThought', 'Suy nghĩ'), 'thought'),
+    new Option(t('dyn.inspector.roleSquare', 'Ô vuông'), 'square'),
+    new Option(t('dyn.inspector.roleSfx', 'SFX'), 'sfx'),
+  );
+  const roleField = field(t('dyn.inspector.roleLabel', 'Kiểu chữ'), role);
+  const appearance = element('details');
+  appearance.className = 'inline-details';
+  const advSummary = element('summary', t('dyn.inspector.advTypography', 'Kiểu chữ nâng cao'));
+  appearance.append(advSummary, typography);
+  details.append(
+    headRow,
+    sourceField,
+    translationField,
+    quickStyle,
+    controls,
+    ...(pronounRetranslateRow ? [pronounRetranslateRow] : []),
+    roleField,
+    appearance,
+  );
+  const defaults = element('details');
+  defaults.className = 'inline-details';
+  const pageFont = element('input');
+  pageFont.type = 'text';
+  pageFont.maxLength = 150;
+  pageFont.setAttribute('list', 'lilyzono-font-datalist');
+  const defaultsSummary = element('summary', t('dyn.inspector.pageDefaults', 'Kiểu mặc định của trang'));
+  const pageFontField = field(t('dyn.inspector.pageFont', 'Font cả trang'), pageFont);
+  defaults.append(defaultsSummary, pageFontField);
+  const findDetails = element('details');
+  findDetails.className = 'inline-details dialogue-find-replace';
+  const findSummary = element('summary', t('dyn.inspector.findReplace', 'Tìm & thay thế (cả chương)'));
+  findSummary.dataset.gaButton = 'dialogue_find_toggle';
+  const findGrid = element('div');
+  findGrid.className = 'dialogue-find-grid';
+  const findInput = element('input');
+  findInput.type = 'text';
+  findInput.placeholder = t('dyn.inspector.findPlaceholder', 'Từ cần tìm…');
+  const replaceInput = element('input');
+  replaceInput.type = 'text';
+  replaceInput.placeholder = t('dyn.inspector.replacePlaceholder', 'Thay bằng…');
+  const findCaseInput = element('input');
+  findCaseInput.type = 'checkbox';
+  const findCaseLabel = element('label');
+  const findCaseText = element('span', t('dyn.inspector.matchCase', 'Phân biệt hoa/thường'));
+  findCaseLabel.append(findCaseInput, findCaseText);
+  const replaceAllBtn = button(t('dyn.inspector.replaceAll', 'Thay tất cả'), 'dialogue_replace_all');
+  const findRow = element('div');
+  findRow.className = 'dialogue-find-row';
+  findRow.append(findCaseLabel, replaceAllBtn);
+  findGrid.append(findInput, replaceInput, findRow);
+  findDetails.append(findSummary, findGrid);
+  const remaining = element('details');
+  remaining.className = 'dialogue-unplaced';
+  const statusLine = element('p');
+  statusLine.className = 'local-typeset-status';
+  statusLine.setAttribute('role', 'status');
+  const history = element('details');
+  history.className = 'inline-details dialogue-history';
+  const historyList = element('ol');
+  const historyToggle = element('summary', t('dyn.inspector.editHistory', 'Lịch sử chỉnh sửa'));
+  historyToggle.dataset.gaButton = 'dialogue_history_toggle';
+  history.append(historyToggle, historyList);
+  wrapper.append(toolbar, statusLine, list, details, remaining, defaults, findDetails, history);
+
+  function syncInspectorUiLabels(): void {
+    addButton.textContent = t('dyn.inspector.add', 'Thêm vùng chữ');
+    undoButton.textContent = t('dyn.inspector.undo', 'Hoàn tác');
+    redoButton.textContent = t('dyn.inspector.redo', 'Làm lại');
+    if (retranslateBubble) retranslateBubble.textContent = t('dyn.inspector.retranslate', 'Dịch lại');
+    if (retranslatePronounBtn) retranslatePronounBtn.textContent = t('dyn.inspector.retranslatePronoun', 'Đổi xưng hô');
+    duplicateBtn.textContent = t('dyn.inspector.duplicate', 'Nhân bản');
+    remove.textContent = t('dyn.inspector.remove', 'Xóa vùng');
+    if (applyChapterStyleBtn) applyChapterStyleBtn.textContent = t('dyn.inspector.applyChapter', 'Áp dụng cả chương');
+    findSummary.textContent = t('dyn.inspector.findReplace', 'Tìm & thay thế (cả chương)');
+    findInput.placeholder = t('dyn.inspector.findPlaceholder', 'Từ cần tìm…');
+    replaceInput.placeholder = t('dyn.inspector.replacePlaceholder', 'Thay bằng…');
+    findCaseText.textContent = t('dyn.inspector.matchCase', 'Phân biệt hoa/thường');
+    replaceAllBtn.textContent = t('dyn.inspector.replaceAll', 'Thay tất cả');
+    list.setAttribute('aria-label', t('dyn.inspector.listAria', 'Lớp thoại'));
+    (sourceField.firstElementChild as HTMLElement).textContent = t(sourceLabelKey[0], sourceLabelKey[1]);
+    (translationField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.translation', 'Bản dịch');
+    (roleField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.roleLabel', 'Kiểu chữ');
+    (shapeField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.shapeLabel', 'Dáng chữ');
+    (pageFontField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.pageFont', 'Font cả trang');
+    advSummary.textContent = t('dyn.inspector.advTypography', 'Kiểu chữ nâng cao');
+    defaultsSummary.textContent = t('dyn.inspector.pageDefaults', 'Kiểu mặc định của trang');
+    historyToggle.textContent = t('dyn.inspector.editHistory', 'Lịch sử chỉnh sửa');
+    applyPageStyle.textContent = t('dyn.inspector.applyPageStyle', 'Áp dụng kiểu cho cả trang');
+    for (const [key, captionEl] of styleLabels) {
+      const [i18nKey, viLabel] = labelDefs[key];
+      captionEl.textContent = t(i18nKey, viLabel);
+    }
+    for (const preset of KOHARU_STYLE_PRESETS) {
+      const presetBtn = presetButtons.get(preset.id);
+      if (presetBtn) presetBtn.textContent = t(preset.i18nKey, preset.viLabel);
+    }
+    if (sizeAutoBtn) sizeAutoBtn.title = t('dyn.inspector.sizeAutoTitle', 'Đặt lại cỡ chữ tự động vừa khung');
+    savePresetBtn.textContent = t('dyn.inspector.presetSave', '+ Lưu mẫu');
+    savePresetInput.placeholder = t('dyn.inspector.presetSaveName', 'Tên mẫu kiểu…');
+    savePresetConfirm.textContent = t('dyn.inspector.presetSaveOk', 'Lưu');
+    if (autoContrastBtn) autoContrastBtn.textContent = t('dyn.inspector.autoContrast', 'Tự cân màu nền');
+    if (batchContrastBtn) batchContrastBtn.textContent = t('dyn.inspector.batchContrast', 'Tự cân màu cả trang');
+    const shapeKeys = ['shapeAuto', 'shapeBlock', 'shapeEllipse', 'shapeDiamond'] as const;
+    const shapeVi = ['Tự động', 'Chữ nhật', 'Elip', 'Hình thoi'] as const;
+    shapeKeys.forEach((k, idx) => {
+      if (shape.options?.[idx]) shape.options[idx].textContent = t(`dyn.inspector.${k}`, shapeVi[idx]);
+    });
+    const roleKeys = ['roleNormal', 'roleThought', 'roleSquare', 'roleSfx'] as const;
+    const roleVi = ['Thoại thường', 'Suy nghĩ', 'Ô vuông', 'SFX'] as const;
+    roleKeys.forEach((k, idx) => {
+      if (role.options?.[idx]) role.options[idx].textContent = t(`dyn.inspector.${k}`, roleVi[idx]);
+    });
+    if (fontQuickSelect.options?.[0]) {
+      fontQuickSelect.options[0].textContent = t('dyn.inspector.fontAutoPage', 'Theo trang (tự động)');
+    }
+  }
+  onUiLanguageChange(() => {
+    syncInspectorUiLabels();
+    renderList();
+    renderFields();
+    renderRemaining();
+    renderHistory();
+  });
+
+  function snapshot(): HistorySnapshot {
+    return { state, index, label: revision };
+  }
+
+  let mounted = false;
+
+  function renderHistory(): void {
+    if (mounted) {
+      const dockEdit = maybeById('dock-edit');
+      if (dockEdit) {
+        dockEdit.textContent = state.entries.length
+          ? tf('dyn.inspector.dockDialogueCount', 'Thoại ({count})', { count: state.entries.length })
+          : t('dyn.inspector.dockDialogue', 'Thoại');
+      }
+    }
+    undoButton.disabled = !past.length;
+    redoButton.disabled = !future.length;
+    const timeline = [...past, snapshot(), ...future.slice().reverse()];
+    historyList.replaceChildren(
+      ...timeline.map(({ label }, step) => {
+        const row = element('li');
+        if (step === past.length) {
+          row.textContent = label;
+          row.setAttribute('aria-current', 'step');
+        } else {
+          const restore = button(label, 'dialogue_restore');
+          restore.addEventListener('click', () => {
+            past.splice(0, past.length, ...timeline.slice(0, step));
+            future.splice(0, future.length, ...timeline.slice(step + 1).reverse());
+            restoreSnapshot(timeline[step]);
+            trackFeatureUse('edit_history');
+            history.querySelector('summary')?.focus();
+          });
+          row.append(restore);
+        }
+        return row;
+      }),
+    );
+  }
+
+  function restoreSnapshot(next: HistorySnapshot): void {
+    ({ state, index, label: revision } = next);
+    if (page.scene) state = { ...state, entries: identifyBlocks(state.entries.map(entry => entry.id ? entry : {
+      ...entry, id: page.scene!.blocks.find(block => hasBlockGeometry(block, entry))?.id,
+    })) };
+    lastEdit = undefined;
+    renderList();
+    renderFields();
+    renderRemaining();
+    renderHistory();
+    onChange();
+  }
+
+  function renderList(): void {
+    list.replaceChildren(
+      ...state.entries.map((entry, i) => {
+        const row = element('li');
+        const pick = element('button');
+        pick.dataset.gaButton = 'dialogue_select';
+        pick.type = 'button';
+        pick.setAttribute('aria-pressed', String(i === index));
+        pick.append(
+          element('span', String(i + 1)),
+          element('strong', entry.translation.trim() || entry.ja || tf('dyn.inspector.boxNum', 'Vùng {num}', { num: i + 1 })),
+        );
+        if (!entry.manual && page.ocr && !entry.ja?.trim() && !entry.translation.trim()) {
+          pick.append(element('small', t('dyn.inspector.unreadOcr', 'Chưa đọc được chữ')));
+        }
+        if (entry.visible === false) pick.append(element('small', t('dyn.inspector.hiddenTag', 'Ẩn')));
+        if (entry.fontRole && entry.fontRole !== 'normal') {
+          pick.append(element('small', entry.fontRole.toUpperCase()));
+        }
+        pick.addEventListener('pointerenter', () => onHover?.(i));
+        pick.addEventListener('pointerleave', () => onHover?.(-1));
+        pick.addEventListener('click', () => {
+          choose(i);
+          pick.focus();
+        });
+        row.append(pick);
+        return row;
+      }),
+    );
+  }
+
+  function renderFields(): void {
+    const entry = state.entries[index];
+    details.hidden = !entry;
+    pageFont.value = state.font;
+    if (!entry) return;
+    heading.textContent = tf('dyn.inspector.boxNum', 'Vùng {num}', { num: index + 1 });
+    if (entry.room) {
+      const rw = Math.round((entry.room.right - entry.room.left) * 100);
+      const rh = Math.round((entry.room.bottom - entry.room.top) * 100);
+      coordsBadge.textContent = `${rw}×${rh}%`;
+    } else {
+      coordsBadge.textContent = '';
+    }
+    sourceField.hidden = !page.ocr && !entry.ja;
+    japanese.value = entry.ja;
+    translation.value = entry.translation;
+    shape.value = entry.shape ?? '';
+    role.value = entry.fontRole ?? 'normal';
+    visibility.textContent = entry.visible === false
+      ? t('dyn.inspector.show', 'Hiện chữ')
+      : t('dyn.inspector.hide', 'Ẩn chữ');
+    if (retranslateBubble) retranslateBubble.disabled = !entry.ja?.trim();
+    if (retranslatePronounBtn) retranslatePronounBtn.disabled = !entry.ja?.trim();
+    for (const [key, input] of Object.entries(styleInputs) as Array<
+      [StyleKey, HTMLInputElement | HTMLSelectElement]
+    >) {
+      const value = entry.style?.[key];
+      if (input.type === 'checkbox') {
+        (input as HTMLInputElement).checked = Boolean(value);
+      } else if (input.type === 'color') {
+        if (key === 'fillEnd') {
+          const enabled = Array.isArray(value) && value.length >= 3;
+          if (fillEndToggle) fillEndToggle.checked = enabled;
+          input.disabled = !enabled;
+          input.value = rgbToHex(value, '#f97316');
+        } else {
+          input.value = rgbToHex(value, key === 'strokeFill' ? '#ffffff' : '#000000');
+        }
+      } else {
+        const defaultsMap: Partial<Record<StyleKey, string>> = {
+          fill: '#000000',
+          strokeFill: '#ffffff',
+          align: 'center',
+        };
+        input.value = value !== undefined ? String(value) : defaultsMap[key] ?? '';
+        if (key === 'font') {
+          const wanted = input.value.trim();
+          fontQuickSelect.value =
+            wanted && Array.from(fontQuickSelect.options ?? []).some(opt => opt.value === wanted)
+              ? wanted
+              : '';
+        }
+      }
+    }
+  }
+
+  function renderRemaining(): void {
+    remaining.hidden = !state.unplaced.length;
+    const summary = element(
+      'summary',
+      tf('dyn.inspector.unplacedCount', 'Câu chưa gán ({count})', { count: state.unplaced.length }),
+    );
+    const choices = state.unplaced.map((text, i) => {
+      const place = button(text, 'dialogue_place_unused');
+      place.addEventListener('click', () => add(initialBox, text, i));
+      return place;
+    });
+    remaining.replaceChildren(summary, ...choices);
+  }
+
+  interface CommitOptions {
+    merge?: string;
+    keepFields?: boolean;
+    label?: string;
+    feature?: string;
+  }
+
+  function commit(
+    next: HistoryState,
+    selection = index,
+    { merge, keepFields, label = 'Chỉnh kiểu chữ', feature = 'edit_typography' }: CommitOptions = {},
+  ): void {
+    const newEdit = !merge || lastEdit?.key !== merge || Date.now() - lastEdit.time > 750;
+    if (newEdit) {
+      past.push(snapshot());
+      if (past.length > 50) past.shift();
+    }
+    lastEdit = merge ? { key: merge, time: Date.now() } : undefined;
+    future.length = 0;
+    state = next;
+    index = selection;
+    revision = label;
+    renderList();
+    if (!keepFields) renderFields();
+    renderHistory();
+    onChange();
+    if (newEdit) trackFeatureUse(feature);
+  }
+
+  function replace(i: number, patch: Partial<DialogueEntry>, options?: CommitOptions): void {
+    const current = state.entries[i];
+    if (!current) return;
+    const entries = state.entries.slice();
+    entries[i] = { ...current, ...patch };
+    commit({ ...state, entries }, index, options);
+  }
+
+  function choose(next: number, focus = false, open = true): void {
+    const changed = index !== next;
+    index = next;
+    lastEdit = undefined;
+    for (const [i, pick] of Array.from(list.querySelectorAll('button')).entries()) {
+      pick.setAttribute('aria-pressed', String(i === index));
+    }
+    if (changed) renderFields();
+    onSelect(open);
+    if (focus) translation.focus();
+  }
+
+  function add(room: NormalizedBox, text = '', unplacedIndex?: number): void {
+    if (state.entries.length >= 1000) {
+      notify('Trang này đã có tối đa 1.000 vùng chữ.', true);
+      return;
+    }
+    const entry: DialogueEntry = {
+      id: crypto.randomUUID(),
+      manual: true,
+      ja: '',
+      translation: text,
+      room,
+      source: room,
+      kind: 'dialogue',
+      fontRole: 'normal',
+    };
+    const entries = [...state.entries, entry];
+    const unplaced =
+      unplacedIndex === undefined
+        ? state.unplaced
+        : state.unplaced.filter((_, i) => i !== unplacedIndex);
+    commit({ ...state, entries, unplaced }, entries.length - 1, {
+      label: 'Thêm vùng chữ',
+      feature: unplacedIndex === undefined ? 'add_dialogue' : 'assign_line',
+    });
+    renderRemaining();
+    onSelect(true);
+    if (unplacedIndex !== undefined) translation.focus();
+  }
+
+  function action(name: 'remove' | 'undo' | 'redo'): boolean {
+    if (name === 'remove') {
+      const entry = state.entries[index];
+      if (!entry) return false;
+      const entries = state.entries.filter((_, i) => i !== index);
+      const unplaced =
+        page.script && entry.translation.trim()
+          ? [...state.unplaced, entry.translation]
+          : state.unplaced;
+      commit({ ...state, entries, unplaced }, Math.min(index, entries.length - 1), {
+        label: 'Xóa vùng chữ',
+        feature: 'remove_dialogue',
+      });
+      renderRemaining();
+      return true;
+    }
+    const [from, to] = name === 'undo' ? [past, future] : [future, past];
+    if (!from.length) return false;
+    to.push(snapshot());
+    restoreSnapshot(from.pop()!);
+    trackFeatureUse(name === 'undo' ? 'edit_undo' : 'edit_redo');
+    return true;
+  }
+
+  for (const [key, input] of [
+    ['translation', translation],
+    ['ja', japanese],
+  ] as const) {
+    input.addEventListener('input', () => {
+      replace(
+        index,
+        { [key]: input.value },
+        {
+          merge: `${index}:${key}`,
+          keepFields: true,
+          label: key === 'ja' ? 'Sửa chữ Nhật' : 'Sửa bản dịch',
+          feature: key === 'ja' ? 'edit_source_text' : 'edit_translation',
+        },
+      );
+    });
+  }
+  const typographyFeatures: Record<StyleKey, string> = {
+    font: 'typography_font',
+    size: 'typography_size',
+    leading: 'typography_spacing',
+    align: 'typography_align',
+    fill: 'typography_color',
+    stroke: 'typography_outline',
+    strokeFill: 'typography_outline',
+    bold: 'typography_emphasis',
+    italic: 'typography_emphasis',
+    uppercase: 'typography_uppercase',
+    letterSpacing: 'typography_spacing',
+    vertical: 'typography_vertical',
+    fillEnd: 'typography_color',
+    curve: 'typography_curve',
+    rotate: 'typography_rotate',
+    shadow: 'typography_shadow',
+  };
+  for (const [key, input] of Object.entries(styleInputs) as Array<
+    [StyleKey, HTMLInputElement | HTMLSelectElement]
+  >) {
+    const eventType = ['text', 'number', 'color'].includes(input.type) ? 'input' : 'change';
+    input.addEventListener(eventType, () => {
+      if (!input.checkValidity()) return;
+      const value =
+        input.type === 'checkbox'
+          ? (input as HTMLInputElement).checked
+          : input.type === 'color'
+            ? hexToRgb(input.value)
+            : input.type === 'number'
+              ? input.value
+                ? (input as HTMLInputElement).valueAsNumber
+                : undefined
+              : input.value.trim() || undefined;
+      if (key === 'fillEnd' && fillEndToggle && !fillEndToggle.checked) {
+        fillEndToggle.checked = true;
+        input.disabled = false;
+      }
+      const nextStyle: EntryStyle = { ...state.entries[index]?.style, [key]: value };
+      if (key === 'font') {
+        const wanted = typeof value === 'string' ? value : '';
+        fontQuickSelect.value =
+          wanted && Array.from(fontQuickSelect.options ?? []).some(opt => opt.value === wanted)
+            ? wanted
+            : '';
+      }
+      replace(
+        index,
+        { style: nextStyle },
+        {
+          keepFields: true,
+          merge: `${index}:${key}`,
+          feature: typographyFeatures[key],
+        },
+      );
+    });
+  }
+  fillEndToggle?.addEventListener('change', () => {
+    const colorInput = styleInputs.fillEnd as HTMLInputElement | undefined;
+    if (!colorInput || !fillEndToggle) return;
+    const enabled = fillEndToggle.checked;
+    colorInput.disabled = !enabled;
+    const nextStyle: EntryStyle = { ...state.entries[index]?.style };
+    if (enabled) nextStyle.fillEnd = hexToRgb(colorInput.value) ?? [249, 115, 22];
+    else delete nextStyle.fillEnd;
+    replace(index, { style: nextStyle }, { keepFields: true, merge: `${index}:fillEnd`, feature: 'typography_color' });
+  });
+  fontQuickSelect.addEventListener('change', () => {
+    const selectedFont = fontQuickSelect.value.trim();
+    styleInputs.font.value = selectedFont;
+    replace(
+      index,
+      { style: { ...state.entries[index]?.style, font: selectedFont || undefined } },
+      { keepFields: true, merge: `${index}:font`, feature: 'typography_font' },
+    );
+  });
+  document.addEventListener?.('lilyzono:preset-fonts', syncFontChoices);
+  syncFontChoices();
+  pageFont.addEventListener('input', () =>
+    commit(
+      { ...state, font: pageFont.value },
+      index,
+      { merge: 'page-font', keepFields: true, feature: 'typography_font' },
+    ),
+  );
+  role.addEventListener('change', async () => {
+    const selected = index;
+    const target = state.entries[selected];
+    const value = role.value as FontRole;
+    try {
+      const definitions = await preparePresetFonts();
+      const match = definitions.find(item => item.role === value);
+      if (match && index === selected && state.entries[selected] === target && role.value === value) {
+        // Keep the requested family even on a phone that has not imported it yet.
+        // Only the renderer may substitute a temporary fallback.
+        replace(
+          selected,
+          {
+            fontRole: value,
+            kind: value === 'sfx' ? 'free_text' : target.kind,
+            style: { ...target.style, font: match.family, italic: value === 'thought' },
+          },
+          { feature: 'typography_role' },
+        );
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), true);
+    }
+  });
+  const batchStyleKeys: Array<keyof EntryStyle> = [
+    'font',
+    'fill',
+    'align',
+    'stroke',
+    'strokeFill',
+    'bold',
+    'italic',
+    'uppercase',
+    'mangaVi',
+    'letterSpacing',
+    'vertical',
+    'fillEnd',
+    'curve',
+    'rotate',
+    'shadow',
+  ];
+  const applyBatchStyle = (sourceStyle: EntryStyle, targetFont: string): void => {
+    const entries = state.entries.map(entry => {
+      const nextStyle: EntryStyle = { ...entry.style };
+      if (sourceStyle.mangaVi) nextStyle.leading = sourceStyle.leading ?? 1.26;
+      for (const key of batchStyleKeys) {
+        const value = sourceStyle[key];
+        if (value === undefined) delete nextStyle[key];
+        else (nextStyle as Record<string, unknown>)[key] = value;
+      }
+      return { ...entry, style: nextStyle };
+    });
+    commit(
+      { ...state, font: targetFont || state.font, entries },
+      index,
+      { label: 'Áp dụng kiểu hàng loạt', feature: 'typography_apply_page' },
+    );
+  };
+  applyPageStyle.addEventListener('click', () => {
+    const source = state.entries[index];
+    if (!source || state.entries.length < 2) {
+      notify(state.entries.length < 2 ? 'Trang chỉ có một thoại.' : 'Chưa chọn thoại.');
+      return;
+    }
+    const sourceStyle = source.style ?? {};
+    const entries = state.entries.map((entry, idx) => {
+      if (idx === index) return entry;
+      const nextStyle: EntryStyle = { ...entry.style };
+      if (sourceStyle.mangaVi) nextStyle.leading = sourceStyle.leading ?? 1.26;
+      for (const key of batchStyleKeys) {
+        const value = sourceStyle[key];
+        if (value === undefined) delete nextStyle[key];
+        else (nextStyle as Record<string, unknown>)[key] = value;
+      }
+      return { ...entry, style: nextStyle };
+    });
+    commit(
+      { ...state, entries },
+      index,
+      { label: 'Áp dụng kiểu cho cả trang', feature: 'typography_apply_page' },
+    );
+    notify(`Đã áp dụng kiểu chữ cho ${entries.length} thoại trên trang.`);
+  });
+  applyChapterStyleBtn?.addEventListener('click', () => {
+    const source = state.entries[index];
+    if (!source || !onApplyChapterStyle) return;
+    const count = onApplyChapterStyle(source.style ?? {}, state.font);
+    trackFeatureUse('dialogue_apply_all');
+    notify(
+      tf('dyn.inspector.appliedChapter', 'Đã áp dụng kiểu chữ cho {count} trang.', { count }),
+    );
+  });
+  const duplicateSelected = (): boolean => {
+    const cur = state.entries[index];
+    if (!cur || state.entries.length >= 1000) return false;
+    const shift = 0.03;
+    const rw = Math.max(0.04, cur.room.right - cur.room.left);
+    const rh = Math.max(0.04, cur.room.bottom - cur.room.top);
+    const left = Math.min(1 - rw, Math.max(0, cur.room.left + shift));
+    const top = Math.min(1 - rh, Math.max(0, cur.room.top + shift));
+    const room = asNormalizedBox({ left, top, right: left + rw, bottom: top + rh });
+    const clone: DialogueEntry = {
+      ...cur,
+      id: crypto.randomUUID(),
+      manual: true,
+      roomEdited: true,
+      room,
+      source: room,
+      style: cur.style ? { ...cur.style } : undefined,
+    };
+    const nextIdx = index + 1;
+    const entries = [...state.entries.slice(0, nextIdx), clone, ...state.entries.slice(nextIdx)];
+    commit({ ...state, entries }, nextIdx, {
+      label: 'Nhân bản vùng chữ',
+      feature: 'duplicate_dialogue',
+    });
+    onSelect(true);
+    return true;
+  };
+  duplicateBtn.addEventListener('click', () => duplicateSelected());
+  const replaceText = (find: string, replaceWith: string, caseSensitive: boolean): number => {
+    if (!find) return 0;
+    const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(escaped, caseSensitive ? 'g' : 'gi');
+    let count = 0;
+    const entries = state.entries.map(entry => {
+      if (!entry.translation) return entry;
+      const matches = entry.translation.match(re);
+      if (!matches?.length) return entry;
+      count += matches.length;
+      return { ...entry, translation: entry.translation.replace(re, replaceWith) };
+    });
+    if (count > 0) {
+      commit({ ...state, entries }, index, {
+        label: `Thay thế "${find}"`,
+        feature: 'dialogue_replace_all',
+      });
+    }
+    return count;
+  };
+  replaceAllBtn.addEventListener('click', () => {
+    const find = findInput.value;
+    if (!find) {
+      notify(t('dyn.inspector.findEmpty', 'Nhập cụm từ cần tìm trước.'), true);
+      return;
+    }
+    const replaceWith = replaceInput.value;
+    const caseSensitive = findCaseInput.checked;
+    if (onFindReplaceChapter) {
+      const result = onFindReplaceChapter(find, replaceWith, caseSensitive);
+      notify(
+        result.replacements
+          ? tf('dyn.inspector.replacedChapter', 'Đã thay {replacements} chỗ trên {pages} trang.', result)
+          : t('dyn.inspector.findNoMatch', 'Không tìm thấy kết quả phù hợp.'),
+        result.replacements === 0,
+      );
+    } else {
+      const replacements = replaceText(find, replaceWith, caseSensitive);
+      notify(
+        replacements
+          ? tf('dyn.inspector.replacedChapter', 'Đã thay {replacements} chỗ trên {pages} trang.', {
+              pages: 1,
+              replacements,
+            })
+          : t('dyn.inspector.findNoMatch', 'Không tìm thấy kết quả phù hợp.'),
+        replacements === 0,
+      );
+    }
+  });
+  shape.addEventListener('change', () =>
+    replace(index, { shape: (shape.value || undefined) as TextShape | undefined }, { feature: 'typography_shape' }),
+  );
+  visibility.addEventListener('click', () =>
+    replace(
+      index,
+      { visible: state.entries[index]?.visible === false },
+      { label: 'Đổi hiển thị chữ', feature: 'dialogue_visibility' },
+    ),
+  );
+  addButton.addEventListener('click', () => {
+    add(initialBox);
+    translation.focus();
+  });
+  undoButton.addEventListener('click', () => action('undo'));
+  redoButton.addEventListener('click', () => action('redo'));
+  remove.addEventListener('click', () => action('remove'));
+  const runBubbleRetranslate = (extraInstruction?: string): void => {
+    const selected = index;
+    const target = state.entries[selected];
+    if (!target || !onRetranslateEntry || !target.ja?.trim() || sceneBlock(page.scene, target)?.locked) {
+      notify('Vùng này chưa có chữ nguồn để dịch lại.', true);
+      return;
+    }
+    if (retranslateBubble) retranslateBubble.disabled = true;
+    if (retranslatePronounBtn) retranslatePronounBtn.disabled = true;
+    void onRetranslateEntry(target, extraInstruction)
+      .then(nextText => {
+        if (state.entries[selected] === target && !sceneBlock(page.scene, target)?.locked && nextText.trim()) {
+          replace(selected, { translation: nextText }, { label: 'Dịch lại thoại', feature: 'retranslate_bubble' });
+          notify('Đã dịch lại thoại.');
+        }
+      })
+      .catch(error => notify(error instanceof Error ? error.message : String(error), true))
+      .finally(() => {
+        const noSrc = !state.entries[index]?.ja?.trim();
+        if (retranslateBubble) retranslateBubble.disabled = noSrc;
+        if (retranslatePronounBtn) retranslatePronounBtn.disabled = noSrc;
+      });
+  };
+  retranslateBubble?.addEventListener('click', () => runBubbleRetranslate());
+  retranslatePronounBtn?.addEventListener('click', () => {
+    const pair = pronounSelect?.value || QUICK_PRONOUN_PAIRS[0];
+    runBubbleRetranslate(`BẮT BUỘC dịch lại câu này theo cặp xưng hô: ${pair}.`);
+  });
+  renderHistory();
+  renderList();
+  renderFields();
+  renderRemaining();
+  mounted = true;
+  return {
+    wrapper,
+    statusLine,
+    choose,
+    add,
+    duplicateSelected,
+    action,
+    applyBatchStyle,
+    replaceText,
+    setExternalHover(hoverIndex) {
+      const picks: Element[] =
+        typeof list.querySelectorAll === 'function'
+          ? Array.from(list.querySelectorAll('button'))
+          : Array.from(list.children ?? [])
+              .flatMap(li => Array.from(li.children ?? []))
+              .filter(n => n.tagName === 'BUTTON');
+      for (const [i, pick] of picks.entries()) {
+        pick.classList?.toggle?.('is-hovered', hoverIndex >= 0 && i === hoverIndex);
+      }
+    },
+    setEntryTranslation(i, text) {
+      if (i < 0 || !state.entries[i]) return;
+      replace(
+        i,
+        { translation: text },
+        {
+          merge: `${i}:translation`,
+          keepFields: true,
+          label: 'Sửa bản dịch',
+          feature: 'edit_translation',
+        },
+      );
+      if (i === index && typeof document !== 'undefined' && document.activeElement !== translation) {
+        translation.value = text;
+      }
+    },
+    nudgeSize(delta) {
+      stepSize(delta);
+    },
+    resetAutoSize,
+    applyPreset,
+    toggleVisibility(targetIndex = index) {
+      const current = state.entries[targetIndex];
+      if (!current) return;
+      replace(
+        targetIndex,
+        { visible: current.visible === false },
+        { label: 'Đổi hiển thị chữ', feature: 'dialogue_visibility' },
+      );
+    },
+    retranslateSelected() {
+      retranslateBubble?.click();
+    },
+    applyTranslations(translations, label = 'Dịch lại trang') {
+      const nextEntries = state.entries.map((entry, i) => {
+        if (sceneBlock(page.scene, entry)?.locked) return entry;
+        const nextText = translations[i];
+        return typeof nextText === 'string' && nextText.trim() ? { ...entry, translation: nextText } : entry;
+      });
+      commit({ ...state, entries: nextEntries }, index, { label, feature: 'retranslate_page' });
+    },
+    applySources(sources) {
+      const texts = new Map(sources.map(source => [source.id, source.text]));
+      const entries = state.entries.map(entry => texts.has(entry.id!) && !sceneBlock(page.scene, entry)?.locked
+        ? { ...entry, ja: texts.get(entry.id!)! } : entry);
+      commit({ ...state, entries }, index, { label: 'Đọc lại chữ gốc', feature: 'scene_recognize' });
+    },
+    get entries() {
+      return state.entries;
+    },
+    get unplaced() {
+      return state.unplaced;
+    },
+    get font() {
+      return state.font.trim() || 'Arial';
+    },
+    get selected() {
+      return index;
+    },
+    get history() {
+      return { past: past.slice(), future: future.slice(), current: revision };
+    },
+    changeRoom(i, room) {
+      replace(i, { room, roomEdited: true }, { label: 'Chỉnh khung chữ', feature: 'resize_dialogue' });
+    },
+  };
+}

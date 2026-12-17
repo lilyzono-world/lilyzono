@@ -1,0 +1,104 @@
+{
+  "input": {
+    "width": 100,
+    "height": 200,
+    "regions": [
+      {
+        "index": 2,
+        "scene_text": true,
+        "text": "  Xin\nchào 日本語 ☀️   Xin\nchào 日本語 ☀️   Xin\nchào 日本語 ☀️ ",
+        "spec": {
+          "contents": "Xin\rchào",
+          "size": 11.25,
+          "leading": 14.65,
+          "left": -1.2,
+          "width": 27.25,
+          "first_baseline": 9.0,
+          "ascent": 10.0,
+          "block_height": 23,
+          "font": "",
+          "color": "##13ABcd",
+          "redraw": true,
+          "justification": "RIGHTJUSTIFIED",
+          "stroke": 1.25,
+          "stroke_color": "#fedcba",
+          "faux_italic": true
+        }
+      },
+      {
+        "index": 4,
+        "scene_text": false,
+        "text": "  Xin\nchào 日本語 ☀️   Xin\nchào 日本語 ☀️   Xin\nchào 日本語 ☀️ ",
+        "spec": {
+          "contents": "Xin\rchào",
+          "size": 6,
+          "leading": 7,
+          "left": -1.2,
+          "width": 27.25,
+          "first_baseline": 9.0,
+          "ascent": 10.0,
+          "block_height": 23,
+          "font": "Test",
+          "color": "bad",
+          "redraw": true,
+          "justification": "??",
+          "stroke": 1.25,
+          "stroke_color": "#fedcba",
+          "faux_italic": true
+        }
+      }
+    ]
+  },
+  "expected": {
+    "width": 100,
+    "height": 200,
+    "layers": [
+      {
+        "id": "R03",
+        "name": "R03 · Xin chào 日本語 ☀️   Xin chào 日",
+        "text": "Xin\nchào",
+        "font": "ArialMT",
+        "faux_italic": true,
+        "font_size": 11.2,
+        "leading": 14.7,
+        "left": 0.0,
+        "top": 0.0,
+        "width": 27.2,
+        "height": 28.6,
+        "justification": "justifyRight",
+        "color": {
+          "r": 19,
+          "g": 171,
+          "b": 205
+        },
+        "stroke": 1.25,
+        "stroke_color": {
+          "r": 254,
+          "g": 220,
+          "b": 186
+        },
+        "visible": false
+      },
+      {
+        "id": "R05",
+        "name": "R05 · Xin chào 日本語 ☀️   Xin chào 日",
+        "text": "Xin\nchào",
+        "font": "Test",
+        "faux_italic": true,
+        "font_size": 8,
+        "leading": 10,
+        "left": 0.0,
+        "top": 0.0,
+        "width": 27.2,
+        "height": 26.0,
+        "justification": "center",
+        "color": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "visible": false
+      }
+    ]
+  }
+}

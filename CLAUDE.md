@@ -1,23 +1,26 @@
-# Lilyzono Core
+# Lilyzono
 
-Engine mã nguồn mở (MIT): phát hiện chữ HighRes, xóa chữ/khôi phục, dàn chữ, cộng vỏ desktop Windows. Studio đầy đủ, OCR và dịch nằm ở repo `lilyzono-world/lilyzono-web`, không ở đây. Quy tắc đóng góp và bất biến kỹ thuật: `CONTRIBUTING.md`.
+Một repo (MIT) cho cả Studio web (lilyzono.pages.dev), app Windows, plugin Photoshop, backend Native và engine dùng chung. Quy tắc đóng góp và bất biến kỹ thuật: `CONTRIBUTING.md`. Bản đồ thư mục: `docs/architecture/repository-layout.md`.
 
 ## Sửa ở đâu
-- `frontend/translation/`: phát hiện HighRes (ONNX, WebGPU/CPU) và worker layout.
-- `frontend/local-typeset/`: xóa chữ, LaMa, dàn chữ (`manga-vi.ts`, `lettering*.ts`, `display-lettering.ts`).
-- `crates/wasm-editor/`: lõi Rust→WASM (highres, balloon, lettering, cleanup_ops).
-- `desktop/`: cửa sổ Rust tao+wry WebView2 mở Studio online. `demo/`: trang thử cục bộ.
-- Đầu ra build (`dist/`, `target/`, `*.wasm`) bị gitignore; đừng đọc.
+- `frontend/`: Studio + trình đọc (TS). `frontend/core/`: API engine công khai (detect/restore/typeset) cho `demo/`.
+- `frontend/translation/`: HighRes (ONNX, WebGPU/CPU), OCR, các bộ dịch. `frontend/local-typeset/`: xóa chữ, LaMa, dàn chữ.
+- `crates/wasm-editor/`: lõi Rust→WASM. `crates/psd`, `crates/script-core`: PSD, đọc TXT/DOCX/XLSX.
+- `server/src/`: máy chủ Rust, chế độ desktop, cầu nối Photoshop. `desktop/`: app Windows tao+wry WebView2. `native/`: backend model, workspace riêng.
+- `site/`: tệp tĩnh viết tay của website. `functions/`: Cloudflare Pages Functions. `docs/`: tài liệu, không phải website.
+- Đầu ra build (`dist/`, `target/`, `build/`) bị gitignore; đừng đọc, đừng commit.
 
 ## Kiểm tra (chỉ chạy phần liên quan tới thay đổi)
 ```sh
 npm run typecheck
-npm run build                      # cần trước npm test khi đổi Rust/WASM
+npm run build                      # build:editor (WASM) + build:web → dist/site; cần trước npm test
 npm test                           # node --test tests/*.test.cjs; một file: node --test tests/<tên>.test.cjs
 cargo test --locked --manifest-path crates/wasm-editor/Cargo.toml
+cargo test --locked --bin lilyzono-web
 cargo test --locked --manifest-path desktop/Cargo.toml --release   # chỉ khi đổi desktop/
 ```
 
 ## Lưu ý
-- Code ở đây là bản chép tay một phần của lilyzono-web và hai bên đã lệch nhau. Khi sửa một file có ở cả hai repo, so với bản bên kia trước.
-- Không commit font, model, ảnh người dùng hay file build.
+- Push lên `main` tự deploy website (`.github/workflows/deploy-web.yml`); tag `vX.Y.Z` phát hành app Windows.
+- Repo `lilyzono-world/lilyzono-web` là bản lưu trữ cũ; không sửa ở đó.
+- Không commit font không có giấy phép mở, model, ảnh người dùng hay file build.

@@ -21,10 +21,11 @@ export interface EditorCoreExports {
   highres_mask_output(): WasmPtr;
   highres_release(): void;
 
-  // Page layout JSON
+  // JSON & script parsing
   prepare_json(len: number): WasmPtr;
   json_pointer(): WasmPtr;
   page_json(operation: number): number;
+  parse_script(format: number): number;
 
   // Cleanup & imaging
   cleanup_panel(w: number, h: number, l: number, t: number, r: number, b: number): WasmPtr;
@@ -193,7 +194,7 @@ export interface EditorCoreExports {
   ocr_best_token(): number;
   sfx_panel_span(width: number, height: number, anchor: number): number;
 
-  // Paint
+  // Paint, LZP project, PSD & ZIP
   paint_input(length: number): WasmPtr;
   paint_selection(length: number, color: number, erase: boolean | number): WasmBool;
   paint_segment(
@@ -207,11 +208,38 @@ export interface EditorCoreExports {
     color: number,
     tool: number,
   ): WasmBool;
+  project_reset(): void;
+  project_input(length: number): WasmPtr;
+  project_open(): WasmBool;
+  project_list(): number;
+  project_entry(): number;
+  project_output(): WasmPtr;
+  psd_begin(width: number, height: number): WasmBool;
+  psd_prepare(length: number): WasmPtr;
+  psd_operation(operation: number, metadata_len: number): WasmBool;
+  psd_output_len(): number;
+  psd_output_ptr(): WasmPtr;
+  psd_clear(): void;
+  psd_read_input(length: number): WasmPtr;
+  psd_read_open(): WasmBool;
+  psd_read_layer(index: number, type_data: boolean | number): WasmBool;
+  psd_read_length(): number;
+  psd_read_pointer(): WasmPtr;
+  psd_read_clear(): void;
+  zip_reset(): void;
+  zip_input(len: number): WasmPtr;
+  zip_chunk?(): number;
+  zip_append(name_len: number): number;
+  zip_finish(): number;
+  zip_output(): WasmPtr;
 }
 
 export const PageJsonOp = {
+  BERGAMOT_PLAN: 0,
+  BERGAMOT_FINISH: 1,
   LAYOUT: 2,
   OCR_ASSIGN: 6,
+  BERGAMOT_MODELS: 7,
   FONT_PROFILE_APPLY: 8,
   FONT_PROFILE_DEFS: 9,
 } as const;
@@ -283,6 +311,14 @@ export interface NativeOcrAssignResult {
 }
 
 export interface PageJsonContract {
+  0: {
+    req: { texts: string[]; language: TargetLanguage; instructions?: string };
+    res: { from: string; to: string; texts: string[]; rows: Array<Array<string | number>> };
+  };
+  1: {
+    req: { rows: Array<Array<string | number>>; translated: string[] };
+    res: string[];
+  };
   2: {
     req: {
       entries: DialogueEntry[];
@@ -305,6 +341,10 @@ export interface PageJsonContract {
       rtl: boolean;
     };
     res: NativeOcrAssignResult;
+  };
+  7: {
+    req: Record<string, never>;
+    res: BergamotModelEntry[];
   };
   8: {
     req: { width: number; height: number; entries: DialogueEntry[] };

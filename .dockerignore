@@ -1,0 +1,13 @@
+.git
+.venv
+node_modules
+__pycache__
+*.pyc
+tests
+models
+dist
+build
+target
+app/ui
+Lilyzono.py
+*.md

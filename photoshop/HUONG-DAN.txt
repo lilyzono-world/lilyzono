@@ -1,0 +1,26 @@
+Lilyzono for Photoshop 1.1 · Photoshop 2023 · Windows
+
+1. Giải nén toàn bộ ZIP. Giữ Lilyzono.jsx, lilyzono-web.exe và thư mục docs cùng nhau.
+2. Cầu nối tích hợp sẵn trong lilyzono-web.exe (không cần cài Node.js); cần Google Chrome
+   hoặc Microsoft Edge trên Windows để chạy bộ xử lý ảnh và model AI ở chế độ nền.
+3. Mở tài liệu trong Photoshop. Vào File → Scripts → Browse… và chọn Lilyzono.jsx.
+4. Bấm “Xóa chữ” để nhận lớp phục hồi nền. Để dàn chữ, bấm “Tải bản dịch”,
+   chọn TXT, DOCX hoặc XLSX tối đa 2 MB rồi bấm “Typeset truyện”. Với TXT,
+   mỗi dòng chứa một lời thoại theo thứ tự đọc. Dùng tiền tố ⟦sfx⟧ để
+   đưa một dòng vào vùng chữ ngoài bóng đã nhận diện.
+5. Để tùy chỉnh font, bấm “Font khung thoại…” sau khi tải bản dịch. Chọn
+   trang và khung trong ảnh hoặc danh sách, tìm font đã cài rồi chọn
+   phạm vi “Khung đang chọn” hoặc “Các khung cùng loại”. Bấm “Áp dụng font”
+   cho mỗi lựa chọn rồi bấm “Typeset truyện” trong menu.
+6. Xem kết quả trong nhóm “Lilyzono” của tài liệu hiện tại. “Xóa chữ” là
+   lớp phục hồi nền. “Typeset truyện” chỉ đặt các lớp chữ sửa được vào
+   “Thoại Lilyzono” và giữ lớp phục hồi nền đã có. Với bóng có đường
+   viền nhận diện được, mỗi dòng được canh theo lòng bóng. Chữ ngoài
+   bóng có hiệu ứng Stroke trắng chỉnh được trong Layer Style.
+
+Lần đầu xử lý có thể cần tải model. Chrome hoặc Edge chạy ở chế độ nền
+cho các nút xử lý trong Photoshop. Font Comic Neue Bold nằm trong docs/assets.
+
+Phần “Trình chỉnh sửa trong trình duyệt” và Mo-Lilyzono.cmd mở bộ công cụ
+trong trình duyệt khi cần chỉnh thêm hoặc dịch bằng Runtime AI. Ở luồng
+này, dùng “Gửi về Photoshop” rồi chọn “Nhận kết quả từ Lilyzono” trong JSX.

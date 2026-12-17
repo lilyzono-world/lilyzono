@@ -13,7 +13,7 @@ env.wasm.numThreads = visionThreads;
 env.webgpu.powerPreference = 'high-performance';
 env.wasm.wasmPaths = {
   mjs: new URL(`/assets/${file}.mjs?v=${version}`, workerSelf.location.origin).href,
-  wasm: new URL(`/assets/${file}.wasm?v=${version}`, workerSelf.location.origin).href,
+  wasm: `https://cdn.jsdelivr.net/npm/onnxruntime-web@${version}/dist/${file}.wasm`,
 };
 
 let session: InferenceSession | undefined;
@@ -40,6 +40,7 @@ async function getSession(fixedWindows: boolean): Promise<InferenceSession> {
 }
 
 workerSelf.onmessage = async ({ data }) => {
+  // Ignore data.url: only the pinned graph may be downloaded and executed.
   const { fixedWindows } = data;
   if (data.prepare) {
     // A speculative failure is retried by the first real redraw.
@@ -64,13 +65,13 @@ workerSelf.onmessage = async ({ data }) => {
       const data = output.data as Float32Array;
       const expected = width * height * 3;
       if (data.length !== expected) {
-        throw new Error('Unexpected LaMa GPU output size.');
+        throw new Error('Kích thước đầu ra LaMa GPU không khớp.');
       }
       // Every painted pixel must be valid before returning the GPU patch.
       // Sparse sampling can miss a corrupted value between sample points.
       for (let i = 0; i < data.length; i++) {
         if (!Number.isFinite(data[i])) {
-          throw new Error('Invalid LaMa GPU output.');
+          throw new Error('WebGPU LaMa trả về giá trị không hợp lệ.');
         }
       }
       const copied = data.slice();

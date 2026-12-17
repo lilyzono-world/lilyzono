@@ -98,6 +98,70 @@ export interface OcrEvidenceRead {
   ink?: number;
 }
 
+export interface CleanupResult {
+  blocks?: import('../local-typeset/cleanup-capture.js').CapturedCleanup[];
+  overlay: Blob | null;
+  skipped: number[];
+  added: DialogueEntry[];
+  rejected: number[];
+}
+
+export interface HistoryState {
+  entries: DialogueEntry[];
+  unplaced: string[];
+  font: string;
+}
+
+export interface HistorySnapshot {
+  state: HistoryState;
+  index: number;
+  label: string;
+}
+
+export interface PageHistory {
+  current: string;
+  past: HistorySnapshot[];
+  future: HistorySnapshot[];
+}
+
+export interface PageState {
+  scene?: ImageScene;
+  sfxMode?: SfxMode;
+  image: File;
+  clean: Blob | null;
+  baseClean?: Blob | null;
+  paint?: Blob | null;
+  mask?: Blob | null;
+  entries: DialogueEntry[];
+  unplaced?: string[];
+  font: string;
+  sourceLang?: SourceLanguage;
+  language: TargetLanguage;
+  readingOrder?: ReadingOrder;
+  keepScreentone: boolean;
+  cleanupStrategy?: CleanupStrategy;
+  cleanKey?: string;
+  cleanupSkipped: number[];
+  baseSkipped?: number[];
+  cleanupMode?: CleanupMode;
+  history?: PageHistory;
+  output?: Blob;
+  overflow?: number[];
+  expandedRooms?: Map<DialogueEntry, NormalizedBox>;
+  index?: number;
+  manual?: boolean;
+  script?: boolean;
+  ocr?: boolean;
+  recognized?: DetectedLayoutEntry[];
+  translated?: TranslationOutput;
+  styled?: DialogueEntry[];
+  flush?: () => Promise<void>;
+  flushOnClose?: () => Promise<void>;
+  refreshFonts?: () => void;
+  renumber?: (next: number) => void;
+  close?: () => void;
+}
+
 export interface PsdTextData {
   text: string;
   shapeType?: string;
@@ -219,8 +283,121 @@ export interface CleanupBudget {
   record(area: number, ms: number): void;
 }
 
+export interface TranslationOutput {
+  scene?: ImageScene;
+  entries: DialogueEntry[];
+  unplaced?: string[];
+  script?: boolean;
+  ocr?: boolean;
+  sourceLang?: SourceLanguage;
+  language?: TargetLanguage;
+  font?: string;
+  clean?: Blob | null;
+  cleanupSkipped?: number[];
+}
+
+export type TranslationProvider = (
+  image: File,
+  progress: ProgressCallback,
+  detected?: DetectedLayoutEntry[],
+) => Promise<TranslationOutput>;
+
+export type LocalTranslationMode = 'index-translate-9b' | 'jvr' | 'jvr-lite' | 'jvr-9-quality' | 'hy-mt3-vi' | 'hy-mt3';
+export type SfxMode = 'keep' | 'remove';
+export type ApiKeyProvider = 'gemini' | 'openai' | 'openrouter' | 'deepseek' | 'groq' | 'claude' | 'custom';
+
+export interface ApiKeyConfig {
+  provider: ApiKeyProvider;
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  sendImage?: boolean;
+  chapterPrepass?: boolean;
+}
+
+export interface TypesetSettings {
+  liveTab?: boolean;
+  signal?: AbortSignal;
+  sfxMode?: SfxMode;
+  translationModel?: LocalTranslationMode;
+  apiKeyConfig?: ApiKeyConfig;
+  sourceLang?: SourceLanguage;
+  language: TargetLanguage;
+  target?: TargetLanguage;
+  guide?: string;
+  instructions?: string;
+  /** Explicit local memory scope for this job. The empty string disables per-series memory. */
+  series?: string;
+  keepScreentone?: boolean;
+  cleanupStrategy?: CleanupStrategy;
+  readingOrder?: ReadingOrder;
+  pageCount?: number;
+  pageIndex?: number;
+  surface?: string;
+  provider?: TranslationProvider;
+  draft?: TranslationOutput;
+  prefetchedRegions?: DetectedLayoutEntry[];
+  onRecognized?: (regions: DetectedLayoutEntry[]) => void;
+  translationFeature?: string;
+  onDetection?: (surface: string) => void;
+  onSave?: (saved: SavedPageData) => Promise<void>;
+  reportFeature?: (name: string) => void;
+}
+
+export interface SavedPageData {
+  scene?: ImageScene;
+  cleanupStrategy?: CleanupStrategy;
+  baseClean?: Blob | null;
+  baseSkipped?: number[];
+  sfxMode?: SfxMode;
+  entries: DialogueEntry[];
+  font: string;
+  unplaced?: string[];
+  clean: Blob | null;
+  cleanKey?: string;
+  cleanupSkipped: number[];
+  sourceLang?: SourceLanguage;
+  language: TargetLanguage;
+  keepScreentone: boolean;
+  cleanupMode?: CleanupMode;
+  readingOrder?: ReadingOrder;
+  script?: boolean;
+  ocr?: boolean;
+  history?: PageHistory;
+  paint?: Blob;
+  mask?: Blob;
+}
+
 /** Cropped, page-pixel-aligned rasters. PNG alpha is the authoritative selection. */
 export interface BlockRaster {
   box: PixelBox;
   blob: Blob;
+}
+
+export interface ImageBlock {
+  id: string;
+  geometry: string;
+  mask?: BlockRaster;
+  /** Background proven during mask detection, reusable without a generative model. */
+  paper?: [number, number, number];
+  cleanup?: BlockRaster;
+  locked?: boolean;
+  status: 'detected' | 'cleaned' | 'needs-mask' | 'original';
+}
+
+export interface SceneSnapshot {
+  blocks: ImageBlock[];
+  label: string;
+  retouch?: Blob;
+  /** Preserved page overlay from older projects. */
+  base?: Blob | null;
+}
+
+export interface ImageScene extends SceneSnapshot {
+  version: 1;
+  width: number;
+  height: number;
+  revision: number;
+  past: SceneSnapshot[];
+  future: SceneSnapshot[];
 }

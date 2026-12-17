@@ -1,0 +1,64 @@
+mod bergamot;
+mod glossary;
+
+use serde_json::json;
+use std::cell::RefCell;
+
+thread_local! { static JSON: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) }; }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_json(len: usize) -> *mut u8 {
+    JSON.with_borrow_mut(|buffer| {
+        buffer.resize(len, 0);
+        buffer.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn json_pointer() -> *const u8 {
+    JSON.with_borrow(|buffer| buffer.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn page_json(operation: u32) -> usize {
+    JSON.with_borrow_mut(|buffer| {
+        let result = serde_json::from_slice(buffer)
+            .ok()
+            .and_then(|value| match operation {
+                0 => bergamot::plan(&value),
+                1 => bergamot::finish(&value),
+                2 => super::lettering::layout(&value),
+                6 => super::ocr::assign(&value),
+                7 => Some(bergamot::models()),
+                8 => super::imaging::with_rgba(|rgba| super::font_profile::apply(&value, rgba)),
+                9 => Some(super::font_profile::definitions()),
+                _ => None,
+            });
+        if let Some(value) = result {
+            buffer.clear();
+            serde_json::to_writer(&mut *buffer, &value).expect("write into vector");
+            buffer.len()
+        } else {
+            0
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn parse_script(format: u32) -> usize {
+    JSON.with_borrow_mut(|buffer| {
+        let extension = ["txt", "docx", "xlsx"]
+            .get(format as usize)
+            .copied()
+            .unwrap_or("");
+        let result = match lilyzono_script::parse(extension, buffer) {
+            Ok(pages) => json!({"pages": pages}),
+            Err(lilyzono_script::Error(status, detail)) => {
+                json!({"status": status, "detail": detail})
+            }
+        };
+        buffer.clear();
+        serde_json::to_writer(&mut *buffer, &result).expect("write into vector");
+        buffer.len()
+    })
+}

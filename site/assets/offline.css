@@ -1,0 +1,32 @@
+.chapter-offline-tools {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.chapter-offline-tools[hidden],
+.chapter-offline-tools [hidden] { display: none; }
+.chapter-offline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chapter-offline-tools[data-offline-state="saved"] #chapter-offline-status {
+  color: var(--ink);
+  font-weight: 600;
+}
+.chapter-offline-feedback,
+.chapter-offline-details { flex-basis: 100%; }
+.chapter-offline-details summary { cursor: pointer; }
+.chapter-offline-details p { margin: 5px 0; }
+.chapter-offline-details select {
+  max-width: 100%;
+  margin-inline-end: 6px;
+}

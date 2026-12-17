@@ -11,7 +11,8 @@ function add(dir, prefix = '') {
     else if (entry.isFile()) files.set(url, path);
   }
 }
-add('dist');
+const root = process.argv[2] || 'dist/site';
+add(root);
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
   '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
 const port = Number(process.env.PORT || 4173);
@@ -26,4 +27,4 @@ createServer((req, res) => {
   });
   if (req.method === 'HEAD') return res.end();
   createReadStream(path).on('error', () => res.destroy()).pipe(res);
-}).listen(port, '127.0.0.1', () => console.log(`Lilyzono Core: http://127.0.0.1:${port}/`));
+}).listen(port, '127.0.0.1', () => console.log(`Serving ${root}: http://127.0.0.1:${port}/`));

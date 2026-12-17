@@ -1,0 +1,78 @@
+/* The Studio inspector owns this row; keep it outside the replaceable layer tree. */
+.studio-quality-tools {
+  flex: 0 0 auto;
+  min-width: 0;
+  color: var(--ink);
+  border-block-end: 1px solid var(--line);
+  background: var(--surface);
+  font-size: .76rem;
+}
+.studio-quality-bar, .studio-quality-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.studio-quality-bar { padding: 4px 10px; }
+.studio-quality-panel {
+  max-height: min(50dvh, 26rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px 10px;
+  scrollbar-width: thin;
+}
+.studio-quality-tools [hidden] { display: none; }
+.studio-quality-actions .btn, .studio-quality-bar .btn {
+  min-height: 28px;
+  padding: 3px 7px;
+  font: inherit;
+  white-space: normal;
+}
+.studio-quality-summary, .studio-quality-hint {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.studio-quality-summary[data-tone="warning"] { color: var(--ink); font-weight: 650; }
+.studio-quality-summary[data-tone="warning"]::before { content: '⚠ '; }
+.studio-quality-hint { margin-block: 7px; }
+.studio-quality-presets { margin-block: 6px; border-block: 1px solid var(--line); padding-block: 2px; }
+.studio-quality-presets > summary { cursor: pointer; min-height: 28px; padding-block: 5px; overflow-wrap: anywhere; }
+.studio-quality-presets p:not(:empty) { margin-block: 6px; }
+.studio-quality-series { display: grid; gap: 4px; margin-block: 6px; }
+.studio-quality-series input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--subtle-surface);
+  font: inherit;
+}
+.studio-quality-list { list-style: none; margin: 0; padding: 0; }
+.studio-quality-list:not(:empty) { margin-block-end: 6px; }
+.studio-quality-list li + li { margin-block-start: 3px; }
+.studio-quality-issue {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.studio-quality-issue:hover { background: var(--studio-selected, var(--subtle-surface)); }
+.studio-quality-issue small { color: var(--muted); }
+.studio-quality-tools :is(button, summary, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 760px) {
+  .studio-quality-panel { max-height: none; }
+  .studio-quality-actions .btn, .studio-quality-bar .btn, .studio-quality-presets > summary { min-height: 44px; }
+  .studio-quality-series input { min-height: 44px; font-size: 1rem; }
+}

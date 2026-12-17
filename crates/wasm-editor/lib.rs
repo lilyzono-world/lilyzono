@@ -9,8 +9,11 @@
 mod highres;
 mod highres_input;
 mod highres_morphology;
+mod psd;
 mod ocr;
 mod paint;
+mod project;
+mod raw_zip;
 mod sfx_room;
 
 /// Bounds for a lettering rectangle, in fractions of the original image.
@@ -252,7 +255,7 @@ mod scene_ink;
 mod enclosed_paper;
 mod paper;
 mod screentone;
-mod page_json;
+mod translation;
 mod printed_ink;
 mod outlined;
 mod telea;

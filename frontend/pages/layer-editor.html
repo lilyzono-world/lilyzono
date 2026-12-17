@@ -1,0 +1,74 @@
+<dialog id="layer-dialog" class="layer-dialog" aria-labelledby="layer-title">
+  <header class="layer-header">
+    <h2 id="layer-title" data-i18n="layer.title">Chỉnh lớp ảnh</h2>
+    <div class="workspace-actions">
+      <button type="button" id="layer-undo" class="btn btn-secondary" data-ga-button="layer_undo" data-i18n="layer.undo">Hoàn tác</button>
+      <button type="button" id="layer-redo" class="btn btn-secondary" data-ga-button="layer_redo" data-i18n="layer.redo">Làm lại</button>
+      <button type="button" id="layer-png" class="btn btn-secondary" data-ga-button="layer_png" data-i18n="layer.png">Tải PNG</button>
+      <button type="button" id="layer-save" class="btn btn-primary" data-ga-button="layer_save" data-i18n="layer.save">Tải PSD</button>
+      <button type="button" id="layer-send-photoshop" class="btn btn-primary" hidden data-ga-button="layer_send_photoshop" data-i18n="layer.sendPs">Gửi về Photoshop</button>
+      <button type="button" id="layer-close" class="btn btn-secondary" data-ga-button="layer_close" data-i18n="layer.close">Đóng</button>
+    </div>
+  </header>
+  <p id="layer-status" class="local-typeset-status" role="status" hidden></p>
+  <div class="layer-workspace">
+    <div class="layer-stage"><canvas id="layer-preview" aria-label="Ảnh đang chỉnh" data-i18n-aria="layer.previewAria"></canvas></div>
+    <aside class="layer-controls">
+      <fieldset class="layer-panel" id="layer-tools">
+        <legend data-i18n="layer.toolsLegend">Công cụ</legend>
+        <label><span data-i18n="layer.toolLabel">Thao tác</span> <select id="layer-tool">
+          <option value="move" data-i18n="layer.toolMove">Di chuyển lớp</option><option value="brush" data-i18n="layer.toolBrush">Cọ vẽ</option>
+          <option value="erase" data-i18n="layer.toolErase">Tẩy</option><option value="clone" data-i18n="layer.toolClone">Sao chép vùng ảnh</option>
+          <option value="lasso" data-i18n="layer.toolLasso">Chọn vùng tự do</option>
+        </select></label>
+        <label><span data-i18n="layer.brushSize">Cỡ cọ</span> <input type="number" id="layer-brush-size" min="1" max="300" value="24" /></label>
+        <label><span data-i18n="layer.brushColor">Màu cọ</span> <input type="color" id="layer-brush-color" value="#000000" /></label>
+        <button type="button" class="btn btn-secondary" id="layer-clone-source" hidden data-ga-button="layer_clone_source" data-i18n="layer.cloneSource">Lấy mẫu trên ảnh</button>
+        <div class="workspace-actions" id="layer-selection-actions" hidden>
+          <button type="button" class="btn btn-secondary" id="layer-fill-selection" data-ga-button="layer_fill_selection" data-i18n="layer.fillSel">Tô vùng chọn</button>
+          <button type="button" class="btn btn-secondary" id="layer-clear-selection" data-ga-button="layer_clear_selection" data-i18n="layer.clearSel">Xóa điểm ảnh</button>
+          <button type="button" class="btn btn-secondary" id="layer-clean-selection" data-ga-button="layer_clean_selection" data-i18n="layer.cleanSel">Xóa chữ bằng LaMa</button>
+          <button type="button" class="btn btn-secondary" id="layer-drop-selection" data-ga-button="layer_drop_selection" data-i18n="layer.dropSel">Bỏ chọn</button>
+        </div>
+        <label><span data-i18n="layer.zoom">Thu phóng</span> <input type="range" id="layer-zoom" min="25" max="300" value="100" /></label>
+      </fieldset>
+      <div class="layer-panel">
+        <label for="layer-list" data-i18n="layer.layersLabel">Lớp</label>
+        <select size="6" id="layer-list"></select>
+        <div class="workspace-actions">
+          <button type="button" class="btn btn-secondary" id="layer-add" data-ga-button="layer_add" data-i18n="layer.addImage">Thêm lớp ảnh</button>
+          <button type="button" class="btn btn-secondary" id="layer-add-text" data-ga-button="layer_add_text" data-i18n="layer.addText">Thêm lớp chữ</button>
+          <button type="button" class="btn btn-secondary" id="layer-up" aria-label="Đưa lớp lên" data-ga-button="layer_up" data-i18n-aria="layer.upAria">↑</button>
+          <button type="button" class="btn btn-secondary" id="layer-down" aria-label="Đưa lớp xuống" data-ga-button="layer_down" data-i18n-aria="layer.downAria">↓</button>
+          <button type="button" class="btn btn-secondary" id="layer-remove" data-ga-button="layer_remove" data-i18n="layer.remove">Xóa lớp</button>
+        </div>
+      </div>
+      <fieldset class="layer-panel" id="layer-properties">
+        <legend data-i18n="layer.propsLegend">Thuộc tính lớp</legend>
+        <label><span data-i18n="layer.name">Tên</span> <input id="layer-name" maxlength="150" /></label>
+        <label class="layer-check"><input id="layer-visible" type="checkbox" /> <span data-i18n="layer.visible">Hiện lớp</span></label>
+        <label><span data-i18n="layer.opacity">Độ mờ (%)</span> <input id="layer-opacity" type="number" min="0" max="100" /></label>
+        <label><span data-i18n="layer.blend">Hòa trộn</span> <select id="layer-blend">
+          <option value="norm" data-i18n="layer.blendNorm">Bình thường</option><option value="pass" data-i18n="layer.blendPass">Xuyên nhóm</option>
+          <option value="mul " data-i18n="layer.blendMul">Nhân</option><option value="scrn" data-i18n="layer.blendScrn">Sáng màn hình</option>
+          <option value="dark" data-i18n="layer.blendDark">Tối hơn</option><option value="lite" data-i18n="layer.blendLite">Sáng hơn</option>
+          <option value="over" data-i18n="layer.blendOver">Chồng sáng</option><option value="sLit" data-i18n="layer.blendSLit">Ánh sáng dịu</option>
+        </select></label>
+        <div class="layer-fields" id="layer-transform">
+          <label>X <input id="layer-left" type="number" /></label>
+          <label>Y <input id="layer-top" type="number" /></label>
+          <label><span data-i18n="layer.width">Rộng</span> <input id="layer-width" type="number" min="1" max="16384" /></label>
+          <label><span data-i18n="layer.height">Cao</span> <input id="layer-height" type="number" min="1" max="16384" /></label>
+          <label><span data-i18n="layer.angle">Góc (°)</span> <input id="layer-angle" type="number" min="-360" max="360" /></label>
+        </div>
+        <div class="layer-fields" id="layer-text-controls" hidden>
+          <label class="layer-text-content"><span data-i18n="layer.textContent">Nội dung chữ</span> <textarea id="layer-text" rows="3" maxlength="4000"></textarea></label>
+          <label><span data-i18n="layer.font">Font</span> <input id="layer-font" maxlength="150" /></label>
+          <label><span data-i18n="layer.textSize">Cỡ chữ</span> <input id="layer-text-size" type="number" min="4" max="1024" /></label>
+          <label><span data-i18n="layer.textColor">Màu chữ</span> <input id="layer-text-color" type="color" /></label>
+          <button type="button" class="btn btn-secondary" id="layer-apply-text" data-ga-button="layer_apply_text" data-i18n="layer.applyText">Cập nhật chữ</button>
+        </div>
+      </fieldset>
+    </aside>
+  </div>
+</dialog>
