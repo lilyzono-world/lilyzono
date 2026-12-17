@@ -1,5 +1,6 @@
 // Times each stage of automatic cleanup and lettering on local pages.
 // BENCH_PAGES: a folder of page images or a comma-separated list of files.
+// BENCH_ORIGINAL_GRAPH=1 skips the HighRes MatMul rewrite. BENCH_VERBOSE=1 prints progress and stage metrics.
 // BENCH_DETECTOR=legacy uses the light detector instead of HighRes. BENCH_CPU=1 disables the GPU; BENCH_DISCRETE=1 asks Chrome for the high-performance GPU.
 // The Chrome profile in output/bench-profile is kept so model downloads and
 // shader compilation only count on the first page. Results: output/bench-<mode>/.
@@ -57,10 +58,10 @@ function pageFiles(spec: string): string[] {
     const setup = await cdp.evaluate(`(async()=>{
       await caches.delete('lilyzono-highres-masks-v1');
       window.api=await import('/assets/${bundle}');
-      window.worker=new Worker('/assets/ja-en-worker.js?bench${cpu ? '&cpu=1' : ''}',{type:'module'});
+      window.worker=new Worker('/assets/ja-en-worker.js?bench${cpu ? '&cpu=1' : ''}${process.env.BENCH_ORIGINAL_GRAPH === '1' ? '&highresOriginal=1' : ''}',{type:'module'});
       window.run=(type,input)=>new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>reject(Error(type+' timed out')),1200000);
-        worker.onmessage=({data})=>{if(data.progress)return;clearTimeout(timer);data.error?reject(Error(data.error)):resolve(data.result);};worker.postMessage({type,input});
+        worker.onmessage=({data})=>{if(data.progress){(window.progressLog??=[]).push([Math.round(performance.now()),data.progress]);return;}clearTimeout(timer);data.error?reject(Error(data.error)):resolve(data.result);};worker.postMessage({type,input});
       });
       const adapter=await api.preferredGpuAdapter().catch(()=>null);
       return {adapter:adapter?{vendor:adapter.info.vendor,architecture:adapter.info.architecture,description:adapter.info.description}:null,threads:navigator.hardwareConcurrency,isolated:crossOriginIsolated,userAgent:navigator.userAgent};
@@ -76,6 +77,7 @@ function pageFiles(spec: string): string[] {
         const sample=${JSON.stringify(SAMPLE)};
         const image=new Blob([Uint8Array.from(atob('${source}'),c=>c.charCodeAt(0))],{type:'${type}'});
         const bitmap=await createImageBitmap(image),w=bitmap.width,h=bitmap.height;bitmap.close();
+        window.progressLog=[];
         const t0=performance.now();
         const layout=await run('layout',{image,recognize:false,sfxMode:'remove',rtl:true,detector:'${detector}'${cpu ? ',cpuOnly:true' : ''}});
         const t1=performance.now();
@@ -99,13 +101,14 @@ function pageFiles(spec: string): string[] {
         const t6=performance.now();
         return {width:w,height:h,regions:layout.length,dialogue:layout.filter(e=>e.kind==='dialogue').length,cleaned:cleaned.length,overflow:lettered.overflow,
           detectMs:Math.round(t1-t0),ocrMs:Math.round(t2-t1),maskMs:Math.round(t3-t2),inpaintMs:Math.round(t4-t3),composeMs:Math.round(t5-t4),typesetMs:Math.round(t6-t5),totalMs:Math.round(t6-t0),
-          ocr:texts,clean:await encode(clean),lettered:await encode(lettered.png)};
+          ocr:texts,progress:window.progressLog.map(([t,m])=>[t-Math.round(t0),m]),clean:await encode(clean),lettered:await encode(lettered.png)};
       })()`);
       fs.writeFileSync(path.join(outDir, `${name}-clean.png`), Buffer.from(result.clean, 'base64'));
       fs.writeFileSync(path.join(outDir, `${name}-lettered.png`), Buffer.from(result.lettered, 'base64'));
       delete result.clean; delete result.lettered;
       results.push({ page: name, ...result });
-      console.log(name, JSON.stringify({ ...result, ocr: undefined }));
+      console.log(name, JSON.stringify({ ...result, ocr: undefined, progress: undefined }));
+      if (process.env.BENCH_VERBOSE === '1') for (const [at, message] of result.progress) console.log(`  ${at} ms  ${message}`);
     }
     const warm = results.slice(1);
     const median = (key: string) => {

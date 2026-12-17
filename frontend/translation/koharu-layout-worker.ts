@@ -26,7 +26,8 @@ const progress = (message: string) => worker.postMessage({ progress: message });
 
 let model: InferenceSession | undefined;
 let device: GPUDevice | undefined;
-let useOriginalGraph = false;
+// ?original=1 skips the MatMul rewrite, for timing comparisons.
+let useOriginalGraph = /[?&]original=1(?:&|$)/.test(worker.location.search);
 
 async function loadModel(weights: ArrayBuffer): Promise<InferenceSession> {
   const makeSession = (graph: ArrayBuffer, nhwc: boolean) => InferenceSession.create(graph, {

@@ -46,7 +46,7 @@ async function layoutOnce(image: Blob, rtl: boolean, progress: ProgressCallback,
   const execute = (cpu: boolean): Promise<DetectedLayoutEntry[]> => new Promise((resolve, reject) => {
     clearTimeout(idle);
     if (retained && retainedCpu !== cpu) { retained.terminate(); retained = undefined; }
-    const worker = retained ?? new Worker(`/assets/koharu-layout-worker.js?v=${version}${forcedCpu ? '&cpu=1' : ''}`, { type: 'module' });
+    const worker = retained ?? new Worker(`/assets/koharu-layout-worker.js?v=${version}${forcedCpu ? '&cpu=1' : ''}${/[?&]highresOriginal=1(?:&|$)/.test(globalThis.location?.search || '') ? '&original=1' : ''}`, { type: 'module' });
     retained = worker;
     retainedCpu = cpu;
     const finish = (failed = false) => {
@@ -63,6 +63,8 @@ async function layoutOnce(image: Blob, rtl: boolean, progress: ProgressCallback,
       if (data.error) reject(Error(data.error));
       else {
         console.info('Koharu Layout HighRes', data.metrics);
+        // tests/pipeline_benchmark.browser.cts reads the stage timings from here.
+        if (/[?&]bench(?:&|$)/.test(globalThis.location?.search || '')) progress(`metrics ${JSON.stringify(data.metrics)}`);
         progress(`HighRes: ${data.metrics.blocks} khối · suy luận ${(data.metrics.inferenceMs / 1000).toFixed(1)} giây · tổng ${(data.metrics.totalMs / 1000).toFixed(1)} giây.`);
         resolve(data.result);
       }
