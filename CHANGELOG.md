@@ -4,6 +4,9 @@
 
 - Rust code is formatted with rustfmt and CI checks it. The `psd` and `script-core` crates use the standard `src/` layout, and every package declares the MIT license. Added `.editorconfig`.
 - Removed the unused Studio client for the Native backend and the outdated Qt plan in `docs/archive`.
+- Text detection (Layout HighRes) runs on the GPU again. Since the switch to GPU mask output it failed on every page and quietly fell back to the CPU, so a page took about 55 s on an RTX 4060; it now takes about 6.6 s from detection to lettering.
+- Vietnamese lettering keeps common two-syllable words such as "chiến đấu" on one line when the balloon has room.
+- Added `tests/pipeline_benchmark.browser.cts` to time each pipeline stage on a folder of pages, and `tools/ort-bench`, a native ONNX Runtime timer for the layout and LaMa models.
 
 ## [v0.6.0](https://github.com/lilyzono-world/lilyzono/tree/v0.6.0) — Studio layout for the app
 
