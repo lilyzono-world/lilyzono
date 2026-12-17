@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: rustup update stable --no-self-update
@@ -30,7 +30,7 @@ jobs:
           Compress-Archive -Path desktop/target/release/Lilyzono.exe, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $file" | Set-Content "$file.sha256" -Encoding ascii
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Lilyzono-Windows-x64
           path: Lilyzono-Windows-x64.zip*
@@ -42,12 +42,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Lilyzono-Windows-x64
       - name: Publish versioned Windows package
