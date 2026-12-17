@@ -1,6 +1,7 @@
 import type { DialogueEntry, EntryStyle, TargetLanguage } from '../types/domain.js';
 import { type EditorCoreExports, type FontDefinition, PageJsonOp } from '../types/wasm.js';
 import { pageJson } from './wasm.js';
+import { DISPLAY_FONT, DISPLAY_POSTSCRIPT, isDisplayLettering } from './display-lettering.js';
 
 const MANGA_DIALOGUE_FONT = '000 WildWords2 TB';
 const installed = new Map<string, Promise<boolean>>();
@@ -16,7 +17,7 @@ export async function loadLetteringFont(file: Blob): Promise<FontFace> {
 
 // Only use local sources from the built-in role profile. Browsers may restrict
 // installed font access; a file loaded explicitly by the caller still works.
-function loadPreset({ family, postscript }: FontDefinition): Promise<boolean> {
+function loadPreset({ family, postscript }: Pick<FontDefinition, 'family' | 'postscript'>): Promise<boolean> {
   const cached = installed.get(family);
   if (cached) return cached;
   const loading = (async () => {
@@ -39,6 +40,8 @@ export async function printableEntries(
   entries: readonly DialogueEntry[],
   language: TargetLanguage,
   family: string,
+  page: Pick<HTMLCanvasElement, 'width' | 'height'>,
+  displayFont?: string,
 ): Promise<DialogueEntry[]> {
   const definitions = pageJson(core, PageJsonOp.FONT_PROFILE_DEFS, {});
   return Promise.all(entries.map(async entry => {
@@ -46,7 +49,14 @@ export async function printableEntries(
     const style: EntryStyle = { ...entry.style };
     const automaticVi = language === 'vi' && entry.kind === 'dialogue' && role === 'normal' &&
       !entry.manual && !entry.roomEdited && !entry.shape && !Object.keys(style).length;
-    if (automaticVi) {
+    if ((family === 'Arial' || displayFont) && isDisplayLettering(entry, page.width, page.height)) {
+      const installed = displayFont || await loadPreset({ family: DISPLAY_FONT, postscript: DISPLAY_POSTSCRIPT });
+      style.font = displayFont || (installed ? DISPLAY_FONT : 'Arial');
+      style.bold = !installed;
+      style.uppercase = true;
+      style.displayLettering = true;
+      style.strokeFill = [255, 255, 255];
+    } else if (automaticVi) {
       style.mangaVi = true;
       style.uppercase = true;
       style.leading = 1.31;
@@ -54,7 +64,7 @@ export async function printableEntries(
     }
 
     const custom = style.font?.trim();
-    const useProfile = custom ? custom === MANGA_DIALOGUE_FONT : family === 'Arial';
+    const useProfile = !style.displayLettering && (custom ? custom === MANGA_DIALOGUE_FONT : family === 'Arial');
     const preset = !style.vertical && useProfile
       ? definitions.find(def => custom ? def.family === custom : def.role === role)
       : undefined;

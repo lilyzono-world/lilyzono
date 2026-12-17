@@ -43,6 +43,8 @@ export interface EntryStyle {
   shadow?: boolean;
   uppercase?: boolean;
   mangaVi?: boolean;
+  /** Let the fitter scale a display outline with the final glyph size. */
+  displayLettering?: boolean;
   letterSpacing?: number;
   vertical?: boolean;
   fillEnd?: [number, number, number];

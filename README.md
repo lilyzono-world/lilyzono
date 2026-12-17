@@ -15,7 +15,7 @@ The engine uses WebGPU, not CUDA. It prefers an NVIDIA adapter when the browser 
 Install Node.js 22.14+ with npm and stable Rust via rustup. On Windows use PowerShell with `npm.cmd` if script execution is disabled.
 
 ```sh
-git clone https://github.com/lilyzono-rs/lilyzono.git
+git clone https://github.com/lilyzono-world/lilyzono.git
 cd lilyzono
 rustup target add wasm32-unknown-unknown
 npm ci
@@ -81,6 +81,7 @@ export async function letterPage(page, background, fontFile) {
 
 - Already have detector output? Use `blocks.map((block, i) => ({ ...block, translation: lines[i] ?? '' }))` for `entries`, preserving the order used for your translations. `positions[].index` is zero-based. `overflow` lists **one-based** region numbers that did not fit and were **not drawn**.
 - Automatic Vietnamese dialogue uses centered capitals, 1.31× line spacing and phrase-aware wrapping within the available width of each line. The renderer prefers locally installed **000 WildWords2 TB Roman**. If unavailable, it tries system alternatives. To match the same lettering across machines, select a licensed copy with **Choose font**. Font files are neither bundled nor uploaded.
+- [Large freestanding captions and effects](frontend/local-typeset/display-lettering.ts) use **000 ObelixPro TB** with a white stroke scaled to 16% of the final font size (2–12 px). Text inside balloons and explicit styles are excluded. If the font isn't installed, `typeset` uses bold Arial or you can pass `displayFont: face.family` for a separately loaded face.
 - Hard line breaks and custom styles take priority. Use `style` for font size, alignment, RGB colors, outlines, gradients, tracking, shadows, rotation, vertical text or curves. Inspect decorative effects before export. See the [renderer](frontend/local-typeset/lettering.ts) and [sample](demo/demo.js).
 
 ## How it works

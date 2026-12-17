@@ -149,7 +149,7 @@ test('automatic sound effects probe the restored panel and render once', async (
   const { overflow } = await api.typeset(original, [entry], { background });
   assert.equal(overflow.length, 0);
   assert.ok(events.indexOf('probe') > events.indexOf(background));
-  assert.deepEqual(fills.map(item => item.text), ['Tap']);
+  assert.deepEqual(fills.map(item => item.text), ['TAP']);
 });
 
 test('mismatched backgrounds and PNG failures release bitmaps and canvases', async () => {
@@ -159,4 +159,42 @@ test('mismatched backgrounds and PNG failures release bitmaps and canvases', asy
   await assert.rejects(api.typeset(original, []), /encode/);
   assert.deepEqual(closed, [original, 'mismatch', original]);
   assert.ok(canvases.every(canvas => !canvas.width && !canvas.height));
+});
+
+const column = { left: .22, top: .12, right: .29, bottom: .42 };
+const display = { ...dialogue, source: column, room: column, ja: '聖騎士スキル', translation: 'Bùm!' };
+
+test('large unboxed text uses ObelixPro with a final-size white stroke, even when classified as dialogue', async () => {
+  for (const kind of ['dialogue', 'free_text']) {
+    const { api, strokes, faces } = browser();
+    const { positions: [pos] } = await api.typeset(original, [{ ...display, kind }]);
+    assert.equal(pos.font, '000 ObelixPro TB');
+    assert.match([...faces][0].source, /local\("000ObelixProTB"\)/);
+    assert.equal(pos.bold, false);
+    assert.deepEqual(strokes[0], ['BÙM!', 'rgb(255,255,255)', Math.max(2, Math.min(12, pos.size * .16))]);
+  }
+});
+
+test('display detection ignores balloons, small glyphs, long passages and user edits', async () => {
+  const { api } = browser();
+  for (const changes of [{ balloon: room }, { manual: true }, { roomEdited: true },
+      { ja: '話'.repeat(36) }, { style: { stroke: 0 } }, { fontRole: 'square' },
+      { layoutSource: { ...column, right: .24 } }]) {
+    const { positions: [pos] } = await api.typeset(original, [{ ...display, room, ...changes }]);
+    assert.notEqual(pos.font, '000 ObelixPro TB');
+    assert.equal(pos.stroke, null);
+  }
+});
+
+test('missing display fonts fall back to bold type and can be supplied independently of dialogue', async () => {
+  const { api } = browser({ installed: false });
+  const { positions: [fallback] } = await api.typeset(original, [display]);
+  assert.equal(fallback.font, 'Arial');
+  assert.equal(fallback.bold, true);
+  assert.ok(fallback.stroke >= 2);
+  const { positions: [effect, speech] } = await api.typeset(original, [display, dialogue], {
+    font: 'Dialogue', displayFont: 'Special',
+  });
+  assert.equal(effect.font, 'Special');
+  assert.equal(speech.font, 'Dialogue');
 });

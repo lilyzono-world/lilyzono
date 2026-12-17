@@ -15,7 +15,7 @@ WebGPU ưu tiên GPU NVIDIA nếu trình duyệt cho phép, hỗ trợ GPU khác
 Cài Node.js 22.14 trở lên, npm và Rust stable qua rustup. Trên Windows có thể dùng `npm.cmd` thay cho `npm`.
 
 ```sh
-git clone https://github.com/lilyzono-rs/lilyzono.git
+git clone https://github.com/lilyzono-world/lilyzono.git
 cd lilyzono
 rustup target add wasm32-unknown-unknown
 npm ci
@@ -56,6 +56,8 @@ export async function danChu(anhGoc, anhSach, blocks, lines) {
 ### Dàn chữ tiếng Việt
 
 Lời thoại tự động được căn giữa, viết hoa, giãn dòng 1,31 lần và ngắt theo cụm từ trong chiều rộng cho phép của từng dòng. Bộ dàn chữ ưu tiên **000 WildWords2 TB Roman** có sẵn trên máy. Nếu trình duyệt không tìm thấy font, nó sẽ dùng font thay thế. Chọn **Choose font** để nạp bản font bạn được phép sử dụng. Repo không phân phối file font và demo không tải font của bạn lên máy chủ.
+
+[Chữ lớn ngoài bóng thoại](frontend/local-typeset/display-lettering.ts) như tên chiêu thức và hiệu ứng được ưu tiên dùng **000 ObelixPro TB**, viền trắng bằng 16% cỡ chữ sau khi dàn (2–12 px). Nếu thiếu font, bộ dàn dùng Arial đậm. Bạn cũng có thể nạp font riêng rồi truyền `displayFont: face.family` mà không đổi font lời thoại.
 
 Có thể ngắt dòng thủ công hoặc tùy chỉnh `style` để đổi cỡ chữ, căn lề, màu, viền, đổ bóng, khoảng cách ký tự, xoay, uốn cong và viết dọc. Xem [mã dàn chữ](frontend/local-typeset/lettering.ts), [phần vẽ lên Canvas](frontend/local-typeset/lettering-paint.ts) và [ví dụ nạp font](README.md#letter-a-page).
 

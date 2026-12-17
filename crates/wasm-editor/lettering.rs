@@ -745,7 +745,9 @@ pub fn layout(input: &Value) -> Option<Value> {
         let stroke = style
             .stroke
             .or_else(|| {
-                if entries[index]["kind"] == "free_text" {
+                if entries[index]["style"]["displayLettering"] == true {
+                    Some((size as f64 * 0.16).clamp(2.0, 12.0))
+                } else if entries[index]["kind"] == "free_text" {
                     Some((size as f64 * 0.25).clamp(3.0, 12.0))
                 } else {
                     (!dialogue || outlined).then_some((size as f64 * 0.13).max(1.0))

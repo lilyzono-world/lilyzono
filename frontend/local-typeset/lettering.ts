@@ -14,6 +14,8 @@ export interface TypesetOptions {
   language?: TargetLanguage;
   /** A font already available in this document. Per-entry styles take precedence. */
   font?: string;
+  /** Optional local typeface for automatic large display text only. */
+  displayFont?: string;
   uniform?: boolean;
 }
 
@@ -118,7 +120,6 @@ export async function typeset(
   const { language = 'vi', background } = options;
   const family = options.font?.trim() || 'Arial';
   const core = await editorCore();
-  const printable = await printableEntries(core, entries, language, family);
   const canvas = document.createElement('canvas');
   try {
     const raw = await createImageBitmap(image);
@@ -130,6 +131,7 @@ export async function typeset(
       context.drawImage(raw, 0, 0);
     } finally { raw.close(); }
 
+    const printable = await printableEntries(core, entries, language, family, canvas, options.displayFont?.trim());
     // Read the outlines before replacing the page. A restored background can
     // contain transparent pixels, so drawing it over the original is not enough.
     const contours = letteringContours(core, context, image, printable);
