@@ -24,11 +24,10 @@
 | [demo](../../demo/) | Trang demo engine độc lập |
 | [tools](../../tools/) | Build, đóng gói và chuẩn bị phát hành |
 | [tests](../../tests/) | Unit test, browser test, helper và fixture |
-| [deploy](../../deploy/) | Tích hợp Vercel, Google Apps Script và chế độ bảo trì |
-| [assets](../../assets/) | Tài nguyên dùng chung, chẳng hạn biểu tượng ứng dụng |
+| [deploy](../../deploy/) | Google Apps Script cho OCR và chế độ bảo trì Cloudflare |
 | [docs](../README.md) | Kiến trúc, hướng dẫn, nghiên cứu và tài liệu lịch sử |
 
-Các manifest và cấu hình tích hợp chuẩn vẫn ở gốc: [Cargo](../../Cargo.toml), [npm](../../package.json), [TypeScript](../../tsconfig.json), [Docker](../../Dockerfile), [Cloudflare](../../wrangler.toml) và [Render](../../render.yaml).
+Các manifest và cấu hình tích hợp chuẩn vẫn ở gốc: [Cargo](../../Cargo.toml), [npm](../../package.json), [TypeScript](../../tsconfig.json), [Docker](../../Dockerfile) và [Cloudflare](../../wrangler.toml).
 
 ## Tìm mã giao diện theo tính năng
 
@@ -55,7 +54,7 @@ Tên `raw` được giữ lại để hạn chế thay đổi ngoài việc sắ
 | TypeScript trong [frontend](../../frontend/) | Bundle/chunk, worker và `sw.js` trong `dist/site/` |
 | CSS nguồn trong [site](../../site/) | CSS gộp có hash trong `dist/site/assets/bundles/` |
 | [crates/wasm-editor](../../crates/wasm-editor/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/koharu-page.wasm` |
-| [frontend/core](../../frontend/core/) + [demo](../../demo/) + [build_demo.mjs](../../tools/build_demo.mjs) | `dist/demo/` |
+| [frontend/core](../../frontend/core/) + [demo](../../demo/) + [build_demo.ts](../../tools/build_demo.ts) | `dist/demo/` |
 | [package_native.py](../../tools/package_native.py) | `dist/downloads/Lilyzono-Native-Windows.zip` |
 
 Gói Native được đính kèm GitHub Release; [site/_redirects](../../site/_redirects) chuyển các đường dẫn `/downloads/...` tới đó. Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và service worker dùng hash của tài nguyên.
@@ -71,7 +70,7 @@ Lần sắp xếp này không thay đổi ranh giới package hoặc phiên bả
 
 ## Kiểm thử và dữ liệu cục bộ
 
-Unit test vẫn nằm trực tiếp trong [tests](../../tests/) để tương thích với lệnh npm hiện tại. Helper bundle nằm trong [tests/helpers](../../tests/helpers/); test trình duyệt còn dùng [browser_support.cjs](../../tests/browser_support.cjs). Ảnh mẫu nằm trong [tests/fixtures](../../tests/fixtures/). Test cấu trúc kiểm tra đường dẫn manifest và các hợp đồng triển khai quan trọng.
+Unit test (`*.test.cjs`, tên snake_case) và test trình duyệt (`*.browser.cjs`) nằm trực tiếp trong [tests](../../tests/). Helper bundle nằm trong [tests/helpers](../../tests/helpers/); test trình duyệt còn dùng [helpers/browser-support.cjs](../../tests/helpers/browser-support.cjs). Ảnh mẫu nằm trong [tests/fixtures](../../tests/fixtures/). Test cấu trúc kiểm tra đường dẫn manifest và các hợp đồng triển khai quan trọng.
 
 Các thư mục build, cache dependency, model và output không phải mã nguồn. Không di chuyển hay xóa chúng khi tổ chức lại repository. Font, ảnh và dữ liệu người dùng chưa được theo dõi cần được xử lý riêng, không dùng `git add .` một cách tự động.
 

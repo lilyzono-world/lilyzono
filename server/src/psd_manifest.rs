@@ -95,7 +95,7 @@ mod tests {
     #[test]
     fn matches_fastapi_layer_manifest() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/psd_manifest_fixture.json")).unwrap();
+            serde_json::from_str(include_str!("../../tests/fixtures/psd-manifest.json")).unwrap();
         let mut actual = fixture["input"].clone();
         format(&mut actual).unwrap();
         // Compare numeric JSON values as numbers (24 and 24.0 are equivalent).

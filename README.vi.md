@@ -4,7 +4,7 @@
 
 [English](README.md) · **Tiếng Việt**
 
-[![Mở Lilyzono Web](docs/lilyzono-web.svg)](https://lilyzono.pages.dev/)
+[![Mở Lilyzono Web](docs/brand/lilyzono-web.svg)](https://lilyzono.pages.dev/)
 
 Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Phát hiện chữ, xóa chữ và dàn chữ chạy trên máy bằng WebGPU hoặc WebAssembly. Ảnh chỉ rời khỏi máy khi bạn chọn bộ dịch trực tuyến.
 

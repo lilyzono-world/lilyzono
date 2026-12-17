@@ -1,4 +1,4 @@
-const { assert, waitFor } = require('./browser_support.cjs');
+const { assert, waitFor } = require('./helpers/browser-support.cjs');
 
 // Stub model inference only: exercise real form submission, page selection,
 // queueing, rendering, and preservation of other pages in Chromium.

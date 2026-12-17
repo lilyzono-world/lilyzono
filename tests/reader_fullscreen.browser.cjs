@@ -1,4 +1,4 @@
-const { assert, waitFor } = require('./browser_support.cjs');
+const { assert, waitFor } = require('./helpers/browser-support.cjs');
 
 // npm run test:e2e-browser -- --reader-fullscreen
 // Only synthetic local files. No external tab, model, or OS fullscreen permission needed.

@@ -1,9 +1,0 @@
-services:
-  - type: web
-    name: lilyzono-web
-    runtime: docker
-    plan: starter
-    healthCheckPath: /api/health
-    envVars:
-      - key: LILYZONO_CPU
-        value: "1"

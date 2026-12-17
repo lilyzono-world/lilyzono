@@ -1,4 +1,4 @@
-const { assert, spawn, existsSync, mkdtempSync, readFileSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, waitFor } = require('./browser_support.cjs');
+const { assert, spawn, existsSync, mkdtempSync, readFileSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, waitFor } = require('./helpers/browser-support.cjs');
 const { createHash } = require('node:crypto');
 
 (async () => {

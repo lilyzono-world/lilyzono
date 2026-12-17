@@ -6,8 +6,6 @@
     "types": ["node"]
   },
   "include": [
-    "tools/**/*.ts",
-    "deploy/vercel/**/*.ts",
-    "deploy/vercel/**/*.d.ts"
+    "tools/**/*.ts"
   ]
 }

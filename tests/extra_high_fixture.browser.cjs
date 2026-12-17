@@ -1,4 +1,4 @@
-const { assert, spawn, mkdtempSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient } = require('./browser_support.cjs');
+const { assert, spawn, mkdtempSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient } = require('./helpers/browser-support.cjs');
 const { buildSync } = require('esbuild');
 const { randomUUID } = require('node:crypto');
 

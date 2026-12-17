@@ -43,9 +43,9 @@ test('branding assets provide new header, share card and installable icons', () 
   });
   assert.deepEqual(sizes.sort((a, b) => a - b), [16, 24, 32, 48, 64, 128, 256]);
   for (const name of ['icon.png', 'icon.ico']) {
-    assert.deepEqual(read(`assets/${name}`), readFileSync(join(__dirname, '../assets', name)));
+    assert.deepEqual(read(`assets/${name}`), readFileSync(join(__dirname, '../site/assets', name)));
   }
-  const master = readFileSync(join(__dirname, '../assets/branding/energy-core.svg'), 'utf8');
+  const master = readFileSync(join(__dirname, '../docs/brand/logo.svg'), 'utf8');
   assert.match(master, /<title>Lilyzono - Neural Lily Energy Core<\/title>|<title id="title">Lilyzono - Neural Lily Energy Core<\/title>/);
   assert.match(master, /<linearGradient\b/);
 });

@@ -1,4 +1,4 @@
-const { assert, waitFor } = require('./browser_support.cjs');
+const { assert, waitFor } = require('./helpers/browser-support.cjs');
 
 // A local canvas recording exercises a real browser decoder without sharing a tab.
 module.exports = async function testScanSources(cdp) {

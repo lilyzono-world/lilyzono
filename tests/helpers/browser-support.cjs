@@ -5,7 +5,7 @@ const { createServer } = require('node:http');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(__dirname, '../..');
 const DOCS_DIR = path.join(ROOT, 'dist', 'site');
 
 const MIME_TYPES = {

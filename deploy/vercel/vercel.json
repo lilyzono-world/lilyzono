@@ -1,5 +1,0 @@
-{
-  "functions": {
-    "api/backend.ts": { "maxDuration": 60 }
-  }
-}

@@ -17,9 +17,9 @@ for (const variant of ['', '.asyncify']) {
     copyFileSync(`node_modules/onnxruntime-web/dist/${name}`, `${assets}/${name}`);
   }
 }
-const hash = name => JSON.stringify(createHash('sha256').update(readFileSync(`${assets}/${name}`)).digest('hex').slice(0, 16));
-const define = { __HASH_KOHARU_WASM__: hash('koharu-page.wasm') };
-async function bundle(input, output, key) {
+const hash = (name: string): string => JSON.stringify(createHash('sha256').update(readFileSync(`${assets}/${name}`)).digest('hex').slice(0, 16));
+const define: Record<string, string> = { __HASH_KOHARU_WASM__: hash('koharu-page.wasm') };
+async function bundle(input: string, output: string, key?: string): Promise<void> {
   await build({ entryPoints: [`frontend/${input}.ts`], outfile: `${assets}/${output}.js`,
     bundle: true, minify: true, target: 'es2022', platform: 'browser', format: 'esm', define });
   if (key) define[key] = hash(`${output}.js`);

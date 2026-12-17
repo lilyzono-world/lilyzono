@@ -4,7 +4,7 @@
 
 **English** · [Tiếng Việt](README.vi.md)
 
-[![Open Lilyzono Web — translate and letter manga in your browser](docs/lilyzono-web.svg)](https://lilyzono.pages.dev/)
+[![Open Lilyzono Web — translate and letter manga in your browser](docs/brand/lilyzono-web.svg)](https://lilyzono.pages.dev/)
 
 Lilyzono is a tool for reading, translating, cleaning and lettering manga pages. Detection, cleanup and lettering run locally with WebGPU or WebAssembly. Pages leave your device only if you choose an online translator.
 

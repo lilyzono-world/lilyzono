@@ -1,4 +1,4 @@
-const { assert, waitFor } = require('./browser_support.cjs');
+const { assert, waitFor } = require('./helpers/browser-support.cjs');
 
 // Called by the Chromium smoke test before any navigation or Reader input.
 module.exports = async function onboarding(cdp) {

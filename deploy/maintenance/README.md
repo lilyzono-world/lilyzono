@@ -4,9 +4,9 @@ Bản bảo trì trả HTTP `503` cùng thông báo “Lilyzono đang bảo trì
 
 ## Bật bảo trì
 
-Ghi lại bản Production hiện tại trong **Workers & Pages → lilyzono → Deployments**. Dùng mã commit của bản đó cho `$releaseRef`. Script tạo thư mục triển khai tạm từ commit này.
+Ghi lại bản Production hiện tại trong **Workers & Pages → lilyzono → Deployments** và mã commit của bản đó (`$releaseRef`). Checkout commit này rồi chạy `npm ci` và `npm run build`; script tạo thư mục triển khai tạm từ `dist/site` và `functions` của bản build đó.
 
-Trong **Settings → Build → Branch control**, ghi lại và tạm tắt **Enable automatic production branch deployments** để push Git không thay thế bản bảo trì. Trong **Settings → Runtime → Fail open / closed**, ghi lại cấu hình và chọn **Fail closed** để Pages giữ chặn truy cập nếu Functions hết hạn mức.
+Tạm tắt workflow **Deploy website** trong GitHub Actions (Actions → Deploy website → Disable workflow) để push lên `main` không thay thế bản bảo trì. Trong **Settings → Runtime → Fail open / closed**, ghi lại cấu hình và chọn **Fail closed** để Pages giữ chặn truy cập nếu Functions hết hạn mức.
 
 Trong **Settings → General → Preview access**, chọn **Restrict previews** nếu các địa chỉ triển khai cũ đang công khai. Thử mở một địa chỉ cũ trong cửa sổ ẩn danh để kiểm tra Cloudflare Access yêu cầu đăng nhập.
 
@@ -14,10 +14,13 @@ Trong **Settings → General → Preview access**, chọn **Restrict previews** 
 $releaseRef = 'SHA-cua-ban-Production'
 $maintenanceKey = node -p 'require("node:crypto").randomBytes(32).toString("hex")'
 $keyHash = $maintenanceKey | node -p 'require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(0, "utf8").trim()).digest("hex")'
-$maintenanceFolder = node tools/prepare_maintenance.ts $keyHash $releaseRef
+git checkout $releaseRef
+npm ci
+npm run build
+$maintenanceFolder = node tools/prepare_maintenance.ts $keyHash
 Push-Location -LiteralPath $maintenanceFolder
 try {
-  npx wrangler pages deploy docs --project-name lilyzono --branch main --commit-hash $releaseRef --commit-message 'Lilyzono maintenance'
+  npx wrangler pages deploy dist/site --project-name lilyzono --branch main --commit-hash $releaseRef --commit-message 'Lilyzono maintenance'
 } finally {
   Pop-Location
 }
@@ -35,6 +38,6 @@ Mở trang chủ trong cửa sổ ẩn danh để kiểm tra thông báo và tro
 
 ## Mở lại web
 
-Trong **Deployments**, mở dấu **⋯** cạnh bản Production đã ghi lại và chọn **Rollback to this deployment**. Khôi phục tuỳ chọn **Enable automatic production branch deployments** và **Fail open / closed** về cấu hình đã ghi. Kiểm tra lại trang chủ trong cửa sổ ẩn danh.
+Trong **Deployments**, mở dấu **⋯** cạnh bản Production đã ghi lại và chọn **Rollback to this deployment**. Bật lại workflow **Deploy website** và khôi phục **Fail open / closed** về cấu hình đã ghi. Kiểm tra lại trang chủ trong cửa sổ ẩn danh.
 
 Nếu bạn muốn trả các địa chỉ xem trước về trạng thái công khai như trước đợt bảo trì, mở **Settings → General → Preview access → Manage** và gỡ ứng dụng Cloudflare Access đã tạo cho các địa chỉ phụ của dự án.
