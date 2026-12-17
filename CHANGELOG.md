@@ -1,7 +1,10 @@
 # Release history
 
-## Unreleased
+## [v0.6.0](https://github.com/lilyzono-world/lilyzono/tree/v0.6.0) — Studio layout for the app
 
+- Studio opens in a layout made for the app: one toolbar from scanning to typesetting, a clear This page / All pages switch and the Ctrl+Enter shortcut on the main button.
+- Rendered, clean, original, compare and mask views are always one click away, and each tool shows its shortcut key.
+- Progress and errors appear as a small card over the page instead of pushing it down. The web Studio in a browser is unchanged.
 - The web Studio, server, native backend and engine moved here from `lilyzono-web`, replacing the hand-copied engine subset. The engine API now lives in `frontend/core/` and builds on the same modules as the Studio. Core fixes kept: lettering presets accept RGB arrays, the LaMa worker only loads the pinned model.
 - Website sources moved to `site/`; builds go to `dist/` and are no longer committed. Pushes to `main` deploy the website to Cloudflare Pages. Download packages are served from GitHub Releases.
 - Removed Lilyzono for Photoshop: the plug-in, its local bridge (`lilyzono-web photoshop`, port 16343), `package-photoshop`, the download link and "Send to Photoshop". PSD import and export in the Studio are unchanged.
