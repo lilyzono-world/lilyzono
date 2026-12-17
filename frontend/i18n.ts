@@ -20,7 +20,6 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'header.shortcutsAria': 'Studio shortcuts',
   'header.shortcutsTitle': 'Shortcuts (?)',
   'header.themeAria': 'Dark theme',
-  'header.photoshopTitle': 'Download Lilyzono for Photoshop 1.1 (ZIP · Windows)',
   'header.modePillTitle': 'Change translator mode',
   'header.config': 'Config',
   'header.configTitle': 'Configure translation model',
@@ -588,7 +587,6 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'layer.redo': 'Redo',
   'layer.png': 'Save PNG',
   'layer.save': 'Save PSD',
-  'layer.sendPs': 'Send to Photoshop',
   'layer.close': 'Close',
   'layer.previewAria': 'Image canvas',
   'layer.toolsLegend': 'Tools',
@@ -649,7 +647,6 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.layer.sampledClone': 'Sample point set. Drag on the layer to clone.',
   'dyn.layer.needClonePoint': 'Click "Sample on image" or Alt + click to choose a sample point first.',
   'dyn.layer.cantCreateImage': 'Unable to encode output image.',
-  'dyn.layer.sentPs': 'Sent PSD. Run Lilyzono.jsx in Photoshop to open the result.',
   'dyn.layer.createdFile': 'Generated {ext} file.',
   'dyn.layer.confirmClose': 'Close and discard unsaved PSD changes?',
 

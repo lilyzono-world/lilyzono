@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- **One repository.** The web Studio, server, Photoshop plug-in, native backend and engine moved here from `lilyzono-web`, replacing the hand-copied engine subset. The engine API now lives in `frontend/core/` and builds on the same modules as the Studio. Core fixes kept: lettering presets accept RGB arrays, the LaMa worker only loads the pinned model.
+- The web Studio, server, native backend and engine moved here from `lilyzono-web`, replacing the hand-copied engine subset. The engine API now lives in `frontend/core/` and builds on the same modules as the Studio. Core fixes kept: lettering presets accept RGB arrays, the LaMa worker only loads the pinned model.
 - Website sources moved to `site/`; builds go to `dist/` and are no longer committed. Pushes to `main` deploy the website to Cloudflare Pages. Download packages are served from GitHub Releases.
+- Removed Lilyzono for Photoshop: the plug-in, its local bridge (`lilyzono-web photoshop`, port 16343), `package-photoshop`, the download link and "Send to Photoshop". PSD import and export in the Studio are unchanged.
 - Developer docs moved to `docs/`; new English README, contributing guide, notices and engine guide.
 
 ## [v0.5.0](https://github.com/lilyzono-world/lilyzono/tree/v0.5.0) — Smoother desktop app

@@ -67,14 +67,7 @@ function bootstrap(): void {
   setupOfflineReader();
   setupStudioBatch();
   setupQualityTools();
-  byId('download-photoshop').addEventListener('click', () => trackFeatureUse('photoshop_download'));
   byId('theme-toggle').addEventListener('click', () => trackFeatureUse('theme_change'));
-
-  if (window.location?.hash?.startsWith('#photoshop=')) {
-    void import('./photoshop.js').then(({ importPhotoshop }) =>
-      importPhotoshop(acceptFiles, openLayersLazy),
-    );
-  }
 
   setupDeskMenus();
   setupStudioSample();

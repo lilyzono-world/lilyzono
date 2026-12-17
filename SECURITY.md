@@ -12,7 +12,7 @@ Please **do not open a public issue**. Report privately through [GitHub security
 - steps or a minimal file that reproduces the issue,
 - the impact you expect (for example code execution, data exposure, a crash on a crafted image).
 
-You will get an acknowledgement within 7 days. Once a fix is released the advisory is published with credit to the reporter, unless you prefer to stay anonymous.
+When a fix is released, the advisory is published and credits the reporter unless they ask not to be named.
 
 ## Scope
 

@@ -17,7 +17,6 @@
     "build:editor": "node tools/build_wasm_editor.ts",
     "build:web": "node tools/build_frontend.ts",
     "build:demo": "node tools/build_demo.mjs",
-    "build:photoshop": "node tools/build_photoshop.ts",
     "start": "node tools/serve.mjs dist/site",
     "start:demo": "node tools/serve.mjs dist/demo",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit",

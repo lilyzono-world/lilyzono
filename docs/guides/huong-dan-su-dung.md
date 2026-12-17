@@ -83,22 +83,6 @@ Nếu trình điều khiển WebGPU dừng trong lúc dịch, Lilyzono giải ph
 
 Mỗi trang được dịch theo thứ tự đọc và có thể dùng tối đa bốn trang trước làm ngữ cảnh. Công cụ giữ lời thoại đã có, trừ khi bật `--replace`. Vùng chưa đọc được OCR giữ chữ gốc trong LZP. [Luồng xác thực từng trang của Koharu](https://github.com/koharu-rs/koharu/blob/main/crates/koharu-pipeline/src/stages/translate/turn.rs)
 
-## Lilyzono for Photoshop
-
-[Tải Lilyzono for Photoshop 1.1](https://lilyzono.pages.dev/downloads/Lilyzono-for-Photoshop-1.1.zip).
-Giải nén toàn bộ gói để sử dụng trên Windows. Cầu nối đã tích hợp trực tiếp trong
-`lilyzono-web.exe` (không cần Node.js); chỉ cần Chrome hoặc Edge để chạy bộ xử lý ảnh ở chế độ nền.
-Vào **File → Scripts → Browse…** trong Photoshop rồi chọn `Lilyzono.jsx`.
-Dùng **Xóa chữ** để phục hồi nền. Sau khi tải bản dịch, **Typeset truyện**
-đặt các lớp chữ Photoshop chỉnh sửa được vào khung đã nhận diện, phía trên
-lớp ảnh hoặc lớp nền đã phục hồi trong nhóm **Lilyzono**.
-Sau khi tải bản dịch, dùng **Font khung thoại…** để xem các khung đã nhận
-diện và chọn font Photoshop cho một khung hoặc các khung cùng loại.
-
-Để tạo gói, chạy `npm run build`, `npm run build:photoshop` và
-`cargo build --release --locked --bin lilyzono-web`, rồi chạy
-`target/release/lilyzono-web.exe package-photoshop dist/downloads/Lilyzono-for-Photoshop-1.1.zip`.
-
 ## Thống kê tính năng theo ngày
 
 ### Người dùng Studio và Đọc truyện

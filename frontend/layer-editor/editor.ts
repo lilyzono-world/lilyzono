@@ -2,7 +2,6 @@ import { trackFeatureUse } from '../analytics.js';
 import { t, tf } from '../i18n.js';
 import { writePsd } from '../local-typeset/psd.js';
 import { editorCore } from '../local-typeset/wasm.js';
-import { photoshopTarget, type PhotoshopTarget, sendPhotoshop } from '../photoshop.js';
 import { setStatus } from '../status.js';
 import { cleanJapanesePage } from '../translation/japanese-page.js';
 import { byId, require2d } from '../types/dom.js';
@@ -72,7 +71,7 @@ export async function openLayerEditor(file: File | Blob, displayName = file inst
         image.close();
       }
     }
-    mount(dialog, core, doc, displayName, photoshopTarget(file));
+    mount(dialog, core, doc, displayName);
     trackFeatureUse('layer_editor');
     return true;
   } finally {
@@ -125,7 +124,6 @@ function mount(
   core: EditorCoreExports,
   doc: PsdDocument,
   name: string,
-  target?: PhotoshopTarget,
 ): void {
   const listeners = new AbortController();
   const listen = <K extends keyof HTMLElementEventMap>(
@@ -643,20 +641,16 @@ function mount(
     }
   });
 
-  const send = control<HTMLButtonElement>('send-photoshop');
-  send.hidden = !target;
   const formats: Array<[string, 'png' | 'psd']> = [
     ['png', 'png'],
     ['save', 'psd'],
   ];
-  if (target) formats.push(['send-photoshop', 'psd']);
   for (const [id, format] of formats) {
     on(id, 'click', async () => {
       if (saving || gesture) return;
       saving =
         control<HTMLButtonElement>('png').disabled =
         control<HTMLButtonElement>('save').disabled =
-        send.disabled =
           true;
       workspace.inert = true;
       try {
@@ -667,12 +661,6 @@ function mount(
             ? await new Promise<Blob | null>(resolve => exported.toBlob(resolve, 'image/png'))
             : await writePsd(exported, psdLayers(doc.layers, width, height));
         if (!blob) throw new Error(t('dyn.layer.cantCreateImage', 'Không tạo được tệp ảnh.'));
-        if (id === 'send-photoshop' && target) {
-          await sendPhotoshop(target, blob);
-          modified = false;
-          notice(t('dyn.layer.sentPs', 'Đã gửi PSD. Chạy Lilyzono.jsx trong Photoshop để nhận kết quả.'));
-          return;
-        }
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -689,7 +677,6 @@ function mount(
         saving =
           control<HTMLButtonElement>('png').disabled =
           control<HTMLButtonElement>('save').disabled =
-          send.disabled =
             false;
         schedule();
       }

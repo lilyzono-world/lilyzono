@@ -3,7 +3,6 @@
   "include": [
     "/api/official/*",
     "/api/raw/*",
-    "/downloads/Lilyzono-for-Photoshop-2023.zip",
     "/app.js",
     "/chapter-reader.js",
     "/balloon-research.md",

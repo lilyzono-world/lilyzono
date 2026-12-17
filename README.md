@@ -6,15 +6,13 @@
 
 [![Open Lilyzono Web — translate and letter manga in your browser](docs/lilyzono-web.svg)](https://lilyzono.pages.dev/)
 
-Lilyzono reads, translates, cleans and letters comic pages you are allowed to work on. Text detection, artwork restoration and lettering run on your own device with WebGPU or WebAssembly; pages are not uploaded unless you pick an online translator.
+Lilyzono is a tool for reading, translating, cleaning and lettering manga pages. Detection, cleanup and lettering run locally with WebGPU or WebAssembly. Pages leave your device only if you choose an online translator.
 
-| Use it | What you get |
-| --- | --- |
-| **[Lilyzono Web](https://lilyzono.pages.dev/)** | The full Studio in the browser: reader, chapter scan, OCR, translation (Google, your own API key, on-device Index-Translate 9B / Hy-MT3, JVR for Japanese → Vietnamese), cleanup, lettering and PNG/PSD/ZIP export. |
-| **[Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest)** | A Rust + WebView2 window for the Studio with its own profile and update notices. Extract the ZIP and run `Lilyzono.exe`. See [desktop/](desktop/README.md). |
-| **[Engine](docs/engine.md)** | The detection, restoration and lettering modules as a small browser API with a local demo. |
+- [Lilyzono Web](https://lilyzono.pages.dev/): reader, chapter scan, OCR, translation (Google, your own API key, Index-Translate 9B and Hy-MT3 on device, JVR for Japanese to Vietnamese), cleanup, lettering, PNG/PSD/ZIP export.
+- [Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest): opens the Studio in a WebView2 window with its own profile and checks for new versions. See [desktop/](desktop/README.md).
+- [Engine](docs/engine.md): detection, cleanup and lettering as a small browser API, with a demo page.
 
-New here? Read the [user guide (Vietnamese)](docs/guides/huong-dan-su-dung.md).
+User guide (Vietnamese): [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md).
 
 ## Build from source
 
@@ -29,7 +27,7 @@ npm run build        # WASM engine + website into dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
-`cargo run --release -- desktop` serves the same build through the Rust server with the Photoshop bridge. The Windows app is built with `cargo build --release --manifest-path desktop/Cargo.toml`.
+`cargo run --release -- desktop` serves the same build through the local Rust server. The Windows app is built with `cargo build --release --manifest-path desktop/Cargo.toml`.
 
 ## Repository layout
 
@@ -37,9 +35,9 @@ npm start            # http://127.0.0.1:4173/
 | --- | --- |
 | [frontend/](frontend/) | TypeScript for the Studio and reader. [core/](frontend/core/) is the public engine API, [local-typeset/](frontend/local-typeset/) cleanup and lettering, [translation/](frontend/translation/) OCR, detection and translators. |
 | [crates/](crates/) | Rust libraries: [wasm-editor](crates/wasm-editor/) (WASM engine), [psd](crates/psd/), [script-core](crates/script-core/). |
-| [server/](server/src/) | Rust HTTP server, local desktop mode, Photoshop bridge and packaging. |
+| [server/](server/src/) | Rust HTTP server, local desktop mode and CLI tools. |
 | [desktop/](desktop/) | Windows app (tao + wry WebView2). |
-| [native/](native/), [photoshop/](photoshop/) | Native model backend and the Photoshop plug-in. |
+| [native/](native/) | Native model backend. |
 | [site/](site/) | Hand-written static files of the website. The build assembles them with the bundles in `dist/site/` (not committed). |
 | [functions/](functions/) | Cloudflare Pages Functions. |
 | [demo/](demo/) | Standalone engine demo. |

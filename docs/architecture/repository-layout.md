@@ -12,12 +12,11 @@
 | Thư mục | Trách nhiệm |
 | --- | --- |
 | [frontend](../../frontend/) | TypeScript, trang HTML và worker của giao diện web; [frontend/core](../../frontend/core/) là API engine công khai |
-| [server/src](../../server/src/) | HTTP server Rust, chế độ desktop, bridge Photoshop và đóng gói |
+| [server/src](../../server/src/) | HTTP server Rust, chế độ desktop và công cụ CLI |
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
 | [crates/wasm-editor](../../crates/wasm-editor/) | Xử lý ảnh, OCR/layout và dàn chữ trong WebAssembly |
 | [native](../../native/) | Ứng dụng Native chạy các model trên máy; workspace riêng |
-| [photoshop](../../photoshop/) | ExtendScript và giao diện dùng trong Photoshop |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
 | [site](../../site/) | Tệp tĩnh viết tay của website (HTML, CSS, icon, font, giấy phép, `_headers`) |
 | `dist/` | Đầu ra build, không commit: `dist/site` (website triển khai), `dist/demo`, `dist/downloads` |
@@ -57,10 +56,9 @@ Tên `raw` được giữ lại để hạn chế thay đổi ngoài việc sắ
 | CSS nguồn trong [site](../../site/) | CSS gộp có hash trong `dist/site/assets/bundles/` |
 | [crates/wasm-editor](../../crates/wasm-editor/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/koharu-page.wasm` |
 | [frontend/core](../../frontend/core/) + [demo](../../demo/) + [build_demo.mjs](../../tools/build_demo.mjs) | `dist/demo/` |
-| [build_photoshop.ts](../../tools/build_photoshop.ts) | Worker trong `build/photoshop-runtime/` |
 | [package_native.py](../../tools/package_native.py) | `dist/downloads/Lilyzono-Native-Windows.zip` |
 
-Gói tải về (Native, Photoshop) được đính kèm GitHub Release; [site/_redirects](../../site/_redirects) chuyển các đường dẫn `/downloads/...` tới đó. Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và service worker dùng hash của tài nguyên.
+Gói Native được đính kèm GitHub Release; [site/_redirects](../../site/_redirects) chuyển các đường dẫn `/downloads/...` tới đó. Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và service worker dùng hash của tài nguyên.
 
 ## Ranh giới Cargo
 

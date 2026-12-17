@@ -6,15 +6,13 @@
 
 [![Mở Lilyzono Web](docs/lilyzono-web.svg)](https://lilyzono.pages.dev/)
 
-Lilyzono giúp đọc, dịch, xóa chữ và dàn chữ trên trang truyện bạn có quyền xử lý. Phát hiện chữ, phục hồi nền và dàn chữ chạy ngay trên máy bằng WebGPU hoặc WebAssembly; ảnh không bị gửi đi trừ khi bạn chọn bộ dịch trực tuyến.
+Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Phát hiện chữ, xóa chữ và dàn chữ chạy trên máy bằng WebGPU hoặc WebAssembly. Ảnh chỉ rời khỏi máy khi bạn chọn bộ dịch trực tuyến.
 
-| Dùng | Bạn có |
-| --- | --- |
-| **[Lilyzono Web](https://lilyzono.pages.dev/)** | Studio đầy đủ trên trình duyệt: đọc truyện, quét chương, OCR, dịch (Google, API Key riêng, Index-Translate 9B / Hy-MT3 trên máy, JVR Nhật → Việt), xóa chữ, dàn chữ, xuất PNG/PSD/ZIP. |
-| **[App Windows](https://github.com/lilyzono-world/lilyzono/releases/latest)** | Cửa sổ Rust + WebView2 mở Studio với hồ sơ riêng và thông báo bản mới. Giải nén ZIP rồi chạy `Lilyzono.exe`. Xem [desktop/](desktop/README.md). |
-| **[Engine](docs/engine.md)** | Các module phát hiện chữ, phục hồi nền và dàn chữ dưới dạng API trình duyệt, kèm trang demo. |
+- [Lilyzono Web](https://lilyzono.pages.dev/): đọc truyện, quét chương, OCR, dịch (Google, API Key riêng, Index-Translate 9B và Hy-MT3 trên máy, JVR Nhật → Việt), xóa chữ, dàn chữ, xuất PNG/PSD/ZIP.
+- [App Windows](https://github.com/lilyzono-world/lilyzono/releases/latest): mở Studio trong cửa sổ WebView2 với hồ sơ riêng và tự kiểm tra bản mới. Xem [desktop/](desktop/README.md).
+- [Engine](docs/engine.md): phát hiện chữ, xóa chữ và dàn chữ dưới dạng API trình duyệt, kèm trang demo.
 
-Bắt đầu với [hướng dẫn sử dụng](docs/guides/huong-dan-su-dung.md).
+Hướng dẫn sử dụng: [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md).
 
 ## Dựng từ mã nguồn
 
@@ -29,7 +27,7 @@ npm run build        # engine WASM + website vào dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
-`cargo run --release -- desktop` chạy bản build qua máy chủ Rust kèm cầu nối Photoshop. App Windows dựng bằng `cargo build --release --manifest-path desktop/Cargo.toml`.
+`cargo run --release -- desktop` chạy bản build qua máy chủ Rust trên máy. App Windows dựng bằng `cargo build --release --manifest-path desktop/Cargo.toml`.
 
 Xem [bản đồ thư mục](docs/architecture/repository-layout.md) và [hướng dẫn đóng góp](CONTRIBUTING.md).
 

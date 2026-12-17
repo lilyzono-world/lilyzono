@@ -29,12 +29,6 @@
   color: #fff;
 }
 .studio .header-inner .discord-link:hover { background: #4752c4; }
-.studio .header-inner .photoshop-download {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-}
-.studio .header-inner .photoshop-download:disabled { opacity: 1; color: var(--muted); cursor: default; }
 .shortcuts-toggle { width: 34px; height: 34px; font-weight: 700; }
 .project-tools { padding-left: 12px; border-left: 1px solid var(--line-strong); }
 .studio .header-inner .btn { min-height: 34px; padding: 5px 10px; font-size: .78rem; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
@@ -355,7 +349,6 @@
 
 @media (max-width: 760px) {
   .studio .header-inner { min-height: 53px; padding: 0 10px; gap: 8px; }
-  .studio .header-inner .photoshop-download { display: none; }
   .project-tools { padding-left: 0; border-left: 0; gap: 2px; }
   .studio .header-inner .btn { padding-inline: 6px; }
   .studio .header-actions { gap: 3px; }

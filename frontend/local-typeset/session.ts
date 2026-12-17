@@ -1,7 +1,6 @@
 import { trackFeatureUse, trackUsage } from '../analytics.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
-import { photoshopTarget, sendPhotoshop } from '../photoshop.js';
 import { encodeLiveTabImage, filterLiveTabRegions } from '../raw/live-tab-helpers.js';
 import { createRawChapterArchive } from '../raw/archive.js';
 import {
@@ -471,7 +470,6 @@ export interface TypesetSession {
   cancelPending(): void;
   lastPage(): PageState | undefined;
   exportPages(): Promise<PageState[]>;
-  exportPhotoshop(index: number): Promise<{ blob: Blob; hasCleanup: boolean }>;
   prepareLettering(): Promise<Map<File, TranslationOutput>>;
   appendCleanup(
     image: File,
@@ -612,22 +610,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       ? button(t('dyn.session.editLayers', 'Chỉnh lớp ảnh'), 'page_edit_layers')
       : null;
     if (editLayers) outputActions.append(editLayers);
-    const target = photoshopTarget(page.image);
-    if (target) {
-      const send = button('Gửi về Photoshop', 'page_send_photoshop');
-      outputActions.append(send);
-      send.addEventListener('click', async () => {
-        send.disabled = true;
-        try {
-          await sendPhotoshop(target, await psdFor(page));
-          notify('Đã gửi PSD. Chạy Lilyzono.jsx trong Photoshop để nhận kết quả.');
-        } catch (error) {
-          notify(error instanceof Error ? error.message : String(error), true);
-        } finally {
-          send.disabled = false;
-        }
-      });
-    }
     exportMenu.append(exportLabel, outputActions);
     outputActions.addEventListener('click', () => {
       exportMenu.open = false;
@@ -1828,13 +1810,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
     },
     reset,
-    async exportPhotoshop(index) {
-      const page = pages[index];
-      return {
-        blob: await psdFor(page),
-        hasCleanup: Boolean(page.clean),
-      };
-    },
     async prepareLettering() {
       const drafts = new Map<File, TranslationOutput>();
       for (const page of pages) {

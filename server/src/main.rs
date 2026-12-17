@@ -1,17 +1,10 @@
 mod assignment;
 mod desktop;
 mod model_install;
-mod package;
-mod photoshop;
 mod psd_manifest;
 mod psd_output;
 mod translate_index;
 
-use axum::{
-    Json,
-    http::{HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
-};
 use lilyzono_script as script;
 use serde_json::{Value, json};
 use std::{
@@ -19,50 +12,19 @@ use std::{
     path::{Path as FsPath, PathBuf},
 };
 
-struct ApiError(StatusCode, &'static str);
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        let mut response = (self.0, Json(json!({ "detail": self.1 }))).into_response();
-        if self.0 == StatusCode::SERVICE_UNAVAILABLE {
-            response
-                .headers_mut()
-                .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
-        }
-        response
-    }
-}
-
-type ApiResult = Result<Response, ApiError>;
-
-fn bad_input(message: &'static str) -> ApiError {
-    ApiError(StatusCode::UNPROCESSABLE_ENTITY, message)
-}
-
-fn io_error(error: io::Error) -> ApiError {
-    eprintln!("Lilyzono web: {error}");
-    ApiError(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "Không đọc hoặc lưu được tệp.",
-    )
-}
-
 const HELP_TEXT: &str = "\
-lilyzono-web {version} — Web server, desktop bridge, and CLI tools for Lilyzono.
+lilyzono-web {version} — Web server, local desktop mode and CLI tools for Lilyzono.
 
 USAGE:
   lilyzono-web                          Start web server on LILYZONO_HOST:PORT (default 127.0.0.1:8000)
   lilyzono-web desktop [--no-open]      Start local desktop server on 127.0.0.1:16342
-  lilyzono-web photoshop [<src> [--inside-photoshop]]
-                                        Start Photoshop bridge on 127.0.0.1:16343
   lilyzono-web translate-index ...      Translate .lzp project via local Index-Translate server
   lilyzono-web install-models ...       Install/verify local ONNX weights
-  lilyzono-web package-photoshop <zip>  Package Lilyzono-for-Photoshop ZIP archive
   lilyzono-web script-read <ext> <file> Parse .txt/.docx/.xlsx script to JSON
   lilyzono-web psd-info <file>          Inspect PSD/PSB layer metadata
   lilyzono-web psd-write <dir>          Write layered PSD from directory
   lilyzono-web zip-write <dir>          Write layered ZIP archive from directory
-  lilyzono-web psd-manifest             Format Photoshop manifest JSON on stdin
+  lilyzono-web psd-manifest             Format a PSD text-layer manifest JSON on stdin
   lilyzono-web assign-lines             Solve bubble line assignment from stdin JSON
   lilyzono-web --help | -h              Print this help message
   lilyzono-web --version | -V           Print version information
@@ -89,11 +51,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ) {
         print!("{}", HELP_TEXT.replace("{version}", env!("CARGO_PKG_VERSION")));
         return Ok(());
-    }
-    if let [action, output] = args.as_slice()
-        && action == "package-photoshop"
-    {
-        return package::create(&env::current_dir()?, FsPath::new(output));
     }
     if args == ["assign-lines"] {
         let evidence = serde_json::from_reader(io::stdin().lock())?;
@@ -186,16 +143,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(PathBuf::from)
         .unwrap_or(desktop::resource_root()?)
         .canonicalize()?;
-    if args.first().is_some_and(|arg| arg == "photoshop") {
-        return match args.as_slice() {
-            [_] => desktop::serve_photoshop(&root, None, false).await,
-            [_, source] => desktop::serve_photoshop(&root, Some(FsPath::new(source)), false).await,
-            [_, source, flag] if flag == "--inside-photoshop" => {
-                desktop::serve_photoshop(&root, Some(FsPath::new(source)), true).await
-            }
-            _ => Err("photoshop [<source> [--inside-photoshop]]".into()),
-        };
-    }
     if args.first().is_some_and(|arg| arg == "desktop") {
         let open = match args.as_slice() {
             [_] => true,

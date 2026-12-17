@@ -275,6 +275,6 @@ export function setupOnboarding(): void {
     if (location.hash === '#guide') open();
     else if (dialog.open) dismiss();
   });
-  // Never interrupt direct links to a series, Reader, Studio or a Photoshop import.
+  // Never interrupt direct links to a series, Reader or Studio.
   if (location.hash === '#guide' || (!location.hash && getAppMode() === 'read' && !hasSeen())) open();
 }

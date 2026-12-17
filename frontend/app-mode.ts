@@ -62,7 +62,7 @@ function locationHash(): string {
 }
 
 export function setupAppMode(): void {
-  const initial: AppMode = studioLink() || /^#(?:photoshop=|workspace|edit)/.test(locationHash()) ? 'edit' : 'read';
+  const initial: AppMode = studioLink() || /^#(?:workspace|edit)/.test(locationHash()) ? 'edit' : 'read';
   setAppMode(initial);
   window.addEventListener?.('hashchange', () => {
     if (studioLink()) setAppMode('edit');

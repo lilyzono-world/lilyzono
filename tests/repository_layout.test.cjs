@@ -35,7 +35,7 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
 });
 
 test('frontend build entries and TypeScript include roots exist', () => {
-  for (const tool of ['tools/build_frontend.ts', 'tools/build_photoshop.ts']) {
+  for (const tool of ['tools/build_frontend.ts']) {
     const entries = [...read(tool).matchAll(/new URL\('([^']*frontend\/[^']*)', import\.meta\.url\)/g)];
     assert.ok(entries.length > 0, `${tool}: no frontend input paths found`);
     for (const [, entry] of entries) {
@@ -61,7 +61,7 @@ test('CI and WASM build reference real crate manifests', () => {
   assert.equal(editor[2], 'dist/site/assets/koharu-page.wasm');
 });
 
-test('Docker and Photoshop packaging retain valid source inputs', () => {
+test('Docker packaging and compile-time includes retain valid source inputs', () => {
   for (const line of read('Dockerfile').split(/\r?\n/)) {
     if (!line.startsWith('COPY ') || line.startsWith('COPY --from=')) continue;
     const parts = line.trim().split(/\s+/);
@@ -69,7 +69,6 @@ test('Docker and Photoshop packaging retain valid source inputs', () => {
       assert.ok(existsSync(resolve(root, source)), `Docker COPY source missing: ${source}`);
     }
   }
-  assert.match(read('server/src/package.rs'), /root\.join\("crates\/psd\/LICENSE-KOHARU"\)/);
   assertFile('crates/psd/LICENSE-KOHARU');
   // Both compile-time includes must stay valid when the server directory moves.
   for (const source of ['server/src/desktop.rs', 'server/src/psd_manifest.rs']) {
@@ -88,7 +87,6 @@ test('Cloudflare public output and routes stay at their established locations', 
     'functions/[[retiredAsset]].ts',
     'functions/api/translate/ja-en.ts',
     'functions/api/official/chapters.ts',
-    'functions/downloads/Lilyzono-for-Photoshop-2023.zip.ts',
   ]) assertFile(file);
 });
 
@@ -112,4 +110,10 @@ test('developer navigation has no broken local documentation links', () => {
       assert.ok(existsSync(resolve(root, dirname(document), path)), `${document}: broken link ${href}`);
     }
   }
+});
+
+test('the CSP allows the onnxruntime-web CDN build that package.json installs', () => {
+  const version = JSON.parse(read('package.json')).devDependencies['onnxruntime-web'];
+  assert.ok(read('site/_headers').includes(`https://cdn.jsdelivr.net/npm/onnxruntime-web@${version}/dist/`),
+    `site/_headers must allow onnxruntime-web@${version} (workers load its asyncify WASM from jsdelivr)`);
 });

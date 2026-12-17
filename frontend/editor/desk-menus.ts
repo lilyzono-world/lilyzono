@@ -27,7 +27,7 @@ const commands: [string, string, Command[]][] = [
     ['Đổi nền sáng / tối', 'Toggle light / dark', '#theme-toggle'],
   ]],
   ['Trợ giúp', 'Help', [['Hướng dẫn', 'Quick guide', '#open-guide'], ['Phím tắt', 'Keyboard shortcuts', '#open-shortcuts'], ['Đổi ngôn ngữ', 'Switch language', '#ui-lang-toggle'],
-    ['Discord', 'Discord', '#join-discord'], ['Lilyzono cho Photoshop', 'Lilyzono for Photoshop', '#download-photoshop'],
+    ['Discord', 'Discord', '#join-discord'],
     ['Giấy phép', 'Licenses', '@licenses']]],
 ];
 

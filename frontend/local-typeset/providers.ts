@@ -91,20 +91,8 @@ export function scriptProvider(
     const ordered = dialogue.length ? dialogue : regions.map((_, index) => index);
     const translations = new Map<number, LineInfo>();
     const remaining: LineInfo[] = [];
-    if (surface === 'photoshop') {
-      const exterior = regions.flatMap((entry, index) => (entry.kind === 'free_text' ? [index] : []));
-      const regular = dialogue.length ? dialogue : exterior;
-      for (const row of lines) {
-        const target = row.fontRole === 'sfx' ? exterior : regular;
-        while (target.length && translations.has(target[0])) target.shift();
-        const region = target.shift();
-        if (region === undefined) remaining.push(row);
-        else translations.set(region, row);
-      }
-    } else {
-      ordered.slice(0, lines.length).forEach((region, index) => translations.set(region, lines[index]));
-      remaining.push(...lines.slice(translations.size));
-    }
+    ordered.slice(0, lines.length).forEach((region, index) => translations.set(region, lines[index]));
+    remaining.push(...lines.slice(translations.size));
     const entries: DialogueEntry[] = regions.map((region, index) => {
       const row = translations.get(index);
       return { ...region, translation: row?.text || '', fontRole: row?.fontRole };
