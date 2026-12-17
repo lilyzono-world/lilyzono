@@ -122,17 +122,24 @@ pub(crate) fn white_lettering(
             r = r.max(x + 1);
             b = b.max(y + 1);
         }
-        [6, 3, 1].into_iter().filter(|_| l < r && t < b).find_map(|pad| {
-            let bounds = [
-                l.saturating_sub(pad).max(left), t.saturating_sub(pad).max(top),
-                (r + pad).min(right), (b + pad).min(bottom),
-            ];
-            white_paper(width, height, rgba, bounds).then_some(bounds)
-        })
+        [6, 3, 1]
+            .into_iter()
+            .filter(|_| l < r && t < b)
+            .find_map(|pad| {
+                let bounds = [
+                    l.saturating_sub(pad).max(left),
+                    t.saturating_sub(pad).max(top),
+                    (r + pad).min(right),
+                    (b + pad).min(bottom),
+                ];
+                white_paper(width, height, rgba, bounds).then_some(bounds)
+            })
     } else {
         None
     };
-    let Some([l, t, r, b]) = chosen else { return false };
+    let Some([l, t, r, b]) = chosen else {
+        return false;
+    };
     out.clear();
     out.resize(rgba.len(), 0);
     for y in t..b {
@@ -182,14 +189,20 @@ pub(crate) fn margin_lettering(
     let rule = |x| (low..high).filter(|&y| !white(x, y)).count() * 5 > (high - low) * 4;
     let search_start = end - trim;
     let search_end = (end + 2 * GAP).min(breadth);
-    let wall = (search_start..search_end).find(|&x| rule(x)).unwrap_or(search_end);
+    let wall = (search_start..search_end)
+        .find(|&x| rule(x))
+        .unwrap_or(search_end);
     let inner = (search_start..=wall.saturating_sub(GAP))
         .rev()
         .find(|&x| (x..x + GAP).all(rail));
     let Some(inner) = inner else { return false };
     let outer = start.saturating_sub(GAP).max(GAP);
     if !(GAP..outer).all(rail)
-        || !(outer..inner).all(|x| (low - GAP..low).chain(high..high + GAP).all(|y| white(x, y)))
+        || !(outer..inner).all(|x| {
+            (low - GAP..low)
+                .chain(high..high + GAP)
+                .all(|y| white(x, y))
+        })
     {
         return false;
     }

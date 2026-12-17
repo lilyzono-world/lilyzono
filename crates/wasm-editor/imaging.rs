@@ -16,10 +16,18 @@ pub(crate) fn with_rgba<T>(read: impl FnOnce(&[u8]) -> T) -> T {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn cleanup_balloon(
-    w: usize, h: usize, l: usize, t: usize, r: usize, b: usize,
+    w: usize,
+    h: usize,
+    l: usize,
+    t: usize,
+    r: usize,
+    b: usize,
 ) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
-        if l >= r || t >= b || r > w || b > h
+        if l >= r
+            || t >= b
+            || r > w
+            || b > h
             || tile.rgba.len() != w.saturating_mul(h).saturating_mul(4)
             || !super::enclosed_paper::interior(w, h, [l, t, r, b], &tile.rgba, &mut tile.mask)
         {
@@ -40,7 +48,10 @@ pub extern "C" fn white_balloon_fill(
     enclosed: bool,
 ) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
-        if left >= right || top >= bottom || right > width || bottom > height
+        if left >= right
+            || top >= bottom
+            || right > width
+            || bottom > height
             || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
         {
             return std::ptr::null();
@@ -51,7 +62,9 @@ pub extern "C" fn white_balloon_fill(
         } else {
             super::balloon::white_lettering(width, height, &tile.rgba, rect, &mut tile.mask)
         };
-        if !filled { return std::ptr::null(); }
+        if !filled {
+            return std::ptr::null();
+        }
         tile.mask.as_ptr()
     })
 }
@@ -66,9 +79,18 @@ pub extern "C" fn dark_balloon_fill(
     bottom: usize,
 ) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
-        if left >= right || top >= bottom || right > width || bottom > height
+        if left >= right
+            || top >= bottom
+            || right > width
+            || bottom > height
             || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
-            || !super::enclosed_paper::fill_dark(width, height, [left, top, right, bottom], &tile.rgba, &mut tile.mask)
+            || !super::enclosed_paper::fill_dark(
+                width,
+                height,
+                [left, top, right, bottom],
+                &tile.rgba,
+                &mut tile.mask,
+            )
         {
             return std::ptr::null();
         }
@@ -78,13 +100,28 @@ pub extern "C" fn dark_balloon_fill(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn white_margin_fill(
-    width: usize, height: usize, left: usize, top: usize, right: usize, bottom: usize, edge: u8,
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+    edge: u8,
 ) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
-        if left >= right || top >= bottom || right > width || bottom > height
+        if left >= right
+            || top >= bottom
+            || right > width
+            || bottom > height
             || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
-            || !super::balloon::margin_lettering(width, height, &tile.rgba,
-                [left, top, right, bottom], edge, &mut tile.mask)
+            || !super::balloon::margin_lettering(
+                width,
+                height,
+                &tile.rgba,
+                [left, top, right, bottom],
+                edge,
+                &mut tile.mask,
+            )
         {
             return std::ptr::null();
         }
@@ -180,7 +217,10 @@ pub extern "C" fn paper_fill(width: usize, height: usize, tolerance: f64) -> *co
 pub extern "C" fn separate_flat_ink(width: usize, height: usize) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
         let length = width.saturating_mul(height).saturating_mul(4);
-        if width == 0 || height == 0 || tile.rgba.len() != length || tile.mask.len() != length
+        if width == 0
+            || height == 0
+            || tile.rgba.len() != length
+            || tile.mask.len() != length
             || !super::paper::separate_flat_ink(width, height, &mut tile.rgba, &mut tile.mask)
         {
             return std::ptr::null();
@@ -317,11 +357,7 @@ pub extern "C" fn tight_scene_mask(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn tighten_mask_on_page(
-    width: usize,
-    height: usize,
-    core_radius: u8,
-) -> *const u8 {
+pub extern "C" fn tighten_mask_on_page(width: usize, height: usize, core_radius: u8) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
         let len = width.saturating_mul(height).saturating_mul(4);
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
@@ -362,7 +398,12 @@ pub extern "C" fn complete_outlined_glyphs(width: usize, height: usize) -> *cons
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        super::glyph_protection::complete_outlined_glyphs(width, height, &tile.rgba, &mut tile.mask);
+        super::glyph_protection::complete_outlined_glyphs(
+            width,
+            height,
+            &tile.rgba,
+            &mut tile.mask,
+        );
         tile.mask.as_ptr()
     })
 }
@@ -506,8 +547,10 @@ pub extern "C" fn printed_ink_mask(width: usize, height: usize, kind: u32) -> *c
     TILE.with_borrow_mut(|tile| {
         if tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
             || !(match kind {
-                3 | 4 => super::outlined::mask(width,height,&tile.rgba,&mut tile.mask,kind==4),
-                _ => super::printed_ink::mask(width, height, &tile.rgba, &mut tile.mask, kind)
+                3 | 4 => {
+                    super::outlined::mask(width, height, &tile.rgba, &mut tile.mask, kind == 4)
+                }
+                _ => super::printed_ink::mask(width, height, &tile.rgba, &mut tile.mask, kind),
             })
         {
             return std::ptr::null();
@@ -617,11 +660,7 @@ pub extern "C" fn complete_scene_strokes(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn white_letter_mask(
-    width: usize,
-    height: usize,
-    has_anchor: bool,
-) -> *const u8 {
+pub extern "C" fn white_letter_mask(width: usize, height: usize, has_anchor: bool) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
         let len = width.saturating_mul(height).saturating_mul(4);
         if width == 0 || height == 0 || tile.rgba.len() != len {
@@ -737,11 +776,7 @@ pub extern "C" fn retained_ink(width: usize, height: usize, skipped: bool) -> us
         let Some(double_len) = len.checked_mul(2) else {
             return 0;
         };
-        if width == 0
-            || height == 0
-            || tile.rgba.len() != double_len
-            || tile.mask.len() != len
-        {
+        if width == 0 || height == 0 || tile.rgba.len() != double_len || tile.mask.len() != len {
             return 0;
         }
         let (original, current) = tile.rgba.split_at(len);
@@ -787,15 +822,14 @@ pub extern "C" fn confirmed_mask(width: usize, height: usize, has_support: bool)
         let Some(len) = area.checked_mul(4) else {
             return 0;
         };
-        let Some(expected_rgba) = (if has_support { len.checked_mul(2) } else { Some(len) })
-        else {
+        let Some(expected_rgba) = (if has_support {
+            len.checked_mul(2)
+        } else {
+            Some(len)
+        }) else {
             return 0;
         };
-        if width == 0
-            || height == 0
-            || tile.rgba.len() != expected_rgba
-            || tile.mask.len() < area
-        {
+        if width == 0 || height == 0 || tile.rgba.len() != expected_rgba || tile.mask.len() < area {
             return 0;
         }
         let evidence = tile.mask[..area].to_vec();

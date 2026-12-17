@@ -9,10 +9,10 @@
 mod highres;
 mod highres_input;
 mod highres_morphology;
-mod psd;
 mod ocr;
 mod paint;
 mod project;
+mod psd;
 mod raw_zip;
 mod sfx_room;
 
@@ -240,23 +240,23 @@ pub extern "C" fn shaped_lines(width: f64, gap: f64, diamond: bool) -> usize {
     })
 }
 
-mod cleanup_ops;
-mod detection;
 mod balloon;
+mod cleanup_ops;
 mod cleanup_panel;
+mod detection;
+mod enclosed_paper;
+mod font_profile;
+mod glyph_groups;
+mod glyph_protection;
 mod imaging;
 mod lettering;
 mod lettering_bounds;
 mod lettering_style;
-mod font_profile;
-mod glyph_protection;
-mod glyph_groups;
-mod scene_ink;
-mod enclosed_paper;
-mod paper;
-mod screentone;
-mod translation;
-mod printed_ink;
 mod outlined;
+mod paper;
+mod printed_ink;
+mod scene_ink;
+mod screentone;
 mod telea;
 mod tone;
+mod translation;

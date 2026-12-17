@@ -130,16 +130,14 @@ impl<'a, V: Serialize> Serialize for OrderedObject<'a, V> {
 
 fn parse_unique_json(bytes: &[u8]) -> Result<Value, String> {
     let mut de = serde_json::Deserializer::from_slice(bytes);
-    let value = UniqueValueSeed
-        .deserialize(&mut de)
-        .map_err(|err| {
-            let msg = err.to_string();
-            if msg.starts_with("JSON có mã vùng bị lặp.") {
-                "JSON có mã vùng bị lặp.".to_owned()
-            } else {
-                msg
-            }
-        })?;
+    let value = UniqueValueSeed.deserialize(&mut de).map_err(|err| {
+        let msg = err.to_string();
+        if msg.starts_with("JSON có mã vùng bị lặp.") {
+            "JSON có mã vùng bị lặp.".to_owned()
+        } else {
+            msg
+        }
+    })?;
     de.end().map_err(|err| err.to_string())?;
     Ok(UniqueValue(value).0)
 }
@@ -269,7 +267,9 @@ Provide exactly one Vietnamese string per input key. Do not add notes or markdow
     if guide.is_empty() {
         base.to_owned()
     } else {
-        format!("{base}\n[Hard Constraint] Use these names, terms and forms of address exactly:\n{guide}")
+        format!(
+            "{base}\n[Hard Constraint] Use these names, terms and forms of address exactly:\n{guide}"
+        )
     }
 }
 
@@ -398,8 +398,7 @@ async fn translate_page(
     history: &[(String, String)],
     last: Option<TranslationPair<'_>>,
 ) -> Result<HashMap<String, String>, String> {
-    let ordered =
-        serde_json::to_string(&OrderedObject(pending)).map_err(|err| err.to_string())?;
+    let ordered = serde_json::to_string(&OrderedObject(pending)).map_err(|err| err.to_string())?;
     let keys: Vec<&str> = pending.iter().map(|(k, _)| k.as_str()).collect();
     let properties: Vec<(String, Value)> = pending
         .iter()
@@ -533,7 +532,10 @@ async fn translate_with_base(
 
         let mut did_translate = false;
         if !pending.is_empty() {
-            eprintln!("Đang dịch trang {index}: {page_name} ({} vùng)", pending.len());
+            eprintln!(
+                "Đang dịch trang {index}: {page_name} ({} vùng)",
+                pending.len()
+            );
             let page_system = if approved.is_empty() {
                 system.clone()
             } else {
@@ -544,11 +546,20 @@ async fn translate_with_base(
                 )
             };
             let last_ref = last_pair.as_ref().map(|(s, a)| (s, a));
-            let answer = translate_page(&client, base_url, &page_system, &pending, &history, last_ref)
-                .await
-                .map_err(|err| format!("Trang {index} ({page_name}): {err}"))?;
-            let source_map: HashMap<&str, &str> =
-                source.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            let answer = translate_page(
+                &client,
+                base_url,
+                &page_system,
+                &pending,
+                &history,
+                last_ref,
+            )
+            .await
+            .map_err(|err| format!("Trang {index} ({page_name}): {err}"))?;
+            let source_map: HashMap<&str, &str> = source
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect();
             for (pos, &entry_idx) in entry_indices.iter().enumerate() {
                 let key = &source[pos].0;
                 if let Some(val) = answer.get(key) {
@@ -575,7 +586,11 @@ async fn translate_with_base(
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .trim();
-                let acc = if tr.is_empty() { src.clone() } else { tr.to_owned() };
+                let acc = if tr.is_empty() {
+                    src.clone()
+                } else {
+                    tr.to_owned()
+                };
                 accepted.push((key.clone(), acc.clone()));
                 src_map.insert(key.clone(), src.clone());
                 acc_map.insert(key.clone(), acc);
@@ -607,10 +622,9 @@ fn script_text(manifest: &Value) -> Result<Vec<u8>, String> {
     let mut blocks = Vec::with_capacity(pages.len());
     let mut seen = HashSet::with_capacity(pages.len());
     for page in pages {
-        let name = page
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "TXT cần tên ảnh hợp lệ và không trùng nhau. Hãy xuất LZP.".to_string())?;
+        let name = page.get("name").and_then(Value::as_str).ok_or_else(|| {
+            "TXT cần tên ảnh hợp lệ và không trùng nhau. Hãy xuất LZP.".to_string()
+        })?;
         let normalized = name.to_lowercase();
         if !valid_image_name(name) || !seen.insert(normalized) {
             return Err("TXT cần tên ảnh hợp lệ và không trùng nhau. Hãy xuất LZP.".into());
@@ -812,7 +826,14 @@ fn parse_valid_port(raw: &str) -> Result<u16, String> {
 pub async fn command(args: &[String]) -> Result<PathBuf, String> {
     let cli = parse_args(args)?;
     let base_url = format!("http://127.0.0.1:{}", cli.port);
-    run_with_base(&cli.input, &cli.output, cli.guide.as_deref(), &base_url, cli.replace).await?;
+    run_with_base(
+        &cli.input,
+        &cli.output,
+        cli.guide.as_deref(),
+        &base_url,
+        cli.replace,
+    )
+    .await?;
     Ok(cli.output)
 }
 
@@ -846,7 +867,10 @@ async fn run_with_base(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{Json, Router, routing::{get, post}};
+    use axum::{
+        Json, Router,
+        routing::{get, post},
+    };
     use std::sync::{Arc, Mutex};
 
     fn make_test_lzp(path: &Path, pages: Value) {
