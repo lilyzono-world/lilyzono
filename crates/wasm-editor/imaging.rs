@@ -1,0 +1,860 @@
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct Tile {
+    rgba: Vec<u8>,
+    mask: Vec<u8>,
+    tensor: Vec<f32>,
+}
+thread_local! {
+    static TILE: RefCell<Tile> = RefCell::default();
+}
+
+pub(crate) fn with_rgba<T>(read: impl FnOnce(&[u8]) -> T) -> T {
+    TILE.with_borrow(|tile| read(&tile.rgba))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cleanup_balloon(
+    w: usize, h: usize, l: usize, t: usize, r: usize, b: usize,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if l >= r || t >= b || r > w || b > h
+            || tile.rgba.len() != w.saturating_mul(h).saturating_mul(4)
+            || !super::enclosed_paper::interior(w, h, [l, t, r, b], &tile.rgba, &mut tile.mask)
+        {
+            return std::ptr::null();
+        }
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn white_balloon_fill(
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+    enclosed: bool,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if left >= right || top >= bottom || right > width || bottom > height
+            || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
+        {
+            return std::ptr::null();
+        }
+        let rect = [left, top, right, bottom];
+        let filled = if enclosed {
+            super::enclosed_paper::fill(width, height, rect, &tile.rgba, &mut tile.mask)
+        } else {
+            super::balloon::white_lettering(width, height, &tile.rgba, rect, &mut tile.mask)
+        };
+        if !filled { return std::ptr::null(); }
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dark_balloon_fill(
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if left >= right || top >= bottom || right > width || bottom > height
+            || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
+            || !super::enclosed_paper::fill_dark(width, height, [left, top, right, bottom], &tile.rgba, &mut tile.mask)
+        {
+            return std::ptr::null();
+        }
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn white_margin_fill(
+    width: usize, height: usize, left: usize, top: usize, right: usize, bottom: usize, edge: u8,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if left >= right || top >= bottom || right > width || bottom > height
+            || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
+            || !super::balloon::margin_lettering(width, height, &tile.rgba,
+                [left, top, right, bottom], edge, &mut tile.mask)
+        {
+            return std::ptr::null();
+        }
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_outline(
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+) -> bool {
+    left < right
+        && top < bottom
+        && right <= width
+        && bottom <= height
+        && with_rgba(|rgba| {
+            rgba.len() == width.saturating_mul(height).saturating_mul(4)
+                && super::balloon::has_outline(width, height, rgba, [left, top, right, bottom])
+        })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_rgba(pixels: usize) -> *mut u8 {
+    let Some(len) = pixels.checked_mul(4) else {
+        return std::ptr::null_mut();
+    };
+    TILE.with_borrow_mut(|t| {
+        t.rgba.resize(len, 0);
+        t.rgba.as_mut_ptr()
+    })
+}
+
+/// Planar RGB followed by a single-channel mask for ONNX. Empty bounds mean
+/// the detector consumes all pixels. LaMa consumes zeros beneath its mask.
+#[unsafe(no_mangle)]
+pub extern "C" fn image_tensor(
+    width: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+) -> *const f32 {
+    TILE.with_borrow_mut(|tile| {
+        let masked = left < right && top < bottom;
+        image_input(&tile.rgba, &mut tile.tensor, masked, |i| {
+            (left..right).contains(&(i % width)) && (top..bottom).contains(&(i / width))
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_image_mask(pixels: usize) -> *mut u8 {
+    let Some(len) = pixels.checked_mul(4) else {
+        return std::ptr::null_mut();
+    };
+    TILE.with_borrow_mut(|tile| {
+        tile.mask.resize(len, 0);
+        tile.mask.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn masked_image_tensor() -> *const f32 {
+    TILE.with_borrow_mut(|tile| {
+        image_input(&tile.rgba, &mut tile.tensor, true, |i| {
+            tile.mask.get(4 * i + 3).copied().unwrap_or(0) >= 128
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn paper_fill(width: usize, height: usize, tolerance: f64) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0
+            || height == 0
+            || tile.rgba.len() != len
+            || tile.mask.len() != len
+            || !super::paper::fill(width, height, &mut tile.rgba, &tile.mask, tolerance)
+        {
+            return std::ptr::null();
+        }
+        tile.rgba.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn separate_flat_ink(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let length = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != length || tile.mask.len() != length
+            || !super::paper::separate_flat_ink(width, height, &mut tile.rgba, &mut tile.mask)
+        {
+            return std::ptr::null();
+        }
+        tile.rgba.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn screentone_fill(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let length = width.saturating_mul(height).saturating_mul(4);
+        if width == 0
+            || height == 0
+            || tile.rgba.len() != length
+            || tile.mask.len() != length
+            || !super::screentone::fill(width, height, &mut tile.rgba, &tile.mask)
+        {
+            return std::ptr::null();
+        }
+        tile.rgba.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn balloon_fill(
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+    smooth_paper: bool,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if left >= right
+            || top >= bottom
+            || right > width
+            || bottom > height
+            || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
+            || !super::balloon::restore(
+                width,
+                height,
+                [left, top, right, bottom],
+                &tile.rgba,
+                &mut tile.mask,
+                smooth_paper,
+            )
+        {
+            return std::ptr::null();
+        }
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn isolated_balloon_fill(
+    width: usize,
+    height: usize,
+    l: usize,
+    t: usize,
+    r: usize,
+    b: usize,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if l >= r
+            || t >= b
+            || r > width
+            || b > height
+            || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
+            || !super::balloon::isolated_paper(
+                width,
+                height,
+                [l, t, r, b],
+                &tile.rgba,
+                &mut tile.mask,
+            )
+        {
+            return std::ptr::null();
+        }
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn isolated_scene_ink(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
+            || !super::scene_ink::mask(width, height, &tile.rgba, &mut tile.mask)
+        {
+            return std::ptr::null();
+        }
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn protect_glyph_mask(width: usize, height: usize) -> *const u8 {
+    refine_glyph_mask(width, height, 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_glyph_mask(width: usize, height: usize) -> *const u8 {
+    refine_glyph_mask(width, height, 4)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_glyph_mask_with_rim(width: usize, height: usize, radius: u8) -> *const u8 {
+    refine_glyph_mask(width, height, radius.clamp(1, 9))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tight_scene_mask(
+    width: usize,
+    height: usize,
+    core_radius: u8,
+    halo_radius: u8,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        super::glyph_protection::tight_scene_mask(
+            width,
+            height,
+            &tile.rgba,
+            &mut tile.mask,
+            core_radius,
+            halo_radius,
+        );
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tighten_mask_on_page(
+    width: usize,
+    height: usize,
+    core_radius: u8,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        super::glyph_protection::tighten_mask_on_page(
+            width,
+            height,
+            &tile.rgba,
+            &mut tile.mask,
+            core_radius,
+        );
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn match_inpaint_tone(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width < 3
+            || height < 3
+            || tile.rgba.len() != len.saturating_mul(2)
+            || tile.mask.len() != len
+        {
+            return std::ptr::null();
+        }
+        let (original, drawn) = tile.rgba.split_at_mut(len);
+        super::tone::match_patch_tone(width, height, original, drawn, &tile.mask);
+        drawn.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn complete_outlined_glyphs(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        super::glyph_protection::complete_outlined_glyphs(width, height, &tile.rgba, &mut tile.mask);
+        tile.mask.as_ptr()
+    })
+}
+
+fn refine_glyph_mask(width: usize, height: usize, radius: u8) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        if radius > 0 {
+            super::glyph_protection::include_outline(width, height, &mut tile.mask, radius);
+        }
+        let protected = super::glyph_protection::protect(width, height, &tile.rgba, &mut tile.mask);
+        if radius > 0 || protected {
+            tile.mask.as_ptr()
+        } else {
+            std::ptr::null()
+        }
+    })
+}
+
+fn image_input(
+    rgba: &[u8],
+    tensor: &mut Vec<f32>,
+    masked: bool,
+    inside: impl Fn(usize) -> bool,
+) -> *const f32 {
+    let n = rgba.len() / 4;
+    tensor.resize(n * if masked { 4 } else { 3 }, 0.0);
+    for (i, pixel) in rgba.chunks_exact(4).enumerate() {
+        let hidden = masked && inside(i);
+        for c in 0..3 {
+            tensor[c * n + i] = if hidden { 0.0 } else { pixel[c] as f32 / 255.0 };
+        }
+        if masked {
+            tensor[3 * n + i] = u8::from(hidden) as f32;
+        }
+    }
+    tensor.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_model_output(pixels: usize) -> *mut f32 {
+    let Some(len) = pixels.checked_mul(3) else {
+        return std::ptr::null_mut();
+    };
+    TILE.with_borrow_mut(|t| {
+        t.tensor.resize(len, 0.0);
+        t.tensor.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn decoded_pixels() -> *const u8 {
+    TILE.with_borrow_mut(|t| {
+        let n = t.rgba.len() / 4;
+        for (i, p) in t.rgba.chunks_exact_mut(4).enumerate() {
+            for c in 0..3 {
+                p[c] = (f64::from(t.tensor[c * n + i]) * 255.0).round_ties_even() as u8;
+            }
+        }
+        t.rgba.as_ptr()
+    })
+}
+
+/// Recover weaker edges next to confident letters before padding the mask.
+/// Isolated low scores are often screentone or pencil lines.
+#[unsafe(no_mangle)]
+pub extern "C" fn glyph_mask(width: usize, height: usize, stride: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if width == 0
+            || height == 0
+            || width > stride
+            || height.saturating_mul(stride) > tile.tensor.len()
+        {
+            return std::ptr::null();
+        }
+        let samples = &tile.tensor[..height * stride];
+        let logits = samples.iter().any(|&p| p < 0.0 || p > 1.0);
+        let cutoff = |probability: f32| {
+            if logits {
+                (probability / (1.0 - probability)).ln()
+            } else {
+                probability
+            }
+        };
+        let strong = cutoff(0.49);
+        let weak = cutoff(0.26);
+        let nearby = |mask: &[bool], x: usize, y: usize| {
+            (y.saturating_sub(1)..=(y + 1).min(height - 1)).any(|row| {
+                (x.saturating_sub(1)..=(x + 1).min(width - 1))
+                    .any(|column| mask[row * width + column])
+            })
+        };
+        let mut accepted: Vec<_> = samples
+            .chunks_exact(stride)
+            .flat_map(|row| row[..width].iter().map(|&value| value >= strong))
+            .collect();
+        let mut grown = accepted.clone();
+        for _ in 0..2 {
+            for y in 0..height {
+                for x in 0..width {
+                    let index = y * width + x;
+                    grown[index] = accepted[index]
+                        || (samples[y * stride + x] >= weak && nearby(&accepted, x, y));
+                }
+            }
+            std::mem::swap(&mut accepted, &mut grown);
+        }
+        tile.rgba.resize(width * height * 4, 0);
+        for y in 0..height {
+            for x in 0..width {
+                let ink = nearby(&accepted, x, y);
+                tile.rgba[(y * width + x) * 4 + 3] = if ink { 255 } else { 0 };
+            }
+        }
+        tile.rgba.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn project_cleanup(pixels: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let length = pixels.saturating_mul(4);
+        if tile.rgba.len() != length.saturating_mul(2) {
+            return std::ptr::null();
+        }
+        let (raw, overlay) = tile.rgba.split_at_mut(length);
+        for (raw, layer) in raw.chunks_exact(4).zip(overlay.chunks_exact_mut(4)) {
+            if raw == layer {
+                layer[3] = 0;
+            }
+        }
+        overlay.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn printed_ink_mask(width: usize, height: usize, kind: u32) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
+            || !(match kind {
+                3 | 4 => super::outlined::mask(width,height,&tile.rgba,&mut tile.mask,kind==4),
+                _ => super::printed_ink::mask(width, height, &tile.rgba, &mut tile.mask, kind)
+            })
+        {
+            return std::ptr::null();
+        }
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn supported_caption_alpha(pixels: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = pixels.saturating_mul(4);
+        if pixels == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        if super::cleanup_ops::supported_caption_alpha(&mut tile.rgba, &tile.mask) {
+            tile.rgba.as_ptr()
+        } else {
+            std::ptr::null()
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn include_caption_ellipses(
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        super::cleanup_ops::include_caption_ellipses(
+            &mut tile.mask,
+            &tile.rgba,
+            width,
+            height,
+            [left, top, right, bottom],
+        );
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn include_isolated_text_marks(
+    width: usize,
+    height: usize,
+    src_x0: i32,
+    src_y0: i32,
+    src_x1: i32,
+    src_y1: i32,
+    light_ink: bool,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        if super::cleanup_ops::include_isolated_text_marks(
+            &mut tile.rgba,
+            &mut tile.mask,
+            width,
+            height,
+            [src_x0, src_y0, src_x1, src_y1],
+            light_ink,
+        ) {
+            tile.mask.as_ptr()
+        } else {
+            std::ptr::null()
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn complete_scene_strokes(
+    width: usize,
+    height: usize,
+    rel_left: i32,
+    rel_top: i32,
+    rel_right: i32,
+    rel_bottom: i32,
+    minimum_coverage: f64,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        if super::cleanup_ops::complete_scene_strokes(
+            &tile.rgba,
+            &mut tile.mask,
+            width,
+            height,
+            [rel_left, rel_top, rel_right, rel_bottom],
+            minimum_coverage,
+        ) {
+            tile.mask.as_ptr()
+        } else {
+            std::ptr::null()
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn white_letter_mask(
+    width: usize,
+    height: usize,
+    has_anchor: bool,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len {
+            return std::ptr::null();
+        }
+        if !has_anchor {
+            tile.mask.resize(len, 0);
+        } else if tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        if super::cleanup_ops::white_letter_mask(
+            &tile.rgba,
+            &mut tile.mask,
+            width,
+            height,
+            has_anchor,
+        ) {
+            tile.mask.as_ptr()
+        } else {
+            std::ptr::null()
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn complete_letter_keylines(
+    width: usize,
+    height: usize,
+    rel_left: i32,
+    rel_top: i32,
+    rel_right: i32,
+    rel_bottom: i32,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
+            return std::ptr::null();
+        }
+        if super::cleanup_ops::complete_letter_keylines(
+            &tile.rgba,
+            &mut tile.mask,
+            width,
+            height,
+            [rel_left, rel_top, rel_right, rel_bottom],
+        ) {
+            tile.mask.as_ptr()
+        } else {
+            std::ptr::null()
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn continue_background_bands(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0
+            || height == 0
+            || tile.rgba.len() != len.saturating_mul(2)
+            || tile.mask.len() != len
+        {
+            return std::ptr::null();
+        }
+        let (original, painted) = tile.rgba.split_at_mut(len);
+        super::cleanup_ops::continue_background_bands(original, painted, &tile.mask, width, height);
+        painted.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn seam_error(width: usize, height: usize) -> f64 {
+    TILE.with_borrow(|tile| {
+        let len = width.saturating_mul(height).saturating_mul(4);
+        if width == 0
+            || height == 0
+            || tile.rgba.len() != len.saturating_mul(2)
+            || tile.mask.len() != len
+        {
+            return 0.0;
+        }
+        let (original, painted) = tile.rgba.split_at(len);
+        super::cleanup_ops::seam_error(original, painted, &tile.mask, width, height)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn image_rgba_ptr() -> *const u8 {
+    TILE.with_borrow(|tile| tile.rgba.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn image_mask_ptr() -> *const u8 {
+    TILE.with_borrow(|tile| tile.mask.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_mask_bytes(len: usize) -> *mut u8 {
+    TILE.with_borrow_mut(|tile| {
+        tile.mask.resize(len, 0);
+        tile.mask.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn retained_ink(width: usize, height: usize, skipped: bool) -> usize {
+    TILE.with_borrow_mut(|tile| {
+        let Some(area) = width.checked_mul(height) else {
+            return 0;
+        };
+        let Some(len) = area.checked_mul(4) else {
+            return 0;
+        };
+        let Some(double_len) = len.checked_mul(2) else {
+            return 0;
+        };
+        if width == 0
+            || height == 0
+            || tile.rgba.len() != double_len
+            || tile.mask.len() != len
+        {
+            return 0;
+        }
+        let (original, current) = tile.rgba.split_at(len);
+        let previous_alpha: Vec<u8> = tile
+            .mask
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|px| u8::from(px[3] >= 128))
+            .collect();
+        super::cleanup_ops::retained_ink(
+            original,
+            current,
+            &previous_alpha,
+            &mut tile.mask[..area],
+            width,
+            height,
+            skipped,
+        )
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn white_ink_threshold(pixels: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let Some(len) = pixels.checked_mul(4) else {
+            return std::ptr::null();
+        };
+        if pixels == 0 || tile.rgba.len() != len {
+            return std::ptr::null();
+        }
+        super::cleanup_ops::white_ink_threshold(&mut tile.rgba);
+        tile.rgba.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn confirmed_mask(width: usize, height: usize, has_support: bool) -> usize {
+    TILE.with_borrow_mut(|tile| {
+        let Some(area) = width.checked_mul(height) else {
+            return 0;
+        };
+        let Some(len) = area.checked_mul(4) else {
+            return 0;
+        };
+        let Some(expected_rgba) = (if has_support { len.checked_mul(2) } else { Some(len) })
+        else {
+            return 0;
+        };
+        if width == 0
+            || height == 0
+            || tile.rgba.len() != expected_rgba
+            || tile.mask.len() < area
+        {
+            return 0;
+        }
+        let evidence = tile.mask[..area].to_vec();
+        if has_support {
+            let (image, support) = tile.rgba.split_at_mut(len);
+            super::cleanup_ops::confirmed_mask(
+                image,
+                &evidence,
+                Some(&support[..len]),
+                &mut tile.mask[..area],
+                width,
+                height,
+            )
+        } else {
+            super::cleanup_ops::confirmed_mask(
+                &mut tile.rgba[..len],
+                &evidence,
+                None,
+                &mut tile.mask[..area],
+                width,
+                height,
+            )
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prune_weak_prototype_components(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let area = width.saturating_mul(height);
+        if width == 0 || height == 0 || tile.tensor.len() < area {
+            return std::ptr::null();
+        }
+        tile.mask.resize(area, 0);
+        super::cleanup_ops::prune_weak_prototype_components(
+            &tile.tensor[..area],
+            &mut tile.mask[..area],
+            width,
+            height,
+        );
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dilate_scene_seed(width: usize, height: usize, grow: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let area = width.saturating_mul(height);
+        if width == 0 || height == 0 || tile.mask.len() < area {
+            return std::ptr::null();
+        }
+        tile.rgba.resize(area.saturating_mul(4), 0);
+        super::cleanup_ops::dilate_scene_seed(
+            &tile.mask[..area],
+            &mut tile.rgba,
+            width,
+            height,
+            grow,
+        );
+        tile.rgba.as_ptr()
+    })
+}

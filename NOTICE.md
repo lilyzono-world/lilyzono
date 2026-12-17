@@ -1,0 +1,10 @@
+# Source and third-party notices
+
+Lilyzono Core is extracted from the Lilyzono web image pipeline at [d1b2ad6](https://github.com/lilyzono-rs/lilyzono-web/commit/d1b2ad68607c52a3ab117e73f038fa621aabff58). The browser API, worker boundary, static build and demo are standalone. MIT applies to the original Lilyzono contributions. It does not relicense third-party code, model weights, training data, user files, fonts or trademarks.
+
+- HighRes postprocessing and portions of the layout and cleanup algorithms are adapted from [Koharu](https://github.com/koharu-rs/koharu/tree/3fb220a6c3e265e765d95dfd14d155b0a2f23779) by Mayo Takanashi and contributors. Retain the [MIT notice](licenses/koharu-mit.txt). See also [Leptonica notices](licenses/leptonica.txt) for image-processing routines.
+- Browser inference uses [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) ([MIT notice](licenses/ort.txt)). English line breaking uses [Hypher](https://github.com/typst/hypher) ([code and pattern notices](licenses/hypher.txt); [LGPL text](licenses/lgpl-3.0.txt)). Dependency versions and sources are locked in [Cargo.lock](crates/wasm-editor/Cargo.lock) and [package-lock.json](package-lock.json). Review applicable dependency terms, including hyphenation data, when distributing compiled builds.
+- Detection fetches [Koharu Layout HighRes ONNX](https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/tree/a5818861f184f496c2e45063c9542ffb7abccd37) from the Hub. See [original model](https://huggingface.co/mayocream/koharu-layout-highres), [model license](licenses/koharu-highres-license.txt) and [notice](licenses/koharu-highres-notice.txt).
+- Complex restoration may fetch [LaMa Manga ONNX](https://huggingface.co/mayocream/lama-manga-onnx/tree/b55497aadbfcb9740e1ed16f008268d71b4f3f79). Consult its model card and upstream terms before use or redistribution.
+
+No weights, datasets, example manga pages or proprietary fonts are shipped. The demo uses local images supplied by the operator. NVIDIA is a trademark of NVIDIA Corporation; this independent project is not sponsored, approved or maintained by NVIDIA.

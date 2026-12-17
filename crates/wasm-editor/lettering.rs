@@ -1,0 +1,837 @@
+use super::{Rect, WORDS, lettering_bounds::Bounds, lettering_style::LetteringStyle, shaped_lines};
+use hypher::{Lang, hyphenate_bounded};
+use serde_json::{Value, json};
+
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "canvas")]
+unsafe extern "C" {
+    fn measure(ptr: *const u8, len: usize, size: u32, region: usize) -> f64;
+}
+#[cfg(target_arch = "wasm32")]
+fn advance(text: &str, size: u32, region: usize) -> f64 {
+    unsafe { measure(text.as_ptr(), text.len(), size, region) }
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn advance(text: &str, size: u32, _region: usize) -> f64 {
+    text.chars().count() as f64 * f64::from(size) * 0.5
+}
+
+fn lines(text: &str, size: u32, width: f64, shape: &str, region: usize) -> Option<Vec<String>> {
+    let mut result = Vec::new();
+    for p in text.split('\n') {
+        let words: Vec<_> = p.split_whitespace().collect();
+        if words.is_empty() {
+            result.push(String::new());
+            continue;
+        }
+        if shape != "block" && words.len() <= 128 {
+            WORDS.with_borrow_mut(|v| {
+                v.clear();
+                v.extend(words.iter().map(|word| advance(word, size, region)));
+            });
+            let n = shaped_lines(width, advance(" ", size, region), shape == "diamond");
+            if n == 0 {
+                return None;
+            }
+            WORDS.with_borrow(|v| {
+                let mut start = 0;
+                for &end in &v[..n] {
+                    result.push(words[start..end as usize].join(" "));
+                    start = end as usize;
+                }
+            });
+        } else {
+            let mut line = String::new();
+            for word in words {
+                let next = if line.is_empty() {
+                    word.to_owned()
+                } else {
+                    format!("{line} {word}")
+                };
+                if !line.is_empty() && advance(&next, size, region) > width {
+                    result.push(line);
+                    line = word.to_owned();
+                } else {
+                    line = next;
+                }
+            }
+            result.push(line);
+        }
+    }
+    Some(result)
+}
+
+/// Choose line breaks against the width of each band through the balloon.
+fn balloon_lines(
+    text: &str,
+    size: u32,
+    index: usize,
+    height: f64,
+    style: &LetteringStyle,
+    (bounds, frame): (&Bounds, Rect),
+    preferred_min: usize,
+) -> Option<Vec<String>> {
+    let words: Vec<_> = text.split_whitespace().collect();
+    if text.contains('\n') || !(1..=128).contains(&words.len()) {
+        return None;
+    }
+    let count = words.len();
+    let gap = advance(" ", size, index);
+    let mut prefix = vec![0.0];
+    for word in &words {
+        prefix.push(prefix.last()? + gap + advance(word, size, index));
+    }
+    let total = prefix[count];
+    let min_rows = (total / (frame.width() + gap)).ceil() as usize;
+    let max_rows = (height / (f64::from(size) * style.leading)).floor() as usize;
+    for row_count in min_rows.max(1).max(preferred_min)..=max_rows.min(count) {
+        let Some(widths) = bounds.centered_widths(
+            frame,
+            row_count,
+            size,
+            style.leading,
+            style.stroke.unwrap_or(0.0),
+        ) else {
+            continue;
+        };
+        let capacity = widths.iter().sum::<f64>();
+        let ink = total - row_count as f64 * gap;
+        if ink > capacity {
+            continue;
+        }
+
+        let mut cuts = vec![vec![0; count + 1]; row_count];
+        let mut costs = vec![f64::INFINITY; count + 1];
+        costs[0] = 0.0;
+        for (row, width) in widths.into_iter().enumerate() {
+            let target = ink * width / capacity;
+            let mut next = vec![f64::INFINITY; count + 1];
+            let last = count - (row_count - row - 1);
+            for start in row..last {
+                if !costs[start].is_finite() {
+                    continue;
+                }
+                for end in (start + 1)..=last {
+                    let advance = prefix[end] - prefix[start] - gap;
+                    if advance > width {
+                        break;
+                    }
+                    let orphan = end == start + 1 && row_count > 1 && count >= row_count * 2;
+                    let sentence_break =
+                        end < count && words[end - 1].ends_with(['.', '!', '?', '…']);
+                    let cost = costs[start]
+                        + ((advance - target) / frame.width()).powi(2)
+                        + if orphan { 0.035 } else { 0.0 }
+                        - if sentence_break { 0.04 } else { 0.0 };
+                    if cost < next[end] {
+                        next[end] = cost;
+                        cuts[row][end] = start;
+                    }
+                }
+            }
+            costs = next;
+        }
+        if costs[count].is_finite() {
+            let mut end = count;
+            let mut lines = Vec::with_capacity(row_count);
+            for row in cuts.iter().rev() {
+                let start = row[end];
+                lines.push(words[start..end].join(" "));
+                end = start;
+            }
+            lines.reverse();
+            return Some(lines);
+        }
+    }
+    None
+}
+
+fn fit(
+    text: &str,
+    [w, h]: [f64; 2],
+    limit: f64,
+    shape: &str,
+    index: usize,
+    style: &LetteringStyle,
+    compact: bool,
+    bounds: Option<(&Bounds, Rect)>,
+) -> Option<(u32, Vec<String>)> {
+    let contains = |rows: &[String], size| {
+        bounds.is_none_or(|(bounds, frame)| {
+            bounds.fits(
+                frame,
+                rows,
+                size,
+                style.leading,
+                style.stroke.unwrap_or(0.0),
+                style.align,
+                |text| advance(text, size, index),
+            )
+        })
+    };
+    let wrap = |size| {
+        if shape == "balloon" {
+            bounds
+                .and_then(|room| balloon_lines(text, size, index, h, style, room, 1))
+                .filter(|rows| contains(rows, size))
+                .or_else(|| lines(text, size, w, "ellipse", index))
+        } else {
+            lines(text, size, w, shape, index)
+        }
+    };
+    let mut best = None;
+    let mut lo = style.size.unwrap_or(5);
+    let mut hi = style
+        .size
+        .unwrap_or_else(|| ((h / style.leading).min(limit).floor() as u32).max(lo));
+    while lo <= hi {
+        let size = lo + (hi - lo) / 2;
+        if let Some(rows) = wrap(size).filter(|rows| {
+            rows.len() as f64 * size as f64 * style.leading <= h
+                && rows.iter().all(|s| advance(s, size, index) <= w)
+                && contains(rows, size)
+        }) {
+            best = Some((size, rows));
+            lo = size + 1;
+        } else {
+            hi = size - 1;
+        }
+    }
+    if compact
+        && let Some((size, rows)) = best.as_ref()
+        && rows.len() > 1
+    {
+        let lower = (0.83 * *size as f64).ceil() as u32;
+        for smaller in (lower..*size).rev() {
+            if let Some(candidate) = wrap(smaller)
+                && candidate.len() < rows.len()
+                && candidate.len() as f64 * f64::from(smaller) * style.leading <= h
+                && candidate
+                    .iter()
+                    .all(|line| advance(line, smaller, index) <= w)
+                && contains(&candidate, smaller)
+            {
+                return Some((smaller, candidate));
+            }
+        }
+    }
+    best
+}
+
+fn pixels(rect: &Value, w: f64, h: f64) -> Option<[f64; 4]> {
+    Some([
+        (rect["left"].as_f64()? * w).floor().max(0.0),
+        (rect["top"].as_f64()? * h).floor().max(0.0),
+        (rect["right"].as_f64()? * w).ceil().min(w),
+        (rect["bottom"].as_f64()? * h).ceil().min(h),
+    ])
+}
+
+fn rect(value: &Value) -> Option<Rect> {
+    Some(Rect {
+        left: value["left"].as_f64()?,
+        top: value["top"].as_f64()?,
+        right: value["right"].as_f64()?,
+        bottom: value["bottom"].as_f64()?,
+    })
+}
+
+fn balloon_share(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Rect> {
+    let item = &entries[index];
+    if item["kind"] != "dialogue" || item["manual"] == true || item["roomEdited"] == true {
+        return None;
+    }
+    let source = rect(&item["source"])?.scale(w, h);
+    let saved = rect(&item["room"])?.scale(w, h);
+    let mut share = rect(&item["balloon"])?.scale(w, h);
+    if source.area() <= 0.0 || share.overlap(source) < source.area() * 0.85 {
+        return None;
+    }
+    for (other, entry) in entries.iter().enumerate() {
+        if other != index
+            && entry["balloon"] == item["balloon"]
+            && let Some(neighbor) = rect(&entry["source"])
+        {
+            share.share_with(source.center(), neighbor.scale(w, h).center());
+        }
+    }
+    let matches = |frame: Rect| {
+        (saved.left - frame.left).abs() <= 2.0
+            && (saved.right - frame.right).abs() <= 2.0
+            && (saved.top - frame.top).abs() <= 2.0
+            && (saved.bottom - frame.bottom).abs() <= 2.0
+    };
+    // Older projects store only the frame, so preserve frames that were already edited.
+    if share.area() > 0.0 && (matches(share.hug(source)) || matches(share)) {
+        return Some(share);
+    }
+    None
+}
+
+impl Rect {
+    fn scale(self, width: f64, height: f64) -> Self {
+        Self {
+            left: self.left * width,
+            right: self.right * width,
+            top: self.top * height,
+            bottom: self.bottom * height,
+        }
+    }
+
+    fn width(self) -> f64 {
+        self.right - self.left
+    }
+
+    fn height(self) -> f64 {
+        self.bottom - self.top
+    }
+
+    fn inset(self, horizontal: f64, vertical: f64) -> Self {
+        Self {
+            left: self.left + horizontal,
+            right: self.right - horizontal,
+            top: self.top + vertical,
+            bottom: self.bottom - vertical,
+        }
+    }
+}
+
+struct Placed {
+    frame: Rect,
+    size: u32,
+    rows: Vec<String>,
+    outlined: bool,
+    hyphenated: bool,
+}
+
+struct Lettering<'a> {
+    text: &'a str,
+    index: usize,
+    style: LetteringStyle<'a>,
+    shape: &'a str,
+    room: Rect,
+    frame: Rect,
+    limit: f64,
+    dialogue: bool,
+    visible: bool,
+    compact: bool,
+    english: bool,
+    bounds: Option<Bounds>,
+}
+
+impl Lettering<'_> {
+    fn fit(&self, frame: Rect, limit: f64, shape: &str) -> Option<Placed> {
+        let height = frame.height() * if self.compact { 0.84 } else { 1.0 };
+        let (size, rows) = fit(
+            self.text,
+            [frame.width(), height],
+            limit,
+            shape,
+            self.index,
+            &self.style,
+            self.compact,
+            self.bounds.as_ref().map(|bounds| (bounds, frame)),
+        )?;
+        Some(Placed {
+            frame,
+            size,
+            rows,
+            outlined: false,
+            hyphenated: false,
+        })
+    }
+
+    fn narrower_margin(&self) -> Rect {
+        let pad = (self.room.width().min(self.room.height()) * 0.075)
+            .floor()
+            .max(2.0);
+        self.room.inset(pad, pad)
+    }
+
+    fn hyphenated(&self, frame: Rect, size: u32, shape: &str) -> Option<Placed> {
+        let height = frame.height();
+        let width = frame.width();
+        let mut end = 0;
+        for word in self.text.split_whitespace().take(64) {
+            let start = end + self.text[end..].find(word)?;
+            end = start + word.len();
+            let letters = word.trim_matches(|c: char| !c.is_ascii_alphabetic());
+            if !(6..=64).contains(&letters.len())
+                || !letters.bytes().all(|c| c.is_ascii_alphabetic())
+            {
+                continue;
+            }
+            let start = start + word.find(letters)?;
+            let mut points: Vec<_> = hyphenate_bounded(letters, Lang::English, 2, 2)
+                .scan(0, |offset, part| {
+                    *offset += part.len();
+                    Some(*offset)
+                })
+                .filter(|&point| point < letters.len())
+                .collect();
+            if let Some(point) =
+                stretched_sound(letters).filter(|point| (2..=letters.len() - 2).contains(point))
+            {
+                points.insert(0, point);
+            }
+            points.sort_by_key(|point| (letters.len() / 2).abs_diff(*point));
+            for point in points {
+                let (left, right) = self.text.split_at(start + point);
+                let split = format!("{left}-\n{right}");
+                if let Some(rows) = lines(&split, size, width, shape, self.index)
+                    && rows.len() as f64 * size as f64 * self.style.leading <= height
+                    && rows
+                        .iter()
+                        .all(|line| advance(line, size, self.index) <= width)
+                    && self.bounds.as_ref().is_none_or(|bounds| {
+                        bounds.fits(
+                            frame,
+                            &rows,
+                            size,
+                            self.style.leading,
+                            self.style.stroke.unwrap_or(0.0),
+                            self.style.align,
+                            |text| advance(text, size, self.index),
+                        )
+                    })
+                {
+                    return Some(Placed {
+                        frame,
+                        size,
+                        rows,
+                        outlined: false,
+                        hyphenated: true,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    fn fit_english(&self, mut original: Option<Placed>, page_size: u32) -> Option<Placed> {
+        let limit = if page_size > 0 {
+            self.limit.min(f64::from(page_size) * 1.5)
+        } else {
+            self.limit
+        };
+        if original
+            .as_ref()
+            .is_some_and(|fit| f64::from(fit.size) > limit)
+        {
+            original = self.fit(self.frame, limit, self.shape).or(original);
+        }
+        if original
+            .as_ref()
+            .is_some_and(|fit| fit.size as f64 >= f64::from(page_size) * 1.15)
+        {
+            return original;
+        }
+        let frame = self.narrower_margin();
+        let roomier = self.fit(frame, limit, self.shape);
+        let best = if roomier.as_ref().map_or(0, |fit| fit.size)
+            > original.as_ref().map_or(0, |fit| fit.size)
+        {
+            roomier
+        } else {
+            original
+        };
+        let size = best.as_ref().map_or(0, |fit| fit.size);
+        if f64::from(size) >= f64::from(page_size) * 0.90 && size > 0 {
+            return best;
+        }
+        let target = page_size.max(9).min(limit.floor() as u32);
+        if target as f64 >= (f64::from(size) * 1.10).max(5.0)
+            && let Some(fit) = self.hyphenated(frame, target, self.shape)
+        {
+            return Some(fit);
+        }
+        best
+    }
+}
+
+fn stretched_sound(word: &str) -> Option<usize> {
+    let mut run = 1;
+    for (index, pair) in word.as_bytes().windows(2).enumerate() {
+        if pair[0].eq_ignore_ascii_case(&pair[1]) {
+            run += 1;
+            if run == 4 {
+                return Some(index);
+            }
+        } else {
+            run = 1;
+        }
+    }
+    None
+}
+
+fn automatic_size(item: &Value, page_width: f64, width: f64, height: f64, dialogue: bool) -> f64 {
+    if item["manual"] == true {
+        return if dialogue {
+            (page_width / 18.0).min(width.min(height)).max(10.0)
+        } else {
+            (page_width / 9.0).max(18.0)
+        };
+    }
+    let short = width.min(height).max(1.0);
+    let count = item["ja"]
+        .as_str()
+        .unwrap_or("")
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .count();
+    let estimate = if count == 0 {
+        short * if dialogue { 0.50 } else { 0.72 }
+    } else {
+        let pitch = ((width * height).max(1.0) / count as f64).sqrt();
+        short.min(pitch) * if dialogue { 0.68 } else { 0.80 }
+    };
+    let page_cap = page_width / if dialogue { 36.0 } else { 23.0 };
+    estimate.min(page_cap).max(7.0)
+}
+
+pub fn layout(input: &Value) -> Option<Value> {
+    let w = input["width"].as_f64()?;
+    let h = input["height"].as_f64()?;
+    let entries = input["entries"].as_array()?;
+    let layered = input["psdFont"].is_string();
+    let font = input["font"]
+        .as_str()
+        .or_else(|| input["psdFont"].as_str())
+        .unwrap_or("Arial");
+    let english = input["language"] == "en";
+    let uniform = input["uniform"].as_bool().unwrap_or(true);
+    let shares: Vec<_> = (0..entries.len())
+        .map(|i| {
+            if english || input["language"] == "vi" {
+                balloon_share(entries, i, w, h)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let mut letterings = Vec::new();
+    let mut overflow = Vec::new();
+    let mut sizes = Vec::new();
+    for (index, item) in entries.iter().enumerate() {
+        let text = item["translation"].as_str().unwrap_or("").trim();
+        let visible = item["visible"].as_bool().unwrap_or(true);
+        if text.is_empty() || text == item["ja"].as_str()?.trim() || (!visible && !layered) {
+            continue;
+        }
+        let [x, y, r, b] = pixels(&item["room"], w, h)?;
+        let saved_room = Rect {
+            left: x,
+            top: y,
+            right: r,
+            bottom: b,
+        };
+        let room = shares[index].unwrap_or(saved_room);
+        let [sx, sy, sr, sb] = pixels(&item["source"], w, h)?;
+        let dialogue = item["kind"] == "dialogue";
+        let style = LetteringStyle::new(&item["style"], font);
+        let english_auto = english && dialogue && item["manual"] != true && style.size.is_none();
+        let fitted_dialogue = english_auto
+            || (input["language"] == "vi"
+                && dialogue
+                && item["balloon"].is_object()
+                && item["manual"] != true
+                && style.size.is_none());
+        let pad = (room.width().min(room.height()) * if english_auto { 0.10 } else { 0.12 })
+            .floor()
+            .max(2.0);
+        let sfx = item["kind"] == "free_text";
+        let size_limit = if sfx {
+            input["sfxSizeLimits"][index].as_f64()
+        } else {
+            None
+        };
+        let side_pad = if size_limit.is_some() {
+            // The expanded room is already inset from the panel and nearby lettering.
+            1.0
+        } else if sfx && item["manual"] != true && b - y > (r - x) * 1.75 {
+            ((r - x) * 0.17).ceil().max(pad)
+        } else {
+            pad
+        };
+        let mut limit =
+            size_limit.unwrap_or_else(|| automatic_size(item, w, sr - sx, sb - sy, dialogue));
+        let legacy_limit = limit;
+        if fitted_dialogue {
+            limit = if shares[index].is_some() {
+                (w / 20.0).max(limit * 1.35)
+            } else {
+                (w / 28.0).max(limit * 1.25)
+            }
+            .clamp(9.0, 300.0);
+        }
+        let balloon = shares[index].is_some();
+        let vi_ellipse = input["language"] == "vi"
+            && item["shape"].is_null()
+            && dialogue
+            && item["fontRole"] != "square"
+            && item["balloon"].is_object();
+        let shape = item["shape"].as_str().unwrap_or(
+            if vi_ellipse && fitted_dialogue && style.align == "center" {
+                "balloon"
+            } else if (balloon || vi_ellipse) && item["fontRole"] != "square" {
+                "ellipse"
+            } else {
+                "block"
+            },
+        );
+        let frame = room.inset(side_pad, pad);
+        let compact = dialogue && !english && item["manual"] != true && style.size.is_none();
+        let enclosure = rect(&item["balloon"])
+            .map(|r| r.scale(w, h))
+            .filter(|r| item["manual"] != true && r.area() > 0.0);
+        let bounds = dialogue.then(|| {
+            Bounds::new(
+                enclosure.unwrap_or(room),
+                room,
+                enclosure.is_some() && item["fontRole"] != "square",
+                &input["balloonContours"][index],
+                &input["glyphMetrics"][index],
+            )
+        });
+        let lettering = Lettering {
+            index,
+            text,
+            shape,
+            room,
+            frame,
+            limit,
+            dialogue,
+            style,
+            visible,
+            compact,
+            english: english_auto,
+            bounds,
+        };
+        let mut placed = lettering.fit(frame, limit, shape);
+        // Give automatic Vietnamese dialogue breathing room instead of always
+        // filling the balloon with the largest possible capitals. Do not
+        // shrink small captions or override explicit font sizes or hard breaks.
+        if item["style"]["mangaVi"] == true
+            && shape == "balloon"
+            && lettering.style.size.is_none()
+            && !text.contains('\n')
+            && let (Some(base), Some(bounds)) = (placed.as_ref(), lettering.bounds.as_ref())
+            && base.size >= 13
+            && base.rows.len() >= 3
+        {
+            let style = &lettering.style;
+            let size = (f64::from(base.size) * 0.86).round().max(12.0) as u32;
+            let height = frame.height() * 0.84;
+            let extra = frame.height() > 1.55 * frame.width()
+                && text.split_whitespace().count() >= 2 * base.rows.len();
+            let preferred = base.rows.len() + usize::from(extra);
+            let wrap = |n| balloon_lines(text, size, index, height, style, (bounds, frame), n);
+            if let Some(rows) = wrap(preferred).or_else(|| wrap(base.rows.len()))
+                && bounds.fits(
+                    frame,
+                    &rows,
+                    size,
+                    style.leading,
+                    style.stroke.unwrap_or(0.0),
+                    style.align,
+                    |s| advance(s, size, index),
+                )
+            {
+                placed = Some(Placed {
+                    frame,
+                    size,
+                    rows,
+                    outlined: false,
+                    hyphenated: false,
+                });
+            }
+        }
+        let saved_fit = if english_auto && balloon {
+            let pad = (saved_room.width().min(saved_room.height()) * 0.12)
+                .floor()
+                .max(2.0);
+            let frame = saved_room.inset(pad, pad);
+            fit(
+                text,
+                [frame.width(), frame.height() * 0.84],
+                legacy_limit,
+                item["shape"].as_str().unwrap_or("block"),
+                index,
+                &lettering.style,
+                true,
+                lettering.bounds.as_ref().map(|bounds| (bounds, frame)),
+            )
+            .map(|(size, rows)| Placed {
+                frame,
+                size,
+                rows,
+                outlined: false,
+                hyphenated: false,
+            })
+        } else {
+            None
+        };
+        let size = placed
+            .iter()
+            .chain(&saved_fit)
+            .map(|fit| fit.size)
+            .max()
+            .unwrap_or(0);
+        if size > 0 && visible && dialogue && lettering.style.size.is_none() {
+            sizes.push(size);
+        }
+        letterings.push((lettering, placed, saved_fit));
+    }
+    sizes.sort_unstable();
+    let page_size = sizes.get(sizes.len() / 2).copied().unwrap_or(0);
+    let cap = f64::from(page_size) * 1.22;
+    let mut positions = Vec::new();
+    let mut layers = Vec::new();
+    for (lettering, original, saved_fit) in letterings {
+        let fit = if lettering.english {
+            let target = if uniform {
+                page_size
+            } else {
+                original.as_ref().map_or(0, |fit| fit.size)
+            };
+            let fit = lettering.fit_english(original, target);
+            if saved_fit.as_ref().is_some_and(|saved| {
+                fit.as_ref().is_none_or(|new| {
+                    saved.size > new.size
+                        || (new.hyphenated && f64::from(new.size) < f64::from(saved.size) * 1.10)
+                })
+            }) {
+                saved_fit
+            } else {
+                fit
+            }
+        } else if !english
+            && uniform
+            && lettering.dialogue
+            && lettering.style.size.is_none()
+            && cap > 0.0
+            && original
+                .as_ref()
+                .is_some_and(|fit| f64::from(fit.size) > cap)
+        {
+            lettering
+                .fit(lettering.frame, cap, lettering.shape)
+                .or(original)
+        } else {
+            original
+        };
+        let Lettering {
+            index,
+            dialogue,
+            visible,
+            style,
+            ..
+        } = lettering;
+        let Some(Placed {
+            frame,
+            size,
+            rows,
+            outlined,
+            ..
+        }) = fit
+        else {
+            if visible {
+                overflow.push(index + 1);
+            }
+            continue;
+        };
+        let (left, top, width, height) = (frame.left, frame.top, frame.width(), frame.height());
+        let leading = size as f64 * style.leading;
+        let stroke = style
+            .stroke
+            .or_else(|| {
+                if entries[index]["kind"] == "free_text" {
+                    Some((size as f64 * 0.25).clamp(3.0, 12.0))
+                } else {
+                    (!dialogue || outlined).then_some((size as f64 * 0.13).max(1.0))
+                }
+            })
+            .filter(|&value| value > 0.0);
+        let stroke_fill = if outlined
+            && entries[index]["style"]["strokeFill"].is_null()
+            && (u16::from(style.fill[0]) * 3
+                + u16::from(style.fill[1]) * 6
+                + u16::from(style.fill[2]))
+                > 1600
+        {
+            [0; 3]
+        } else {
+            style.stroke_fill
+        };
+        let text_height = rows.len() as f64 * leading;
+        let center = top + (height - text_height + leading) / 2.0;
+        let x = match style.align {
+            "left" => left,
+            "right" => left + width,
+            _ => left + width / 2.0,
+        };
+        if layered {
+            let y = center - leading / 2.0;
+            let mut layer = json!({
+                "name": format!("Vùng {}", index + 1), "visible": visible,
+                "top": y.floor(), "left": left.floor(), "right": (left + width).ceil(),
+                "bottom": (y + text_height).ceil(),
+                "text": {
+                    "text": rows.join("\n"), "shapeType": "box",
+                    "boxBounds": [0.0, 0.0, text_height, width],
+                    "transform": [1.0, 0.0, 0.0, 1.0, left, y],
+                    "style": {
+                        "font": {"name": super::font_profile::postscript(style.font)},
+                        "fontSize": size, "leading": leading,
+                        "fauxBold": style.bold, "fauxItalic": style.italic,
+                        "fillColor": {"r": style.fill[0], "g": style.fill[1], "b": style.fill[2]}
+                    },
+                    "paragraphStyle": {"justification": style.align}
+                }
+            });
+            if let Some(stroke) = stroke {
+                layer["effects"] = json!({"stroke": [{
+                    "enabled": true, "position": "center", "fillType": "color",
+                    "blendMode": "normal", "opacity": 1,
+                    "size": {"units": "Pixels", "value": stroke},
+                    "color": {"r": stroke_fill[0], "g": stroke_fill[1], "b": stroke_fill[2]}
+                }]});
+            }
+            layers.push(layer);
+        }
+        // Vietnamese phrase balancing must stay within the same ink bands as
+        // the fitted text, including contour notches, padding and glyph overhang.
+        let mut position = json!({
+            "index": index, "dialogue": dialogue, "size": size, "lines": rows, "leading": leading,
+            "box": {"left": left, "top": top, "width": width, "height": height},
+            "x": x, "y": center, "stroke": stroke, "font": style.font, "align": style.align,
+            "visible": visible, "fill": style.fill, "strokeFill": stroke_fill,
+            "bold": style.bold, "italic": style.italic
+        });
+        if entries[index]["style"]["mangaVi"] == true
+            && style.align == "center"
+            && rows.len() > 1
+            && let Some(widths) = lettering.bounds.as_ref().and_then(|bounds| {
+                bounds.centered_widths(
+                    frame,
+                    rows.len(),
+                    size,
+                    style.leading,
+                    stroke.unwrap_or(0.0),
+                )
+            })
+        {
+            position["rowWidths"] = json!(widths);
+        }
+        positions.push(position);
+    }
+    let rooms: Vec<_> = shares
+        .iter()
+        .map(|share| {
+            share.map(|r| json!({
+        "left": r.left / w, "top": r.top / h, "right": r.right / w, "bottom": r.bottom / h,
+    }))
+        })
+        .collect();
+    Some(json!({"positions":positions,"layers":layers,"overflow":overflow,"dialogueRooms":rooms}))
+}

@@ -1,0 +1,341 @@
+import type {
+  DetectedLayoutEntry,
+  DialogueEntry,
+  FontRole,
+  NormalizedBox,
+  PsdExportLayer,
+  PsdTextData,
+  TargetLanguage,
+  TextAlign,
+} from './domain.js';
+
+export type WasmPtr = number;
+export type WasmBool = number;
+
+export interface EditorCoreExports {
+  readonly memory: WebAssembly.Memory;
+  highres_page_input(len: number): WasmPtr;
+  highres_input_band?(width: number, height: number, side: number, first: number, count: number): WasmPtr;
+  highres_mask_input(len: number): WasmPtr;
+  highres_fit_mask(w: number, h: number, x: number, y: number, mw: number, mh: number, l: number, t: number, r: number, b: number): WasmPtr;
+  highres_mask_output(): WasmPtr;
+  highres_release(): void;
+
+  // Page layout JSON
+  prepare_json(len: number): WasmPtr;
+  json_pointer(): WasmPtr;
+  page_json(operation: number): number;
+
+  // Cleanup & imaging
+  cleanup_panel(w: number, h: number, l: number, t: number, r: number, b: number): WasmPtr;
+  cleanup_balloon(w: number, h: number, l: number, t: number, r: number, b: number): WasmPtr;
+  white_balloon_fill(
+    width: number,
+    height: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    enclosed: boolean | number,
+  ): WasmPtr;
+  dark_balloon_fill(
+    width: number,
+    height: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ): WasmPtr;
+  white_margin_fill(
+    width: number,
+    height: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    edge: number,
+  ): WasmPtr;
+  scene_outline(
+    width: number,
+    height: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ): WasmBool;
+  prepare_rgba(pixels: number): WasmPtr;
+  image_tensor(width: number, left: number, top: number, right: number, bottom: number): WasmPtr;
+  prepare_image_mask(pixels: number): WasmPtr;
+  masked_image_tensor(): WasmPtr;
+  paper_fill(width: number, height: number, tolerance: number): WasmPtr;
+  separate_flat_ink(width: number, height: number): WasmPtr;
+  screentone_fill(width: number, height: number): WasmPtr;
+  balloon_fill(
+    width: number,
+    height: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    smooth_paper: boolean | number,
+  ): WasmPtr;
+  isolated_balloon_fill(
+    width: number,
+    height: number,
+    l: number,
+    t: number,
+    r: number,
+    b: number,
+  ): WasmPtr;
+  isolated_scene_ink(width: number, height: number): WasmPtr;
+  protect_glyph_mask(width: number, height: number): WasmPtr;
+  scene_glyph_mask(width: number, height: number): WasmPtr;
+  scene_glyph_mask_with_rim(width: number, height: number, radius: number): WasmPtr;
+  tight_scene_mask(width: number, height: number, core_radius: number, halo_radius: number): WasmPtr;
+  tighten_mask_on_page(width: number, height: number, core_radius: number): WasmPtr;
+  match_inpaint_tone(width: number, height: number): WasmPtr;
+  complete_outlined_glyphs(width: number, height: number): WasmPtr;
+  prepare_model_output(pixels: number): WasmPtr;
+  decoded_pixels(): WasmPtr;
+  glyph_mask(width: number, height: number, stride: number): WasmPtr;
+  project_cleanup(pixels: number): WasmPtr;
+  printed_ink_mask(width: number, height: number, kind: number): WasmPtr;
+  supported_caption_alpha(pixels: number): WasmPtr;
+  include_caption_ellipses(
+    width: number,
+    height: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ): WasmPtr;
+  include_isolated_text_marks(
+    width: number,
+    height: number,
+    src_x0: number,
+    src_y0: number,
+    src_x1: number,
+    src_y1: number,
+    light_ink: boolean | number,
+  ): WasmPtr;
+  complete_scene_strokes(
+    width: number,
+    height: number,
+    rel_left: number,
+    rel_top: number,
+    rel_right: number,
+    rel_bottom: number,
+    minimum_coverage: number,
+  ): WasmPtr;
+  white_letter_mask(width: number, height: number, has_anchor: boolean | number): WasmPtr;
+  complete_letter_keylines(
+    width: number,
+    height: number,
+    rel_left: number,
+    rel_top: number,
+    rel_right: number,
+    rel_bottom: number,
+  ): WasmPtr;
+  continue_background_bands(width: number, height: number): WasmPtr;
+  seam_error(width: number, height: number): number;
+  image_rgba_ptr(): WasmPtr;
+  image_mask_ptr(): WasmPtr;
+  prepare_mask_bytes(len: number): WasmPtr;
+  retained_ink(width: number, height: number, skipped: boolean | number): number;
+  white_ink_threshold(pixels: number): WasmPtr;
+  confirmed_mask(width: number, height: number, has_support: boolean | number): number;
+  prune_weak_prototype_components(width: number, height: number): WasmPtr;
+  dilate_scene_seed(width: number, height: number, grow: number): WasmPtr;
+
+  // Detection, glyphs, layout & OCR
+  effect_is_line(
+    width: number,
+    height: number,
+    start: number,
+    end: number,
+    vertical: boolean | number,
+  ): WasmBool;
+  effect_is_ruled_tone(
+    width: number,
+    height: number,
+    short_start: number,
+    short_end: number,
+    long_start: number,
+    long_end: number,
+    vertical: boolean | number,
+  ): WasmBool;
+  effect_is_speedlines(
+    width: number,
+    height: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ): WasmBool;
+  prepare_detections(n: number): WasmPtr;
+  order_detections(width: number, height: number, include_balloons: boolean | number): number;
+  order_detections_in_direction(
+    width: number,
+    height: number,
+    include_balloons: boolean | number,
+    rtl: boolean | number,
+  ): number;
+  unclaimed_glyph_groups(width: number, height: number): WasmPtr;
+  edge(start: number, end: number, upper: boolean | number): number;
+  valid_box(x1: number, y1: number, x2: number, y2: number, w: number, h: number): WasmBool;
+  room_shift(start: number, end: number, delta: number): number;
+  room_resize(start: number, end: number, target: number, extent: number, upper: boolean | number): number;
+  prepare_rooms(regions: number, balloons: number): WasmPtr;
+  assign_rooms(count: number): void;
+  prepare_words(count: number): WasmPtr;
+  shaped_lines(width: number, gap: number, diamond: boolean | number): number;
+  ocr_token_input(length: number): WasmPtr;
+  ocr_best_token(): number;
+  sfx_panel_span(width: number, height: number, anchor: number): number;
+
+  // Paint
+  paint_input(length: number): WasmPtr;
+  paint_selection(length: number, color: number, erase: boolean | number): WasmBool;
+  paint_segment(
+    width: number,
+    height: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    radius: number,
+    color: number,
+    tool: number,
+  ): WasmBool;
+}
+
+export const PageJsonOp = {
+  LAYOUT: 2,
+  OCR_ASSIGN: 6,
+  FONT_PROFILE_APPLY: 8,
+  FONT_PROFILE_DEFS: 9,
+} as const;
+
+export type PageJsonOpCode = (typeof PageJsonOp)[keyof typeof PageJsonOp];
+
+export interface LayoutPosition {
+  index: number;
+  dialogue: boolean;
+  size: number;
+  lines: string[];
+  rowWidths?: number[];
+  leading: number;
+  box: { left: number; top: number; width: number; height: number };
+  x: number;
+  y: number;
+  stroke: number | null;
+  font: string;
+  align: TextAlign;
+  visible: boolean;
+  fill: [number, number, number];
+  strokeFill: [number, number, number];
+  bold: boolean;
+  italic: boolean;
+  rotate?: number;
+  shadow?: boolean;
+  letterSpacing?: number;
+  vertical?: boolean;
+  fillEnd?: [number, number, number];
+  curve?: number;
+}
+
+export interface LayoutLayerSpec extends PsdExportLayer {
+  name: string;
+  visible: boolean;
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+  text: PsdTextData;
+}
+
+export interface LayoutResult {
+  positions: LayoutPosition[];
+  layers: LayoutLayerSpec[];
+  overflow: number[];
+  dialogueRooms?: Array<NormalizedBox | null>;
+}
+
+export interface BalloonContour {
+  top: number;
+  rows: Array<[number, number]>;
+}
+
+export interface FontDefinition {
+  role: FontRole;
+  family: string;
+  postscript: string;
+}
+
+export interface NativeOcrDetectedBox {
+  text: string;
+  bounds: { left: number; top: number; right: number; bottom: number };
+}
+
+export interface NativeOcrAssignResult {
+  native?: DetectedLayoutEntry[];
+  texts?: string[];
+}
+
+export interface PageJsonContract {
+  2: {
+    req: {
+      entries: DialogueEntry[];
+      width: number;
+      height: number;
+      uniform?: boolean;
+      language?: TargetLanguage;
+      font?: string;
+      psdFont?: string | null;
+      sfxSizeLimits?: Array<number | null>;
+      balloonContours?: Array<BalloonContour | null>;
+      glyphMetrics?: Array<{ above: number; below: number; side: number }>;
+    };
+    res: LayoutResult;
+  };
+  6: {
+    req: {
+      detected: NativeOcrDetectedBox[];
+      regions: DetectedLayoutEntry[];
+      rtl: boolean;
+    };
+    res: NativeOcrAssignResult;
+  };
+  8: {
+    req: { width: number; height: number; entries: DialogueEntry[] };
+    res: DialogueEntry[];
+  };
+  9: {
+    req: Record<string, never>;
+    res: FontDefinition[];
+  };
+}
+
+export const wasmMemory = (core: EditorCoreExports): ArrayBuffer =>
+  core.memory.buffer as ArrayBuffer;
+
+export const wasmU8 = (core: EditorCoreExports, ptr: number, len: number): Uint8Array<ArrayBuffer> =>
+  new Uint8Array(wasmMemory(core), ptr, len);
+
+export const wasmU8Copy = (core: EditorCoreExports, ptr: number, len: number): Uint8Array<ArrayBuffer> =>
+  wasmU8(core, ptr, len).slice();
+
+export const wasmClampedCopy = (
+  core: EditorCoreExports,
+  ptr: number,
+  len: number,
+): Uint8ClampedArray<ArrayBuffer> => new Uint8ClampedArray(wasmMemory(core), ptr, len).slice();
+
+export const wasmF32 = (core: EditorCoreExports, ptr: number, len: number): Float32Array<ArrayBuffer> =>
+  new Float32Array(wasmMemory(core), ptr, len);
+
+export const wasmF64 = (core: EditorCoreExports, ptr: number, len: number): Float64Array<ArrayBuffer> =>
+  new Float64Array(wasmMemory(core), ptr, len);
+
+export const wasmU32 = (core: EditorCoreExports, ptr: number, len: number): Uint32Array<ArrayBuffer> =>
+  new Uint32Array(wasmMemory(core), ptr, len);

@@ -1,0 +1,12 @@
+node_modules/
+target/
+/dist/
+.env*
+*.onnx
+*.gguf
+*.wasm
+*.zip
+*.log
+*.ttf
+*.otf
+.DS_Store
