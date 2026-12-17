@@ -1,13 +1,15 @@
 import { koharuLayout } from './translation/koharu-layout.js';
 import { requireOffscreen2d } from './types/dom.js';
-import { editorCore, pageJson } from './local-typeset/wasm.js';
-import { balanceMangaVi } from './local-typeset/manga-vi.js';
-import { PageJsonOp } from './types/wasm.js';
-import type { PageJsonContract } from './types/wasm.js';
 import type { DetectedLayoutEntry, ProgressCallback } from './types/domain.js';
 
 export type { DetectedLayoutEntry, DialogueEntry, BlockRaster, PixelBox } from './types/domain.js';
-export { balanceMangaVi };
+export { asNormalizedBox } from './types/domain.js';
+export type { EntryStyle, NormalizedBox, TargetLanguage } from './types/domain.js';
+export type { LayoutPosition, LayoutResult } from './types/wasm.js';
+export { layout } from './local-typeset/layout.js';
+export { balanceMangaVi } from './local-typeset/manga-vi.js';
+export { loadLetteringFont } from './local-typeset/lettering-fonts.js';
+export { typeset, type TypesetOptions, type TypesetResult } from './local-typeset/lettering.js';
 export { preferredGpuAdapter, isNvidia } from './translation/gpu-device.js';
 export { HIGHRES_SIDE, HIGHRES_THRESHOLDS } from './translation/highres-processing.js';
 
@@ -67,17 +69,4 @@ export function restore(image: Blob, mask: Blob, options: Options = {}): Promise
       worker.postMessage({ image, mask, cpuOnly: options.cpuOnly ?? false, keepScreentone: options.keepScreentone ?? true });
     } catch (error) { stop(error); }
   });
-}
-
-/** Standalone lettering interface. The caller supplies translations and font metrics. */
-export async function layout(input: PageJsonContract[2]['req'], measure: (line: string, px: number, index: number) => number) {
-  const result = pageJson(await editorCore(), PageJsonOp.LAYOUT, input, measure);
-  for (const [i, pos] of result.positions.entries()) {
-    const entry = input.entries[pos.index];
-    if (input.language !== 'vi' || !entry.style?.mangaVi || !pos.rowWidths || pos.align !== 'center' ||
-        entry.style.vertical || entry.style.rotate || entry.style.curve) continue;
-    pos.lines = balanceMangaVi(entry.translation, pos.lines, line => measure(line, pos.size, pos.index), pos.box.width, pos.rowWidths);
-    if (result.layers[i]) result.layers[i].text.text = pos.lines.join('\n');
-  }
-  return result;
 }

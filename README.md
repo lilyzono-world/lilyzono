@@ -1,10 +1,14 @@
 # Lilyzono Core
 
-**English** · [Tiếng Việt](README.vi.md) · [Web app](https://lilyzono.pages.dev/) · [Source notices](NOTICE.md)
+**English** · [Tiếng Việt](README.vi.md) · [Local demo](#try-it-locally) · [Browser API](#use-the-browser-api)
 
-The local image-processing engine behind **Lilyzono x NVIDIA**. Detect manga text and sound effects, inspect each mask, remove ink and fit supplied dialogue inside speech balloons. The engine runs in a browser using TypeScript, Rust/WebAssembly and ONNX Runtime Web.
+[![Open Lilyzono Web — translate and letter manga in your browser](docs/lilyzono-web.svg)](https://lilyzono.pages.dev/)
 
-This is the core, not a copy of the [full Studio](https://github.com/lilyzono-rs/lilyzono-web). It has no account system, remote translation provider, OCR model or JVR language model. It uses WebGPU, **not** a CUDA runtime. It prefers an NVIDIA adapter when the browser exposes one, can run on other GPUs and falls back to WASM on CPU. This project is independent of NVIDIA.
+**[Open Lilyzono Web →](https://lilyzono.pages.dev/)** Want to translate a chapter without building anything? Read the original dialogue with OCR, translate Japanese into Vietnamese with **JVR 9**, then fine-tune each balloon in Studio and export the finished pages.
+
+This repository contains the **open-source image and lettering engine behind Lilyzono x NVIDIA**. Detect text and sound effects, review the masks, restore artwork and render your own dialogue into a full-resolution PNG. The core runs in the browser with TypeScript, Rust/WebAssembly and ONNX Runtime Web. OCR, JVR, account services and the full editor belong to Lilyzono Web, not this package.
+
+The engine uses WebGPU, not CUDA. It prefers an NVIDIA adapter when the browser exposes one, supports other GPUs and falls back to WASM on CPU. This project is independent of NVIDIA.
 
 ## Try it locally
 
@@ -19,7 +23,10 @@ npm run build
 npm start
 ```
 
-Open **http://127.0.0.1:4173/** in a recent Chrome or Edge. Choose an image you have permission to process, click **Detect text**, inspect the highlight and click **Restore background**. Save the transparent mask or the full PNG. Sound effects are excluded by default. Use **CPU only** to compare backends. The demo restores the background; it does not translate text.
+Open **http://127.0.0.1:4173/** in a recent Chrome or Edge.
+
+- **Just try lettering:** edit the two sample balloons, click **Render lettering** and select **Save lettered PNG**. Switch between Vietnamese and English or try a local font. The sample needs **no model download**.
+- **Use your own page:** select **Choose page** → **Detect text**, review the highlighted ink, then click **Restore background**. Enter dialogue in the numbered fields and render. Empty fields leave the restored area blank. You can also save the mask or the restored page separately. Use **Include sound effects** to process SFX or **CPU only** to compare backends.
 
 **First run:** detection downloads a pinned HighRes ONNX model (~175 MB). Complex backgrounds may trigger a separate LaMa model download. These requests go to Hugging Face; the engine does not upload page pixels or text. Model files and a bounded set of per-page geometry/masks can persist in browser Cache Storage. Clear site data to remove them. No model weights or proprietary fonts are stored in this repository.
 
@@ -44,6 +51,38 @@ export async function removeDialogue(page) {
 - `makeMask(image, blocks)` composes a full-resolution alpha PNG. `restore(image, mask, options)` requires matching image dimensions. **Nonzero alpha means selected**, regardless of RGB. Do not pass an opaque black-and-white image as the mask.
 - `layout(input, measure)` fits caller-supplied translations and returns line positions and overflow indices. Use `language: 'vi'` and `style: { mangaVi: true, align: 'center' }` on dialogue entries for Vietnamese phrase balancing. `measure(text, px, index)` must return the rendered width in pixels for the same font. See [layout inputs](frontend/types/wasm.ts) and [entry types](frontend/types/domain.ts).
 
+### Letter a page
+
+`typeset` measures the font, fits the lines to each balloon and paints the result. Supply an original page for finding the contours and an optional **full restored image of identical dimensions** for drawing. Omit `background` for an already blank page. You can use your own geometry without running detection or loading a model.
+
+```js
+import { typeset, loadLetteringFont } from '/assets/lilyzono.js';
+
+// Replace these normalized coordinates with the balloon on your page.
+export async function letterPage(page, background, fontFile) {
+  const room = { left: 0.1, top: 0.1, right: 0.45, bottom: 0.5 };
+  const entries = [{
+    kind: 'dialogue', ja: '', translation: 'Cậu có thấy ngôi sao kia không?',
+    source: { left: 0.2, top: 0.2, right: 0.34, bottom: 0.4 },
+    room, balloon: room,
+  }];
+  const face = fontFile ? await loadLetteringFont(fontFile) : undefined;
+  try {
+    const { png, overflow } = await typeset(page, entries, {
+      background, language: 'vi', font: face?.family,
+    });
+    if (overflow.length) throw new Error(`Shorten the text in regions: ${overflow.join(', ')}`);
+    return png; // Native-size PNG Blob
+  } finally {
+    if (face) document.fonts.delete(face);
+  }
+}
+```
+
+- Already have detector output? Use `blocks.map((block, i) => ({ ...block, translation: lines[i] ?? '' }))` for `entries`, preserving the order used for your translations. `positions[].index` is zero-based. `overflow` lists **one-based** region numbers that did not fit and were **not drawn**.
+- Automatic Vietnamese dialogue uses centered capitals, 1.31× line spacing and phrase-aware wrapping within the available width of each line. The renderer prefers locally installed **000 WildWords2 TB Roman**. If unavailable, it tries system alternatives. To match the same lettering across machines, select a licensed copy with **Choose font**. Font files are neither bundled nor uploaded.
+- Hard line breaks and custom styles take priority. Use `style` for font size, alignment, RGB colors, outlines, gradients, tracking, shadows, rotation, vertical text or curves. Inspect decorative effects before export. See the [renderer](frontend/local-typeset/lettering.ts) and [sample](demo/demo.js).
+
 ## How it works
 
 | Stage | Implementation |
@@ -51,7 +90,8 @@ export async function removeDialogue(page) {
 | Adapter selection, worker reuse and cache | [GPU selection](frontend/translation/gpu-device.ts), [layout queue](frontend/translation/koharu-layout.ts) |
 | 1920 px HighRes inference, projection and mask refinement | [Worker](frontend/translation/koharu-layout-worker.ts), [Rust core](crates/wasm-editor/highres.rs) |
 | Paper, tones, local repair and LaMa inpainting | [Restoration](frontend/local-typeset/cleanup.ts), [GPU worker](frontend/local-typeset/lama-gpu-worker.ts) |
-| Balloon bounds and Vietnamese lettering | [Rust fitter](crates/wasm-editor/lettering.rs), [phrase balancing](frontend/local-typeset/manga-vi.ts) |
+| Balloon bounds and Vietnamese lettering | [Contours](frontend/local-typeset/lettering-contour.ts), [Rust fitter](crates/wasm-editor/lettering.rs), [phrase balancing](frontend/local-typeset/manga-vi.ts) |
+| Font selection, sound effects and PNG rendering | [Local fonts](frontend/local-typeset/lettering-fonts.ts), [SFX placement](frontend/local-typeset/sfx-room.ts), [Canvas lettering](frontend/local-typeset/lettering-paint.ts) |
 
 ## Development
 
@@ -62,7 +102,7 @@ npm test
 cargo test --locked --manifest-path crates/wasm-editor/Cargo.toml
 ```
 
-Build before testing: the test suite exercises the generated WASM. The automated tests use synthetic inputs and mock GPU/worker boundaries; they are not a hardware performance benchmark. See [Contributing](CONTRIBUTING.md).
+Build before testing: the test suite exercises the generated WASM. The automated tests use synthetic inputs and mock Canvas, GPU and worker boundaries; they are not a hardware performance benchmark. See [Contributing](CONTRIBUTING.md).
 
 ## License
 

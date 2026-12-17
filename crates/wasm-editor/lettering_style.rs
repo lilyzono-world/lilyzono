@@ -40,6 +40,10 @@ impl<'a> LetteringStyle<'a> {
 }
 
 fn rgb(value: &Value, default: [u8; 3]) -> [u8; 3] {
+    // Browser EntryStyle uses RGB tuples; imported Studio presets can use #rrggbb.
+    if value.is_array() {
+        return serde_json::from_value(value.clone()).unwrap_or(default);
+    }
     let Some(hex) = value.as_str().and_then(|text| text.strip_prefix('#')) else {
         return default;
     };
