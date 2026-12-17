@@ -70,7 +70,7 @@ Lần sắp xếp này không thay đổi ranh giới package hoặc phiên bả
 
 ## Kiểm thử và dữ liệu cục bộ
 
-Test viết bằng TypeScript dạng CommonJS (`.cts`), Node 22.18+ chạy trực tiếp không cần biên dịch. Unit test (`*.test.cts`, tên snake_case) và test trình duyệt (`*.browser.cts`) nằm trực tiếp trong [tests](../../tests/). Helper bundle nằm trong [tests/helpers](../../tests/helpers/); test trình duyệt còn dùng [helpers/browser-support.cts](../../tests/helpers/browser-support.cts). Ảnh mẫu nằm trong [tests/fixtures](../../tests/fixtures/). Test cấu trúc kiểm tra đường dẫn manifest và các hợp đồng triển khai quan trọng.
+Test viết bằng TypeScript dạng CommonJS (`.cts`), Node 22.18+ chạy trực tiếp không cần biên dịch. Unit test (`*.test.cts`, tên snake_case) và test trình duyệt (`*.browser.cts`) nằm trực tiếp trong [tests](../../tests/). Helper bundle nằm trong [tests/helpers](../../tests/helpers/); test frontend dùng chung môi trường giả lập trong [helpers/frontend-harness.cts](../../tests/helpers/frontend-harness.cts); test trình duyệt còn dùng [helpers/browser-support.cts](../../tests/helpers/browser-support.cts). Ảnh mẫu nằm trong [tests/fixtures](../../tests/fixtures/). Test cấu trúc kiểm tra đường dẫn manifest và các hợp đồng triển khai quan trọng.
 
 Các thư mục build, cache dependency, model và output không phải mã nguồn. Không di chuyển hay xóa chúng khi tổ chức lại repository. Font, ảnh và dữ liệu người dùng chưa được theo dõi cần được xử lý riêng, không dùng `git add .` một cách tự động.
 

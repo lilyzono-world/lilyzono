@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Rust code is formatted with rustfmt and CI checks it. The `psd` and `script-core` crates use the standard `src/` layout, and every package declares the MIT license. Added `.editorconfig`.
+- The 7,300-line frontend test file was split by topic (analytics, cleanup and OCR, Studio, reader, browser models, translation services, library and backup, site pages) with its shared setup in `tests/helpers/frontend-harness.cts`.
 - Removed the unused Studio client for the Native backend and the outdated Qt plan in `docs/archive`.
 - Text detection (Layout HighRes) runs on the GPU again. Since the switch to GPU mask output it failed on every page and quietly fell back to the CPU, so a page took about 55 s on an RTX 4060; it now takes about 6.6 s from detection to lettering.
 - Vietnamese lettering keeps common two-syllable words such as "chiến đấu" on one line when the balloon has room.
