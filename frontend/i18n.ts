@@ -724,6 +724,9 @@ export const EN_UI_STRINGS: Record<string, string> = {
 
   // Koharu-style Web Studio (Display Switcher, Detect+OCR, On-Canvas Inline Bubble Editor)
   'studio.processAll': 'All pages',
+  'appShell.scopeAria': 'Processing scope',
+  'appShell.scopePage': 'This page',
+  'appShell.scopeAll': 'All pages',
   'studio.processAllTitle': 'Apply the four actions to all loaded pages; turn off to process the current page',
   'studio.detect': 'Detect & OCR',
   'studio.detectTitle': 'Detect speech balloons & OCR source text without translating yet',

@@ -1,4 +1,14 @@
 (() => {
+  // Lilyzono Desktop opens Studio with ?shell=desktop. Remember it for this
+  // window only, so in-app navigation keeps the app layout and browsers never
+  // see it.
+  try {
+    const shellKey = 'lilyzono.shell';
+    if (new URLSearchParams(location.search).get('shell') === 'desktop') sessionStorage.setItem(shellKey, 'desktop');
+    if (sessionStorage.getItem(shellKey) === 'desktop') document.documentElement.dataset.shell = 'desktop';
+  } catch {
+    // Storage can be blocked; the layout then simply stays the web one.
+  }
   type Theme = 'light' | 'dark';
   const storageKey = 'lilyzono_theme';
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');

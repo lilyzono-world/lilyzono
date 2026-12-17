@@ -1,0 +1,79 @@
+/* Lilyzono Desktop layout. Applies only inside the Windows app, which marks
+   <html data-shell="desktop">; the web Studio is unaffected. */
+html[data-shell="desktop"] { --app-radius: 8px; }
+html[data-shell="desktop"] .studio { user-select: none; }
+html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"], .studio-layers, .inspector-edit) { user-select: text; }
+
+@media (min-width: 761px) {
+  /* Header: the window title already names the app and the open chapter. */
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] #about-feedback { display: none; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, #open-shortcuts) {
+    display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 7px; font-size: var(--desk-text);
+  }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] #open-guide svg { width: 14px; height: 14px; }
+
+  /* Toolbar: one pipeline, read left to right. */
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] :is(#canvas-heading, .desk-stage-label) { display: none; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar { justify-content: center; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar .canvas-heading { position: absolute; left: calc(13 * var(--desk-u)); }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar .workspace-actions { gap: calc(6 * var(--desk-u)); align-items: center; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #desk-engine { order: 1; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #process-all-pages { display: none; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > .app-scope-switch { order: 2; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #detect-submit-btn { order: 3; display: inline-flex; margin-inline-start: calc(10 * var(--desk-u)); }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #clean-submit-btn { order: 4; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #submit-btn { order: 5; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #translate-submit-btn { order: 6; margin-inline-start: calc(10 * var(--desk-u)); }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #desk-compare-btn { order: 7; margin-inline-start: calc(10 * var(--desk-u)); }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar #detect-submit-btn {
+    border-color: var(--line); background: var(--subtle-surface); color: var(--ink);
+  }
+  /* Steps joined by chevrons: Quét thoại › Xóa chữ › Dàn chữ */
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar :is(#clean-submit-btn, #submit-btn) { position: relative; margin-inline-start: calc(14 * var(--desk-u)); }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar :is(#clean-submit-btn, #submit-btn)::before {
+    content: '›'; position: absolute; left: calc(-11 * var(--desk-u)); color: var(--muted); pointer-events: none;
+  }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar #translate-submit-btn { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 4px 14px color-mix(in srgb, var(--accent) 22%, transparent); }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar #translate-submit-btn::after { content: 'Ctrl ↵'; margin-inline-start: 7px; font-size: .82em; opacity: .7; font-weight: 500; }
+
+  html[data-shell="desktop"] .app-scope-switch {
+    display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: var(--app-radius); background: var(--subtle-surface);
+  }
+  html[data-shell="desktop"] .app-scope-switch button {
+    border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--desk-text);
+    padding: 0 calc(9 * var(--desk-u)); min-height: calc(25 * var(--desk-u)); border-radius: 6px; cursor: pointer; white-space: nowrap;
+  }
+  html[data-shell="desktop"] .app-scope-switch button:hover:not(:disabled) { color: var(--ink); }
+  html[data-shell="desktop"] .app-scope-switch button[aria-checked="true"] { background: var(--studio-selected); color: var(--desk-active); font-weight: 600; }
+  html[data-shell="desktop"] .app-scope-switch button:disabled { opacity: .5; cursor: default; }
+
+  /* View modes always at hand, like layer visibility toggles. */
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workbench:not(.is-canvas-fullscreen) .canvas-display-bar:not(:has(.canvas-mask-bar:not([hidden]))) {
+    display: flex; justify-content: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--paper);
+  }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar .view-mode-btn { border-radius: 6px; font-size: var(--desk-text); }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar :is(.view-boxes-toggle, .view-fullscreen-btn) {
+    min-height: 0; padding: 3px 9px; border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; font-size: var(--desk-text);
+  }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar .view-boxes-toggle { margin-inline-start: 10px; border-left: 1px solid var(--line); border-radius: 0; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar :is(.view-boxes-toggle, .view-fullscreen-btn):hover { color: var(--ink); }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar .view-boxes-toggle[aria-pressed="true"] { color: var(--desk-active); }
+
+  /* Progress floats over the bottom of the page instead of pushing it down. */
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-workspace { position: relative; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .status-bar:is(.error, :has(#status-progress:not([hidden]), #stop-process-btn:not([hidden]))) {
+    position: absolute; z-index: 15; left: 50%; bottom: calc(var(--desk-foot) + 14px); transform: translateX(-50%);
+    width: min(560px, calc(100% - 140px)); border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden;
+    box-shadow: 0 10px 30px #0006; animation: app-rise .18s ease-out;
+  }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .status-bar .status-progress { height: 3px; }
+
+  /* Tool rail: show each tool's key. */
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolrail button[data-key] { position: relative; }
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolrail button[data-key]::after {
+    content: attr(data-key); position: absolute; right: 2px; bottom: 1px; font: 600 8px/1 var(--mono); color: var(--muted); opacity: .8;
+  }
+}
+
+@keyframes app-rise { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { html[data-shell="desktop"] .status-bar { animation: none !important; } }
