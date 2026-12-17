@@ -163,10 +163,7 @@ pub(crate) fn include_isolated_text_marks(
         return false;
     }
     let area = w * h;
-    let existing_mask_pixels = alpha
-        .chunks_exact(4)
-        .filter(|px| px[3] >= 128)
-        .count();
+    let existing_mask_pixels = alpha.chunks_exact(4).filter(|px| px[3] >= 128).count();
     if !(16..=12_000).contains(&existing_mask_pixels) {
         return false;
     }
@@ -356,15 +353,11 @@ pub(crate) fn include_isolated_text_marks(
                         <= 20
                     && candidate.y1.min(other.y1) as i32 - candidate.y0.max(other.y0) as i32 + 1
                         >= ((0.5
-                            * (candidate.y1 - candidate.y0 + 1).min(other.y1 - other.y0 + 1)
-                                as f64)
+                            * (candidate.y1 - candidate.y0 + 1).min(other.y1 - other.y0 + 1) as f64)
                             .ceil() as i32)
-                        && (candidate.y1.min(other.y1) as f64
-                            - candidate.y0.max(other.y0) as f64
-                            + 1.0)
-                            >= 0.5
-                                * (candidate.y1 - candidate.y0 + 1).min(other.y1 - other.y0 + 1)
-                                    as f64
+                    && (candidate.y1.min(other.y1) as f64 - candidate.y0.max(other.y0) as f64 + 1.0)
+                        >= 0.5
+                            * (candidate.y1 - candidate.y0 + 1).min(other.y1 - other.y0 + 1) as f64
             });
         if !is_anchored[idx] && !sibling {
             continue;
@@ -713,11 +706,15 @@ pub(crate) fn complete_letter_keylines(
                 continue;
             }
             let mut near = false;
-            for yy in (y as i32 - reach).max(0) as usize..=((y as i32 + reach).min(h as i32 - 1)) as usize {
+            for yy in
+                (y as i32 - reach).max(0) as usize..=((y as i32 + reach).min(h as i32 - 1)) as usize
+            {
                 if near {
                     break;
                 }
-                for xx in (x as i32 - reach).max(0) as usize..=((x as i32 + reach).min(w as i32 - 1)) as usize {
+                for xx in (x as i32 - reach).max(0) as usize
+                    ..=((x as i32 + reach).min(w as i32 - 1)) as usize
+                {
                     let dx = xx as i32 - x as i32;
                     let dy = yy as i32 - y as i32;
                     if dx * dx + dy * dy <= reach * reach && original_alpha[yy * w + xx] {
@@ -899,7 +896,9 @@ fn repair_axis_bands(
         if seg.along < 1 || !valid_along[seg.along - 1] {
             continue;
         }
-        if let Some(prev) = valid_segments.iter().find(|other| other.along == seg.along - 1)
+        if let Some(prev) = valid_segments
+            .iter()
+            .find(|other| other.along == seg.along - 1)
             && (value(seg.along, seg.start - 2, 0) - value(prev.along, prev.start - 2, 0)).abs()
                 >= 30
             && (value(seg.along, seg.end + 2, 0) - value(prev.along, prev.end + 2, 0)).abs() >= 30
@@ -1235,7 +1234,10 @@ mod tests {
         }
         assert!(supported_caption_alpha(&mut instance, &glyphs));
         for i in 0..100 {
-            assert_eq!(instance[i * 4 + 3], if i < 80 && i % 2 == 0 { 255 } else { 0 });
+            assert_eq!(
+                instance[i * 4 + 3],
+                if i < 80 && i % 2 == 0 { 255 } else { 0 }
+            );
         }
 
         let width = 60;
@@ -1291,7 +1293,10 @@ mod tests {
                 }
             }
         }
-        assert!(seam_error(&original, &original, &mask, w, h) > seam_error(&original, &painted, &mask, w, h) - 999.0);
+        assert!(
+            seam_error(&original, &original, &mask, w, h)
+                > seam_error(&original, &painted, &mask, w, h) - 999.0
+        );
         continue_background_bands(&original, &mut painted, &mask, w, h);
         assert_eq!(painted[(19 * w + 25) * 4], 30);
         assert_eq!(painted[(15 * w + 25) * 4], 180);
@@ -1326,7 +1331,13 @@ mod tests {
                 alpha[(y * w + x) * 4 + 3] = 255;
             }
         }
-        assert!(complete_letter_keylines(&pixels, &mut alpha, w, h, [15, 15, 75, 95]));
+        assert!(complete_letter_keylines(
+            &pixels,
+            &mut alpha,
+            w,
+            h,
+            [15, 15, 75, 95]
+        ));
         assert_eq!(alpha[(21 * w + 21) * 4 + 3], 255);
 
         let mut inv = vec![255u8; w * h * 4];
@@ -1357,7 +1368,14 @@ mod tests {
                 }
             }
         }
-        assert!(complete_scene_strokes(&stroke_px, &mut stroke_alpha, w, h, [10, 10, 50, 50], 0.05));
+        assert!(complete_scene_strokes(
+            &stroke_px,
+            &mut stroke_alpha,
+            w,
+            h,
+            [10, 10, 50, 50],
+            0.05
+        ));
         assert_eq!(stroke_alpha[(34 * w + 24) * 4 + 3], 255);
 
         // retained_ink test: stroke retained identically in both original and current
@@ -1395,7 +1413,14 @@ mod tests {
                 m_px[p + 2] = 0;
             }
         }
-        assert!(include_isolated_text_marks(&mut m_px, &mut m_al, 80, 80, [10, 10, 70, 70], false));
+        assert!(include_isolated_text_marks(
+            &mut m_px,
+            &mut m_al,
+            80,
+            80,
+            [10, 10, 70, 70],
+            false
+        ));
     }
 
     #[test]
@@ -1444,7 +1469,10 @@ mod tests {
         for x in 2..12 {
             evidence[4 * w + x] = 1;
         }
-        assert_eq!(confirmed_mask(&mut image, &evidence, None, &mut seeds, w, h), 10);
+        assert_eq!(
+            confirmed_mask(&mut image, &evidence, None, &mut seeds, w, h),
+            10
+        );
         assert_eq!(image[0 * 4 + 3], 200);
 
         // 12 seeds in row 4, columns 2..14 -> retained radius 3, distant cleared
@@ -1452,11 +1480,17 @@ mod tests {
         evidence[4 * w + 13] = 1;
         let mut support = vec![255u8; w * h * 4];
         support[(4 * w + 13) * 4 + 3] = 0; // exclude 1 seed via support -> leaves 11 (< 12)
-        assert_eq!(confirmed_mask(&mut image, &evidence, Some(&support), &mut seeds, w, h), 11);
+        assert_eq!(
+            confirmed_mask(&mut image, &evidence, Some(&support), &mut seeds, w, h),
+            11
+        );
         assert_eq!(image[0 * 4 + 3], 200);
 
         // With full support -> 12 seeds confirmed
-        assert_eq!(confirmed_mask(&mut image, &evidence, None, &mut seeds, w, h), 12);
+        assert_eq!(
+            confirmed_mask(&mut image, &evidence, None, &mut seeds, w, h),
+            12
+        );
         assert_eq!(image[(6 * w + 6) * 4 + 3], 255); // distance 2 from row 4
         assert_eq!(image[(12 * w + 6) * 4 + 3], 0); // distance 8 from row 4
         assert_eq!(image[(15 * w + 15) * 4 + 3], 0);

@@ -238,9 +238,8 @@ pub fn apply(value: &Value, rgba: &[u8]) -> Option<Value> {
                         .find(|entry| entry.0 == kind)
                         .unwrap_or(&FONTS[0])
                 });
-                let dark_bg = source_bounds.is_some_and(|bounds| {
-                    background_is_dark(rgba, w, h, bounds, role == "sfx")
-                });
+                let dark_bg = source_bounds
+                    .is_some_and(|bounds| background_is_dark(rgba, w, h, bounds, role == "sfx"));
                 if !output["style"].is_object() {
                     output["style"] = json!({});
                 }

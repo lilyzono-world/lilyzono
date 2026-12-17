@@ -18,7 +18,11 @@ fn aligned(a: &Range<usize>, b: &Range<usize>) -> bool {
 
 impl Group {
     fn touches_text(&self, other: &Self) -> bool {
-        let size = self.x.len().min(self.y.len()).min(other.x.len().min(other.y.len()));
+        let size = self
+            .x
+            .len()
+            .min(self.y.len())
+            .min(other.x.len().min(other.y.len()));
         let reach = size.clamp(4, 16);
         let along_x = gap(&self.x, &other.x);
         let along_y = gap(&self.y, &other.y);
@@ -63,7 +67,11 @@ fn islands(width: usize, height: usize, rgba: &[u8]) -> Vec<Group> {
             }
         }
         if queue.len() >= 9 && (r - l).min(b - t) >= 3 {
-            components.push(Group { x: l..r, y: t..b, ink: queue.len() });
+            components.push(Group {
+                x: l..r,
+                y: t..b,
+                ink: queue.len(),
+            });
         }
     }
     components
@@ -78,7 +86,8 @@ thread_local! {
 #[unsafe(no_mangle)]
 pub extern "C" fn unclaimed_glyph_groups(width: usize, height: usize) -> *const u32 {
     let mut regions = super::imaging::with_rgba(|rgba| {
-        if width == 0 || height == 0 || rgba.len() != width.saturating_mul(height).saturating_mul(4) {
+        if width == 0 || height == 0 || rgba.len() != width.saturating_mul(height).saturating_mul(4)
+        {
             return Vec::new();
         }
         let mut components = islands(width, height, rgba);
@@ -94,7 +103,9 @@ pub extern "C" fn unclaimed_glyph_groups(width: usize, height: usize) -> *const 
         }
         clusters.retain(|group| {
             let (w, h) = (group.x.len(), group.y.len());
-            group.ink >= 25 && w.min(h) >= 6 && w.max(h) >= 12
+            group.ink >= 25
+                && w.min(h) >= 6
+                && w.max(h) >= 12
                 && w.max(h) <= w.min(h) * 12
                 && group.ink * 15 >= w * h
                 && group.ink <= width * height / 12
@@ -107,7 +118,9 @@ pub extern "C" fn unclaimed_glyph_groups(width: usize, height: usize) -> *const 
         out.clear();
         out.push(regions.len() as u32);
         for group in regions {
-            out.extend([group.x.start, group.y.start, group.x.end, group.y.end].map(|value| value as u32));
+            out.extend(
+                [group.x.start, group.y.start, group.x.end, group.y.end].map(|value| value as u32),
+            );
         }
         out.as_ptr()
     })

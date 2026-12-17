@@ -16,7 +16,7 @@
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
 | [crates/wasm-editor](../../crates/wasm-editor/) | Xử lý ảnh, OCR/layout và dàn chữ trong WebAssembly |
-| [native](../../native/) | Ứng dụng Native chạy các model trên máy; workspace riêng |
+| [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
 | [site](../../site/) | Tệp tĩnh viết tay của website (HTML, CSS, icon, font, giấy phép, `_headers`) |
 | `dist/` | Đầu ra build, không commit: `dist/site` (website triển khai), `dist/demo`, `dist/downloads` |

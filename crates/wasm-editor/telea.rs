@@ -371,13 +371,7 @@ fn round_cast(value: f32) -> u8 {
 
 /// Fills pixels where `mask[4 * i + 3] >= 128` using Telea fast-marching inpainting.
 /// Unmasked pixels are left completely untouched.
-pub(crate) fn inpaint(
-    width: usize,
-    height: usize,
-    rgba: &mut [u8],
-    mask: &[u8],
-    radius: usize,
-) {
+pub(crate) fn inpaint(width: usize, height: usize, rgba: &mut [u8], mask: &[u8], radius: usize) {
     if width == 0 || height == 0 {
         return;
     }

@@ -191,7 +191,10 @@ pub(crate) fn separate_flat_ink(
             }
         }
         if !(4..=16384).contains(&component.len())
-            || left < 2 || top < 2 || right + 2 >= width || bottom + 2 >= height
+            || left < 2
+            || top < 2
+            || right + 2 >= width
+            || bottom + 2 >= height
         {
             continue;
         }

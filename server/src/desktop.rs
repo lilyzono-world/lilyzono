@@ -116,7 +116,12 @@ pub async fn serve_web(
 pub async fn serve(root: &Path, open: bool) -> Result<(), Box<dyn std::error::Error>> {
     // A stable origin lets the browser reuse the OCR and translation model cache.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, PORT)).await?;
-    run_desktop(root, listener, open.then(|| format!("http://127.0.0.1:{PORT}/"))).await
+    run_desktop(
+        root,
+        listener,
+        open.then(|| format!("http://127.0.0.1:{PORT}/")),
+    )
+    .await
 }
 
 async fn run_desktop(
@@ -125,8 +130,8 @@ async fn run_desktop(
     open_url: Option<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let host = HeaderValue::from_str(&listener.local_addr()?.to_string())?;
-    let desktop = site(root, true)?.layer(middleware::from_fn(
-        move |request: Request, next: Next| {
+    let desktop =
+        site(root, true)?.layer(middleware::from_fn(move |request: Request, next: Next| {
             let valid_host = request.headers().get(header::HOST) == Some(&host);
             async move {
                 if !valid_host {
@@ -134,8 +139,7 @@ async fn run_desktop(
                 }
                 next.run(request).await
             }
-        },
-    ));
+        }));
 
     let url = format!("http://{}/", listener.local_addr()?);
     eprintln!("Lilyzono Desktop: {url}");

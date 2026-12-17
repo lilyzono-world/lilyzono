@@ -127,10 +127,7 @@ fn enclosure(w: usize, h: usize, rect: [usize; 4], rgba: &[u8]) -> Option<Enclos
         // Restore the 1px anti-aliased frame rim bordering the exterior without re-opening leaks.
         let rim: Vec<usize> = (0..w * h)
             .filter(|&i| {
-                sealed[i]
-                    && !boundary[i]
-                    && !exterior[i]
-                    && neighbors(i, w, h).any(|n| exterior[n])
+                sealed[i] && !boundary[i] && !exterior[i] && neighbors(i, w, h).any(|n| exterior[n])
             })
             .collect();
         for i in rim {
@@ -371,10 +368,7 @@ pub(crate) fn fill_dark(
     if use_sealed {
         let rim: Vec<usize> = (0..w * h)
             .filter(|&i| {
-                sealed[i]
-                    && !boundary[i]
-                    && !exterior[i]
-                    && neighbors(i, w, h).any(|n| exterior[n])
+                sealed[i] && !boundary[i] && !exterior[i] && neighbors(i, w, h).any(|n| exterior[n])
             })
             .collect();
         for i in rim {

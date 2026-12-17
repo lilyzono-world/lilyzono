@@ -2,6 +2,8 @@
 name = "lilyzono-web"
 version = "1.0.0"
 edition = "2024"
+publish = false
+license = "MIT"
 
 [[bin]]
 name = "lilyzono-web"
@@ -20,10 +22,8 @@ tempfile = "3"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["fs"] }
-
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream", "json"] }
 zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-
 sha2 = "0.10"
 
 [lib]

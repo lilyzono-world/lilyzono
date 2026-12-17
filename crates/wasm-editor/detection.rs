@@ -75,8 +75,16 @@ pub extern "C" fn effect_is_ruled_tone(
     long_end: usize,
     vertical: bool,
 ) -> bool {
-    let (thickness, length) = if vertical { (width, height) } else { (height, width) };
-    if short_start >= short_end || short_end > thickness || long_start >= long_end || long_end > length {
+    let (thickness, length) = if vertical {
+        (width, height)
+    } else {
+        (height, width)
+    };
+    if short_start >= short_end
+        || short_end > thickness
+        || long_start >= long_end
+        || long_end > length
+    {
         return false;
     }
     let short = short_end - short_start;
@@ -89,19 +97,25 @@ pub extern "C" fn effect_is_ruled_tone(
             return false;
         }
         let tone = |across, along| {
-            let i = 4 * if vertical { along * width + across } else { across * width + along };
+            let i = 4 * if vertical {
+                along * width + across
+            } else {
+                across * width + along
+            };
             (u32::from(pixels[i]) * 2 + u32::from(pixels[i + 1]) * 5 + u32::from(pixels[i + 2])) / 8
         };
         let trim = (long / 12).clamp(4, 16);
         let (top, bottom) = (long_start + trim, long_end - trim);
-        let side = |x| (top..bottom).filter(|&y| tone(x, y) < 95).count() * 10 >= (bottom - top) * 9;
+        let side =
+            |x| (top..bottom).filter(|&y| tone(x, y) < 95).count() * 10 >= (bottom - top) * 9;
         let drift = (short / 6).clamp(3, 12);
         let left = (short_start.saturating_sub(drift)..short_start + drift)
             .rev()
             .find(|&x| side(x));
-        let right = (short_end - drift..(short_end + drift).min(thickness))
-            .find(|&x| side(x));
-        let (Some(left), Some(right)) = (left, right) else { return false };
+        let right = (short_end - drift..(short_end + drift).min(thickness)).find(|&x| side(x));
+        let (Some(left), Some(right)) = (left, right) else {
+            return false;
+        };
         if right - left < short * 2 / 3 {
             return false;
         }

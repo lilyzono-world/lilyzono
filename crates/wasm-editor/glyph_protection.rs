@@ -70,11 +70,14 @@ pub(crate) fn include_outline(width: usize, height: usize, mask: &mut [u8], radi
 /// already owns a substantial part of that same connected stroke.
 pub(crate) fn complete_outlined_glyphs(width: usize, height: usize, rgba: &[u8], mask: &mut [u8]) {
     let gray: Vec<_> = rgba.chunks_exact(4).map(|pixel| pixel[0]).collect();
-    let mut open: Vec<_> = rgba.chunks_exact(4).map(|pixel| {
-        let min = *pixel[..3].iter().min().unwrap();
-        let max = *pixel[..3].iter().max().unwrap();
-        max < 135 && max - min < 20
-    }).collect();
+    let mut open: Vec<_> = rgba
+        .chunks_exact(4)
+        .map(|pixel| {
+            let min = *pixel[..3].iter().min().unwrap();
+            let max = *pixel[..3].iter().max().unwrap();
+            max < 135 && max - min < 20
+        })
+        .collect();
     let mut queue = Vec::new();
     for seed in 0..open.len() {
         if !open[seed] {
@@ -90,7 +93,8 @@ pub(crate) fn complete_outlined_glyphs(width: usize, height: usize, rgba: &[u8],
             let at = queue[next];
             next += 1;
             let (x, y) = (at % width, at / width);
-            (left, top, right, bottom) = (left.min(x), top.min(y), right.max(x + 1), bottom.max(y + 1));
+            (left, top, right, bottom) =
+                (left.min(x), top.min(y), right.max(x + 1), bottom.max(y + 1));
             let selected = mask[at * 4 + 3] >= 128;
             matched += usize::from(selected);
             let (mut border, mut keyline) = (false, false);
@@ -112,10 +116,19 @@ pub(crate) fn complete_outlined_glyphs(width: usize, height: usize, rgba: &[u8],
         }
         let w = right - left;
         let h = bottom - top;
-        if queue.len() < 32 || queue.len() - matched < 16 || matched * 100 < queue.len() * 28
-            || left < 2 || top < 2 || right + 2 > width || bottom + 2 > height
-            || w.min(h) < 6 || w.max(h) > w.min(h) * 6 || w.max(h) * 2 > width.min(height)
-            || light * 2 < rim || outside < 8 || outside_light * 2 < outside
+        if queue.len() < 32
+            || queue.len() - matched < 16
+            || matched * 100 < queue.len() * 28
+            || left < 2
+            || top < 2
+            || right + 2 > width
+            || bottom + 2 > height
+            || w.min(h) < 6
+            || w.max(h) > w.min(h) * 6
+            || w.max(h) * 2 > width.min(height)
+            || light * 2 < rim
+            || outside < 8
+            || outside_light * 2 < outside
         {
             continue;
         }
@@ -126,7 +139,12 @@ pub(crate) fn complete_outlined_glyphs(width: usize, height: usize, rgba: &[u8],
 }
 
 /// Computes an L-inf distance map up to `max_dist` from pixels satisfying `is_seed`.
-fn linf_distance(width: usize, height: usize, max_dist: u8, is_seed: impl Fn(usize) -> bool) -> Vec<u8> {
+fn linf_distance(
+    width: usize,
+    height: usize,
+    max_dist: u8,
+    is_seed: impl Fn(usize) -> bool,
+) -> Vec<u8> {
     let far = max_dist.saturating_add(1);
     let mut dist: Vec<u8> = (0..width * height)
         .map(|i| if is_seed(i) { 0 } else { far })
@@ -381,9 +399,7 @@ pub(crate) fn tighten_mask_on_page(
 
     let dist_in = linf_distance(width, height, core + 2, |i| !initial[i]);
     let dist_out = linf_distance(width, height, 4, |i| initial[i]);
-    let is_dark = |i: usize| -> bool {
-        rgba[i * 4..i * 4 + 3].iter().all(|&v| v < 145)
-    };
+    let is_dark = |i: usize| -> bool { rgba[i * 4..i * 4 + 3].iter().all(|&v| v < 145) };
 
     let mut visited = vec![false; area];
     let mut carve = vec![false; area];
