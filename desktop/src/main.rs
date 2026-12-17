@@ -28,6 +28,29 @@ fn studio_navigation(input: &str) -> bool {
         .is_some_and(|url| url.host_str() == Some("lilyzono.pages.dev") && url.port().is_none())
 }
 
+const STUDIO_BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu";
+
+/// Window title for a Studio page title. Studio names the open chapter and
+/// page in the app layout; anything else (such as the website's long title)
+/// falls back to the app name.
+fn window_title(page: &str) -> String {
+    let base = concat!("Lilyzono Studio  ·  v", env!("CARGO_PKG_VERSION"));
+    let page: String = page
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(120)
+        .collect();
+    match page.strip_suffix(" · Lilyzono") {
+        // "Studio" is the heading before any chapter is open.
+        Some(document) if !matches!(document.trim(), "" | "Studio") => {
+            format!("{}  ·  {base}", document.trim())
+        }
+        _ => base.to_owned(),
+    }
+}
+
 /// True when at least a grab-able strip of the saved window lies on a monitor
 /// that is still connected, so a window is never restored off-screen.
 fn placement_visible(p: &state::Placement, monitors: &[(i32, i32, u32, u32)]) -> bool {
@@ -60,7 +83,10 @@ mod desktop {
         Shell::ShellExecuteW,
         WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW, SW_SHOWNORMAL},
     };
-    use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder};
+    use wry::{
+        NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder,
+        WebViewBuilderExtWindows,
+    };
 
     /// The longest the splash waits for Studio before showing the window anyway
     /// (WebView2 then shows its own offline or error page).
@@ -72,6 +98,7 @@ mod desktop {
     #[derive(Debug)]
     enum UserEvent {
         StudioReady,
+        Title(String),
         Splash(String),
         UpdateFound(Release),
         Notice(String),
@@ -234,7 +261,7 @@ mod desktop {
             .placement
             .filter(|p| placement_visible(p, &monitors(&events)));
         let mut main_builder = WindowBuilder::new()
-            .with_title(concat!("Lilyzono Studio  ·  v", env!("CARGO_PKG_VERSION")))
+            .with_title(window_title(""))
             .with_inner_size(LogicalSize::new(1280.0, 820.0))
             .with_min_inner_size(LogicalSize::new(720.0, 480.0))
             .with_window_icon(icon.clone())
@@ -289,6 +316,16 @@ mod desktop {
                 open_link(&url);
                 NewWindowResponse::Deny
             })
+            // Keep wry's defaults and ask for the discrete GPU: on dual-GPU
+            // laptops WebView2 otherwise runs WebGPU on the integrated one,
+            // which makes HighRes and LaMa many times slower.
+            .with_additional_browser_args(STUDIO_BROWSER_ARGS)
+            .with_document_title_changed_handler({
+                let proxy = proxy.clone();
+                move |title| {
+                    let _ = proxy.send_event(UserEvent::Title(title));
+                }
+            })
             .with_on_page_load_handler(move |event, _| {
                 if matches!(event, PageLoadEvent::Finished) {
                     let _ = ready.send_event(UserEvent::StudioReady);
@@ -319,6 +356,9 @@ mod desktop {
                         window.set_focus();
                         start_update_checks(proxy.clone());
                     }
+                }
+                Event::UserEvent(UserEvent::Title(title)) => {
+                    window.set_title(&window_title(&title));
                 }
                 Event::UserEvent(UserEvent::Splash(word)) if word == "quit" => {
                     *flow = ControlFlow::Exit;
@@ -450,6 +490,24 @@ mod tests {
         ] {
             assert!(secure_link(link).is_none());
         }
+    }
+
+    #[test]
+    fn window_title_follows_the_open_document() {
+        let base = concat!("Lilyzono Studio  ·  v", env!("CARGO_PKG_VERSION"));
+        assert_eq!(window_title(""), base);
+        assert_eq!(window_title("Lilyzono – Đọc & Dịch Manga"), base);
+        assert_eq!(window_title(" · Lilyzono"), base);
+        assert_eq!(window_title("Studio · Lilyzono"), base);
+        assert_eq!(
+            window_title("Chuyến tàu cuối / Trang 03 · Lilyzono"),
+            format!("Chuyến tàu cuối / Trang 03  ·  {base}")
+        );
+        assert!(window_title(&format!("{}\u{7} · Lilyzono", "x".repeat(500))).len() < 200);
+        assert!(
+            STUDIO_BROWSER_ARGS
+                .starts_with("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection ")
+        );
     }
 
     #[test]

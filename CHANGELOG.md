@@ -1,7 +1,9 @@
 # Release history
 
-## Unreleased
+## [v0.6.1](https://github.com/lilyzono-world/lilyzono/tree/v0.6.1) — Faster on laptops with two GPUs
 
+- The app asks Windows for the high-performance GPU, so WebGPU detection and cleanup run on the NVIDIA or AMD card instead of the integrated one. On a test laptop, HighRes detection took 7 s on its RTX 4060 and 160 s on its Intel UHD graphics.
+- The window title shows the open chapter and page.
 - Rust code is formatted with rustfmt and CI checks it. The `psd` and `script-core` crates use the standard `src/` layout, and every package declares the MIT license. Added `.editorconfig`.
 - Removed the unused Studio client for the Native backend and the outdated Qt plan in `docs/archive`.
 - Text detection (Layout HighRes) runs on the GPU again. Since the switch to GPU mask output it failed on every page and quietly fell back to the CPU, so a page took about 55 s on an RTX 4060; it now takes about 6.6 s from detection to lettering.
