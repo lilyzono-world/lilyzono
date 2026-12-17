@@ -1,4 +1,5 @@
 import { trackFeatureUse } from './analytics.js';
+import { setupAppShell } from './app-shell.js';
 import { getAppMode, setAppMode, setupAppMode, studioLink } from './app-mode.js';
 import { setupUiLanguageToggle, t } from './i18n.js';
 import { setupStudioBatch } from './editor/batch.js';
@@ -25,6 +26,7 @@ import { byId, maybeById } from './types/dom.js';
 function bootstrap(): void {
   setupUiLanguageToggle();
   setupAppMode();
+  setupAppShell();
   const openLayersLazy = async (file: File): Promise<boolean> => {
     setAppMode('edit');
     const { openLayerEditor } = await import('./layer-editor/editor.js');

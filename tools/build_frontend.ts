@@ -149,6 +149,7 @@ const cssBuild = await build({
       "@import './assets/reader-enhance.css';",
       "@import './assets/reader-queue.css';",
       "@import './assets/reader-review.css';",
+      "@import './assets/app-shell.css';",
     ].join('\n'),
     resolveDir: fileURLToPath(docsDir),
     loader: 'css',

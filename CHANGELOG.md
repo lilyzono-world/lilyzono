@@ -9,7 +9,6 @@
 - Website sources moved to `site/`; builds go to `dist/` and are no longer committed. Pushes to `main` deploy the website to Cloudflare Pages. Download packages are served from GitHub Releases.
 - Developer docs moved to `docs/`; new English README, contributing guide, notices and engine guide.
 
-
 ## [v0.5.0](https://github.com/lilyzono-world/lilyzono/tree/v0.5.0) — Smoother desktop app
 
 - A start-up screen is shown while Studio loads, so the window no longer opens blank. It says when you are offline and keeps retrying.
