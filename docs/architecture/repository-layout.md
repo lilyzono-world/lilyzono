@@ -57,7 +57,7 @@ Tên `raw` được giữ lại để hạn chế thay đổi ngoài việc sắ
 | [frontend/core](../../frontend/core/) + [demo](../../demo/) + [build_demo.ts](../../tools/build_demo.ts) | `dist/demo/` |
 | [package_native.py](../../tools/package_native.py) | `dist/downloads/Lilyzono-Native-Windows.zip` |
 
-Gói Native được đính kèm GitHub Release; [site/_redirects](../../site/_redirects) chuyển các đường dẫn `/downloads/...` tới đó. Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và service worker dùng hash của tài nguyên.
+Native không còn được phát hành riêng cho người dùng web; nó sẽ thành thành phần cài tuỳ chọn trong app Windows. Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và service worker dùng hash của tài nguyên.
 
 ## Ranh giới Cargo
 

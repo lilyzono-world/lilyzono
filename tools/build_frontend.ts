@@ -23,13 +23,6 @@ const options: BuildOptions = {
 
 await build({
   ...options,
-  entryPoints: [fileURLToPath(new URL('../frontend/native-status.ts', import.meta.url))],
-  outfile: fileURLToPath(new URL('../dist/site/assets/native-status.js', import.meta.url)),
-  format: 'esm',
-});
-
-await build({
-  ...options,
   entryPoints: [fileURLToPath(new URL('../frontend/theme.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/site/assets/theme.js', import.meta.url)),
   format: 'iife',

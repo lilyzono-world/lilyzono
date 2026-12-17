@@ -55,7 +55,7 @@ Technical invariants: keep detector coordinates in the original page's reference
 
 - Every push to `main` builds the website and deploys `dist/site/` with [functions/](functions/) to Cloudflare Pages ([deploy-web.yml](.github/workflows/deploy-web.yml)).
 - Versions follow [Semantic Versioning](https://semver.org/). `package.json`, `desktop/Cargo.toml` and the changelog carry the same version. Pushing a `vX.Y.Z` tag builds the Windows app and publishes a GitHub Release with its SHA-256 checksum.
-- The Native package is built locally with [tools/package_native.py](tools/package_native.py) into `dist/downloads/` and attached to a GitHub Release; [site/_redirects](site/_redirects) points the website's download links there.
+- The Native backend is not offered as a separate download. It is being moved into the Windows app as an optional component; [tools/package_native.py](tools/package_native.py) builds its archive into `dist/downloads/`.
 - The Docker image serves a prebuilt `dist/site/`; run `npm run build` before `docker build`.
 
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately ([SECURITY.md](SECURITY.md)).
