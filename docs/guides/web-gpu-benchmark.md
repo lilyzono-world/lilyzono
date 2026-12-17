@@ -51,4 +51,4 @@ Trước tối ưu, mỗi lần phải chuyển 276,48 MB mask. Bản mới chuy
 
 Nếu Chrome/Edge vẫn dùng Intel, mở **Thiết lập Windows → Hệ thống → Màn hình → Đồ họa**, chọn Chrome/Edge, đặt **Hiệu năng cao (NVIDIA)** rồi đóng và mở lại trình duyệt. Khi không có GPU phù hợp, web dùng cùng model trên CPU. Không cần cài Native hoặc CUDA Toolkit cho WebGPU.
 
-Chạy lại với `SCENE_FIXTURE=<ảnh>`, `SCENE_DISCRETE=1`, `SCENE_VERIFY_BLOCKS=1`, rồi `node tests/highres_fixture.browser.cjs`. Fixture kiểm tra ghép patch độc lập, pixel ngoài mask, cache, sửa riêng khối SFX và khóa khối. Ảnh và model không được đưa vào Git.
+Chạy lại với `SCENE_FIXTURE=<ảnh>`, `SCENE_DISCRETE=1`, `SCENE_VERIFY_BLOCKS=1`, rồi `node tests/highres_fixture.browser.cts`. Fixture kiểm tra ghép patch độc lập, pixel ngoài mask, cache, sửa riêng khối SFX và khóa khối. Ảnh và model không được đưa vào Git.

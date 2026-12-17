@@ -16,7 +16,7 @@ User guide (Vietnamese): [docs/guides/huong-dan-su-dung.md](docs/guides/huong-da
 
 ## Build from source
 
-Install Node.js 22.14+ and stable Rust via rustup.
+Install Node.js 22.18+ and stable Rust via rustup.
 
 ```sh
 git clone https://github.com/lilyzono-world/lilyzono.git

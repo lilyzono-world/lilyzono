@@ -14,7 +14,7 @@ Một repo (MIT) cho cả Studio web (lilyzono.pages.dev), app Windows, backend 
 ```sh
 npm run typecheck
 npm run build                      # build:editor (WASM) + build:web → dist/site; cần trước npm test
-npm test                           # node --test tests/*.test.cjs; một file: node --test tests/<tên>.test.cjs
+npm test                           # node --test tests/*.test.cts; một file: node --test tests/<tên>.test.cts
 cargo test --locked --manifest-path crates/wasm-editor/Cargo.toml
 cargo test --locked --bin lilyzono-web
 cargo test --locked --manifest-path desktop/Cargo.toml --release   # chỉ khi đổi desktop/

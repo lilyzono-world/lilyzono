@@ -19,6 +19,7 @@
     "frontend/**/*.d.ts",
     "functions/**/*.ts",
     "functions/**/*.d.ts",
-    "deploy/maintenance/**/*.ts"
+    "deploy/maintenance/**/*.ts",
+    "demo/**/*.ts"
   ]
 }

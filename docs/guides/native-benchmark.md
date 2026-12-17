@@ -29,8 +29,8 @@ Mở backend release, rồi trong PowerShell:
 ```powershell
 $env:SCENE_FIXTURE = 'C:/path/to/user-page.png'
 $env:SCENE_NATIVE = '1'
-node tests/highres_fixture.browser.cjs
-node tests/helpers/native-backend-api.cjs
+node tests/highres_fixture.browser.cts
+node tests/helpers/native-backend-api.cts
 ```
 
 Kết quả nằm ở `output/native-highres-fixture.json`, `native-highres-extra.png`, `native-highres-mask.png`. Script không đăng ảnh lên mạng. Đóng backend và bỏ `SCENE_NATIVE` để chạy đối chiếu ONNX. Native API test kiểm tra Origin, preflight, header bắt buộc, ảnh hỏng và mask thiếu; unit test không tải model.

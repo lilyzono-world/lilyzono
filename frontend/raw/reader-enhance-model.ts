@@ -1,5 +1,5 @@
 // Original, embedded 2× luminance super-resolution network. Trained on synthetic
-// ink contours only; see tests/reader-enhance-model.test.cjs for data generation,
+// ink contours only; see tests/reader-enhance-model.test.cts for data generation,
 // training and validation. Row-major, one row per neuron; no external weights.
 const first = new Float32Array([
   -0.620014,-0.771012,0.215803,-0.537437,0.699414,-0.089021,0.429962,0.233854,

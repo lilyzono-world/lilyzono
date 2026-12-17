@@ -21,7 +21,7 @@ On PowerShell, call `npm.cmd` if the shell picks the PowerShell shim; no executi
 ## Where things go
 
 - Hand-written website files (HTML pages, CSS, icons, fonts, license texts, `_headers`, `_redirects`) live in [site/](site/). `npm run build:web` copies them to `dist/site/` and adds hashed bundles, workers, the service worker and vendor runtimes. **Never commit `dist/`**; edit sources in [frontend/](frontend/) and [site/](site/).
-- The public engine API is [frontend/core/](frontend/core/); keep it working when you change shared modules in `frontend/local-typeset/` or `frontend/translation/` (`tests/typeset.test.cjs` and `tests/restore.test.cjs` cover it). Try it with `npm run build:demo && npm run start:demo`.
+- The public engine API is [frontend/core/](frontend/core/); keep it working when you change shared modules in `frontend/local-typeset/` or `frontend/translation/` (`tests/typeset.test.cts` and `tests/restore.test.cts` cover it). Try it with `npm run build:demo && npm run start:demo`.
 - [desktop/](desktop/) is the Windows app; [docs/](docs/) is developer documentation, not the website.
 
 ## Check your change
@@ -43,7 +43,7 @@ Clippy runs in CI with `-D warnings` for the server, script and WASM crates.
 ## Rules
 
 1. One topic per pull request, from a feature branch. Fill in the pull request checklist; CI must pass. Pull requests are merged by maintainers once green.
-2. Add a regression test for behavior changes (`*.test.cjs` for unit tests, `*.browser.cjs` for browser tests). Prefer generated masks and synthetic geometry over scans.
+2. Add a regression test for behavior changes (`*.test.cts` for unit tests, `*.browser.cts` for browser tests). Prefer generated masks and synthetic geometry over scans.
 3. Never commit user images, manga pages you may not share, credentials, API keys, font files without an open license, model weights, `node_modules`, `target/` or `dist/`.
 4. Preserve upstream notices. Contributions must be compatible with the MIT license. A new model needs a pinned source, license information and a documented download path; add it to [NOTICE.md](NOTICE.md).
 5. When you move a file, update manifests, build tools, CI, test helpers and links in the same change.

@@ -28,7 +28,13 @@ await bundle('translation/koharu-layout-worker', 'koharu-layout-worker', '__HASH
 await bundle('local-typeset/lama-gpu-worker', 'lama-gpu-worker', '__HASH_LAMA_GPU_WORKER__');
 await bundle('core/restore-worker', 'restore-worker', '__HASH_RESTORE_WORKER__');
 await bundle('core/index', 'lilyzono');
-cpSync('demo', out, { recursive: true });
+cpSync('demo', out, { recursive: true, filter: source => !source.endsWith('.ts') });
+// The page script imports the engine from source for type checking; at runtime it
+// uses the bundle built above, as an outside page would.
+await build({ entryPoints: ['demo/demo.ts'], outfile: `${out}/demo.js`, bundle: true, target: 'es2022',
+  platform: 'browser', format: 'esm', plugins: [{ name: 'engine-bundle', setup(builder) {
+    builder.onResolve({ filter: /frontend\/core\/index$/ }, () => ({ path: './assets/lilyzono.js', external: true }));
+  } }] });
 cpSync('site/licenses', `${out}/licenses`, { recursive: true });
 for (const file of ['LICENSE', 'NOTICE.md']) copyFileSync(file, `${out}/${file}`);
 console.log(`Built the Lilyzono engine demo in ${out}/`);

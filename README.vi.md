@@ -16,7 +16,7 @@ Hướng dẫn sử dụng: [docs/guides/huong-dan-su-dung.md](docs/guides/huong
 
 ## Dựng từ mã nguồn
 
-Cài Node.js 22.14 trở lên và Rust stable qua rustup. Trên Windows có thể dùng `npm.cmd`.
+Cài Node.js 22.18 trở lên và Rust stable qua rustup. Trên Windows có thể dùng `npm.cmd`.
 
 ```sh
 git clone https://github.com/lilyzono-world/lilyzono.git
