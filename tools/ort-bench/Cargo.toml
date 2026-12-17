@@ -1,0 +1,20 @@
+[package]
+name = "ort-bench"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Times the Lilyzono ONNX models with native ONNX Runtime (CPU, DirectML or CUDA)"
+
+[workspace]
+
+[dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-native", "api-31"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+
+[features]
+directml = ["ort/directml"]
+cuda = ["ort/cuda"]
+
+[profile.release]
+opt-level = 3
