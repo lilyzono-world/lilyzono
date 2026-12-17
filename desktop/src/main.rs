@@ -1,4 +1,10 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// Off Windows only the unit tests use the shared logic.
+#![cfg_attr(not(windows), allow(dead_code))]
+
+mod state;
+mod ui;
+mod update;
 
 use url::Url;
 
@@ -21,22 +27,60 @@ fn studio_navigation(input: &str) -> bool {
         .is_some_and(|url| url.host_str() == Some("lilyzono.pages.dev") && url.port().is_none())
 }
 
+/// True when at least a grab-able strip of the saved window lies on a monitor
+/// that is still connected, so a window is never restored off-screen.
+fn placement_visible(p: &state::Placement, monitors: &[(i32, i32, u32, u32)]) -> bool {
+    let (left, top) = (i64::from(p.x), i64::from(p.y));
+    let (right, bottom) = (left + i64::from(p.width), top + 48);
+    monitors.iter().any(|&(x, y, w, h)| {
+        let (mx, my) = (i64::from(x), i64::from(y));
+        let overlap_x = right.min(mx + i64::from(w)) - left.max(mx);
+        let overlap_y = bottom.min(my + i64::from(h)) - top.max(my);
+        overlap_x >= 120 && overlap_y >= 24
+    })
+}
+
 #[cfg(windows)]
 mod desktop {
     use super::*;
-    use std::{env, error::Error, fs, io, path::PathBuf, ptr};
+    use crate::{
+        state::{Placement, State},
+        update::{self, Release, Version},
+    };
+    use std::{env, error::Error, fs, io, path::PathBuf, ptr, thread, time::Duration};
     use tao::{
-        dpi::LogicalSize,
+        dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
         event::{Event, WindowEvent},
-        event_loop::{ControlFlow, EventLoop},
-        platform::windows::{IconExtWindows, WindowBuilderExtWindows},
-        window::{Icon, WindowBuilder},
+        event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget},
+        platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows},
+        window::{Icon, Window, WindowBuilder},
     };
     use windows_sys::Win32::UI::{
         Shell::ShellExecuteW,
         WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW, SW_SHOWNORMAL},
     };
-    use wry::{NewWindowResponse, WebContext, WebViewBuilder};
+    use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder};
+
+    /// The longest the splash waits for Studio before showing the window anyway
+    /// (WebView2 then shows its own offline or error page).
+    const REVEAL_TIMEOUT: Duration = Duration::from_secs(25);
+    const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(6);
+    const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+    const NOTICE_SIZE: (f64, f64) = (420.0, 248.0);
+
+    #[derive(Debug)]
+    enum UserEvent {
+        StudioReady,
+        Splash(String),
+        UpdateFound(Release),
+        Notice(String),
+    }
+
+    struct Notice {
+        window: Window,
+        _view: WebView,
+        release: Release,
+    }
 
     fn wide(value: &str) -> Vec<u16> {
         value.encode_utf16().chain([0]).collect()
@@ -74,26 +118,168 @@ mod desktop {
         }
     }
 
+    fn monitors(target: &EventLoopWindowTarget<UserEvent>) -> Vec<(i32, i32, u32, u32)> {
+        target
+            .available_monitors()
+            .map(|m| {
+                (
+                    m.position().x,
+                    m.position().y,
+                    m.size().width,
+                    m.size().height,
+                )
+            })
+            .collect()
+    }
+
+    /// A local page in its own small window: no navigation, no popups, and an
+    /// IPC channel that only forwards a single word to the event loop.
+    fn local_view(
+        window: &Window,
+        html: String,
+        proxy: EventLoopProxy<UserEvent>,
+        wrap: fn(String) -> UserEvent,
+    ) -> wry::Result<WebView> {
+        WebViewBuilder::new()
+            .with_html(html)
+            .with_devtools(false)
+            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+            .with_ipc_handler(move |request| {
+                let word = request.body();
+                if word.len() <= 16 && word.chars().all(|c| c.is_ascii_lowercase()) {
+                    let _ = proxy.send_event(wrap(word.clone()));
+                }
+            })
+            .build(window)
+    }
+
+    fn show_notice(
+        target: &EventLoopWindowTarget<UserEvent>,
+        main: &Window,
+        release: Release,
+        proxy: EventLoopProxy<UserEvent>,
+    ) -> Result<Notice, Box<dyn Error>> {
+        let window = WindowBuilder::new()
+            .with_title("Lilyzono")
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_skip_taskbar(true)
+            .with_owner_window(main.hwnd() as _)
+            .with_inner_size(LogicalSize::new(NOTICE_SIZE.0, NOTICE_SIZE.1))
+            .with_visible(false)
+            .build(target)?;
+        place_notice(&window, main);
+        let view = local_view(
+            &window,
+            ui::update_html(&release, Version::current()),
+            proxy,
+            UserEvent::Notice,
+        )?;
+        window.set_visible(true);
+        Ok(Notice {
+            window,
+            _view: view,
+            release,
+        })
+    }
+
+    /// Bottom-right corner of Studio, clear of its scrollbars.
+    fn place_notice(notice: &Window, main: &Window) {
+        let (Ok(origin), size) = (main.inner_position(), main.inner_size()) else {
+            return;
+        };
+        let own = notice.outer_size();
+        let margin = (20.0 * main.scale_factor()) as i32;
+        notice.set_outer_position(PhysicalPosition::new(
+            origin.x + size.width as i32 - own.width as i32 - margin,
+            origin.y + size.height as i32 - own.height as i32 - margin,
+        ));
+    }
+
+    fn start_update_checks(proxy: EventLoopProxy<UserEvent>) {
+        if env::var_os("LILYZONO_NO_UPDATE_CHECK").is_some() {
+            return;
+        }
+        thread::spawn(move || {
+            thread::sleep(FIRST_UPDATE_CHECK);
+            loop {
+                // Network or API failures are silent: the next check retries.
+                if let Ok(release) = update::fetch_latest()
+                    && proxy.send_event(UserEvent::UpdateFound(release)).is_err()
+                {
+                    return;
+                }
+                thread::sleep(UPDATE_INTERVAL);
+            }
+        });
+    }
+
     pub fn run() -> Result<(), Box<dyn Error>> {
         let local = env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
             .ok_or_else(|| io::Error::other("Missing LOCALAPPDATA"))?;
-        let data = local.join("Lilyzono").join("WebView2");
+        let home = local.join("Lilyzono");
+        let data = home.join("WebView2");
         fs::create_dir_all(&data)?;
-        let events = EventLoop::new();
+        let state_path = home.join("desktop.ini");
+        let mut state = State::load(&state_path);
+
+        let events = EventLoopBuilder::<UserEvent>::with_user_event().build();
+        let proxy = events.create_proxy();
         let icon = Icon::from_resource(32512, None).ok();
-        let window = WindowBuilder::new()
+
+        let saved = state
+            .placement
+            .filter(|p| placement_visible(p, &monitors(&events)));
+        let mut main_builder = WindowBuilder::new()
             .with_title(concat!("Lilyzono Studio  ·  v", env!("CARGO_PKG_VERSION")))
             .with_inner_size(LogicalSize::new(1280.0, 820.0))
             .with_min_inner_size(LogicalSize::new(720.0, 480.0))
             .with_window_icon(icon.clone())
+            .with_taskbar_icon(icon.clone())
+            .with_visible(false);
+        if let Some(p) = saved {
+            main_builder = main_builder
+                .with_position(PhysicalPosition::new(p.x, p.y))
+                .with_inner_size(PhysicalSize::new(p.width, p.height));
+        }
+        let window = main_builder.build(&events)?;
+        let mut normal = saved.unwrap_or_else(|| Placement {
+            x: window.outer_position().map(|p| p.x).unwrap_or_default(),
+            y: window.outer_position().map(|p| p.y).unwrap_or_default(),
+            width: window.inner_size().width,
+            height: window.inner_size().height,
+            maximized: false,
+        });
+
+        // The splash sits where Studio will open and stays until it has loaded.
+        let splash = WindowBuilder::new()
+            .with_title("Lilyzono Studio")
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_window_icon(icon.clone())
             .with_taskbar_icon(icon)
+            .with_inner_size(LogicalSize::new(380.0, 260.0))
             .with_visible(false)
             .build(&events)?;
+        {
+            let own = splash.outer_size();
+            let (pos, size) = (window.outer_position()?, window.outer_size());
+            splash.set_outer_position(PhysicalPosition::new(
+                pos.x + (size.width as i32 - own.width as i32) / 2,
+                pos.y + (size.height as i32 - own.height as i32) / 2,
+            ));
+        }
+        let splash_view = local_view(&splash, ui::splash_html(), proxy.clone(), UserEvent::Splash)?;
+        splash.set_visible(true);
+        let mut splash = Some((splash, splash_view));
+
         let mut profile = WebContext::new(Some(data));
-        // No filesystem bridge, IPC handlers, injected scripts or localhost server.
-        // WebView2 handles file pickers, exports and downloads through its normal UI.
+        // Studio itself still gets no filesystem bridge, IPC handlers, injected
+        // scripts or localhost server. WebView2 handles file pickers, exports
+        // and downloads through its normal UI.
+        let ready = proxy.clone();
         let view = WebViewBuilder::new_with_web_context(&mut profile)
             .with_url(STUDIO)
             .with_devtools(cfg!(debug_assertions))
@@ -102,17 +288,110 @@ mod desktop {
                 open_link(&url);
                 NewWindowResponse::Deny
             })
+            .with_on_page_load_handler(move |event, _| {
+                if matches!(event, PageLoadEvent::Finished) {
+                    let _ = ready.send_event(UserEvent::StudioReady);
+                }
+            })
             .build(&window)?;
-        window.set_visible(true);
-        events.run(move |event, _, flow| {
-            let _keep_alive = (&window, &profile, &view);
+        {
+            let proxy = proxy.clone();
+            thread::spawn(move || {
+                thread::sleep(REVEAL_TIMEOUT);
+                let _ = proxy.send_event(UserEvent::StudioReady);
+            });
+        }
+
+        let mut notice: Option<Notice> = None;
+        let mut announced: Option<Version> = None;
+        let maximize = saved.is_some_and(|p| p.maximized);
+        events.run(move |event, target, flow| {
+            let _keep_alive = (&profile, &view);
             *flow = ControlFlow::Wait;
-            if let Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } = event
-            {
-                *flow = ControlFlow::Exit;
+            match event {
+                Event::UserEvent(UserEvent::StudioReady) => {
+                    if splash.take().is_some() {
+                        if maximize {
+                            window.set_maximized(true);
+                        }
+                        window.set_visible(true);
+                        window.set_focus();
+                        start_update_checks(proxy.clone());
+                    }
+                }
+                Event::UserEvent(UserEvent::Splash(word)) if word == "quit" => {
+                    *flow = ControlFlow::Exit;
+                }
+                Event::UserEvent(UserEvent::UpdateFound(release)) => {
+                    let skipped = State::load(&state_path).skipped_version;
+                    let Some(release) = update::offer(release, Version::current(), skipped) else {
+                        return;
+                    };
+                    if notice.is_some() || announced == Some(release.version) {
+                        return;
+                    }
+                    announced = Some(release.version);
+                    notice = show_notice(target, &window, release, proxy.clone()).ok();
+                }
+                Event::UserEvent(UserEvent::Notice(word)) => {
+                    let Some(shown) = notice.take() else { return };
+                    match word.as_str() {
+                        "download" if update::release_page_allowed(&shown.release.page) => {
+                            open_link(&shown.release.page)
+                        }
+                        "download" => open_link(update::RELEASES_PAGE),
+                        "skip" => {
+                            state.skipped_version = Some(shown.release.version);
+                            let _ = state.save(&state_path);
+                        }
+                        _ => {}
+                    }
+                    window.set_focus();
+                }
+                Event::WindowEvent {
+                    window_id, event, ..
+                } if window_id == window.id() => match event {
+                    WindowEvent::CloseRequested => {
+                        state.placement = Some(Placement {
+                            maximized: window.is_maximized(),
+                            ..normal
+                        });
+                        let _ = state.save(&state_path);
+                        *flow = ControlFlow::Exit;
+                    }
+                    WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                        if window.is_visible()
+                            && !window.is_maximized()
+                            && !window.is_minimized()
+                            && let Ok(pos) = window.outer_position()
+                        {
+                            let size = window.inner_size();
+                            normal = Placement {
+                                x: pos.x,
+                                y: pos.y,
+                                width: size.width,
+                                height: size.height,
+                                maximized: false,
+                            };
+                        }
+                        if let Some(shown) = &notice {
+                            place_notice(&shown.window, &window);
+                        }
+                    }
+                    _ => {}
+                },
+                Event::WindowEvent {
+                    window_id,
+                    event: WindowEvent::CloseRequested,
+                    ..
+                } => {
+                    if splash.as_ref().is_some_and(|(w, _)| w.id() == window_id) {
+                        *flow = ControlFlow::Exit;
+                    } else if notice.as_ref().is_some_and(|n| n.window.id() == window_id) {
+                        notice = None;
+                    }
+                }
+                _ => {}
             }
         });
     }
@@ -170,5 +449,22 @@ mod tests {
         ] {
             assert!(secure_link(link).is_none());
         }
+    }
+
+    #[test]
+    fn saved_windows_must_still_be_on_a_monitor() {
+        let monitors = [(0, 0, 1920, 1080), (-1920, 0, 1920, 1080)];
+        let at = |x, y| state::Placement {
+            x,
+            y,
+            width: 1280,
+            height: 820,
+            maximized: false,
+        };
+        assert!(placement_visible(&at(100, 100), &monitors));
+        assert!(placement_visible(&at(-1800, 40), &monitors));
+        assert!(!placement_visible(&at(4000, 100), &monitors));
+        assert!(!placement_visible(&at(100, 1070), &monitors));
+        assert!(!placement_visible(&at(100, 100), &[]));
     }
 }

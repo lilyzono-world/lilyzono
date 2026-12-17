@@ -1,8 +1,11 @@
 # Release history
 
-## Unreleased
+## [v0.5.0](https://github.com/lilyzono-world/lilyzono/tree/v0.5.0) — Smoother desktop app
 
-- Project health files: issue and pull request templates, security policy, code of conduct and monthly Dependabot updates. `package.json` now reports the same version as the desktop release (0.4.0).
+- A start-up screen is shown while Studio loads, so the window no longer opens blank. It says when you are offline and keeps retrying.
+- Update notices: the app checks GitHub Releases at start and every six hours, then shows what's new with Download, Later and Skip this version. It never downloads or installs anything by itself.
+- The window reopens at its last size, position and maximized state, and never off-screen after a monitor is unplugged.
+- Project health files: issue and pull request templates, security policy, code of conduct and monthly Dependabot updates. `package.json` now reports the same version as the desktop release.
 
 ## [v0.4.0](https://github.com/lilyzono-world/lilyzono/tree/v0.4.0) — Lilyzono Desktop
 
