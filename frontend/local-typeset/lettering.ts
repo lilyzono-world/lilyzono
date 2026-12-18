@@ -506,7 +506,7 @@ async function layOutPage(
       core,
       PageJsonOp.LAYOUT,
       {
-        entries: language === 'vi' ? withCompoundGaps(regions) : regions,
+        entries: language === 'vi' ? withCompoundGaps(regions, core) : regions,
         width,
         height,
         uniform,

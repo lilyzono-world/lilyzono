@@ -1,7 +1,8 @@
 //! Fit each complete line band inside the balloon, including its stroke.
 //! Like Koharu's path rooms, a line uses the intersection of the interior
 //! across its height, rather than just the balloon's bounding rectangle.
-use super::Rect;
+
+use super::geometry::Rect;
 use serde_json::Value;
 
 struct Contour {
@@ -9,7 +10,7 @@ struct Contour {
     rows: Vec<[f64; 2]>,
 }
 
-pub(super) struct Bounds {
+pub struct Bounds {
     limit: Rect,
     ellipse: Option<Rect>,
     contour: Option<Contour>,
@@ -19,13 +20,7 @@ pub(super) struct Bounds {
 }
 
 impl Bounds {
-    pub(super) fn new(
-        limit: Rect,
-        room: Rect,
-        ellipse: bool,
-        contour: &Value,
-        metrics: &Value,
-    ) -> Self {
+    pub fn new(limit: Rect, room: Rect, ellipse: bool, contour: &Value, metrics: &Value) -> Self {
         let contour = (|| {
             let top = contour["top"].as_f64().filter(|n| n.is_finite())?;
             let rows = contour["rows"].as_array()?;
@@ -92,7 +87,7 @@ impl Bounds {
         (right > left).then_some([left, right])
     }
 
-    pub(super) fn centered_widths(
+    pub fn centered_widths(
         &self,
         frame: Rect,
         rows: usize,
@@ -118,7 +113,8 @@ impl Bounds {
             .collect()
     }
 
-    pub(super) fn fits(
+    #[allow(clippy::too_many_arguments)]
+    pub fn fits(
         &self,
         frame: Rect,
         rows: &[String],

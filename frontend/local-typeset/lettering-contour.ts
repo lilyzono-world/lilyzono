@@ -1,26 +1,16 @@
 import { type DialogueEntry } from '../types/domain.js';
 import { type BalloonContour, type EditorCoreExports, wasmU8 } from '../types/wasm.js';
+import { LetteringJsonOp } from '../types/wasm-lettering.js';
 import { pixelBox } from './geometry.js';
+import { pageJson, requireEditorCore } from './wasm.js';
 
 const cache = new WeakMap<Blob, Map<string, BalloonContour | null>>();
 
-// Keep one contiguous interior span per raster row. A line must fit every
-// row it covers; a notch or tail cannot be hidden by a rectangular envelope.
 export function contourRows(mask: Uint8Array, width: number, height: number, x: number, y: number): BalloonContour {
-  const rows: Array<[number, number]> = [];
-  for (let row = 0; row < height; row++) {
-    let bestLeft = 0, bestRight = 0, start = -1;
-    for (let col = 0; col <= width; col++) {
-      const inside = col < width && mask[(row * width + col) * 4 + 3] >= 128;
-      if (inside && start < 0) start = col;
-      if (!inside && start >= 0) {
-        if (col - start > bestRight - bestLeft) { bestLeft = start; bestRight = col; }
-        start = -1;
-      }
-    }
-    rows.push([x + bestLeft, x + bestRight]);
-  }
-  return { top: y, rows };
+  const core = requireEditorCore();
+  const ptr = core.prepare_image_mask(width * height);
+  wasmU8(core, ptr, mask.length).set(mask);
+  return pageJson(core, LetteringJsonOp.CONTOUR_ROWS, { width, height, x, y });
 }
 
 export function letteringContours(
@@ -59,7 +49,7 @@ export function letteringContours(
         }
         address = read();
       }
-      if (address) contour = contourRows(wasmU8(core, address, pixels.length), width, height, x, y);
+      if (address) contour = pageJson(core, LetteringJsonOp.CONTOUR_ROWS, { width, height, x, y });
     }
     saved.set(key, contour);
     return contour;

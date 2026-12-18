@@ -1,1 +1,12 @@
-//! Pure lettering layout, Vietnamese compound rules, balloon contour fitting, and serialization logic.
+//! Lettering geometry, balloon containment, Vietnamese phrase balancing,
+//! font profiling, SFX room expansion, and page layout fitting.
+
+pub mod bounds;
+pub mod contour;
+pub mod font_profile;
+pub mod geometry;
+pub mod layout;
+pub mod manga_vi;
+pub mod sfx_room;
+pub mod style;
+pub mod vi_compounds;
