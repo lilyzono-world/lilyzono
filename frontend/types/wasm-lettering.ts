@@ -75,7 +75,13 @@ export interface LayerBoundsPlan {
   textSpec: PsdTextSpec | null;
 }
 
-export interface LetteringCoreExports {}
+export interface LetteringCoreExports {
+  pdf_reset(): void;
+  pdf_input(length: number): number;
+  pdf_add_page(width: number, height: number): number;
+  pdf_finish(): number;
+  pdf_output(): number;
+}
 
 export const LetteringJsonOp = {
   COMPOUND_GAPS: 70,
@@ -92,6 +98,12 @@ export const LetteringJsonOp = {
   PLAN_LAYER_BOUNDS: 81,
   PREPARE_STYLED_ENTRIES: 82,
   FINALIZE_PRINTABLE_ENTRIES: 83,
+  SERIALIZE_SCENE: 85,
+  DESERIALIZE_SCENE: 86,
+  BUILD_PROJECT_MANIFEST: 87,
+  VALIDATE_PROJECT_MANIFEST: 88,
+  LEGACY_REGIONS_TO_ENTRIES: 89,
+  FILTER_SORT_IMAGE_ARCHIVE: 90,
 } as const;
 
 export type LetteringJsonOpCode = (typeof LetteringJsonOp)[keyof typeof LetteringJsonOp];
@@ -189,5 +201,33 @@ export interface LetteringJsonContract {
       language: TargetLanguage;
     };
     res: DialogueEntry[];
+  };
+  85: {
+    req: { scene: unknown; prefix: string };
+    res: unknown;
+  };
+  86: {
+    req: { value: unknown; prefix: string };
+    res: { ok: true; scene: unknown; assets: string[] } | { ok: false; error: string };
+  };
+  87: {
+    req: { pages: unknown[] };
+    res: Record<string, unknown>;
+  };
+  88: {
+    req: { manifest: unknown };
+    res:
+      | { ok: true; project: { version: number; pages: Array<Record<string, unknown>> } }
+      | { ok: false; error: string };
+  };
+  89: {
+    req: { regions: unknown[]; width: number; height: number };
+    res: { entries: DialogueEntry[]; cleanKey: string; font: string };
+  };
+  90: {
+    req: { names: string[]; fileName: string; maxPages: number };
+    res:
+      | { ok: true; entries: Array<{ entryName: string; uniqueName: string; mimeType: string }> }
+      | { ok: false; error: string };
   };
 }

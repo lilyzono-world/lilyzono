@@ -8,6 +8,7 @@ pub mod cleanup;
 pub mod highres;
 pub mod lettering;
 pub mod ocr;
+pub mod project_archive;
 pub mod quality;
 
 /// The image types this crate takes and returns.

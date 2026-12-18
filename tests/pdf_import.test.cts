@@ -1,13 +1,18 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { deflateSync } = require('node:zlib');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const wasmModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
+
 const pdfBundle = bundleFrontend(`
   export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
   export { isPdfFile, readPdfImageArchive } from './local-typeset/pdf-import.js';
   export { readImageArchive } from './local-typeset/project.js';
+  export { setEditorCore } from './local-typeset/wasm.js';
 `);
 
 function loadPdfTools(extra = {}) {
@@ -47,6 +52,7 @@ function loadPdfTools(extra = {}) {
     ...extra,
   };
   const mod = runInNewContext(`${pdfBundle}\nfrontend;`, ctx);
+  mod.setEditorCore(new WebAssembly.Instance(wasmModule, { canvas: { measure: () => 0 } }).exports);
   return { mod, getLastImageData: () => lastImageData };
 }
 

@@ -1720,6 +1720,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         pdfPages.push(await blobToJpegPage(await pngFor(page)));
       }
       if (!pdfPages.length) return 0;
+      await editorCore();
       const cleanBase = filename
         .trim()
         .replace(/[\\/:*?"<>|]+/g, '_')

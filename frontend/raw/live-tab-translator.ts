@@ -4,6 +4,7 @@ import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { DEFAULT_CLEANUP_STRATEGY } from '../local-typeset/cleanup-version.js';
 import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../local-typeset/pdf-export.js';
 import { createTypesetSession, download } from '../local-typeset/session.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { createRawChapterArchive } from './archive.js';
 import { createLiveTabCache, liveTabFrameForStudio, type LiveTabCachedFrame } from './live-tab-cache.js';
 import { cancelJapaneseWorker, readJapaneseLayout, WorkerCancelledError } from '../translation/japanese-page.js';
@@ -1231,6 +1232,7 @@ export function setupLiveTabTranslator(deps: LiveTabTranslatorDeps): LiveTabTran
         if (format === 'pdf') pdfPages.push(await blobToJpegPage(image));
         else pages.push({ filename: `${String(index + 1).padStart(3, '0')}.${imageExtension(image)}`, image });
       }
+      if (format === 'pdf') await editorCore();
       const blob = format === 'cbz' ? await createRawChapterArchive(pages) : buildPdfFromJpegs(pdfPages);
       download(blob, `${title}.${format}`);
       if (stream === activeStream) setStatus(t('liveTab.exportDone', 'Đã tải cả chap.'));

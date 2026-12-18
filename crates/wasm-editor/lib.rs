@@ -10,6 +10,7 @@
 mod highres;
 mod ocr;
 mod paint;
+mod pdf;
 mod project;
 mod psd;
 mod raw_zip;
