@@ -9,6 +9,7 @@ struct CleanupBuffers {
     alt_rgba: Vec<u8>,
     mask: Vec<u8>,
     extra_mask: Vec<u8>,
+    bytes_in: Vec<u8>,
     bytes_out: Vec<u8>,
     f32_buf: Vec<f32>,
     f32_alt: Vec<f32>,
@@ -539,6 +540,14 @@ pub extern "C" fn cleanup_build_scene_seed(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn cleanup_prepare_bytes(len: usize) -> *mut u8 {
+    BUFFERS.with_borrow_mut(|b| {
+        b.bytes_in.resize(len, 0);
+        b.bytes_in.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn cleanup_masks_agree(pixels: usize) -> bool {
     BUFFERS.with_borrow(|b| {
         let Some(len) = pixels.checked_mul(4) else {
@@ -548,5 +557,30 @@ pub extern "C" fn cleanup_masks_agree(pixels: usize) -> bool {
             return false;
         }
         lilyzono_pipeline::cleanup::scene_recovery::masks_agree(&b.rgba, &b.alt_rgba)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cleanup_residual_improved(pixels: usize, confirmed: usize) -> bool {
+    BUFFERS.with_borrow(|b| {
+        if b.bytes_in.len() != pixels {
+            return false;
+        }
+        lilyzono_pipeline::cleanup::review::residual_improved(
+            &b.rgba,
+            &b.alt_rgba,
+            &b.bytes_in,
+            confirmed,
+        )
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cleanup_white_paper_covered(pixels: usize) -> bool {
+    BUFFERS.with_borrow(|b| {
+        if b.bytes_in.len() != pixels {
+            return false;
+        }
+        lilyzono_pipeline::cleanup::review::white_paper_covered(&b.rgba, &b.alt_rgba, &b.bytes_in)
     })
 }

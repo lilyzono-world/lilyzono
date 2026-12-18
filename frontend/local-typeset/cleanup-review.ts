@@ -20,8 +20,6 @@ import { requireEditorCore } from './wasm.js';
 
 const MAX_CROP = 384;
 const MAX_CROPS = 4;
-const gray = (rgba: Uint8ClampedArray, i: number): number =>
-  (rgba[i * 4] * 2 + rgba[i * 4 + 1] * 5 + rgba[i * 4 + 2]) / 8;
 
 export function cleanupBudget(startedAt?: number): CleanupBudget | null {
   if (!Number.isFinite(startedAt)) return null;
@@ -139,13 +137,13 @@ export function residualImproved(
   seeds: Uint8Array,
   confirmed: number,
 ): boolean {
-  let changed = 0;
-  for (let i = 0; i < seeds.length; i++) {
-    if (!seeds[i]) continue;
-    const from = gray(before, i), to = gray(after, i);
-    if (from < 152 ? to >= from + 23 : to <= from - 23) changed++;
-  }
-  return changed >= 0.6 * confirmed;
+  const len = seeds.length;
+  if (!len || before.length !== len * 4 || after.length !== len * 4) return false;
+  const core = requireEditorCore();
+  wasmU8(core, core.cleanup_prepare_rgba(len), before.length).set(before);
+  wasmU8(core, core.cleanup_prepare_alt_rgba(len), after.length).set(after);
+  wasmU8(core, core.cleanup_prepare_bytes(len), seeds.length).set(seeds);
+  return Boolean(core.cleanup_residual_improved(len, confirmed));
 }
 
 // The second look can expose plain paper that the first run couldn't safely
@@ -168,14 +166,12 @@ export async function reviewWhitePaper(
   const eligible = maskForGroup(groups, index, box, target => target.drawImage(patch, x, y));
   const raster = rasterMask(box, eligible);
   const before = regionPixels(output, box);
-  let dark = 0;
-  let covered = 0;
-  for (let i = 0; i < evidence.length; i++) {
-    if (!evidence[i] || gray(before, i) >= 152) continue;
-    dark++;
-    if (raster.data[4 * i + 3] >= 128) covered++;
-  }
-  if (covered < 8 || covered < 0.65 * dark) return null;
+  const len = evidence.length;
+  if (!len || before.length !== len * 4 || raster.data.length !== len * 4) return null;
+  wasmU8(core, core.cleanup_prepare_rgba(len), before.length).set(before);
+  wasmU8(core, core.cleanup_prepare_alt_rgba(len), raster.data.length).set(raster.data);
+  wasmU8(core, core.cleanup_prepare_bytes(len), len).set(evidence);
+  if (!core.cleanup_white_paper_covered(len)) return null;
   const accepted = new OffscreenCanvas(raster.width, raster.height);
   requireOffscreen2d(accepted).putImageData(raster, 0, 0);
   return target => target.drawImage(accepted, box.left, box.top);

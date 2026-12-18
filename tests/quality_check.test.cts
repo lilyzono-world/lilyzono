@@ -1,12 +1,17 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const pageModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
 
 const ui = runInNewContext(`${bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { checkReaderPages, describeReaderIssue } from './raw/reader-review-quality.js';
   export { setUiLanguage } from './i18n.js';
-`, ['./analytics.js'])}; frontend`, { require: () => ({}), document: { getElementById: () => null } });
+`, ['./analytics.js'])}; frontend`, { require: () => ({}), document: { getElementById: () => null }, TextEncoder, TextDecoder });
+ui.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
 const line = (ja, translation, extra) => ({ kind: 'dialogue', ja, translation, ...extra });
 const check = entries => ui.checkReaderPages([{ index: 6, entries }], '').issues;
 

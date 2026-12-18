@@ -1,12 +1,18 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const pageModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
+const initWasm = target => target.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
 
 const core = runInNewContext(`${bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { checkProjectQuality, editorIssuePositions } from './local-typeset/quality-check.js';
   export * from './local-typeset/quality-presets.js';
-`)}; frontend`);
+`)}; frontend`, { TextEncoder, TextDecoder });
+initWasm(core);
 const plain = value => JSON.parse(JSON.stringify(value));
 const entry = (ja, translation, fields = {}) => ({
   ja, translation, kind: 'dialogue', source: { left: 20, top: 22, right: 38, bottom: 48 }, ...fields,
@@ -94,6 +100,7 @@ test('series presets are separate and portable, and do not save fixed sizes or u
 });
 
 const uiBundle = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { setupQualityTools, warnStudioQualityBeforeExport } from './local-typeset/quality.js';
   export { setUiLanguage } from './i18n.js';
   export { editorState } from './editor/state.js';
@@ -178,9 +185,11 @@ function harness() {
   const storage = memoryStorage();
   const ui = runInNewContext(`${uiBundle}; frontend`, {
     document: doc, localStorage: storage, window: { location: { href: 'https://example.test/' } },
+    TextEncoder, TextDecoder,
     require: path => { assert.ok(modules[path], `unexpected module ${path}`); return modules[path]; },
     fetch() { assert.fail('quality tools must not fetch'); },
   });
+  initWasm(ui);
   return { dom, doc, ui, ids, local, manual, localExport, manualExport, guide, addHandle, append, selection, calls, storage, focused: () => focused };
 }
 

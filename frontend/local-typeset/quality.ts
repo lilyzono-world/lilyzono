@@ -7,6 +7,7 @@ import { maybeById } from '../types/dom.js';
 import { checkProjectQuality, type QualityIssue, type QualityPage, type QualityReport } from './quality-check.js';
 import { loadSeriesStyle, normalizeSeriesStyleName, saveSeriesStyle, SERIES_STYLE_NAME_LIMIT } from './quality-presets.js';
 import { getPageEditor, type PageEditorHandle } from './session.js';
+import { editorCore, loadedEditorCore } from './wasm.js';
 
 const local = (vi: string, en: string) => getUiLanguage() === 'en' ? en : vi;
 const RESULT_IDS = ['local-typeset', 'manual-typeset'] as const;
@@ -207,6 +208,12 @@ export function setupQualityTools(): void {
   function scanProject(): void {
     const files = getWorkbenchSelection()?.files ?? [];
     const pages = studioPages(files);
+    if (!loadedEditorCore()) {
+      void editorCore().then(() => {
+        if (!panel.hidden) scanProject();
+      }).catch(() => {});
+      return;
+    }
     last = { pages, report: checkProjectQuality(pages, activeGlossary(getSeries())) };
     notice = undefined;
     offset = 0;

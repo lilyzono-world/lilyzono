@@ -1,5 +1,6 @@
 import type { RawBox } from './domain.js';
 import type { WasmBool, WasmPtr } from './wasm.js';
+import type { QualityPage, QualityReport } from '../local-typeset/quality-check.js';
 
 export interface CleanupCoreExports {
   cleanup_prepare_rgba(pixels: number): WasmPtr;
@@ -144,7 +145,10 @@ export interface CleanupCoreExports {
     seed_right: number,
     seed_bottom: number,
   ): WasmPtr;
+  cleanup_prepare_bytes(len: number): WasmPtr;
   cleanup_masks_agree(pixels: number): WasmBool;
+  cleanup_residual_improved(pixels: number, confirmed: number): WasmBool;
+  cleanup_white_paper_covered(pixels: number): WasmBool;
 }
 
 export const CleanupJsonOp = {
@@ -159,6 +163,9 @@ export const CleanupJsonOp = {
   OVERLAPS_EXISTING_TEXT: 48,
   FRAGMENT_OF_UNVERIFIED_CAPTION: 49,
   RECOVERED_ENTRY_INDEX: 50,
+  CHECK_PROJECT_QUALITY: 51,
+  EDITOR_ISSUE_POSITIONS: 52,
+  HAS_VISIBLE_TRANSLATION: 53,
 } as const;
 
 export type CleanupJsonOpCode = (typeof CleanupJsonOp)[keyof typeof CleanupJsonOp];
@@ -247,5 +254,39 @@ export interface CleanupJsonContract {
   50: {
     req: { source: RawBox; nearest?: { index: number; source: RawBox } | null };
     res: number | null;
+  };
+  51: {
+    req: { pages: readonly QualityPage[]; glossary: string };
+    res: QualityReport;
+  };
+  52: {
+    req: {
+      entries: ReadonlyArray<{
+        id?: string;
+        kind: string;
+        ja: string;
+        translation: string;
+        source: RawBox;
+      }>;
+      rendered: ReadonlyArray<{
+        id?: string;
+        kind: string;
+        ja: string;
+        translation: string;
+        source: RawBox;
+      }>;
+      refMatches: number[];
+      oneBased: readonly number[];
+    };
+    res: number[];
+  };
+  53: {
+    req: {
+      entries: ReadonlyArray<{
+        visible?: boolean;
+        translation?: string;
+      }>;
+    };
+    res: boolean;
   };
 }

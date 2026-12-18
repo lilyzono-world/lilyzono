@@ -1,15 +1,21 @@
 //! JSON dispatch for cleanup and quality ops (`40..=69`) via `page_json`.
 
-use lilyzono_pipeline::cleanup::{
-    redraw_windows::{
-        Rect, compact_redraw_windows, contextual_redraw_window, full_redraw_window,
-        redraw_input_size, redraw_windows, wide_context_redraw_windows, wider_redraw_window,
+use lilyzono_pipeline::{
+    cleanup::{
+        redraw_windows::{
+            Rect, compact_redraw_windows, contextual_redraw_window, full_redraw_window,
+            redraw_input_size, redraw_windows, wide_context_redraw_windows, wider_redraw_window,
+        },
+        scene_recovery::{
+            ExistingSceneEntry, fragment_of_unverified_caption, overlaps_existing_text,
+            recovered_entry_index,
+        },
+        scene_regions::{CandidateMeta, merge_detected_scene_candidates},
     },
-    scene_recovery::{
-        ExistingSceneEntry, fragment_of_unverified_caption, overlaps_existing_text,
-        recovered_entry_index,
+    quality::project_quality::{
+        PageQualitySnapshot, QualityEntry, QualityIssueKind, QualityPage, check_project_quality,
+        editor_issue_positions, has_visible_translation,
     },
-    scene_regions::{CandidateMeta, merge_detected_scene_candidates},
 };
 use serde_json::{Value, json};
 
@@ -129,6 +135,44 @@ fn parse_rejected(v: &Value) -> Option<Vec<usize>> {
             .filter_map(|x| x.as_u64().map(|n| n as usize))
             .collect(),
     )
+}
+
+fn parse_quality_entry(v: &Value) -> Option<QualityEntry> {
+    let source = match v.get("source") {
+        Some(s) if s.is_object() => parse_box4(s)?,
+        _ => [0.0; 4],
+    };
+    Some(QualityEntry {
+        id: v.get("id").and_then(Value::as_str).map(ToOwned::to_owned),
+        kind: v
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        ja: v.get("ja").and_then(Value::as_str).unwrap_or("").to_owned(),
+        translation: v
+            .get("translation")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        source,
+        visible: v.get("visible").and_then(Value::as_bool) != Some(false),
+        font_role: v
+            .get("fontRole")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
+        outlined_effect: v
+            .get("outlinedEffect")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    })
+}
+
+fn parse_quality_entries(v: &Value) -> Option<Vec<QualityEntry>> {
+    v.as_array()?
+        .iter()
+        .map(parse_quality_entry)
+        .collect::<Option<Vec<_>>>()
 }
 
 pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
@@ -261,6 +305,116 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
                 Some(idx) => json!(idx),
                 None => Value::Null,
             })
+        }
+        51 => {
+            let raw_pages = value.get("pages")?.as_array()?;
+            let mut pages = Vec::with_capacity(raw_pages.len());
+            for p in raw_pages {
+                let page_index = p.get("pageIndex")?.as_u64()? as usize;
+                let editor = match p.get("editor") {
+                    Some(ed) if !ed.is_null() => Some(PageQualitySnapshot {
+                        entries: parse_quality_entries(ed.get("entries")?)?,
+                        unplaced: ed
+                            .get("unplaced")?
+                            .as_array()?
+                            .iter()
+                            .filter_map(|s| s.as_str().map(ToOwned::to_owned))
+                            .collect(),
+                        overflow: parse_rejected(ed.get("overflow")?)?,
+                        cleanup_skipped: parse_rejected(ed.get("cleanupSkipped")?)?,
+                        layout_pending: ed
+                            .get("layoutPending")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                    }),
+                    _ => None,
+                };
+                pages.push(QualityPage { page_index, editor });
+            }
+            let glossary = value.get("glossary").and_then(Value::as_str).unwrap_or("");
+            let report = check_project_quality(&pages, glossary);
+            let issues: Vec<Value> = report
+                .issues
+                .into_iter()
+                .map(|issue| {
+                    let mut obj = serde_json::Map::new();
+                    obj.insert("pageIndex".to_string(), json!(issue.page_index));
+                    if let Some(li) = issue.line_index {
+                        obj.insert("lineIndex".to_string(), json!(li));
+                    }
+                    if let Some(ui) = issue.unplaced_index {
+                        obj.insert("unplacedIndex".to_string(), json!(ui));
+                    }
+                    if let Some(ex) = issue.excerpt {
+                        obj.insert("excerpt".to_string(), json!(ex));
+                    }
+                    match issue.kind {
+                        QualityIssueKind::Unopened => {
+                            obj.insert("kind".to_string(), json!("unopened"));
+                        }
+                        QualityIssueKind::Missing => {
+                            obj.insert("kind".to_string(), json!("missing"));
+                        }
+                        QualityIssueKind::Unchanged => {
+                            obj.insert("kind".to_string(), json!("unchanged"));
+                        }
+                        QualityIssueKind::Original => {
+                            obj.insert("kind".to_string(), json!("original"));
+                        }
+                        QualityIssueKind::Term { source, target } => {
+                            obj.insert("kind".to_string(), json!("term"));
+                            obj.insert(
+                                "term".to_string(),
+                                json!({ "source": source, "target": target }),
+                            );
+                        }
+                        QualityIssueKind::Number { source, target } => {
+                            obj.insert("kind".to_string(), json!("number"));
+                            obj.insert(
+                                "number".to_string(),
+                                json!({ "source": source, "target": target }),
+                            );
+                        }
+                        QualityIssueKind::Overflow => {
+                            obj.insert("kind".to_string(), json!("overflow"));
+                        }
+                        QualityIssueKind::Uncleaned => {
+                            obj.insert("kind".to_string(), json!("uncleaned"));
+                        }
+                        QualityIssueKind::Unplaced => {
+                            obj.insert("kind".to_string(), json!("unplaced"));
+                        }
+                    }
+                    Value::Object(obj)
+                })
+                .collect();
+            Some(json!({
+                "pageCount": report.page_count,
+                "checkedLines": report.checked_lines,
+                "pendingLayouts": report.pending_layouts,
+                "issues": issues,
+            }))
+        }
+        52 => {
+            let entries = parse_quality_entries(value.get("entries")?)?;
+            let rendered = parse_quality_entries(value.get("rendered")?)?;
+            let ref_matches: Vec<Option<usize>> = value
+                .get("refMatches")?
+                .as_array()?
+                .iter()
+                .map(|x| x.as_i64().filter(|&n| n >= 0).map(|n| n as usize))
+                .collect();
+            let one_based = parse_rejected(value.get("oneBased")?)?;
+            Some(json!(editor_issue_positions(
+                &entries,
+                &rendered,
+                &ref_matches,
+                &one_based
+            )))
+        }
+        53 => {
+            let entries = parse_quality_entries(value.get("entries")?)?;
+            Some(json!(has_visible_translation(&entries)))
         }
         _ => None,
     }

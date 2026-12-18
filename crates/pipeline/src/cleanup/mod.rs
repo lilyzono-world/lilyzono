@@ -12,6 +12,7 @@ pub mod borders;
 pub mod line_continuation;
 pub mod paper_sample;
 pub mod redraw_windows;
+pub mod review;
 pub mod scene_recovery;
 pub mod scene_regions;
 pub mod telea;
