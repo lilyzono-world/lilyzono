@@ -1,10 +1,14 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const code = bundleFrontend(`
   export * from './raw/reader-enhance-pixels.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
   export { setupReaderEnhance } from './raw/reader-enhance.js';
   export { setUiLanguage } from './i18n.js';
 `, ['./analytics.js']);
@@ -14,6 +18,7 @@ function offline(name) {
 }
 const context = { require: offline };
 runInNewContext(code, context);
+context.frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
 const { fitsRecovery, checkRecoverySource, recoverStrip, recoveryStrips, setupReaderEnhance } = context.frontend;
 const defaults = { denoise: true, sharpen: true, tones: true, scale: 1 };
 const gray = values => Uint8ClampedArray.from(values.flatMap(v => [v, v, v, 255]));
@@ -135,6 +140,7 @@ function harness(fallback = false) {
     revokeObjectURL(key) { assert.ok(urls.delete(key)); },
   } };
   runInNewContext(code, ctx);
+  ctx.frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const opts = { current: () => { state.reads++; return state.page; }, busy: () => state.busy, openCopy: async file => copies.push(file) };
   ctx.frontend.setupReaderEnhance(opts);
   ctx.frontend.setupReaderEnhance(opts);

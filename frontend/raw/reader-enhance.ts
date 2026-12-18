@@ -1,5 +1,6 @@
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
 import { checkRecoverySource, fitsRecovery, recoverStrip, recoveryStrips, type RecoverySettings } from './reader-enhance-pixels.js';
+import { readerCore } from './reader-wasm.js';
 
 interface ReaderEnhanceOptions {
   current: () => { image: Blob; filename: string } | undefined;
@@ -66,6 +67,7 @@ async function renderPng(
 }
 
 async function openRecovery(opts: ReaderEnhanceOptions): Promise<void> {
+  await readerCore();
   const page = opts.current();
   const dialog = element('dialog');
   if (!dialog.showModal || !document.body?.append) return;

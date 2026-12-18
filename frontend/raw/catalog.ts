@@ -65,6 +65,7 @@ import {
 import { getTitleMonogram } from './library-presentation.js';
 import { setupChapterScan } from './chapter-scan.js';
 import { renderQrSvg } from './qr-encode.js';
+import { readerCore } from './reader-wasm.js';
 import { createChapterReader } from './reader.js';
 import { readerText, sourceFingerprint, type ReaderScope } from './smart-reader.js';
 
@@ -1511,6 +1512,7 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
     if (!syncTextarea?.value.trim()) {
       await generateAndCopySyncCode(false).catch(() => {});
     }
+    await readerCore();
     const code = syncTextarea?.value.trim() ?? '';
     const svg = renderQrSvg(code);
     if (!svg) {

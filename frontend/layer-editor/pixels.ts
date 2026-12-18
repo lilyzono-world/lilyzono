@@ -1,6 +1,9 @@
+import { requireReaderCore } from '../raw/reader-wasm.js';
 import { require2d } from '../types/dom.js';
 import { type LayerNode, type PsdDocument, type PsdExportLayer } from '../types/domain.js';
-import { type EditorCoreExports, wasmClampedCopy, wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { type EditorCoreExports, wasmClampedCopy, wasmF64, wasmMemory, wasmU8, wasmU8Copy } from '../types/wasm.js';
+
+let encoder: TextEncoder | undefined;
 
 export function canvas(width: number, height: number): HTMLCanvasElement {
   const result = document.createElement('canvas');
@@ -12,6 +15,7 @@ export function canvas(width: number, height: number): HTMLCanvasElement {
 export function readPsd(core: EditorCoreExports, bytes: Uint8Array): PsdDocument {
   const data = (): Uint8Array<ArrayBuffer> => wasmU8(core, core.psd_read_pointer(), core.psd_read_length());
   const decoder = new TextDecoder();
+  const reader = requireReaderCore();
   function load(layer: LayerNode): LayerNode {
     if (layer.children) return { ...layer, children: layer.children.map(load) };
     const { width, height, index } = layer;
@@ -30,7 +34,10 @@ export function readPsd(core: EditorCoreExports, bytes: Uint8Array): PsdDocument
     if (layer.text !== null && index !== undefined && core.psd_read_layer(index, true)) {
       typeData = wasmU8Copy(core, core.psd_read_pointer(), core.psd_read_length());
     }
-    const lines = layer.text?.split('\n').length || 1;
+    const textBytes = layer.text ? (encoder ??= new TextEncoder()).encode(layer.text) : undefined;
+    if (textBytes?.length) {
+      wasmU8(reader, reader.reader_u8_input(textBytes.length), textBytes.length).set(textBytes);
+    }
     return {
       ...layer,
       ink,
@@ -38,7 +45,7 @@ export function readPsd(core: EditorCoreExports, bytes: Uint8Array): PsdDocument
       originalLeft: layer.left,
       originalTop: layer.top,
       angle: 0,
-      size: Math.max(8, Math.min(160, Math.round((height / lines) * 0.85))),
+      size: reader.layer_font_size(height, textBytes?.length ? 1 : 0),
       font: 'Arial',
       color: '#000000',
     };
@@ -55,11 +62,21 @@ export function readPsd(core: EditorCoreExports, bytes: Uint8Array): PsdDocument
 }
 
 export function placement(layer: Pick<LayerNode, 'angle' | 'width' | 'height' | 'left' | 'top' | 'ink'>): DOMMatrix {
-  const radians = (layer.angle * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(radians), Math.sin(radians)];
-  const x = layer.width / (layer.ink.width || 1);
-  const y = layer.height / (layer.ink.height || 1);
-  return new DOMMatrix([cos * x, sin * x, -sin * y, cos * y, layer.left, layer.top]);
+  const reader = requireReaderCore();
+  const out = wasmF64(
+    reader,
+    reader.layer_placement_calc(
+      layer.angle,
+      layer.width,
+      layer.height,
+      layer.ink.width,
+      layer.ink.height,
+      layer.left,
+      layer.top,
+    ),
+    6,
+  );
+  return new DOMMatrix(Array.from(out));
 }
 
 export const blends: Record<string, GlobalCompositeOperation> = {
@@ -131,6 +148,7 @@ export function psdLayers(
   pageWidth: number,
   pageHeight: number,
 ): PsdExportLayer[] {
+  const reader = requireReaderCore();
   return layers.map(layer => {
     const { name, visible, opacity, blend } = layer;
     const shared = { name, visible, opacity, blend };
@@ -139,17 +157,24 @@ export function psdLayers(
     const { ink, left, top } = layer;
     let result: PsdExportLayer = { ...shared, canvas: ink, offsetX: left, offsetY: top };
     if ((transform.a !== 1 || transform.d !== 1 || transform.b || transform.c) && ink.width && ink.height) {
-      const corners = [
-        [0, 0],
-        [ink.width, 0],
-        [0, ink.height],
-        [ink.width, ink.height],
-      ].map(([x, y]) => transform.transformPoint({ x, y }));
-      const x = Math.max(0, Math.floor(Math.min(...corners.map(point => point.x))));
-      const y = Math.max(0, Math.floor(Math.min(...corners.map(point => point.y))));
-      const right = Math.min(pageWidth, Math.ceil(Math.max(...corners.map(point => point.x))));
-      const bottom = Math.min(pageHeight, Math.ceil(Math.max(...corners.map(point => point.y))));
-      const raster = canvas(Math.max(0, right - x), Math.max(0, bottom - y));
+      const bounds = wasmF64(
+        reader,
+        reader.layer_bounds_calc(
+          transform.a,
+          transform.b,
+          transform.c,
+          transform.d,
+          transform.e,
+          transform.f,
+          ink.width,
+          ink.height,
+          pageWidth,
+          pageHeight,
+        ),
+        4,
+      );
+      const [x, y, rw, rh] = bounds;
+      const raster = canvas(rw, rh);
       if (raster.width && raster.height) {
         const context = require2d(raster);
         context.translate(-x, -y);
@@ -161,18 +186,17 @@ export function psdLayers(
     if (layer.typeData && layer.typeData.length >= 52) {
       const data = layer.typeData.slice();
       const view = new DataView(data.buffer);
-      const old = Array.from({ length: 6 }, (_, i) => view.getFloat64(2 + 8 * i));
-      const matrix = transform
-        .translate(-(layer.originalLeft ?? 0), -(layer.originalTop ?? 0))
-        .multiply(new DOMMatrix(old));
-      [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f].forEach((value, i) =>
-        view.setFloat64(2 + 8 * i, value),
-      );
+      const input = wasmF64(reader, reader.reader_f64_input(12), 12);
+      input.set([transform.a, transform.b, transform.c, transform.d, transform.e, transform.f], 0);
+      for (let i = 0; i < 6; i++) input[6 + i] = view.getFloat64(2 + 8 * i);
+      const out = wasmF64(reader, reader.layer_type_matrix_calc(layer.originalLeft ?? 0, layer.originalTop ?? 0), 6);
+      for (let i = 0; i < 6; i++) view.setFloat64(2 + 8 * i, out[i]);
       result.typeData = data;
     } else if (layer.text !== null) {
-      const rgb = (layer.color.match(/[\da-f]{2}/gi) ?? ['00', '00', '00']).map(pair =>
-        parseInt(pair, 16),
-      ) as [number, number, number];
+      const colorBytes = (encoder ??= new TextEncoder()).encode(layer.color);
+      wasmU8(reader, reader.reader_u8_input(colorBytes.length), colorBytes.length).set(colorBytes);
+      const packed = reader.layer_hex_rgb();
+      const rgb: [number, number, number] = [(packed >>> 16) & 255, (packed >>> 8) & 255, packed & 255];
       result.textSpec = {
         text: layer.text,
         font: layer.font,
@@ -200,13 +224,9 @@ export function paintSegment(
   tool: number,
   clone?: { source: CanvasRenderingContext2D; dx: number; dy: number },
 ): void {
-  const left = Math.max(0, Math.floor(Math.min(from.x, to.x) - radius - 1));
-  const top = Math.max(0, Math.floor(Math.min(from.y, to.y) - radius - 1));
-  const right = Math.min(ink.width, Math.ceil(Math.max(from.x, to.x) + radius + 1));
-  const bottom = Math.min(ink.height, Math.ceil(Math.max(from.y, to.y) + radius + 1));
-  if (right <= left || bottom <= top) return;
-  const width = right - left;
-  const height = bottom - top;
+  const reader = requireReaderCore();
+  if (!reader.layer_paint_segment_bounds(from.x, from.y, to.x, to.y, radius, ink.width, ink.height)) return;
+  const [left, top, width, height] = new Int32Array(wasmMemory(reader), reader.reader_i32_output(), 4);
   const context = require2d(ink, { willReadFrequently: true });
   const target = context.getImageData(left, top, width, height);
   const sample = clone?.source.getImageData(left + clone.dx, top + clone.dy, width, height);
@@ -250,13 +270,14 @@ export function paintSelection(
   color: number,
   erase: boolean,
 ): boolean {
-  const left = Math.max(0, Math.floor(Math.min(...points.map(point => point.x))));
-  const top = Math.max(0, Math.floor(Math.min(...points.map(point => point.y))));
-  const right = Math.min(ink.width, Math.ceil(Math.max(...points.map(point => point.x))));
-  const bottom = Math.min(ink.height, Math.ceil(Math.max(...points.map(point => point.y))));
-  if (right <= left || bottom <= top) return false;
-  const width = right - left;
-  const height = bottom - top;
+  const reader = requireReaderCore();
+  const pts = wasmF64(reader, reader.reader_f64_input(points.length * 2), points.length * 2);
+  for (let i = 0; i < points.length; i++) {
+    pts[i * 2] = points[i].x;
+    pts[i * 2 + 1] = points[i].y;
+  }
+  if (!reader.layer_paint_selection_bounds(ink.width, ink.height)) return false;
+  const [left, top, width, height] = new Int32Array(wasmMemory(reader), reader.reader_i32_output(), 4);
   const mask = canvas(width, height);
   const raster = require2d(mask);
   raster.translate(-left, -top);

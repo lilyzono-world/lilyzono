@@ -1,13 +1,18 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const bundle = bundleFrontend(`export * from './raw/chapter-scan-matcher.ts';
   export * from './raw/chapter-scan-capture.ts';
-  export * from './raw/chapter-scan-seams.ts';`);
-const { SCAN_W: W, SCAN_H: H, isEmptyScan, sameScan, scanOverlap, scanSharpness, createScanSampler, overlapRows } =
-  runInNewContext(bundle + '\nfrontend', { Math, setTimeout, clearTimeout });
+  export * from './raw/chapter-scan-seams.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
+const frontend = runInNewContext(bundle + '\nfrontend', { Math, setTimeout, clearTimeout });
+frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+const { SCAN_W: W, SCAN_H: H, isEmptyScan, sameScan, scanOverlap, scanSharpness, createScanSampler, overlapRows } = frontend;
 
 const grid = pixel => Uint8Array.from({ length: W * H }, (_, i) => pixel(i % W, Math.floor(i / W)));
 const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
@@ -259,6 +264,7 @@ function stripFixture() {
       return { width, height, rows: Array.from({length: height}, (_, y) => source.get(blob) + y), close() { live--; } };
     },
   });
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { api, page, height, live: () => live, peak: () => peak };
 }
 
@@ -329,6 +335,7 @@ test('explicit processing crops a spread to its outside edges; disabled cropping
     File, Math, document: { createElement: canvas },
     async createImageBitmap() { decoded++; return { width, height, close() { closed++; } }; },
   });
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const raw = await api.assembleScans([page], 'page', () => {}, false);
   assert.equal(await raw[0].text(), 'untouched');
   assert.equal(decoded, 0);

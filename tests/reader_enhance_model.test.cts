@@ -1,7 +1,10 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 // Entire training source for the embedded reader SR network. No files, images or external
 // models are used. Reproduce weights: set RETRAIN_READER_SR=1 and run this test with Node.
@@ -94,7 +97,8 @@ if (process.env.RETRAIN_READER_SR === '1') {
 } else {
   test('embedded model reconstructs held-out synthetic strokes better than bilinear', t => {
     const ctx = {};
-    runInNewContext(bundleFrontend("export { makePredictor } from './raw/reader-enhance-model.js'"), ctx);
+    runInNewContext(bundleFrontend("export { makePredictor } from './raw/reader-enhance-model.js'; export { setReaderCore } from './raw/reader-wasm.js';"), ctx);
+    ctx.frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
     const predict = ctx.frontend.makePredictor();
     const rand = random(1985);
     let neural = 0, bilinear = 0;
