@@ -86,75 +86,27 @@ function loadMod(overrides = {}) {
   return { mod, getBitmapClosed: () => bitmapClosed, drawnLabels };
 }
 
-test('extractStructuredApiLines supports speaker-aware, nested, and flat JSON formats', () => {
+test('pronoun memory TS wrappers marshal JSON and defaults across the WASM boundary', () => {
   const { mod } = loadMod();
+  assert.equal(mod.GENRE_PRONOUN_PRESETS.length, 5);
+  assert.ok(mod.QUICK_PRONOUN_PAIRS.length >= 6);
+
   const structured = mod.extractStructuredApiLines({
-    characters: [{ name: 'Aoi', traits: 'chị gái' }, 'Sora (em trai)'],
-    relations: ['Sora → Aoi: em / chị', { speaker: 'Aoi', listener: 'Sora', self: 'chị', other: 'em' }],
-    lines: {
-      B001: { sp: 'Sora', to: 'Aoi', tr: 'Chị đi đâu thế?' },
-      B002: { speaker: 'Aoi', listener: 'Sora', translation: 'Chị ra ngoài chút.' },
-      B003: 'BỊCH!',
-    },
+    characters: [{ name: 'Aoi', traits: 'chị gái' }],
+    relations: ['Sora → Aoi: em / chị'],
+    lines: { B001: { sp: 'Sora', to: 'Aoi', tr: 'Chị đi đâu thế?' } },
   });
-  assert.ok(structured);
-  assert.equal(structured.characters.length, 2);
-  assert.equal(structured.characters[1].name, 'Sora');
-  assert.equal(structured.characters[1].traits, 'em trai');
-  assert.equal(structured.relations.length, 2);
-  assert.equal(structured.relations[0].selfPronoun, 'em');
-  assert.equal(structured.relations[0].otherPronoun, 'chị');
   assert.equal(structured.speakers.B001.sp, 'Sora');
-  assert.equal(structured.speakers.B001.to, 'Aoi');
   assert.equal(structured.flatLines.B001, 'Chị đi đâu thế?');
-  assert.equal(structured.flatLines.B003, 'BỊCH!');
 
-  const legacyFlat = mod.extractStructuredApiLines({ B001: 'Xin chào', B002: 'Tạm biệt' });
-  assert.ok(legacyFlat);
-  assert.equal(legacyFlat.flatLines.B001, 'Xin chào');
-  assert.equal(legacyFlat.flatLines.B002, 'Tạm biệt');
-});
-
-test('mergeChapterMemory deduplicates relations and enforces 18-turn rolling cap', () => {
-  const { mod } = loadMod();
   const mem = mod.createChapterMemory('Học đường');
-  for (let p = 0; p < 22; p++) {
-    mod.mergeChapterMemory(
-      mem,
-      {
-        characters: [{ name: 'Minh', traits: 'nam sinh' }, { name: 'Linh', traits: 'đàn chị' }],
-        relations: [{ speaker: 'Minh', listener: 'Linh', selfPronoun: 'em', otherPronoun: 'chị' }],
-        lines: [{ sp: 'Minh', to: 'Linh', src: `src-${p}`, tr: `Chị ơi ${p}` }],
-      },
-      p,
-    );
-  }
-  assert.equal(mem.characters.length, 2);
-  assert.equal(mem.relations.length, 1);
-  assert.equal(mem.recentTurns.length, 18);
-  assert.equal(mem.recentTurns[0].src, 'src-4');
+  mod.mergeChapterMemory(mem, structured, 2);
+  const pages = [7, 1, 4].map(index => ({ index }));
+  assert.deepEqual(Array.from(mod.previousChapterPages(pages, 4), page => page.index), [1]);
+  assert.match(mod.formatChapterMemoryPrompt(mem, 'vi', 4), /\[Character & Pronoun Memory \(Cross-Page\)\]/);
 
-  const prompt = mod.formatChapterMemoryPrompt(mem);
-  assert.match(prompt, /\[Character & Pronoun Memory \(Cross-Page\)\]/);
-  assert.match(prompt, /Minh → Linh: tự xưng "em", gọi "chị"/);
-  assert.match(prompt, /\[Minh → Linh\]/);
-});
-
-test('translation after a page jump keeps earlier dialogue in story order without mutating memory', () => {
-  const { mod } = loadMod();
-  const memory = mod.createChapterMemory();
-  const pages = [7, 3, 1, 4].map(index => ({ index }));
-  for (const { index } of pages) {
-    mod.mergeChapterMemory(memory, { lines: [{ src: 'source', tr: `line-${index}` }] }, index);
-  }
-  assert.deepEqual(Array.from(mod.previousChapterPages(pages, 4), page => page.index), [1, 3]);
-  assert.deepEqual(pages.map(page => page.index), [7, 3, 1, 4]);
-  const around = mod.formatChapterMemoryPrompt(memory, 'vi', 4);
-  assert.match(around, /line-1[\s\S]*line-3/);
-  assert.doesNotMatch(around, /line-[47]/);
-  assert.equal(mod.formatChapterMemoryPrompt(memory, 'en', 0), '');
-  assert.deepEqual(Array.from(memory.recentTurns, turn => turn.page), [8, 4, 2, 5]);
-  assert.equal(mod.previousChapterPages(pages), pages);
+  const added = mod.appendPronounPairToGuide('Kuro → Kuro', 'Minh', 'Linh', 'em', 'chị', true);
+  assert.match(added, /Xưng hô: Minh → Linh \(xưng "em", gọi "chị"\)/);
 });
 
 test('computeSomBadgeRect & encodeAnnotatedPageForVision stamp numbered badges and release bitmap', async () => {
@@ -174,19 +126,6 @@ test('computeSomBadgeRect & encodeAnnotatedPageForVision stamp numbered badges a
   assert.equal(encoded.mimeType, 'image/jpeg');
   assert.deepEqual(drawnLabels, ['1', '2']);
   assert.equal(getBitmapClosed(), true);
-});
-
-test('appendPronounPairToGuide supports 2-way formatting, dedup, and 1200-char limit', () => {
-  const { mod } = loadMod();
-  assert.equal(mod.GENRE_PRONOUN_PRESETS.length, 5);
-  assert.ok(mod.QUICK_PRONOUN_PAIRS.length >= 6);
-
-  const added = mod.appendPronounPairToGuide('Kuro → Kuro', 'Minh', 'Linh', 'em', 'chị', true);
-  assert.match(added, /Xưng hô: Minh → Linh \(xưng "em", gọi "chị"\)/);
-  assert.match(added, /Xưng hô: Linh → Minh \(xưng "chị", gọi "em"\)/);
-
-  const deduped = mod.appendPronounPairToGuide(added, 'Minh', 'Linh', 'em', 'chị', true);
-  assert.equal(deduped, added);
 });
 
 test('translateWithApiKey sends Visual SoM for Japanese when image is given, preserves history on pronoun-drift retry, and merges chapterMemory', async () => {

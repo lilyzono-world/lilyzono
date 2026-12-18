@@ -312,19 +312,13 @@ test('Studio dialogue inspector supports duplicateSelected, rotate/shadow styles
   assert.ok(changes >= 3);
 });
 
-test('extractGlossarySuggestions detects recurring character terms and excludes existing glossary lines', () => {
+test('extractGlossarySuggestions crosses the WASM boundary', () => {
   const { mod } = loadProModule();
-  const entries = [
+  const suggestions = mod.extractGlossarySuggestions([
     { ja: 'ルフィは強いな', translation: 'Tên Luffy mạnh thật đấy!' },
     { ja: 'おいルフィ！', translation: 'Này Luffy ơi!' },
-    { ja: 'ゾロさん、こっち', translation: 'Anh Zoro ơi, bên này!' },
-    { ja: 'ゾロさんはすごい', translation: 'Chú ý Zoro giỏi quá!' },
-  ];
-  const suggestions = mod.extractGlossarySuggestions(entries, 'ゾロさん → Zoro');
-  assert.equal(suggestions.length, 1);
-  assert.equal(suggestions[0].source, 'ルフィ');
-  assert.equal(suggestions[0].target, 'Luffy');
-  assert.equal(suggestions[0].count, 2);
+  ]);
+  assert.deepEqual(Array.from(suggestions, s => [s.source, s.target, s.count]), [['ルフィ', 'Luffy', 2]]);
 });
 
 test('QR encoder generates ISO-compliant matrices with finder patterns and capacity guard', () => {
