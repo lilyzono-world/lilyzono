@@ -37,11 +37,21 @@ impl std::fmt::Display for Version {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: Version,
-    /// Release page on GitHub, never a direct download: the ZIP is unsigned and
-    /// the person should see its checksum before opening it.
+    /// Release page on GitHub, opened when the app cannot update itself.
     pub page: String,
     pub notes: Vec<String>,
+    /// The Windows ZIP and its checksum file, when both are attached to the
+    /// release on this repository. Without them the notice opens `page`.
+    pub asset: Option<Asset>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asset {
+    pub zip: String,
+    pub sha256: String,
+}
+
+pub const ASSET_NAME: &str = "Lilyzono-Windows-x64.zip";
 
 /// Parses GitHub's `releases/latest` answer. Drafts, pre-releases, unknown tag
 /// shapes and pages outside this repository's releases are ignored.
@@ -57,10 +67,37 @@ pub fn parse_release(json: &str) -> Option<Release> {
         .unwrap_or(RELEASES_PAGE)
         .to_owned();
     let notes = summarize(value["body"].as_str().unwrap_or_default());
+    let asset_url = |name: String| {
+        value["assets"]
+            .as_array()?
+            .iter()
+            .find(|asset| asset["name"].as_str() == Some(name.as_str()))?["browser_download_url"]
+            .as_str()
+            .filter(|url| download_allowed(url, &name))
+            .map(str::to_owned)
+    };
+    let asset = asset_url(ASSET_NAME.to_owned())
+        .zip(asset_url(format!("{ASSET_NAME}.sha256")))
+        .map(|(zip, sha256)| Asset { zip, sha256 });
     Some(Release {
         version,
         page,
         notes,
+        asset,
+    })
+}
+
+/// A download from this repository's releases, ending in the expected file name.
+pub fn download_allowed(input: &str, name: &str) -> bool {
+    secure_link(input).is_some_and(|url| {
+        url.host_str() == Some("github.com")
+            && url.port().is_none()
+            && url.query().is_none()
+            && url
+                .path()
+                .starts_with(&format!("/{REPOSITORY}/releases/download/"))
+            && url.path().rsplit('/').next() == Some(name)
+            && !url.path().contains("/../")
     })
 }
 
@@ -129,20 +166,25 @@ pub fn offer(latest: Release, current: Version, skipped: Option<Version>) -> Opt
         .then_some(latest)
 }
 
+/// HTTPS client using the Windows certificate store. `timeout` covers a
+/// whole request, body included.
 #[cfg(windows)]
-pub fn fetch_latest() -> Result<Release, Box<dyn std::error::Error + Send + Sync>> {
-    use std::time::Duration;
+pub fn agent(timeout: std::time::Duration) -> ureq::Agent {
     use ureq::tls::{TlsConfig, TlsProvider};
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
+    ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
         .tls_config(
             TlsConfig::builder()
                 .provider(TlsProvider::NativeTls)
                 .build(),
         )
         .build()
-        .into();
-    let body = agent
+        .into()
+}
+
+#[cfg(windows)]
+pub fn fetch_latest() -> Result<Release, Box<dyn std::error::Error + Send + Sync>> {
+    let body = agent(std::time::Duration::from_secs(15))
         .get(LATEST_API)
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
@@ -168,7 +210,11 @@ mod tests {
             "html_url": format!("https://github.com/{REPOSITORY}/releases/tag/{tag}"),
             "draft": false,
             "prerelease": false,
-            "body": "## Highlights\n- **Faster** start with a [splash](https://example.org) screen\n\n* Update notices\n\n### Install\nExtract the ZIP.\n"
+            "body": "## Highlights\n- **Faster** start with a [splash](https://example.org) screen\n\n* Update notices\n\n### Install\nExtract the ZIP.\n",
+            "assets": [
+                {"name": ASSET_NAME, "browser_download_url": format!("https://github.com/{REPOSITORY}/releases/download/{tag}/{ASSET_NAME}")},
+                {"name": format!("{ASSET_NAME}.sha256"), "browser_download_url": format!("https://github.com/{REPOSITORY}/releases/download/{tag}/{ASSET_NAME}.sha256")}
+            ]
         })
         .to_string()
     }
@@ -242,5 +288,32 @@ mod tests {
         assert_eq!(notes.len(), 4);
         assert_eq!(notes[0].chars().count(), 160);
         assert!(notes[0].ends_with('…'));
+    }
+
+    #[test]
+    fn release_assets_must_come_from_this_repository() {
+        let parsed = parse_release(&release("v0.8.0")).unwrap();
+        let asset = parsed.asset.expect("both assets attached");
+        assert!(asset.zip.ends_with("/v0.8.0/Lilyzono-Windows-x64.zip"));
+        assert!(asset.sha256.ends_with(".zip.sha256"));
+
+        let mut value: serde_json::Value = serde_json::from_str(&release("v0.8.0")).unwrap();
+        value["assets"][1]["browser_download_url"] =
+            "https://evil.example/lilyzono-world/lilyzono/releases/download/v0.8.0/Lilyzono-Windows-x64.zip.sha256".into();
+        assert!(parse_release(&value.to_string()).unwrap().asset.is_none());
+        value["assets"] = serde_json::json!([]);
+        assert!(parse_release(&value.to_string()).unwrap().asset.is_none());
+
+        let base = format!("https://github.com/{REPOSITORY}/releases/download/v1.0.0/");
+        assert!(download_allowed(&format!("{base}{ASSET_NAME}"), ASSET_NAME));
+        for url in [
+            format!("http://github.com/{REPOSITORY}/releases/download/v1.0.0/{ASSET_NAME}"),
+            format!("https://github.com/other/repo/releases/download/v1.0.0/{ASSET_NAME}"),
+            format!("{base}Other.zip"),
+            format!("{base}{ASSET_NAME}?x=1"),
+            format!("https://github.com:444/{REPOSITORY}/releases/download/v1.0.0/{ASSET_NAME}"),
+        ] {
+            assert!(!download_allowed(&url, ASSET_NAME), "{url}");
+        }
     }
 }

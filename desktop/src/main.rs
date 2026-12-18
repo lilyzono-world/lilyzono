@@ -4,6 +4,7 @@
 
 #[cfg(windows)]
 mod engine;
+mod install;
 mod state;
 mod ui;
 mod update;
@@ -70,10 +71,19 @@ fn placement_visible(p: &state::Placement, monitors: &[(i32, i32, u32, u32)]) ->
 mod desktop {
     use super::*;
     use crate::{
+        install,
         state::{Placement, State},
         update::{self, Release, Version},
     };
-    use std::{env, error::Error, fs, io, path::PathBuf, ptr, thread, time::Duration};
+    use std::{
+        env,
+        error::Error,
+        fs, io,
+        path::{Path, PathBuf},
+        process::Command,
+        ptr, thread,
+        time::Duration,
+    };
     use tao::{
         dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
         event::{Event, WindowEvent},
@@ -81,9 +91,13 @@ mod desktop {
         platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows},
         window::{Icon, Window, WindowBuilder},
     };
-    use windows_sys::Win32::UI::{
-        Shell::ShellExecuteW,
-        WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW, SW_SHOWNORMAL},
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+        UI::{
+            Shell::ShellExecuteW,
+            WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW, SW_SHOWNORMAL},
+        },
     };
     use wry::{
         NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder,
@@ -96,6 +110,9 @@ mod desktop {
     const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(6);
     const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
     const NOTICE_SIZE: (f64, f64) = (420.0, 248.0);
+    /// Passed to the new version after an update, so it waits for this
+    /// process to close before opening the shared WebView2 profile.
+    const AFTER_UPDATE: &str = "--after-update=";
 
     #[derive(Debug)]
     enum UserEvent {
@@ -104,12 +121,83 @@ mod desktop {
         Splash(String),
         UpdateFound(Release),
         Notice(String),
+        UpdateProgress(u8),
+        UpdateInstalling,
+        UpdateInstalled,
+        UpdateFailed(String),
     }
 
     struct Notice {
         window: Window,
-        _view: WebView,
+        view: WebView,
         release: Release,
+        /// The app can update itself: the release has a ZIP and the install
+        /// folder is writable.
+        auto: bool,
+        /// A download or install is running; the notice cannot be dismissed.
+        busy: bool,
+    }
+
+    impl Notice {
+        fn set_state(&self, name: &str, percent: u8, error: &str) {
+            let script = format!(
+                "setState({},{percent},{})",
+                serde_json::Value::from(name),
+                serde_json::Value::from(error)
+            );
+            let _ = self.view.evaluate_script(&script);
+        }
+    }
+
+    /// Folder holding Lilyzono.exe, where updates are installed.
+    fn install_dir() -> Option<PathBuf> {
+        env::current_exe().ok()?.parent().map(Path::to_path_buf)
+    }
+
+    /// After an update the new version is started with the old one's id and
+    /// waits (up to 15 s) for it to exit.
+    fn wait_for_previous() {
+        let Some(pid) = env::args().find_map(|arg| {
+            arg.strip_prefix(AFTER_UPDATE)
+                .and_then(|p| p.parse::<u32>().ok())
+        }) else {
+            return;
+        };
+        // SAFETY: plain Win32 calls on a handle owned and closed here.
+        unsafe {
+            let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            if !handle.is_null() {
+                WaitForSingleObject(handle, 15_000);
+                CloseHandle(handle);
+            }
+        }
+    }
+
+    fn start_install(release: &Release, dir: PathBuf, proxy: EventLoopProxy<UserEvent>) {
+        let Some(asset) = release.asset.clone() else {
+            return;
+        };
+        thread::spawn(move || {
+            let mut last = u8::MAX;
+            let result = install::install(&asset, &dir, |done, total| {
+                if total == 0 {
+                    return;
+                }
+                let percent = (done.min(total) * 100 / total) as u8;
+                if percent != last {
+                    last = percent;
+                    let _ = proxy.send_event(if percent == 100 {
+                        UserEvent::UpdateInstalling
+                    } else {
+                        UserEvent::UpdateProgress(percent)
+                    });
+                }
+            });
+            let _ = proxy.send_event(match result {
+                Ok(()) => UserEvent::UpdateInstalled,
+                Err(error) => UserEvent::UpdateFailed(error),
+            });
+        });
     }
 
     fn wide(value: &str) -> Vec<u16> {
@@ -199,17 +287,21 @@ mod desktop {
             .with_visible(false)
             .build(target)?;
         place_notice(&window, main);
+        let auto =
+            release.asset.is_some() && install_dir().is_some_and(|dir| install::writable(&dir));
         let view = local_view(
             &window,
-            ui::update_html(&release, Version::current()),
+            ui::update_html(&release, Version::current(), auto),
             proxy,
             UserEvent::Notice,
         )?;
         window.set_visible(true);
         Ok(Notice {
             window,
-            _view: view,
+            view,
             release,
+            auto,
+            busy: false,
         })
     }
 
@@ -245,6 +337,10 @@ mod desktop {
     }
 
     pub fn run() -> Result<(), Box<dyn Error>> {
+        wait_for_previous();
+        if let Some(dir) = install_dir() {
+            install::cleanup(&dir);
+        }
         let local = env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
@@ -384,19 +480,71 @@ mod desktop {
                     notice = show_notice(target, &window, release, proxy.clone()).ok();
                 }
                 Event::UserEvent(UserEvent::Notice(word)) => {
-                    let Some(shown) = notice.take() else { return };
+                    let Some(shown) = notice.as_mut() else { return };
                     match word.as_str() {
-                        "download" if update::release_page_allowed(&shown.release.page) => {
-                            open_link(&shown.release.page)
+                        "download" | "retry" if shown.auto && !shown.busy => {
+                            if let Some(dir) = install_dir() {
+                                shown.busy = true;
+                                shown.set_state("downloading", 0, "");
+                                start_install(&shown.release, dir, proxy.clone());
+                            }
+                            return;
                         }
-                        "download" => open_link(update::RELEASES_PAGE),
-                        "skip" => {
+                        "download" | "page" if !shown.busy => {
+                            if update::release_page_allowed(&shown.release.page) {
+                                open_link(&shown.release.page)
+                            } else {
+                                open_link(update::RELEASES_PAGE)
+                            }
+                        }
+                        "restart" if !shown.busy => {
+                            let relaunched = install_dir().is_some_and(|dir| {
+                                Command::new(dir.join("Lilyzono.exe"))
+                                    .arg(format!("{AFTER_UPDATE}{}", std::process::id()))
+                                    .spawn()
+                                    .is_ok()
+                            });
+                            if relaunched {
+                                state.placement = Some(Placement {
+                                    maximized: window.is_maximized(),
+                                    ..normal
+                                });
+                                let _ = state.save(&state_path);
+                                *flow = ControlFlow::Exit;
+                                return;
+                            }
+                        }
+                        "skip" if !shown.busy => {
                             state.skipped_version = Some(shown.release.version);
                             let _ = state.save(&state_path);
                         }
-                        _ => {}
+                        "later" if !shown.busy => {}
+                        _ => return,
                     }
+                    notice = None;
                     window.set_focus();
+                }
+                Event::UserEvent(UserEvent::UpdateProgress(percent)) => {
+                    if let Some(shown) = &notice {
+                        shown.set_state("downloading", percent, "");
+                    }
+                }
+                Event::UserEvent(UserEvent::UpdateInstalling) => {
+                    if let Some(shown) = &notice {
+                        shown.set_state("installing", 100, "");
+                    }
+                }
+                Event::UserEvent(UserEvent::UpdateInstalled) => {
+                    if let Some(shown) = notice.as_mut() {
+                        shown.busy = false;
+                        shown.set_state("ready", 100, "");
+                    }
+                }
+                Event::UserEvent(UserEvent::UpdateFailed(error)) => {
+                    if let Some(shown) = notice.as_mut() {
+                        shown.busy = false;
+                        shown.set_state("failed", 0, &error);
+                    }
                 }
                 Event::WindowEvent {
                     window_id, event, ..

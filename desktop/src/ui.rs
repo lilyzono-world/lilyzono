@@ -75,8 +75,10 @@ document.addEventListener("keydown",e=>e.key==="Escape"&&send("quit"));"#;
     page(style, &body, script)
 }
 
-/// The update notice. `page` is opened by the host, never by the page itself.
-pub fn update_html(release: &Release, current: Version) -> String {
+/// The update notice. With `auto`, Update downloads and installs the new
+/// version in place and the host drives the page through `setState`;
+/// otherwise the host opens the release page.
+pub fn update_html(release: &Release, current: Version, auto: bool) -> String {
     let latest = release.version;
     let notes: String = release
         .notes
@@ -97,22 +99,66 @@ h1{font-size:15px;font-weight:600}.sub,.k{color:var(--muted);font-size:12.5px}
 ul{padding-left:18px;font-size:13px;display:grid;gap:2px;overflow:hidden}
 li{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 footer{margin-top:auto;display:flex;gap:8px;align-items:center}
+footer[hidden],[hidden]{display:none!important}
 .skip{border:0;padding:6px 4px;color:var(--muted);font-size:12.5px;margin-right:auto}
 .skip:hover{background:none;text-decoration:underline}
+.spacer{margin-right:auto}
+.bar{height:6px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--a1),var(--a2));transition:width .2s}
+#status{font-size:13px}#error{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body{animation:rise .22s ease-out}@keyframes rise{from{opacity:0;transform:translateY(8px)}}"#;
+    let (sub_vi, sub_en, get_vi, get_en) = if auto {
+        (
+            "Bạn đang dùng v{current}. Bấm Cập nhật, app sẽ tự tải và cài bản mới; dự án và model đã tải vẫn được giữ.",
+            "You have v{current}. Update downloads and installs it for you; your projects and downloaded models are kept.",
+            "Cập nhật",
+            "Update",
+        )
+    } else {
+        (
+            "Bạn đang dùng v{current}. Tải bản mới từ GitHub rồi giải nén đè lên thư mục cũ; dự án và model đã tải vẫn được giữ.",
+            "You have v{current}. Download it from GitHub and extract it over the old folder; your projects and downloaded models are kept.",
+            "Tải bản mới",
+            "Download",
+        )
+    };
+    let sub_vi = sub_vi.replace("{current}", &current.to_string());
+    let sub_en = sub_en.replace("{current}", &current.to_string());
     let body = format!(
-        r#"<button class="close" title="Later" onclick="send('later')">✕</button>
+        r#"<button class="close" id="close" title="Later" onclick="send('later')">✕</button>
 <header><span class="dot"></span><h1 data-vi="Có bản Lilyzono mới: v{latest}" data-en="Lilyzono v{latest} is available"></h1></header>
-<p class="sub" data-vi="Bạn đang dùng v{current}. Tải bản mới từ GitHub rồi giải nén đè lên thư mục cũ; dự án và model đã tải vẫn được giữ."
- data-en="You have v{current}. Download it from GitHub and extract it over the old folder; your projects and downloaded models are kept."></p>
-{notes}
-<footer><button class="skip" onclick="send('skip')" data-vi="Bỏ qua bản này" data-en="Skip this version"></button>
+<div id="offer-text"><p class="sub" data-vi="{sub_vi}" data-en="{sub_en}"></p>
+{notes}</div>
+<div id="work" hidden><p id="status" role="status" aria-live="polite"></p><div class="bar" id="bar"><i id="fill"></i></div><p id="error"></p></div>
+<footer id="offer"><button class="skip" onclick="send('skip')" data-vi="Bỏ qua bản này" data-en="Skip this version"></button>
 <button onclick="send('later')" data-vi="Để sau" data-en="Later"></button>
-<button class="primary" id="get" onclick="send('download')" data-vi="Tải bản mới" data-en="Download"></button></footer>"#
+<button class="primary" id="get" onclick="send('download')" data-vi="{get_vi}" data-en="{get_en}"></button></footer>
+<footer id="ready" hidden><span class="spacer"></span><button onclick="send('later')" data-vi="Để sau" data-en="Later"></button>
+<button class="primary" id="restart" onclick="send('restart')" data-vi="Khởi động lại" data-en="Restart now"></button></footer>
+<footer id="failed" hidden><span class="spacer"></span><button onclick="send('page')" data-vi="Mở trang tải" data-en="Open download page"></button>
+<button class="primary" id="retry" onclick="send('retry')" data-vi="Thử lại" data-en="Try again"></button></footer>"#
     );
-    let script = r#"document.getElementById("get").focus();
-document.addEventListener("keydown",e=>e.key==="Escape"&&send("later"));"#;
-    page(style, &body, script)
+    let script = format!(
+        r#"document.getElementById("get").focus();
+document.addEventListener("keydown",e=>e.key==="Escape"&&!document.getElementById("close").hidden&&send("later"));
+const $=id=>document.getElementById(id);
+const latest="v{latest}";
+window.setState=(name,percent,error)=>{{
+ const busy=name==="downloading"||name==="installing";
+ $("offer-text").hidden=name!=="offer";$("work").hidden=name==="offer";
+ $("offer").hidden=name!=="offer";$("ready").hidden=name!=="ready";$("failed").hidden=name!=="failed";
+ $("close").hidden=busy;$("bar").hidden=!busy;
+ $("fill").style.width=(name==="installing"?100:Math.max(0,Math.min(100,percent|0)))+"%";
+ $("error").textContent=name==="failed"?String(error||""):"";
+ $("status").textContent=
+  name==="downloading"?(vi?"Đang tải "+latest+"… ":"Downloading "+latest+"… ")+(percent|0)+"%":
+  name==="installing"?(vi?"Đang cài "+latest+"…":"Installing "+latest+"…"):
+  name==="ready"?(vi?"Đã cài xong "+latest+". Khởi động lại app để dùng bản mới.":"Installed "+latest+". Restart the app to use it."):
+  name==="failed"?(vi?"Không cập nhật được. App vẫn dùng bản cũ.":"The update did not complete. The app keeps the current version."):"";
+ const focus={{ready:"restart",failed:"retry"}}[name];if(focus)$(focus).focus();
+}};"#
+    );
+    page(style, &body, &script)
 }
 
 pub fn escape(text: &str) -> String {
@@ -167,8 +213,9 @@ mod tests {
             version: Version(9, 0, 0),
             page: crate::update::RELEASES_PAGE.into(),
             notes: vec![r#"<img src=x onerror="alert(1)"> & 'quotes'"#.into()],
+            asset: None,
         };
-        let html = update_html(&release, Version(0, 4, 0));
+        let html = update_html(&release, Version(0, 4, 0), true);
         assert!(!html.contains("<img src=x"));
         assert!(
             html.contains("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;quotes&#39;")
@@ -186,8 +233,10 @@ mod tests {
                     version: Version(1, 0, 0),
                     page: String::new(),
                     notes: vec![],
+                    asset: None,
                 },
                 Version(0, 4, 0),
+                false,
             ),
         ] {
             assert!(html.contains("Content-Security-Policy"));

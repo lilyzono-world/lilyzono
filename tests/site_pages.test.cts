@@ -46,7 +46,7 @@ test('header links to the public Lilyzono guide and feedback repo in a separate 
   const html = readFileSync(join(__dirname, '../dist/site/index.html'), 'utf8');
   const actions = html.match(/<div class="header-actions">([\s\S]*?)<\/div>/)?.[1] ?? '';
   const link = actions.match(/<a id="about-feedback"[\s\S]*?<\/a>/)?.[0] ?? '';
-  assert.ok(link.includes('href="https://github.com/lilyzono-rs/helloworld"'));
+  assert.ok(link.includes('href="https://github.com/lilyzono-world/lilyzono/issues"'));
   assert.match(link, /target="_blank" rel="noopener noreferrer"/);
   assert.match(link, /data-i18n-aria="header.feedbackTitle"/);
   assert.match(link, /<svg class="github-mark"[^>]*fill="currentColor"/);

@@ -5,8 +5,7 @@ html[data-shell="desktop"] .studio { user-select: none; }
 html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"], .studio-layers, .inspector-edit) { user-select: text; }
 
 @media (min-width: 761px) {
-  /* Header: the window title already names the app and the open chapter. */
-  html[data-shell="desktop"] .studio[data-app-mode="edit"] #about-feedback { display: none; }
+  /* Header: guide, shortcuts and feedback stay one click away. */
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, #open-shortcuts) {
     display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 7px; font-size: var(--desk-text);
   }
