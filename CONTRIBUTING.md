@@ -12,7 +12,7 @@ This repository holds the web Studio, the Windows app, the native backend and th
 ```sh
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run build      # build:editor (Rust → dist/site/assets/koharu-page.wasm) + build:web (dist/site/)
+npm run build      # build:editor (Rust → dist/site/assets/koharu-page.wasm, reader-core.wasm) + build:web (dist/site/)
 npm start          # serve dist/site on http://127.0.0.1:4173/
 ```
 
@@ -22,7 +22,7 @@ On PowerShell, call `npm.cmd` if the shell picks the PowerShell shim; no executi
 
 - Hand-written website files (HTML pages, CSS, icons, fonts, license texts, `_headers`, `_redirects`) live in [site/](site/). `npm run build:web` copies them to `dist/site/` and adds hashed bundles, workers, the service worker and vendor runtimes. **Never commit `dist/`**; edit sources in [frontend/](frontend/) and [site/](site/).
 - The public engine API is [frontend/core/](frontend/core/); keep it working when you change shared modules in `frontend/local-typeset/` or `frontend/translation/` (`tests/typeset.test.cts` and `tests/restore.test.cts` cover it). Try it with `npm run build:demo && npm run start:demo`.
-- [desktop/](desktop/) is the Windows app; [docs/](docs/) is developer documentation, not the website.
+- [desktop/](desktop/) is the Windows app; [crates/wasm-reader/](crates/wasm-reader/) builds the reader/layer-editor WASM (`dist/site/assets/reader-core.wasm`); [docs/](docs/) is developer documentation, not the website.
 
 ## Check your change
 
@@ -34,6 +34,8 @@ npm run build && npm test                  # tests read the built site and WASM
 npm run test:e2e-browser                   # UI changes; also test:scene-browser, test:typeset-browser
 cargo test --locked --workspace           # every crate in the root workspace, or -p <crate>
 cargo test --locked --release --manifest-path native/Cargo.toml -j 2
+cargo run --locked -p xtask -- wasm-budget # check koharu-page.wasm and reader-core.wasm byte budgets
+cargo run --locked -p xtask -- lang-report # tracked file and byte breakdown by extension
 ```
 
 Clippy runs in CI with `-D warnings` for every crate in the root workspace.
