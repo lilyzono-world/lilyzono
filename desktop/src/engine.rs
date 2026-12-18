@@ -5,20 +5,51 @@
 //! reads or writes user files, and refuses requests from other origins.
 
 use lilyzono_engine::{Engine, Request};
-use std::{env, path::Path, sync::Arc, thread};
+use std::{
+    env,
+    fs::{self, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, OnceLock},
+    thread,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 use wry::{RequestAsyncResponder, http};
 
 pub const SCHEME: &str = "lilyzono-engine";
+
+static LOG: OnceLock<PathBuf> = OnceLock::new();
+
+/// One line per request in `%LOCALAPPDATA%\Lilyzono\engine\engine.log`, so a
+/// slow page or a fallback can be traced. The log restarts above 1 MB.
+fn log(line: &str) {
+    let Some(path) = LOG.get() else { return };
+    if fs::metadata(path).is_ok_and(|m| m.len() > 1 << 20) {
+        let _ = fs::remove_file(path);
+    }
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{seconds} {line}");
+    }
+}
 
 /// ONNX Runtime ships next to Lilyzono.exe; a copy under the app's data
 /// folder is used when the app was unpacked without it.
 pub fn create(home: &Path) -> Arc<Engine> {
     let (installed, models) = lilyzono_engine::default_paths(home);
+    if let Some(dir) = models.parent() {
+        let _ = fs::create_dir_all(dir);
+        let _ = LOG.set(dir.join("engine.log"));
+    }
     let bundled = env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join("onnxruntime.dll")))
         .filter(|path| path.is_file());
-    Engine::new(bundled.unwrap_or(installed), models)
+    let runtime = bundled.unwrap_or(installed);
+    log(&format!("start runtime={}", runtime.display()));
+    Engine::new(runtime, models)
 }
 
 pub fn serve(
@@ -41,7 +72,29 @@ pub fn serve(
     let engine = Arc::clone(engine);
     // Inference takes seconds; never block the window's thread.
     thread::spawn(move || {
+        let started = Instant::now();
+        let target = format!("{} {}?{}", request.method, request.path, request.query);
         let reply = engine.handle(request);
+        let header = |name: &str| {
+            reply
+                .headers
+                .iter()
+                .find(|(k, _)| *k == name)
+                .map_or("-", |(_, v)| v.as_str())
+        };
+        let detail = if reply.status >= 400 {
+            String::from_utf8_lossy(&reply.body[..reply.body.len().min(300)]).into_owned()
+        } else if target.starts_with("GET /status") {
+            String::from_utf8_lossy(&reply.body).into_owned()
+        } else {
+            String::new()
+        };
+        log(&format!(
+            "{target} {} {:.0}ms provider={} {detail}",
+            reply.status,
+            started.elapsed().as_secs_f64() * 1000.0,
+            header("X-Engine-Provider"),
+        ));
         let mut response = http::Response::builder().status(reply.status);
         for (name, value) in reply.headers {
             response = response.header(name, value);
