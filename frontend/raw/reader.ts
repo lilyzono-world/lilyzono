@@ -38,6 +38,7 @@ import { type RawChapterPageEntry } from './images.js';
 import { readerBudget, readerDecodeWindow } from './reader-budget.js';
 import { pageCrop, type PageCrop } from './reader-fit.js';
 import { loadedReaderCore, readerCoreReady } from './reader-wasm.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { bindReaderEditor, dialogueAt, openReaderDialogue } from './reader-tools.js';
 import { anchorDelta, captureViewport, restorePan, restoreZoom, savedViewport, type ReaderHistory, type ReaderViewport } from './reader-tools-position.js';
 import { downloadReaderPages } from './smart-reader-export.js';
@@ -2372,7 +2373,7 @@ export function createChapterReader(requestTranslation?: (scope: ReaderScope) =>
     skipFailedPage,
     exportTranslatedPages,
     async getGlossarySuggestions(existingGlossary = '') {
-      const exported = await typeset.exportPages();
+      const [exported] = await Promise.all([typeset.exportPages(), editorCore()]);
       return extractGlossarySuggestions(exported.flatMap(p => p.entries), existingGlossary);
     },
     setOriginals(entries) {

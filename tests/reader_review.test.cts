@@ -2,8 +2,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const bundle = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { setupReaderReview } from './raw/reader-review.js';
   export { checkReaderPages } from './raw/reader-review-quality.js';
   export { setUiLanguage } from './i18n.js';
@@ -65,9 +67,10 @@ function harness({ fallback = false, noHost = false } = {}) {
   };
   const ui = runInNewContext(`${bundle}; frontend`, {
     require(path) { assert.ok(modules[path], `Unexpected module: ${path}`); return modules[path]; },
-    URL, URLSearchParams, AbortController, AbortSignal, setTimeout, clearTimeout, document: doc,
+    URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, AbortSignal, setTimeout, clearTimeout, document: doc,
     fetch: async (url, init) => { state.requests.push({ url: String(url), init }); return state.fetch(String(url), init); },
   });
+  ui.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   const opts = {
     current: () => state.page, busy: () => state.busy,
     translated: async () => { state.scans++; return state.pages; },

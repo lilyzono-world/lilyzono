@@ -400,41 +400,14 @@ test('JVR 7 mode uses Gemma 4 non-thinking JSON sampling, Japanese cues, 15-regi
   });
 
   assert.equal(app.isJvrRomajiSfxLeak('Doki'), true);
-  assert.equal(app.isJvrRomajiSfxLeak('Shiiin!!'), true);
-  assert.equal(app.isJvrRomajiSfxLeak('THÌNH THỊCH'), false);
-  const hints = app.lookupJvrSfxHints({ B001: 'おはよう', B002: 'ドキッ' }, ['B002']);
-  assert.equal(hints.length, 1);
-  assert.match(hints[0], /THÌNH THỊCH/);
-
+  assert.equal(app.lookupJvrSfxHints({ B002: 'ドキッ' }, ['B002']).length, 1);
   assert.equal(app.hasJvrRepetitionDefect('Tôi tôi tôi không biết'), true);
-  assert.equal(app.hasJvrRepetitionDefect('Không, không, không thể nào'), true);
-  assert.equal(app.hasJvrRepetitionDefect('Anh ơi anh ơi anh ơi'), true);
-  assert.equal(app.hasJvrRepetitionDefect('Tôi không biết tôi không biết'), true);
-  assert.equal(app.hasJvrRepetitionDefect('Ààààààà!'), true);
-  assert.equal(app.hasJvrRepetitionDefect('tôitôitôitôi'), true);
-  assert.equal(app.hasJvrRepetitionDefect('Cái gì cái gì cái gì cái gì cái gì cái gì'), true);
-  assert.equal(app.hasJvrRepetitionDefect('Từ từ thôi!'), false);
-  assert.equal(app.hasJvrRepetitionDefect('RÀO RÀO'), false);
-  assert.equal(app.hasJvrRepetitionDefect('ẦM ẦM ẦM'), false);
-  assert.equal(app.hasJvrRepetitionDefect('Đi đi!'), false);
-  assert.equal(
-    app.hasJvrPageRepetitionDefect(
-      { B001: 'Tôi không hiểu đâu', B002: 'Tôi không hiểu đâu', B003: 'Tôi không hiểu đâu' },
-      { B001: 'あ', B002: 'い', B003: 'う' },
-    ),
-    true,
-  );
+  assert.equal(app.hasJvrPageRepetitionDefect(
+    { B001: 'Tôi không hiểu đâu', B002: 'Tôi không hiểu đâu', B003: 'Tôi không hiểu đâu' },
+    { B001: 'あ', B002: 'い', B003: 'う' },
+  ), true);
   assert.equal(app.cleanJvrTranslationText('  "Xin chào......"  '), 'Xin chào…');
-
-  const jaCues = app.detectJvrJaPronounCues({
-    B001: 'お姉ちゃん、そっちは大丈夫？',
-    B002: 'お前も先輩に挨拶しろ',
-    B003: '陛下のお通りだ',
-  });
-  assert.ok(jaCues.some(c => c.includes('chị – em')));
-  assert.ok(jaCues.some(c => c.includes('そっち/こっち')));
-  assert.ok(jaCues.some(c => c.includes('お前')));
-  assert.ok(jaCues.some(c => c.includes('陛下')));
+  assert.ok(app.detectJvrJaPronounCues({ B001: 'お姉ちゃん、そっちは大丈夫？' }).some(c => c.includes('chị – em')));
 
   const page1Entries = [{ ja: 'お姉ちゃんおはよう', kind: 'dialogue' }, { ja: 'ドキッ', kind: 'free_text' }];
   await assert.rejects(app.translateIndexPage(page1Entries, {
@@ -501,47 +474,8 @@ test('JVR v2.5 classifies SelfName, catches hyphenated stutters & tai-ha/ta-nguo
     },
   });
 
-  assert.equal(
-    app.classifyJvrPronounRegisters(['Mẹ ơi, hôm nay bé Hana được giải nhất!']).includes('self-name'),
-    true,
-  );
-  assert.equal(
-    app.classifyJvrPronounRegisters(['Cậu bé chạy nhanh quá!', 'Cô bé đó giỏi lắm!']).includes('self-name'),
-    false,
-  );
-
-  const cues = app.detectJvrJaPronounCues({
-    B001: 'お嬢様、お義兄さんが来ました',
-    B002: 'あいつは逃げたぞ',
-  });
-  assert.ok(cues.some(c => c.includes('tiểu thư')));
-  assert.ok(cues.some(c => c.includes('anh rể')));
-  assert.ok(cues.some(c => c.includes('thằng đó')));
-
-  assert.ok(app.detectJvrPronounDrift(
-    [{ entries: [{ ja: '諸君', translation: 'Tại hạ đa tạ các hạ đã chỉ điểm.' }] }],
-    { B001: 'Bạn sao thế?' },
-    { B001: 'どうした？' },
-  ));
-  assert.ok(app.detectJvrPronounDrift(
-    [{ entries: [{ ja: '我', translation: 'Ta cho ngươi một cơ hội.' }] }],
-    { B001: 'Bạn đi đi!' },
-    { B001: '行け！' },
-  ));
-
-  assert.equal(app.hasJvrRepetitionDefect('đ-đ-đ-đợi đã!'), true);
-  assert.equal(app.hasJvrRepetitionDefect('k-k-k-không phải!'), true);
-  assert.equal(app.hasJvrRepetitionDefect('Đ-Đâu phải!'), false);
-  assert.equal(app.hasJvrRepetitionDefect('Ha ha ha!', 'わはは！'), false);
-
+  assert.equal(app.classifyJvrPronounRegisters(['Mẹ ơi, hôm nay bé Hana được giải nhất!']).includes('self-name'), true);
   assert.equal(app.repairJvrTranslationText('Tôi tôi tôi không biết'), 'Tôi không biết');
-  assert.equal(app.repairJvrTranslationText('Không, không, không thể nào'), 'Không thể nào');
-  assert.equal(app.repairJvrTranslationText('Àààààà!'), 'Ààà!');
-  assert.equal(app.repairJvrTranslationText('tôitôitôitôi'), 'tôi');
-  assert.equal(app.repairJvrTranslationText('Chị ở đây với em, chị ở đây với em'), 'Chị ở đây với em');
-  assert.equal(app.repairJvrTranslationText('Từ từ thôi!'), 'Từ từ thôi!');
-  assert.equal(app.repairJvrTranslationText('Đ-Đâu phải!'), 'Đ-Đâu phải!');
-  assert.equal(app.repairJvrTranslationText('Ha ha ha!', 'ハハハ'), 'Ha ha ha!');
 
   const salvaged = await app.translateIndexPage([{ ja: 'わからない', kind: 'dialogue' }], {
     language: 'vi',
@@ -562,57 +496,11 @@ test('JVR v2.5 classifies SelfName, catches hyphenated stutters & tai-ha/ta-nguo
   );
 });
 
-test('JVR v3 blocks English leaks, romaji interjections, bridged near-repeats, and enforces direct honorific/toi drift checks', () => {
+test('JVR leak and drift TS wrappers cross the WASM boundary cleanly', () => {
   const { app } = loadFrontend({});
-
-  assert.equal(
-    app.hasJvrEnglishLeak('Sera, the Lam Khung Thạch should be sleeping deep inside this ruin.'),
-    true,
-  );
-  assert.equal(
-    app.hasJvrEnglishLeak('Sera, Lam Khung Thạch hẳn đang ngủ sâu trong phế tích này.'),
-    false,
-  );
+  assert.equal(app.hasJvrEnglishLeak('Sera, the Lam Khung Thạch should sleep here.'), true);
   assert.equal(app.hasJvrRomajiDialogueLeak('Yaba, phải chạy nhanh lên!'), true);
-  assert.equal(app.hasJvrRomajiDialogueLeak('Nguy rồi, phải chạy nhanh lên!'), false);
-
-  assert.equal(
-    app.hasJvrRepetitionDefect('Thầy ơi, kiểu kiếm hôm nay của hôm nay thế nào vậy!'),
-    true,
-  );
-  assert.equal(
-    app.repairJvrTranslationText('Thầy ơi, kiểu kiếm hôm nay của hôm nay thế nào vậy!'),
-    'Thầy ơi, kiểu kiếm hôm nay thế nào vậy!',
-  );
-
-  // Single-anchor Chị ơi + そっち literal 'bên đó' drift (eval-hospital/p3 pattern)
-  assert.ok(app.detectJvrPronounDrift(
-    [{ entries: [{ ja: 'お姉ちゃん', translation: 'Chị ơi, ở đây nhé.' }] }],
-    { B001: 'Cảm thấy đau à, có lẽ là bên đó chứ?' },
-    { B001: '痛かったの、もしかしてそっち？' },
-  ));
-  // Standalone "tôi" in anh-em / chau-chu-bac-co scenes
-  assert.ok(app.detectJvrPronounDrift(
-    [{ entries: [{ ja: '兄ちゃん', translation: 'Em xin lỗi anh nhé.' }] }],
-    { B001: 'Tôi không sao đâu.' },
-    { B001: '大丈夫だから。' },
-  ));
-  // Direct Japanese honorific anchors & sibling clash
-  assert.ok(app.detectJvrPronounDrift(
-    [],
-    { B001: 'Ngài ơi, sứ giả đến rồi.' },
-    { B001: '陛下、使者が参りました。' },
-  ));
-  assert.ok(app.detectJvrPronounDrift(
-    [],
-    { B001: 'Thầy ơi, con tập xong rồi.' },
-    { B001: '師匠、終わりました！' },
-  ));
-  assert.ok(app.detectJvrPronounDrift(
-    [],
-    { B001: 'Chị ơi đợi nhé!', B002: 'Ừ, tớ sẽ đợi ở đây.' },
-    { B001: 'お姉ちゃん待って！', B002: 'うん、ここで待ってるよ。' },
-  ));
+  assert.ok(app.detectJvrPronounDrift([], { B001: 'Ngài ơi, sứ giả đến rồi.' }, { B001: '陛下、使者が参りました。' }));
 });
 
 test('installBrowserModel downloads pinned JVR 7 weights (~15.8 GB) to OPFS without WASM load, and browserChat loads with n_ctx 4096', async () => {

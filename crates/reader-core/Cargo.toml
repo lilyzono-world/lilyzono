@@ -7,6 +7,7 @@ publish = false
 description = "Lilyzono's pure reader, image enhancement, chapter matching, queue and library state logic"
 
 [dependencies]
+lilyzono-js-text = { path = "../js-text" }
 serde = { version = "1", features = ["derive"] }
 # Scores, crops and prices cross the boundary as JSON; the default parser can be 1 ULP off.
 serde_json = { version = "1", features = ["float_roundtrip"] }

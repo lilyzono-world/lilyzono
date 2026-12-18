@@ -389,6 +389,7 @@ function batchUiFixture() {
 
 test('Studio batch mounts once, switches language, and only uses a detached session after opt-in', async () => {
   const { app, get, body, all, guides, sessions, downloads } = batchUiFixture();
+  wasm(app);
   const studioFiles = [image('my-existing-project.png')];
   const pausedJob = { provider: 'local' };
   Object.assign(app.editorState, { files: studioFiles, translationMode: 'local', translationJob: pausedJob, resultMode: 'local' });
@@ -419,7 +420,6 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   assert.equal(app.editorState.translationJob, pausedJob);
   assert.equal(app.editorState.resultMode, 'local');
   assert.equal(app.editorState.processing, false);
-  wasm(app);
   get('studio-batch-target').value = '2';
   await get('studio-batch-export').click();
   assert.equal(downloads[0].filename, '002-Chapter-2.cbz');
@@ -434,7 +434,7 @@ test('Studio cleanup never reads or forwards JVR settings, even for a non-Japane
     add(id);
     Object.defineProperty(get(id), 'value', { get() { throw new Error(`Unexpected access to ${id}`); } });
   }
-  const plan = app.prepareStudioBatch([image('page.png')], 'Stone', 'cleanup');
+  const plan = await app.prepareStudioBatch([image('page.png')], 'Stone', 'cleanup');
   const session = {
     completed: 0,
     async appendCleanup(_file, settings) {
@@ -452,6 +452,7 @@ test('Studio cleanup never reads or forwards JVR settings, even for a non-Japane
 
 test('batch signs the effective series settings without credentials and honors text-only API selection', async () => {
   const { app, add, get, guides } = batchUiFixture();
+  wasm(app);
   app.editorState.translationMode = 'api';
   add('api-provider', 'gemini');
   add('api-model', 'gemini-2.5-flash');
@@ -463,7 +464,7 @@ test('batch signs the effective series settings without credentials and honors t
   get('api-send-image').checked = false;
   get('source-lang').value = 'ko';
   const files = [image('page.png')];
-  const plan = app.prepareStudioBatch(files, 'Stone', 'full');
+  const plan = await app.prepareStudioBatch(files, 'Stone', 'full');
   assert.equal(plan.signature.includes(secret), false);
   assert.match(plan.signature, /Keep character names · Stone/);
   const session = {
@@ -477,7 +478,7 @@ test('batch signs the effective series settings without credentials and honors t
     },
   };
   await plan.run(session, () => false, () => {}, () => {});
-  const noSeries = app.prepareStudioBatch(files, '', 'full');
+  const noSeries = await app.prepareStudioBatch(files, '', 'full');
   assert.doesNotMatch(noSeries.signature, /active series|Stone/);
   assert.deepEqual(guides, [['Keep character names', 'Stone', 'en']]);
 });

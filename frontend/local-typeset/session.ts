@@ -2119,6 +2119,11 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         const texts = new Map(sources.map(source => [source.id, source.text]));
         page.recognized = page.recognized.map(region => ({ ...region, ja: texts.get(region.id!) ?? region.ja }));
       }
+      if (!provider && pageIndex !== undefined) {
+        await editorCore();
+        signal?.throwIfAborted();
+        if (gen !== sessionGeneration) return;
+      }
       const contextPages = provider ? pages : previousChapterPages(pages, pageIndex);
       if (provider) {
         page.translated ??= await provider(image, progress, page.recognized ?? prefetchedRegions);

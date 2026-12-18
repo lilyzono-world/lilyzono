@@ -1,3 +1,4 @@
+import { editorCore } from '../local-typeset/wasm.js';
 import { browserChat, type BrowserTranslationModel } from './browser-llm.js';
 import { translateJvr9Quality } from './jvr9-quality.js';
 import {
@@ -324,6 +325,7 @@ export async function translateIndexPage(
   const keys = Object.keys(source);
   if (!keys.length) return { entries: entries.map(entry => ({ ...entry, translation: '' })) };
 
+  await editorCore();
   const guide = options.instructions?.trim();
   const chapterGlossary = extractChapterGlossary(options.pages, hy, sourceLang);
   const panels = panelGroupSummary(entries);

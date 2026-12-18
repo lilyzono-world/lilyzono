@@ -1,4 +1,6 @@
+import { editorCore, loadedEditorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
 import { type TargetLanguage } from '../types/domain.js';
+import { TranslationJsonOp } from '../types/wasm-translation.js';
 import {
   emptySeriesMemory,
   getActiveSeries,
@@ -38,33 +40,6 @@ const STATUS: Record<Exclude<Notice, ''>, Copy> = {
 
 function copy([vi, en]: Copy): string {
   return document.documentElement?.lang === 'en' ? en : vi;
-}
-
-function rows(value: string): string[] {
-  return value.split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
-}
-
-// Escape cell delimiters on display so learned data can be edited and saved without loss.
-function cells(row: string): string[] {
-  const result: string[] = [];
-  let cell = '';
-  for (let i = 0; i < row.length; i++) {
-    const char = row[i];
-    if (char === '\\' && (row[i + 1] === '\\' || row[i + 1] === '|')) {
-      cell += row[++i];
-    } else if (char === '|') {
-      result.push(cell.trim());
-      cell = '';
-    } else {
-      cell += char;
-    }
-  }
-  result.push(cell.trim());
-  return result;
-}
-
-function row(...values: (string | undefined)[]): string {
-  return values.map(value => (value ?? '').replace(/[\\|]/gu, '\\$&')).join(' | ').replace(/(?: \| )+$/u, '');
 }
 
 function mount(anchor: HTMLElement, surface: Surface): void {
@@ -187,8 +162,15 @@ function mount(anchor: HTMLElement, surface: Surface): void {
   let active = '';
   let draft = false;
   let notice: Notice = '';
+  let loadFailed = false;
   const language = (): TargetLanguage => target.value === 'en' ? 'en' : 'vi';
   const announce = (): void => {
+    if (active && !loadedEditorCore()) {
+      status.textContent = copy(loadFailed
+        ? ['Chưa tải được lõi xử lý. Hãy kiểm tra mạng rồi chọn lại ngôn ngữ để thử lại.', 'The processing core did not load. Check the connection, then choose the language again to retry.']
+        : ['Đang mở bộ nhớ…', 'Opening memory…']);
+      return;
+    }
     const saved = getSeriesMemory(active, language());
     status.textContent = notice ? copy(STATUS[notice])
       : !active ? copy(['Nhập tên bộ truyện để bắt đầu.', 'Enter the series name to begin.'])
@@ -205,6 +187,17 @@ function mount(anchor: HTMLElement, surface: Surface): void {
       draft = false;
       notice = '';
     }
+    // Saved notes can be read only with the core; keep the form closed until then.
+    if (active && !loadedEditorCore()) {
+      loadFailed = false;
+      fields.disabled = true;
+      announce();
+      void editorCore().then(render, () => {
+        loadFailed = true;
+        announce();
+      });
+      return;
+    }
     const saved = getSeriesMemory(active, language());
     fields.disabled = !active;
     reset.disabled = !saved;
@@ -213,9 +206,17 @@ function mount(anchor: HTMLElement, surface: Surface): void {
       register.value = memory.register;
       learning.checked = memory.learnFromApi;
       persist.checked = saved?.persistent ?? false;
-      characters.value = memory.characters.map(c => row(c.name, c.traits)).join('\n');
-      relations.value = memory.relations.map(r => row(r.speaker, r.listener, r.selfPronoun, r.otherPronoun, r.note)).join('\n');
-      terms.value = memory.terms.map(t => row(t.source, t.target)).join('\n');
+      const formatted = memory.characters.length || memory.relations.length || memory.terms.length
+        ? pageJson(requireEditorCore(), TranslationJsonOp.SERIES_MEMORY_FIELDS, {
+            kind: 'format',
+            characters: memory.characters,
+            relations: memory.relations,
+            terms: memory.terms,
+          })
+        : { charactersText: '', relationsText: '', termsText: '' };
+      characters.value = formatted.charactersText ?? '';
+      relations.value = formatted.relationsText ?? '';
+      terms.value = formatted.termsText ?? '';
     }
     names.replaceChildren(...listSeriesNames().map(value => {
       const element = document.createElement('option');
@@ -248,27 +249,20 @@ function mount(anchor: HTMLElement, surface: Surface): void {
   }
   save.addEventListener('click', () => {
     if (!active || normalizeSeriesName(name.value) !== active) return;
-    const chars = rows(characters.value).map(cells);
-    const pairs = rows(relations.value).map(cells);
-    const words = rows(terms.value).map(cells);
-    if (
-      chars.length > 24 || chars.some(([a, , ...rest]) => !a || rest.length > 0) ||
-      pairs.length > 36 || pairs.some(parts => parts.length < 4 || parts.length > 5 || !parts.slice(0, 4).every(Boolean)) ||
-      words.length > 40 || words.some(([a, b, ...rest]) => !a || !b || rest.length > 0)
-    ) {
+    const parsed = pageJson(requireEditorCore(), TranslationJsonOp.SERIES_MEMORY_FIELDS, {
+      kind: 'parse',
+      register: register.value,
+      learnFromApi: learning.checked,
+      charactersText: characters.value,
+      relationsText: relations.value,
+      termsText: terms.value,
+    });
+    if (!parsed.valid || !parsed.fields) {
       notice = 'invalid';
       announce();
       return;
     }
-    const memory: SeriesMemory = {
-      register: SERIES_REGISTERS.find(value => value === register.value) ?? 'natural',
-      learnFromApi: learning.checked,
-      characters: chars.map(([characterName, traits]) => ({ name: characterName, ...(traits ? { traits } : {}) })),
-      relations: pairs.map(([speaker, listener, selfPronoun, otherPronoun, note]) => (
-        { speaker, listener, selfPronoun, otherPronoun, ...(note ? { note } : {}) }
-      )),
-      terms: words.map(([source, translation]) => ({ source, target: translation })),
-    };
+    const memory: SeriesMemory = parsed.fields as unknown as SeriesMemory;
     draft = false;
     notice = saveSeriesMemory(active, language(), memory, persist.checked) ? 'saved' : 'storage';
     announce();

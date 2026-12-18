@@ -16,5 +16,7 @@ zip = { version = "4", default-features = false, features = ["deflate-flate2-zli
 crc32fast = "1"
 lilyzono-psd = { path = "../psd" }
 lilyzono-pipeline = { path = "../pipeline" }
+lilyzono-translation = { path = "../translation-core" }
+lilyzono-js-text = { path = "../js-text" }
 serde_json = "1"
 image = { version = "0.25", default-features = false }

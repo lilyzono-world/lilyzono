@@ -1,3 +1,4 @@
+import { editorCore } from '../local-typeset/wasm.js';
 import { createFeatureRun, trackEvent, trackFeatureUse, trackUsage } from '../analytics.js';
 import { t, tf } from '../i18n.js';
 import { cleanupLayoutDetector } from '../local-typeset/cleanup-version.js';
@@ -386,7 +387,8 @@ function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSessi
 }
 
 /** The short-lived plan owns the provider, never the queue, the autosave sessions or deviceJob. */
-export function prepareStudioBatch(files: File[], series: string, stage: BatchStage): BatchPlan {
+export async function prepareStudioBatch(files: File[], series: string, stage: BatchStage): Promise<BatchPlan> {
+  if (series && stage === 'full') await editorCore();
   const mode = state.translationMode;
   if (stage === 'full' && mode === 'file') {
     throw new Error('Batch requires a translation provider');
@@ -479,6 +481,7 @@ export async function runEditorProcess({
       const usesScript = stage === 'typeset' || (stage === 'full' && mode === 'file');
       const scriptFile = usesScript ? field<HTMLInputElement>('translation-file').files?.[0] : undefined;
       const scriptText = usesScript ? field<HTMLTextAreaElement>('translation-text').value : '';
+      if (getActiveSeries()) await editorCore();
       const settings = processSettings(mode, stage, targets.length);
       const resultMode = stage === 'full' ? mode : stage;
       const signature = processSignature(settings, mode, stage, targets, scriptFile ? null : scriptText);
@@ -632,6 +635,7 @@ export async function retranslateEntries(
   const target =
     lockedTarget ?? ((maybeById<HTMLSelectElement>(`${mode}-target`)?.value || 'vi') as TargetLanguage);
   const baseGuide = maybeById<HTMLInputElement | HTMLTextAreaElement>(`${mode}-guide`)?.value.trim() ?? '';
+  if (getActiveSeries()) await editorCore();
   const guide = seriesGuide([baseGuide, extraInstruction?.trim()].filter(Boolean).join('\n'), undefined, target);
 
   if (mode === 'free') {

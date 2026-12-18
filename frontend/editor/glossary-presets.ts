@@ -1,3 +1,4 @@
+import { editorCore } from '../local-typeset/wasm.js';
 import { trackFeatureUse } from '../analytics.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { setStatus } from '../status.js';
@@ -260,8 +261,17 @@ export function setupGlossaryPresets(): void {
     trackFeatureUse('pronoun_genre_apply');
   });
 
-  pairAddBtn?.addEventListener('click', () => {
+  pairAddBtn?.addEventListener('click', async () => {
     if (!charAInput || !charBInput || !selfInput || !otherInput) return;
+    pairAddBtn.disabled = true;
+    try {
+      await editorCore();
+    } catch {
+      setStatus(t('dyn.glossary.coreFailed', 'Chưa tải được lõi xử lý. Hãy kiểm tra mạng rồi thử lại.'), true);
+      return;
+    } finally {
+      pairAddBtn.disabled = false;
+    }
     const next = appendPronounPairToGuide(
       activeGuideContent(),
       charAInput.value,

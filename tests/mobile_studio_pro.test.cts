@@ -5,8 +5,10 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const proBundle = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { attachTouchZoom } from './editor/page-zoom.js';
   export { createDialogueInspector } from './local-typeset/dialogue-inspector.js';
   export { createChapterReader } from './raw/reader.js';
@@ -168,6 +170,7 @@ function loadProModule(extra = {}) {
     ...extra.globals,
   };
   const mod = runInNewContext(`${proBundle}\nfrontend;`, context);
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   mod.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { mod, nodes, docHandlers, winHandlers, storage, windowObj, makeEl };
 }
@@ -309,19 +312,13 @@ test('Studio dialogue inspector supports duplicateSelected, rotate/shadow styles
   assert.ok(changes >= 3);
 });
 
-test('extractGlossarySuggestions detects recurring character terms and excludes existing glossary lines', () => {
+test('extractGlossarySuggestions crosses the WASM boundary', () => {
   const { mod } = loadProModule();
-  const entries = [
+  const suggestions = mod.extractGlossarySuggestions([
     { ja: 'ルフィは強いな', translation: 'Tên Luffy mạnh thật đấy!' },
     { ja: 'おいルフィ！', translation: 'Này Luffy ơi!' },
-    { ja: 'ゾロさん、こっち', translation: 'Anh Zoro ơi, bên này!' },
-    { ja: 'ゾロさんはすごい', translation: 'Chú ý Zoro giỏi quá!' },
-  ];
-  const suggestions = mod.extractGlossarySuggestions(entries, 'ゾロさん → Zoro');
-  assert.equal(suggestions.length, 1);
-  assert.equal(suggestions[0].source, 'ルフィ');
-  assert.equal(suggestions[0].target, 'Luffy');
-  assert.equal(suggestions[0].count, 2);
+  ]);
+  assert.deepEqual(Array.from(suggestions, s => [s.source, s.target, s.count]), [['ルフィ', 'Luffy', 2]]);
 });
 
 test('QR TS SVG renderer and matrix capacity guard cross the WASM boundary', () => {

@@ -22,8 +22,9 @@ pub extern "C" fn json_pointer() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn page_json(operation: u32) -> usize {
     JSON.with_borrow_mut(|buffer| {
-        let result = serde_json::from_slice(buffer)
+        let result = std::str::from_utf8(buffer)
             .ok()
+            .and_then(lilyzono_js_text::parse_json)
             .and_then(|value| match operation {
                 0 => bergamot::plan(&value),
                 1 => bergamot::finish(&value),
@@ -34,6 +35,7 @@ pub extern "C" fn page_json(operation: u32) -> usize {
                 9 => Some(super::font_profile::definitions()),
                 10 => super::lettering::balance_manga_vi_json(&value),
                 11 => super::lettering::compound_gaps_json(&value),
+                20..=44 => lilyzono_translation::dispatch(operation, &value),
                 _ => None,
             });
         if let Some(value) = result {

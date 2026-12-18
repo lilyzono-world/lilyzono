@@ -702,6 +702,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.glossary.deleted': 'Deleted character glossary.',
   'dyn.glossary.genreApplied': 'Applied "{name}" pronoun rules.',
   'dyn.glossary.needPairFields': 'Fill Character A, Character B, self-pronoun, and address term first.',
+  'dyn.glossary.coreFailed': 'The processing core did not load. Check the connection and try again.',
   'dyn.glossary.pairAdded': 'Added pronoun rule: {a} → {b}.',
   'studio.apiSendImage': 'Include numbered page image so AI sees speakers & gender',
   'studio.apiChapterPrepass': 'Scan chapter character & pronoun table before translating',

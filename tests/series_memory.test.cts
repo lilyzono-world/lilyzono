@@ -3,8 +3,10 @@ const { webcrypto } = require('node:crypto');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const bundle = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { setupSeriesMemory, seriesGuide, setActiveSeries, getActiveSeries, translateWithSeriesAi } from './translation/series-memory.js';
   export { beginSeriesTranslation, emptySeriesMemory, getSeriesMemory, saveSeriesMemory, resetSeriesMemory, listSeriesNames } from './translation/memory-store.js';
   export { translateWithApiKey, translatePageWithVisionApi, createChapterMemory } from './translation/api-key.js';
@@ -22,9 +24,9 @@ function storage() {
   };
 }
 
-function load(overrides = {}) {
-  return runInNewContext(`${bundle}\nfrontend;`, {
-    Blob, Buffer, Response, URL, TextEncoder, AbortSignal, AbortController, setTimeout, clearTimeout,
+function load(overrides = {}, core = true) {
+  const mod = runInNewContext(`${bundle}\nfrontend;`, {
+    Blob, Buffer, Response, URL, TextEncoder, TextDecoder, AbortSignal, AbortController, setTimeout, clearTimeout,
     fetch: () => { assert.fail('Unexpected network request'); },
     localStorage: storage(),
     require(name) {
@@ -33,6 +35,8 @@ function load(overrides = {}) {
     },
     ...overrides,
   });
+  if (core) mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+  return mod;
 }
 
 function save(app, series, language, values = {}, persistent = false) {
@@ -216,6 +220,36 @@ test('both settings panels are idempotent, bilingual, editable and require opted
   assert.match(get('status').textContent, /cleared/);
   assert.equal(app.seriesGuide('manual guide'), 'manual guide');
   assert.equal(localStorage.data.has('lilyzono.series-memory.v1:vi:Series <sample>'), false);
+});
+
+test('saved notes stay closed and untouched until the core has loaded', async () => {
+  const id = 'lilyzono.series-memory.v1:vi:Saved';
+  const notes = JSON.stringify({ register: 'school', learnFromApi: true, characters: [{ name: 'Nagi' }], relations: [], terms: [] });
+  for (const fails of [false, true]) {
+    const localStorage = storage();
+    localStorage.setItem(id, notes);
+    const document = fakeDocument();
+    let finish;
+    const loaded = new Promise((resolve, reject) => { finish = fails ? reject : resolve; });
+    const app = load({ document, localStorage, fetch: quiet, WebAssembly: { instantiateStreaming: () => loaded } }, false);
+    app.setupSeriesMemory();
+    const get = field => document.getElementById(`reader-series-memory-${field}`);
+    const fields = all(document.body).find(el => el.tag === 'fieldset');
+    get('name').value = 'Saved';
+    get('name').fire('change');
+    assert.equal(fields.disabled, true);
+    assert.match(get('status').textContent, /Đang mở bộ nhớ/);
+    assert.throws(() => app.seriesGuide('guide'), /WASM/);
+    assert.throws(() => save(app, 'Saved', 'vi', {}, true), /WASM/);
+    assert.equal(localStorage.getItem(id), notes);
+    const instance = new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } });
+    finish(fails ? new Error('offline') : { instance });
+    await new Promise(setImmediate);
+    assert.equal(fields.disabled, fails);
+    assert.match(get('status').textContent, fails ? /Chưa tải được lõi/ : /đã lưu trên trình duyệt/);
+    assert.equal(get('characters').value, fails ? '' : 'Nagi');
+    assert.equal(localStorage.getItem(id), notes);
+  }
 });
 
 test('API translation learns only evidenced, non-conflicting reference data and keeps chapter context', async () => {

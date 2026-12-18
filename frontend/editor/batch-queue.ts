@@ -101,7 +101,7 @@ export function groupStudioBatch(
 interface BatchServices {
   createSession(): TypesetSession;
   readArchive(file: File, limit: number): Promise<File[]>;
-  prepare(files: File[], series: string, stage: BatchStage): BatchPlan;
+  prepare(files: File[], series: string, stage: BatchStage): BatchPlan | Promise<BatchPlan>;
   stopDownload(): void;
   update(): void;
   progress(message: string): void;
@@ -202,7 +202,7 @@ export function createStudioBatchQueue(services: BatchServices) {
 
           let plan: BatchPlan;
           try {
-            plan = services.prepare(files, row.series, stage);
+            plan = await services.prepare(files, row.series, stage);
           } catch {
             setIssue(row, 'settings');
             break;

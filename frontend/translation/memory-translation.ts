@@ -1,3 +1,4 @@
+import { editorCore } from '../local-typeset/wasm.js';
 import { type DetectedLayoutEntry } from '../types/domain.js';
 import { beginSeriesTranslation } from './memory-store.js';
 
@@ -7,6 +8,7 @@ type LocalOptions = Parameters<LocalEngine>[1] & { series?: string };
 /** Same interface as the existing local translator, with an explicit series override for queued chapters. */
 export async function translateWithSeriesAi(entries: DetectedLayoutEntry[], options: LocalOptions): ReturnType<LocalEngine> {
   options.signal?.throwIfAborted();
+  await editorCore();
   const context = beginSeriesTranslation(options.instructions ?? '', options.language, options.series);
   const model = options.translationModel ?? 'index-translate-9b';
   const pivot = model === 'hy-mt3-vi';

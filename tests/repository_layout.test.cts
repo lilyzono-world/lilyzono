@@ -21,6 +21,8 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
     'crates/wasm-reader/Cargo.toml',
     'crates/reader-core/Cargo.toml',
     'crates/pipeline/Cargo.toml',
+    'crates/translation-core/Cargo.toml',
+    'crates/js-text/Cargo.toml',
     'crates/engine/Cargo.toml',
     'desktop/Cargo.toml',
     'native/Cargo.toml',
@@ -38,7 +40,7 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
   // One workspace at the root; native/ keeps its own.
   assert.match(read('Cargo.toml'), /^\[workspace\]$/m);
   assert.match(read('native/Cargo.toml'), /^\[workspace\]$/m);
-  for (const crate of ['crates/engine', 'crates/pipeline', 'crates/reader-core', 'crates/wasm-editor', 'crates/wasm-reader', 'desktop']) {
+  for (const crate of ['crates/engine', 'crates/js-text', 'crates/pipeline', 'crates/reader-core', 'crates/translation-core', 'crates/wasm-editor', 'crates/wasm-reader', 'desktop']) {
     assert.ok(!existsSync(resolve(root, crate, 'Cargo.lock')), `${crate} must use the workspace lockfile`);
   }
 });

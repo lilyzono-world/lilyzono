@@ -66,6 +66,7 @@ import { getTitleMonogram } from './library-presentation.js';
 import { setupChapterScan } from './chapter-scan.js';
 import { renderQrSvg } from './qr-encode.js';
 import { loadedReaderCore, readerCore } from './reader-wasm.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { createChapterReader } from './reader.js';
 import { readerText, sourceFingerprint, type ReaderScope } from './smart-reader.js';
 
@@ -1135,6 +1136,8 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
         return;
       }
 
+      if (seriesName) await editorCore();
+      if (seq !== activeReadSeq) return;
       if (job && (job.paused || job.signature !== queueSettings().signature)) return;
       // Always open and retain originals, including scans made before the user
       // has configured an API. Only the batch queue asks for a cost estimate.

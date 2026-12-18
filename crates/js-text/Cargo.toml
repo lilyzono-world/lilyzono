@@ -1,0 +1,11 @@
+[package]
+name = "lilyzono-js-text"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "JavaScript's string and number rules that Lilyzono's ported code has to keep"
+
+[dependencies]
+serde = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }

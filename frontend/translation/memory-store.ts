@@ -1,3 +1,4 @@
+import { requireEditorCore } from '../local-typeset/wasm.js';
 import { type TargetLanguage } from '../types/domain.js';
 import { extractStructuredMemory, type StructuredMemoryUpdate } from './pronoun-memory.js';
 
@@ -98,8 +99,16 @@ function sanitize(raw: Record<string, unknown>): SeriesMemory {
 
 function readSlot(id: string): Slot | null {
   if (slots.has(id)) return slots.get(id) ?? null;
+  let raw: string | null | undefined;
   try {
-    const raw = globalThis.localStorage?.getItem(id);
+    raw = globalThis.localStorage?.getItem(id);
+  } catch {
+    // A blocked store does not affect translation or session-only use.
+  }
+  // Saved notes are checked by the WASM core. Without it, fail instead of reporting that there are none:
+  // the next save would replace them.
+  if (raw) requireEditorCore();
+  try {
     if (raw && raw.length <= 24_000) {
       const data: unknown = JSON.parse(raw);
       if (data && typeof data === 'object' && !Array.isArray(data)) {
@@ -109,7 +118,7 @@ function readSlot(id: string): Slot | null {
       }
     }
   } catch {
-    // A blocked or corrupt store does not affect translation or session-only use.
+    // A corrupt store does not affect translation or session-only use.
   }
   return null;
 }

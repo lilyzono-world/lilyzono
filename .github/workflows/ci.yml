@@ -76,4 +76,4 @@ jobs:
       - run: cargo test --locked --workspace
       - run: cargo clippy --locked -p lilyzono-web --bin lilyzono-web -- -D warnings
       - run: cargo clippy --locked -p lilyzono-script -p lilyzono-psd -p lilyzono-page -- -D warnings
-      - run: cargo clippy --locked -p lilyzono-pipeline -p lilyzono-engine -p lilyzono-reader -p lilyzono-reader-wasm --all-targets -- -D warnings
+      - run: cargo clippy --locked -p lilyzono-pipeline -p lilyzono-engine -p lilyzono-reader -p lilyzono-reader-wasm -p lilyzono-translation -p lilyzono-js-text --all-targets -- -D warnings

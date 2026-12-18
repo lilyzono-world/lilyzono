@@ -19,6 +19,8 @@
 | [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio: bọc `crates/pipeline` cho trình duyệt, cùng phần xử lý ảnh, OCR và dàn chữ chưa chuyển sang `crates/pipeline` |
 | [crates/reader-core](../../crates/reader-core/) | Phần xử lý của trình đọc: phục hồi ảnh, cắt viền trang và video, ghép ảnh chụp chương, dịch tab trực tiếp, tìm tên truyện, tủ truyện, hàng đợi, sao lưu và mã QR |
 | [crates/wasm-reader](../../crates/wasm-reader/) | Lõi WebAssembly của trình đọc: bọc `crates/reader-core` cho trình duyệt |
+| [crates/translation-core](../../crates/translation-core/) | Quy tắc dịch: lời nhắc và kiểm tra câu trả lời của API, Vision và JVR, gợi ý sổ tay từ, bộ nhớ nhân vật và xưng hô. Trình duyệt gọi qua `crates/wasm-editor` |
+| [crates/js-text](../../crates/js-text/) | Các quy tắc chuỗi và số của JavaScript mà mã chuyển sang Rust phải giữ đúng |
 | [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
 | [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |

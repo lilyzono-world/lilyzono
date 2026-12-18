@@ -1527,15 +1527,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "lilyzono-js-text"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lilyzono-page"
 version = "1.0.0"
 dependencies = [
  "crc32fast",
  "hypher",
  "image",
+ "lilyzono-js-text",
  "lilyzono-pipeline",
  "lilyzono-psd",
  "lilyzono-script",
+ "lilyzono-translation",
  "serde_json",
  "zip 4.6.1",
 ]
@@ -1561,6 +1571,7 @@ dependencies = [
 name = "lilyzono-reader"
 version = "0.1.0"
 dependencies = [
+ "lilyzono-js-text",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -1582,6 +1593,18 @@ dependencies = [
  "roxmltree",
  "serde",
  "zip 4.6.1",
+]
+
+[[package]]
+name = "lilyzono-translation"
+version = "0.1.0"
+dependencies = [
+ "icu_normalizer",
+ "icu_properties",
+ "lilyzono-js-text",
+ "regex-lite",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2519,6 +2542,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "regex-lite"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
+
+[[package]]
 name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2778,6 +2807,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",
