@@ -1,0 +1,37 @@
+# CodeRabbit review settings: https://docs.coderabbit.ai/reference/configuration
+language: vi-VN
+tone_instructions: "Viết ngắn, thẳng vào lỗi. Không khen, không dùng emoji."
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!dist/**"
+    - "!target/**"
+    - "!build/**"
+    - "!**/Cargo.lock"
+    - "!package-lock.json"
+    - "!**/*.onnx"
+    - "!**/*.wasm"
+    - "!licenses/**"
+  path_instructions:
+    - path: "crates/**/*.rs"
+      instructions: "Lõi xử lý ảnh chạy trong WASM và app Windows. Chú ý panic, unwrap trên dữ liệu người dùng, cấp phát thừa trong vòng lặp theo pixel."
+    - path: "desktop/**"
+      instructions: "App Windows (tao + wry, WebView2). Chú ý đường dẫn Windows, cập nhật tự cài, và việc chặn luồng UI."
+    - path: "frontend/**/*.ts"
+      instructions: "Studio và trình đọc. Repo không nhận JavaScript viết tay; mã mới phải là TypeScript."
+    - path: "tests/**"
+      instructions: "Test chạy bằng node --test trên file .cts, đọc kết quả build trong dist/site."
+
+chat:
+  auto_reply: true
