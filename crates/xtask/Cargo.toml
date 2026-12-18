@@ -1,0 +1,13 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Workspace developer tasks: language composition report and WASM size budget checks"
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+
+[dependencies]
