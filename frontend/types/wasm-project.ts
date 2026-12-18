@@ -1,0 +1,119 @@
+import type {
+  CleanupMode,
+  CleanupStrategy,
+  DialogueEntry,
+  NormalizedBox,
+  PageHistory,
+  ReadingOrder,
+  SfxMode,
+  TargetLanguage,
+} from './domain.js';
+
+export type ProjectWasmPtr = number;
+export type ProjectWasmBool = number;
+
+export interface ProjectCoreExports {
+  prepare_project_bytes(len: number): ProjectWasmPtr;
+  project_ops_output_ptr(): ProjectWasmPtr;
+  project_size_within_limit(bytes: number): ProjectWasmBool;
+  project_max_pages_valid(maxPages: number): ProjectWasmBool;
+  project_file_extension(nameLen: number): number;
+  project_psd_update_type_data(
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+    e: number,
+    f: number,
+    origLeft: number,
+    origTop: number,
+    dataLen: number,
+  ): ProjectWasmBool;
+  project_parse_hex_rgb(colorLen: number): number;
+}
+
+export const ProjectJsonOp = {
+  BUILD_MANIFEST: 70,
+  VALIDATE_MANIFEST: 71,
+  LEGACY_REGIONS: 72,
+  FILTER_IMAGE_ARCHIVE: 73,
+  NAME_IMAGE_ARCHIVE: 74,
+} as const;
+
+export type ProjectJsonOpCode = (typeof ProjectJsonOp)[keyof typeof ProjectJsonOp];
+
+export interface ValidatedStudioFrame {
+  name: string;
+  bounds: NormalizedBox;
+}
+
+export interface ValidatedV2PagePlan {
+  base: string;
+  raw: string;
+  name: string;
+  rawMime: string;
+  studioFrames: ValidatedStudioFrame[];
+  clean: string | null;
+  baseClean: string | null;
+  baseCleanSameAsClean: boolean;
+  paint: string | null;
+  mask: string | null;
+  entries: DialogueEntry[];
+  font: string;
+  cleanupSkipped: number[];
+  baseSkipped: number[];
+  history: PageHistory | null;
+  cleanupMode: CleanupMode | null;
+  cleanupStrategy: CleanupStrategy;
+  language: TargetLanguage;
+  readingOrder: ReadingOrder;
+  sfxMode: SfxMode;
+  keepScreentone: boolean;
+  cleanKey: string | null;
+  unplaced: string[];
+  manual: boolean;
+  script: boolean;
+  ocr: boolean;
+}
+
+export interface ValidatedLegacyLayerPlan {
+  path: string;
+  blend: GlobalCompositeOperation;
+  opacity: number;
+}
+
+export interface ValidatedLegacyPagePlan {
+  raw: string;
+  name: string;
+  rawMime: string;
+  layers: ValidatedLegacyLayerPlan[];
+  regions: unknown[];
+}
+
+export type ValidateManifestResponse =
+  | { ok: false; error: string }
+  | { ok: true; version: 2 | 3; pages: ValidatedV2PagePlan[] }
+  | { ok: true; version: 1; pages: ValidatedLegacyPagePlan[] };
+
+export interface ProjectJsonContract {
+  70: {
+    req: { pages: unknown[] };
+    res: { app: 'Lilyzono'; version: 3; pages: unknown[] };
+  };
+  71: {
+    req: unknown;
+    res: ValidateManifestResponse;
+  };
+  72: {
+    req: { regions: unknown[]; width: number; height: number };
+    res: { entries: DialogueEntry[]; cleanKey: string; font: string };
+  };
+  73: {
+    req: { names: string[]; fileName: string; maxPages: number | null; infiniteMax?: boolean };
+    res: { ok: true; entries: string[] } | { ok: false; error: string };
+  };
+  74: {
+    req: { entries: string[] };
+    res: Array<{ uniqueName: string; mimeType: string }>;
+  };
+}

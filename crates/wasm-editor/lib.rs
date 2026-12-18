@@ -264,6 +264,7 @@ mod outlined;
 mod paper;
 mod pdf;
 mod printed_ink;
+mod project_ops;
 mod quality;
 mod redraw_windows;
 mod scene_ink;

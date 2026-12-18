@@ -11,6 +11,7 @@ pub mod highres;
 pub mod lettering;
 pub mod ocr;
 pub mod pdf;
+pub mod project;
 pub mod quality;
 pub mod scene;
 pub mod studio;

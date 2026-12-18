@@ -11,13 +11,18 @@ import type {
 import type { LetteringCoreExports, LetteringJsonContract, LetteringJsonOpCode } from './wasm-lettering.js';
 import type { MaskWasmExports } from './wasm-mask.js';
 import type { PdfWasmExports } from './wasm-pdf.js';
+import type { ProjectCoreExports, ProjectJsonContract, ProjectJsonOpCode } from './wasm-project.js';
 import type { QualityJsonContract, QualityJsonOpCode } from './wasm-quality.js';
 import type { TranslationJsonContract, TranslationJsonOpCode } from './wasm-translation.js';
 
 export type WasmPtr = number;
 export type WasmBool = number;
 
-export interface EditorCoreExports extends PdfWasmExports, MaskWasmExports, LetteringCoreExports {
+export interface EditorCoreExports
+  extends PdfWasmExports,
+    MaskWasmExports,
+    LetteringCoreExports,
+    ProjectCoreExports {
   readonly memory: WebAssembly.Memory;
   highres_page_input(pixels: number): WasmPtr;
   highres_page_rgb(): WasmPtr;
@@ -767,7 +772,8 @@ export type PageJsonOpCode =
   | (typeof PageJsonOp)[keyof typeof PageJsonOp]
   | TranslationJsonOpCode
   | QualityJsonOpCode
-  | LetteringJsonOpCode;
+  | LetteringJsonOpCode
+  | ProjectJsonOpCode;
 
 export interface LayoutPosition {
   index: number;
@@ -836,7 +842,8 @@ export interface NativeOcrAssignResult {
 export interface PageJsonContract
   extends TranslationJsonContract,
     QualityJsonContract,
-    LetteringJsonContract {
+    LetteringJsonContract,
+    ProjectJsonContract {
   0: {
     req: { texts: string[]; language: TargetLanguage; instructions?: string };
     res: { from: string; to: string; texts: string[]; rows: Array<Array<string | number>> };

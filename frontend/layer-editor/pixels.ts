@@ -166,21 +166,36 @@ export function psdLayers(
       }
       result = { ...shared, canvas: raster, offsetX: x, offsetY: y };
     }
-    if (layer.typeData && layer.typeData.length >= 52) {
-      const data = layer.typeData.slice();
-      const view = new DataView(data.buffer);
-      const old = Array.from({ length: 6 }, (_, i) => view.getFloat64(2 + 8 * i));
-      const matrix = transform
-        .translate(-(layer.originalLeft ?? 0), -(layer.originalTop ?? 0))
-        .multiply(new DOMMatrix(old));
-      [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f].forEach((value, i) =>
-        view.setFloat64(2 + 8 * i, value),
-      );
-      result.typeData = data;
-    } else if (layer.text !== null) {
-      const rgb = (layer.color.match(/[\da-f]{2}/gi) ?? ['00', '00', '00']).map(pair =>
-        parseInt(pair, 16),
-      ) as [number, number, number];
+    let patchedTypeData = false;
+    if (layer.typeData) {
+      const core = requireEditorCore();
+      const slice = layer.typeData.subarray(2, 50);
+      wasmU8(core, core.prepare_project_bytes(slice.length), slice.length).set(slice);
+      if (
+        core.project_psd_update_type_data(
+          transform.a,
+          transform.b,
+          transform.c,
+          transform.d,
+          transform.e,
+          transform.f,
+          layer.originalLeft ?? 0,
+          layer.originalTop ?? 0,
+          layer.typeData.length,
+        )
+      ) {
+        const data = layer.typeData.slice();
+        data.set(wasmU8(core, core.project_ops_output_ptr(), 48), 2);
+        result.typeData = data;
+        patchedTypeData = true;
+      }
+    }
+    if (!patchedTypeData && layer.text !== null) {
+      const core = requireEditorCore();
+      const colorBytes = new TextEncoder().encode(layer.color);
+      wasmU8(core, core.prepare_project_bytes(colorBytes.length), colorBytes.length).set(colorBytes);
+      const rgbLen = core.project_parse_hex_rgb(colorBytes.length);
+      const rgb = Array.from(wasmU8(core, core.project_ops_output_ptr(), rgbLen)) as [number, number, number];
       result.textSpec = {
         text: layer.text,
         font: layer.font,
