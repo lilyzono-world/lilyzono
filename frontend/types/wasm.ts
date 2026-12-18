@@ -81,6 +81,12 @@ export interface EditorCoreExports {
   telea_fill(width: number, height: number, radius: number): WasmPtr;
   vertical_bands(width: number, height: number, maxSide: number): number;
   vertical_bands_ptr(): WasmPtr;
+  prepare_redraw_regions(count: number): WasmPtr;
+  redraw_output(): WasmPtr;
+  redraw_windows(kind: number, width: number, height: number, option: number): number;
+  redraw_full_window(width: number, height: number, left: number, top: number, right: number, bottom: number): WasmBool;
+  redraw_context_window(width: number, height: number): WasmBool;
+  redraw_input_size(left: number, top: number, right: number, bottom: number, fixed: boolean): WasmPtr;
   paper_fill(width: number, height: number, tolerance: number): WasmPtr;
   separate_flat_ink(width: number, height: number): WasmPtr;
   screentone_fill(width: number, height: number): WasmPtr;

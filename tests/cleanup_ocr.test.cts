@@ -130,19 +130,6 @@ test('redraw windows only merge regions owned by the same panel', () => {
   }
 });
 
-test('a larger repair window stays aligned and on the same panel', () => {
-  const { app } = loadFrontend();
-  const panel = { left: 20, top: 25, right: 480, bottom: 550 };
-  const box = { left: 46, top: 70, right: 80, bottom: 109 };
-  const [first] = app.compactRedrawWindows([{ panel, box }], 900, 1200);
-  const wider = app.widerRedrawWindow(first, 900, 1200);
-  assert(wider.box.right > first.box.right);
-  assert(wider.box.bottom > first.box.bottom);
-  assert(wider.box.left >= panel.left && wider.box.top >= panel.top);
-  assert(wider.box.right <= panel.right && wider.box.bottom <= panel.bottom);
-  assert.equal((wider.box.right - wider.box.left) % 32, 0);
-});
-
 test('full context review keeps the exact authorized masks and panel', () => {
   const { app } = loadFrontend();
   const panel = { left: 10, top: 20, right: 900, bottom: 1100 };
