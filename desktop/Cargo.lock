@@ -1163,7 +1163,7 @@ dependencies = [
 
 [[package]]
 name = "lilyzono-desktop"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "lilyzono-engine",
  "serde_json",
