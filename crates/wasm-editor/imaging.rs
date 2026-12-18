@@ -1072,3 +1072,108 @@ pub extern "C" fn trim_mask(
 pub extern "C" fn trim_bounds_ptr() -> *const f64 {
     TRIM_BOUNDS.with_borrow(|b| b.as_ptr())
 }
+
+thread_local! {
+    static NUMBERS: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Room for `len` numbers read by the call that follows.
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_numbers(len: usize) -> *mut f64 {
+    NUMBERS.with_borrow_mut(|n| {
+        n.clear();
+        n.resize(len, 0.0);
+        n.as_mut_ptr()
+    })
+}
+
+/// Page bounds of the pixels with any alpha in the `prepare_image_mask`
+/// buffer, which sits at `left`, `top`; written to `mask_boxes_ptr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_ink_bounds(width: usize, height: usize, left: f64, top: f64) -> bool {
+    let bounds = TILE.with_borrow(|tile| {
+        tile_sized(tile, width, height, false)
+            .then(|| lilyzono_pipeline::cleanup::regions::ink_bounds(&tile.mask, width, height))
+            .flatten()
+    });
+    bounds.is_some_and(|[x0, y0, x1, y1]| {
+        put_boxes(&[lilyzono_pipeline::cleanup::windows::Rect::new(
+            left + x0 as f64,
+            top + y0 as f64,
+            left + x1 as f64,
+            top + y1 as f64,
+        )]) == 1
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_selection(width: usize, height: usize) -> *const u8 {
+    replace_mask(width, height, false, |t| {
+        lilyzono_pipeline::cleanup::regions::selection(&t.mask)
+    })
+}
+
+/// Screentone probes over the mask: the prepared boxes are `pieces` LaMa
+/// pieces followed by the artwork regions. Writes five numbers per probe
+/// (piece index, box) to `numbers_ptr` and returns how many.
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_tone_probes(width: usize, height: usize, pieces: usize) -> usize {
+    use lilyzono_pipeline::cleanup::windows::Rect;
+    let boxes: Vec<Rect> = MASK_BOXES.with_borrow(|b| {
+        b.chunks_exact(4)
+            .map(|v| Rect::new(v[0], v[1], v[2], v[3]))
+            .collect()
+    });
+    let split = pieces.min(boxes.len());
+    let probes = TILE.with_borrow(|tile| {
+        if tile_sized(tile, width, height, false) {
+            lilyzono_pipeline::cleanup::regions::tone_probes(
+                &tile.mask,
+                width,
+                &boxes[..split],
+                &boxes[split..],
+            )
+        } else {
+            Vec::new()
+        }
+    });
+    NUMBERS.with_borrow_mut(|n| {
+        n.clear();
+        n.extend(
+            probes
+                .iter()
+                .flat_map(|(i, r)| [*i as f64, r.left, r.top, r.right, r.bottom]),
+        );
+    });
+    probes.len()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn numbers_ptr() -> *const f64 {
+    NUMBERS.with_borrow(|n| n.as_ptr())
+}
+
+/// Trims free-text box `index` against the other detected boxes, prepared
+/// with `prepare_numbers` as five numbers each (box, rejected). Writes the
+/// trimmed box to `mask_boxes_ptr`; false when nothing is left.
+#[unsafe(no_mangle)]
+pub extern "C" fn trim_free_text(
+    index: usize,
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+) -> bool {
+    use lilyzono_pipeline::cleanup::windows::Rect;
+    let others: Vec<(Rect, bool)> = NUMBERS.with_borrow(|n| {
+        n.chunks_exact(5)
+            .map(|v| (Rect::new(v[0], v[1], v[2], v[3]), v[4] != 0.0))
+            .collect()
+    });
+    lilyzono_pipeline::cleanup::regions::trim_free_text(
+        Rect::new(left, top, right, bottom),
+        &others,
+        index,
+    )
+    .is_some_and(|tight| put_boxes(&[tight]) == 1)
+}

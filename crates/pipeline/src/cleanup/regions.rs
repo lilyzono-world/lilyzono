@@ -176,6 +176,109 @@ pub fn feather(rgba: &[u8], width: usize, height: usize, radius: f64) -> Vec<u8>
     out
 }
 
+/// Bounds `[x0, y0, x1, y1)` of pixels with any alpha.
+pub fn ink_bounds(mask: &[u8], width: usize, height: usize) -> Option<[usize; 4]> {
+    let (mut x0, mut y0, mut x1, mut y1) = (width, height, 0, 0);
+    let mut any = false;
+    for y in 0..height {
+        for x in 0..width {
+            if mask[(y * width + x) * 4 + 3] == 0 {
+                continue;
+            }
+            any = true;
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x + 1);
+            y1 = y1.max(y + 1);
+        }
+    }
+    any.then_some([x0, y0, x1, y1])
+}
+
+/// The mask shown to the user: pixels with alpha 16 or more become opaque
+/// red (239, 68, 68), the rest transparent.
+pub fn selection(mask: &[u8]) -> Vec<u8> {
+    mask.as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|px| {
+            if px[3] >= 16 {
+                [239, 68, 68, 255]
+            } else {
+                [0; 4]
+            }
+        })
+        .collect()
+}
+
+/// Squares of 48 px inside large LaMa pieces that overlap drawn artwork,
+/// where at least 16 mask pixels (alpha 128 or more) fall, for restoring
+/// screentone locally; at most 48, row by row in each piece, each with the
+/// index of its piece. A piece counts as large from 144 px on its longer side.
+pub fn tone_probes(
+    mask: &[u8],
+    width: usize,
+    pieces: &[Rect],
+    artwork: &[Rect],
+) -> Vec<(usize, Rect)> {
+    const STEP: f64 = 48.0;
+    let mut probes = Vec::new();
+    for (index, &piece) in pieces.iter().enumerate() {
+        if (piece.right - piece.left).max(piece.bottom - piece.top) < 144.0
+            || !artwork.iter().any(|&a| a.overlaps(piece, 0.0))
+        {
+            continue;
+        }
+        let mut top = piece.top;
+        while top < piece.bottom {
+            let mut left = piece.left;
+            while left < piece.right {
+                let right = piece.right.min(left + STEP);
+                let bottom = piece.bottom.min(top + STEP);
+                let mut covered = 0;
+                for y in top as usize..bottom as usize {
+                    for x in left as usize..right as usize {
+                        if mask[(y * width + x) * 4 + 3] >= 128 {
+                            covered += 1;
+                        }
+                    }
+                }
+                if covered >= 16 {
+                    if probes.len() == 48 {
+                        return probes;
+                    }
+                    probes.push((index, Rect::new(left, top, right, bottom)));
+                }
+                left += STEP;
+            }
+            top += STEP;
+        }
+    }
+    probes
+}
+
+/// A free-text box with the parts that other kept text boxes cover above
+/// or below it cut off (when more than 12 px of it stays). `others` are the
+/// detected boxes with whether each was rejected; `index` is this box's.
+/// None when nothing is left.
+pub fn trim_free_text(mut tight: Rect, others: &[(Rect, bool)], index: usize) -> Option<Rect> {
+    for (j, &(other, rejected)) in others.iter().enumerate() {
+        if j == index || rejected || !tight.overlaps(other, 0.0) {
+            continue;
+        }
+        if other.top <= tight.top && other.bottom < tight.bottom - 12.0 && other.bottom > tight.top
+        {
+            tight.top = other.bottom + 1.0;
+        } else if other.bottom >= tight.bottom
+            && other.top > tight.top + 12.0
+            && other.top < tight.bottom
+        {
+            tight.bottom = other.top - 1.0;
+        }
+    }
+    (tight.right > tight.left && tight.bottom > tight.top).then_some(tight)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,6 +346,21 @@ mod tests {
         let tiles = split_oversized(&[Rect::new(30.0, 8.0, 1050.0, 530.0)], 420.0, 48.0);
         assert_eq!(tiles.len(), 6);
         assert_eq!(tiles[0].right - tiles[1].left, 48.0);
+    }
+
+    #[test]
+    fn free_text_gives_way_to_boxes_above_and_below() {
+        let tight = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let others = [
+            (tight, false),
+            (Rect::new(10.0, -10.0, 50.0, 30.0), false),
+            (Rect::new(10.0, 70.0, 50.0, 140.0), false),
+            (Rect::new(10.0, 40.0, 50.0, 60.0), true),
+        ];
+        assert_eq!(
+            trim_free_text(tight, &others, 0),
+            Some(Rect::new(0.0, 31.0, 100.0, 69.0))
+        );
     }
 
     #[test]

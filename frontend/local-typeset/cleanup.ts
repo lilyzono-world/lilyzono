@@ -56,8 +56,12 @@ import {
   featherMaskAlpha,
   guardMaskAgainstBorders,
   isSmoothBoundaryForTelea,
+  maskInkBounds,
+  screentoneProbes,
+  selectionMask,
   splitOversizedMaskBoxes,
   teleaInpaintRegion,
+  trimFreeText,
 } from './mask-ops.js';
 import { completeWhiteEffectTail } from './scene-strokes.js';
 import { traceMask } from './cleanup-mask.js';
@@ -126,20 +130,7 @@ function inkBounds({ box, drawMask }: { box: PixelBox; drawMask: DrawMask }): Pi
   const mask = requireOffscreen2d(new OffscreenCanvas(width, height), { willReadFrequently: true });
   mask.translate(-left, -top);
   drawMask(mask);
-  const { data } = mask.getImageData(0, 0, width, height);
-  let x0 = width, y0 = height, x1 = -1, y1 = -1;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      if (!data[(y * width + x) * 4 + 3]) continue;
-      x0 = Math.min(x0, x);
-      y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x);
-      y1 = Math.max(y1, y);
-    }
-  }
-  return x1 < 0
-    ? null
-    : asPixelBox({ left: left + x0, top: top + y0, right: left + x1 + 1, bottom: top + y1 + 1 });
+  return maskInkBounds(mask.getImageData(0, 0, width, height).data, width, height, left, top);
 }
 
 async function fillSeparateInk(
@@ -600,19 +591,7 @@ export async function detectMask(
     const dilated = adaptive
       ? computeAdaptiveMaskDilation(context.getImageData(0, 0, canvas.width, canvas.height).data, latest.data, canvas.width, canvas.height, dilationPx, 3)
       : dilateAlphaBuffer(latest.data, canvas.width, canvas.height, dilationPx);
-    for (let i = 0; i < dilated.length; i += 4) {
-      if (dilated[i + 3] >= 16) {
-        imgData.data[i] = 239;
-        imgData.data[i + 1] = 68;
-        imgData.data[i + 2] = 68;
-        imgData.data[i + 3] = 255;
-      } else {
-        imgData.data[i] = 0;
-        imgData.data[i + 1] = 0;
-        imgData.data[i + 2] = 0;
-        imgData.data[i + 3] = 0;
-      }
-    }
+    imgData.data.set(selectionMask(dilated, canvas.width, canvas.height));
     maskCtx.putImageData(imgData, 0, 0);
     return { mask: await maskCanvas.convertToBlob({ type: 'image/png' }) };
   } finally {
@@ -847,26 +826,10 @@ export async function inpaintMask(
     // A large block can span both regular tone and drawn edges. The whole
     // region rejects the lattice fit in that case, but smaller neighborhoods
     // with enough visible tone can still restore their original pattern.
-    const step = 48;
-    let probes = 0;
     const drawAll: DrawMask = target => target.drawImage(maskCanvas, 0, 0);
-    for (const piece of lamaPieces) {
-      const b = piece.box;
-      if (Math.max(b.right - b.left, b.bottom - b.top) < 144 || !artworkRegions.some(region => overlaps(region, b))) continue;
-      for (let top = b.top; top < b.bottom; top += step) {
-        for (let left = b.left; left < b.right; left += step) {
-          const right = Math.min(b.right, left + step), bottom = Math.min(b.bottom, top + step);
-          let covered = 0;
-          for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
-            if (maskPixels[(y * width + x) * 4 + 3] >= 128) covered++;
-          }
-          if (covered < 16) continue;
-          if (++probes > 48) return;
-          const box = asPixelBox({ left, top, right, bottom });
-          const paint = await screentoneFill(workCtx, box, drawAll);
-          if (paint) maskedPatch(box, piece.drawMask, paint)(layerCtx);
-        }
-      }
+    for (const { piece, box } of screentoneProbes(maskPixels, width, height, lamaPieces.map(({ box }) => box), artworkRegions)) {
+      const paint = await screentoneFill(workCtx, box, drawAll);
+      if (paint) maskedPatch(box, lamaPieces[piece].drawMask, paint)(layerCtx);
     }
   };
   const renderMask = async (): Promise<void> => {
@@ -1513,18 +1476,9 @@ export async function cleanPage(
       continue;
     }
     if (entry.kind === 'free_text' && !entry.polygon && index < detectedCount) {
-      let tight = pixelBox(entry.source, canvas.width, canvas.height);
-      for (let j = 0; j < detectedCount; j++) {
-        if (j === index || rejected.has(j)) continue;
-        const other = groups[j].source;
-        if (!overlaps(tight, other)) continue;
-        if (other.top <= tight.top && other.bottom < tight.bottom - 12 && other.bottom > tight.top) {
-          tight = asPixelBox({ ...tight, top: other.bottom + 1 });
-        } else if (other.bottom >= tight.bottom && other.top > tight.top + 12 && other.top < tight.bottom) {
-          tight = asPixelBox({ ...tight, bottom: other.top - 1 });
-        }
-      }
-      if (tight.right > tight.left && tight.bottom > tight.top) {
+      const others = groups.slice(0, detectedCount).map(({ source }, j) => ({ source, rejected: rejected.has(j) }));
+      const tight = trimFreeText(pixelBox(entry.source, canvas.width, canvas.height), others, index);
+      if (tight) {
         const plain = await plainFreeText(index, tight);
         if (plain) {
           applyPaper(index, tight, rectangularMask(tight), plain);

@@ -86,6 +86,12 @@ export interface EditorCoreExports {
   split_mask_boxes(maxSpan: number, overlap: number): number;
   mask_boxes_ptr(): WasmPtr;
   mask_feather(width: number, height: number, radius: number): WasmPtr;
+  prepare_numbers(len: number): WasmPtr;
+  numbers_ptr(): WasmPtr;
+  mask_ink_bounds(width: number, height: number, left: number, top: number): WasmBool;
+  mask_selection(width: number, height: number): WasmPtr;
+  mask_tone_probes(width: number, height: number, pieces: number): number;
+  trim_free_text(index: number, left: number, top: number, right: number, bottom: number): WasmBool;
   glyph_output(): WasmPtr;
   prepare_glyph_mask(width: number, height: number): WasmPtr;
   prepare_glyph_boxes(count: number): WasmPtr;

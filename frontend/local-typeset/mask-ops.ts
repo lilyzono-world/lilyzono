@@ -151,3 +151,50 @@ export function featherMaskAlpha(
   load(core, null, mask);
   return result(core, core.mask_feather(width, height, radius), mask.length);
 }
+
+/** Page bounds of the pixels with any alpha in `mask`, which sits at `left`, `top`. */
+export function maskInkBounds(mask: Uint8ClampedArray, width: number, height: number, left: number, top: number): PixelBox | null {
+  const core = requireEditorCore();
+  load(core, null, mask);
+  return core.mask_ink_bounds(width, height, left, top) ? maskBoxes(core, 1)[0] : null;
+}
+
+/** The selection shown to the user: alpha 16 and up becomes opaque red, the rest clear. */
+export function selectionMask(mask: Uint8ClampedArray, width: number, height: number): Uint8ClampedArray<ArrayBuffer> {
+  const core = requireEditorCore();
+  load(core, null, mask);
+  return result(core, core.mask_selection(width, height), mask.length);
+}
+
+/** 48 px squares inside large LaMa pieces over artwork where local screentone can be restored, with their piece's index. */
+export function screentoneProbes(
+  mask: Uint8ClampedArray,
+  width: number,
+  height: number,
+  pieces: ReadonlyArray<PixelBox>,
+  artwork: ReadonlyArray<PixelBox>,
+): Array<{ piece: number; box: PixelBox }> {
+  const core = requireEditorCore();
+  load(core, null, mask);
+  const boxes = [...pieces, ...artwork];
+  const input = wasmF64(core, core.prepare_mask_boxes(boxes.length), boxes.length * 4);
+  boxes.forEach((box, i) => input.set([box.left, box.top, box.right, box.bottom], i * 4));
+  const count = core.mask_tone_probes(width, height, pieces.length);
+  const values = wasmF64(core, core.numbers_ptr(), count * 5);
+  return Array.from({ length: count }, (_, i) => ({
+    piece: values[i * 5],
+    box: asPixelBox({ left: values[i * 5 + 1], top: values[i * 5 + 2], right: values[i * 5 + 3], bottom: values[i * 5 + 4] }),
+  }));
+}
+
+/** A free-text box with what other kept boxes cover above or below it cut off; null when nothing is left. */
+export function trimFreeText(
+  box: PixelBox,
+  others: ReadonlyArray<{ source: PixelBox; rejected: boolean }>,
+  index: number,
+): PixelBox | null {
+  const core = requireEditorCore();
+  const values = others.flatMap(({ source, rejected }) => [source.left, source.top, source.right, source.bottom, rejected ? 1 : 0]);
+  wasmF64(core, core.prepare_numbers(values.length), values.length).set(values);
+  return core.trim_free_text(index, box.left, box.top, box.right, box.bottom) ? maskBoxes(core, 1)[0] : null;
+}
