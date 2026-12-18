@@ -1,5 +1,8 @@
 import { t, tf } from './i18n.js';
-import { engineCuda, engineInstallCuda, type EngineCuda } from './translation/native-engine.js';
+import {
+  ENGINE_ORIGIN, engineInstallCuda, engineInstallOpenVino, engineStatus,
+  type EnginePack, type EngineStatus,
+} from './translation/native-engine.js';
 import { maybeById } from './types/dom.js';
 
 /**
@@ -17,7 +20,7 @@ export function setupAppShell(): void {
   setupScopeSwitch();
   labelToolShortcuts();
   mirrorDocumentTitle();
-  void setupCudaPack();
+  void setupEnginePacks();
 }
 
 /** The app window shows the open chapter and page, e.g. "Chuyến tàu cuối / Trang 03". */
@@ -79,20 +82,91 @@ function labelToolShortcuts(): void {
   }
 }
 
-/**
- * Offers the optional CUDA pack in the cleanup settings, only when the app's
- * engine reports an NVIDIA driver. The app downloads it; Studio only starts
- * the download and shows progress.
- */
-async function setupCudaPack(): Promise<void> {
-  const settings = maybeById('workspace-settings');
-  if (!settings || maybeById('app-cuda-pack')) return;
-  let cuda = await engineCuda().catch(() => undefined);
-  if (!cuda?.driver) return;
+interface PackCopy {
+  id: string;
+  key: string;
+  offer: [string, string];
+  download: [string, string];
+  retry: [string, string];
+  progress: [string, string];
+  active: [string, string];
+  failed: [string, string];
+}
 
+const CUDA_COPY: PackCopy = {
+  id: 'app-cuda-pack',
+  key: 'appShell.cuda',
+  offer: ['Offer', 'Tải gói CUDA cho card NVIDIA (khoảng 1,5 GB). Nhận diện chữ nhanh hơn khoảng 40%.'],
+  download: ['Download', 'Tải gói CUDA'],
+  retry: ['Retry', 'Tải lại gói CUDA'],
+  progress: ['Progress', 'Đang tải gói CUDA: {percent}%'],
+  active: ['Active', 'Đang dùng CUDA trên card NVIDIA.'],
+  failed: ['Failed', 'Không tải hoặc chạy được CUDA. App vẫn dùng DirectML.'],
+};
+
+const OPENVINO_COPY: PackCopy = {
+  id: 'app-openvino-pack',
+  key: 'appShell.openvino',
+  offer: ['Offer', 'Tải gói tăng tốc CPU (khoảng 80 MB). Nhận diện chữ nhanh hơn khi máy không có card đồ hoạ rời.'],
+  download: ['Download', 'Tải gói tăng tốc CPU'],
+  retry: ['Retry', 'Tải lại gói tăng tốc CPU'],
+  progress: ['Progress', 'Đang tải gói tăng tốc CPU: {percent}%'],
+  active: ['Active', 'Đang dùng gói tăng tốc CPU.'],
+  failed: ['Failed', 'Không tải hoặc chạy được gói tăng tốc CPU. App vẫn chạy bình thường trên CPU.'],
+};
+
+/**
+ * Offers the engine's optional packs in the cleanup settings: CUDA when the
+ * engine finds an NVIDIA driver, the CPU (OpenVINO) pack when no GPU provider
+ * works. The app downloads them; Studio only starts the download and shows
+ * progress.
+ */
+async function setupEnginePacks(): Promise<void> {
+  const settings = maybeById('workspace-settings');
+  if (!settings || maybeById('app-engine-packs')) return;
+  const status = await settledEngineStatus();
+  if (!status) return;
+  const cuda = status.cuda ?? undefined;
+  const openvino = status.openvino ?? undefined;
+  const wrap = document.createElement('div');
+  wrap.id = 'app-engine-packs';
+  if (cuda?.driver) wrap.append(packControl(CUDA_COPY, cuda, async () => (await engineStatusFresh())?.cuda ?? undefined, engineInstallCuda));
+  if (openvino && (status.highres === 'cpu' || openvino.state !== 'absent')) {
+    wrap.append(packControl(OPENVINO_COPY, openvino, async () => (await engineStatusFresh())?.openvino ?? undefined, engineInstallOpenVino));
+  }
+  if (!wrap.childElementCount) return;
+  const help = settings.querySelector('.field-help');
+  if (help) help.after(wrap);
+  else settings.append(wrap);
+}
+
+/** The engine's status once it has picked its providers (models loaded or failed). */
+async function settledEngineStatus(): Promise<EngineStatus | undefined> {
+  for (let tries = 0; tries < 120; tries++) {
+    const status = await engineStatus().catch(() => undefined);
+    if (!status) return undefined;
+    if (status.state.phase === 'ready' || status.state.phase === 'failed') return status;
+    await new Promise(resolve => window.setTimeout(resolve, 3000));
+  }
+  return undefined;
+}
+
+async function engineStatusFresh(): Promise<EngineStatus | undefined> {
+  const response = await fetch(`${ENGINE_ORIGIN}/status`, { cache: 'no-store', signal: AbortSignal.timeout(3000) }).catch(() => undefined);
+  return response?.ok ? response.json() as Promise<EngineStatus> : undefined;
+}
+
+function packControl(
+  copy: PackCopy,
+  initial: EnginePack,
+  refresh: () => Promise<EnginePack | undefined>,
+  install: () => Promise<EnginePack>,
+): HTMLElement {
+  let pack = initial;
+  const say = ([suffix, vi]: [string, string]): string => t(copy.key + suffix, vi);
   const box = document.createElement('div');
-  box.id = 'app-cuda-pack';
-  box.className = 'app-cuda-pack';
+  box.id = copy.id;
+  box.className = 'app-engine-pack';
   const text = document.createElement('p');
   text.className = 'field-help';
   text.setAttribute('role', 'status');
@@ -102,58 +176,48 @@ async function setupCudaPack(): Promise<void> {
   button.type = 'button';
   button.className = 'btn btn-secondary btn-sm';
   box.append(text, bar, button);
-  const help = settings.querySelector('.field-help');
-  if (help) help.after(box);
-  else settings.append(box);
 
   let timer: number | undefined;
   const render = (): void => {
-    if (!cuda) return;
-    const state = cuda.state;
-    const fraction = cuda.total ? Math.min(1, (cuda.done ?? 0) / cuda.total) : 0;
+    const state = pack.state;
+    const fraction = pack.total ? Math.min(1, (pack.done ?? 0) / pack.total) : 0;
     box.dataset.state = state;
     bar.hidden = state !== 'downloading';
     bar.value = fraction;
     button.hidden = state !== 'absent' && state !== 'failed';
     button.disabled = false;
-    button.textContent = state === 'failed'
-      ? t('appShell.cudaRetry', 'Tải lại gói CUDA')
-      : t('appShell.cudaDownload', 'Tải gói CUDA');
-    text.title = state === 'failed' ? cuda.error ?? '' : '';
+    button.textContent = say(state === 'failed' ? copy.retry : copy.download);
+    text.title = state === 'failed' ? pack.error ?? '' : '';
     text.textContent = state === 'downloading'
-      ? tf('appShell.cudaProgress', 'Đang tải gói CUDA: {percent}%', { percent: Math.floor(fraction * 100) })
+      ? tf(copy.key + copy.progress[0], copy.progress[1], { percent: Math.floor(fraction * 100) })
       : state === 'restart'
-        ? t('appShell.cudaRestart', 'Đã tải xong. Khởi động lại app để dùng CUDA.')
-        : state === 'active'
-          ? t('appShell.cudaActive', 'Đang dùng CUDA trên card NVIDIA.')
-          : state === 'failed'
-            ? t('appShell.cudaFailed', 'Không tải hoặc chạy được CUDA. App vẫn dùng DirectML.')
-            : t('appShell.cudaOffer', 'Tải gói CUDA cho card NVIDIA (khoảng 1,5 GB). Nhận diện chữ nhanh hơn khoảng 40%.');
+        ? t('appShell.packRestart', 'Đã tải xong. Khởi động lại app để dùng.')
+        : say(state === 'active' ? copy.active : state === 'failed' ? copy.failed : copy.offer);
   };
   const poll = (): void => {
     window.clearTimeout(timer);
-    if (cuda?.state !== 'downloading') return;
+    if (pack.state !== 'downloading') return;
     timer = window.setTimeout(async () => {
-      const next = await engineCuda().catch(() => undefined);
-      if (next) cuda = next;
+      const next = await refresh().catch(() => undefined);
+      if (next) pack = next;
       render();
       poll();
     }, 1000);
   };
-  const update = (next: EngineCuda | undefined): void => {
-    if (next) cuda = next;
+  const update = (next: EnginePack | undefined): void => {
+    if (next) pack = next;
     render();
     poll();
   };
-
   button.addEventListener('click', async () => {
     button.disabled = true;
     try {
-      update(await engineInstallCuda());
+      update(await install());
     } catch (error) {
-      update(cuda && { ...cuda, state: 'failed', error: error instanceof Error ? error.message : String(error) });
+      update({ ...pack, state: 'failed', error: error instanceof Error ? error.message : String(error) });
     }
   });
   window.addEventListener('lilyzono:langchange', render);
-  update(cuda);
+  update(pack);
+  return box;
 }
