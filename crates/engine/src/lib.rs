@@ -30,7 +30,7 @@ mod lama_shape;
 use ort::{
     environment::Environment,
     ep,
-    session::{Session, builder::GraphOptimizationLevel},
+    session::{RunOptions, Session, builder::GraphOptimizationLevel},
     value::TensorRef,
 };
 use serde_json::{Value, json};
@@ -85,6 +85,25 @@ pub enum Phase {
 struct Model {
     session: Session,
     provider: &'static str,
+    options: RunOptions,
+}
+
+impl Model {
+    fn new(session: Session, provider: &'static str) -> Result<Model, String> {
+        let mut options = RunOptions::new().map_err(|e| e.to_string())?;
+        if provider == "cuda" {
+            // Without this the CUDA arena keeps every page's peak and an 8 GB
+            // card runs out by the second page (about 100 s instead of 2.4 s).
+            options
+                .set("memory.enable_memory_arena_shrinkage", "gpu:0")
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(Model {
+            session,
+            provider,
+            options,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -242,10 +261,13 @@ impl Engine {
         }
         let engine = Arc::clone(self);
         thread::spawn(move || {
-            let result = (|| {
-                engine.with_model(Kind::HighRes, Device::Gpu, |_| Ok(()))?;
-                engine.with_model(Kind::Lama, Device::Gpu, |_| Ok(()))
-            })();
+            // HighRes decides readiness. LaMa on the GPU is optional: when no
+            // provider takes it, /status reports "lama": null and Studio keeps
+            // LaMa on WebGPU.
+            let result = engine.with_model(Kind::HighRes, Device::Gpu, |_| Ok(()));
+            if result.is_ok() {
+                let _ = engine.with_model(Kind::Lama, Device::Gpu, |_| Ok(()));
+            }
             engine.set_phase(match result {
                 Ok(()) => Phase::Ready,
                 Err(error) => Phase::Failed(error),
@@ -272,44 +294,50 @@ impl Engine {
                 .map_err(|e| e.to_string())
         };
         if device == Device::Gpu {
+            // Measured on an RTX 4060: TF32 changes HighRes boxes (IoU 0.4-0.7
+            // against CPU), so it stays off. fp16 models are worse still.
             let cuda = base()?.with_execution_providers([ep::CUDA::default()
                 .with_conv_algorithm_search(ep::cuda::ConvAlgorithmSearch::Heuristic)
+                .with_tf32(false)
+                .with_arena_extend_strategy(ep::ArenaExtendStrategy::SameAsRequested)
                 .build()
                 .error_on_failure()]);
             if let Ok(mut builder) = cuda
                 && let Ok(session) = builder.commit_from_memory(&bytes)
             {
-                return Ok(Model {
-                    session,
-                    provider: "cuda",
-                });
+                return Model::new(session, "cuda");
             }
-            let dml = base()?
-                .with_memory_pattern(false)
-                .map_err(|e| e.to_string())?
-                .with_execution_providers([ep::DirectML::default()
-                    .with_performance_preference(
-                        ep::directml::PerformancePreference::HighPerformance,
-                    )
-                    .with_device_filter(ep::directml::DeviceFilter::Gpu)
-                    .build()
-                    .error_on_failure()]);
-            if let Ok(mut builder) = dml
-                && let Ok(session) = builder.commit_from_memory(&bytes)
-            {
-                return Ok(Model {
-                    session,
-                    provider: "directml",
-                });
+            // DirectML runs HighRes only with graph fusion off (it reports
+            // E_OUTOFMEMORY otherwise). LaMa's 5-D MatMuls fail on DirectML,
+            // so without CUDA Studio keeps LaMa on WebGPU.
+            if matches!(kind, Kind::HighRes) {
+                let dml = base()?
+                    .with_memory_pattern(false)
+                    .map_err(|e| e.to_string())?
+                    .with_config_entry("ep.dml.disable_graph_fusion", "1")
+                    .map_err(|e| e.to_string())?
+                    .with_execution_providers([ep::DirectML::default()
+                        .with_performance_preference(
+                            ep::directml::PerformancePreference::HighPerformance,
+                        )
+                        .with_device_filter(ep::directml::DeviceFilter::Gpu)
+                        .build()
+                        .error_on_failure()]);
+                if let Ok(mut builder) = dml
+                    && let Ok(session) = builder.commit_from_memory(&bytes)
+                {
+                    return Model::new(session, "directml");
+                }
             }
+            if matches!(kind, Kind::Lama) {
+                return Err("No GPU provider for LaMa".into());
+            }
+            // HighRes on all CPU cores still beats the browser's WASM path.
         }
         let session = base()?
             .commit_from_memory(&bytes)
             .map_err(|e| e.to_string())?;
-        Ok(Model {
-            session,
-            provider: "cpu",
-        })
+        Model::new(session, "cpu")
     }
 
     fn with_model<R>(
@@ -368,7 +396,7 @@ impl Engine {
                     .map_err(|e| e.to_string())?;
             let outputs = model
                 .session
-                .run(ort::inputs!["input" => tensor])
+                .run_with_options(ort::inputs!["input" => tensor], &model.options)
                 .map_err(|e| e.to_string())?;
             let take = |name: &str, len: usize| -> Result<Vec<f32>, String> {
                 let (_, data) = outputs[name]
@@ -448,7 +476,10 @@ impl Engine {
                 .map_err(|e| e.to_string())?;
             let outputs = model
                 .session
-                .run(ort::inputs!["image" => image, "mask" => mask])
+                .run_with_options(
+                    ort::inputs!["image" => image, "mask" => mask],
+                    &model.options,
+                )
                 .map_err(|e| e.to_string())?;
             let (_, data) = outputs["output"]
                 .try_extract_tensor::<f32>()

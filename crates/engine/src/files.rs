@@ -18,15 +18,15 @@ pub struct Pinned {
 pub const HIGHRES: Pinned = Pinned {
     name: "koharu-layout-highres.onnx",
     url: "https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/resolve/a5818861f184f496c2e45063c9542ffb7abccd37/model.onnx",
-    sha256: "",
-    bytes: 0,
+    sha256: "b2f8807dfd00adc82233f4456e79a32fdc32d658ddb2a7a0182c523c638e52ea",
+    bytes: 174_648_069,
 };
 
 pub const LAMA: Pinned = Pinned {
     name: "lama-manga.onnx",
     url: "https://huggingface.co/mayocream/lama-manga-onnx/resolve/b55497aadbfcb9740e1ed16f008268d71b4f3f79/lama-manga.onnx",
-    sha256: "",
-    bytes: 0,
+    sha256: "4512adab295ee5a5e02ccd1bdf8d45dccbac88309d9cff1532ffd5de876f02a4",
+    bytes: 207_482_644,
 };
 
 pub fn digest(mut reader: impl Read) -> io::Result<String> {
@@ -93,6 +93,14 @@ pub fn ensure(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shipped_models_are_pinned() {
+        for file in [HIGHRES, LAMA] {
+            assert_eq!(file.sha256.len(), 64);
+            assert!(file.bytes > 100_000_000);
+        }
+    }
 
     #[test]
     fn digest_is_lowercase_hex_sha256() {
