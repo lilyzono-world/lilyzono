@@ -10,6 +10,7 @@
 
 pub mod alpha;
 pub mod borders;
+pub mod boundaries;
 pub mod glyphs;
 pub mod regions;
 pub mod review;

@@ -240,6 +240,7 @@ pub extern "C" fn shaped_lines(width: f64, gap: f64, diamond: bool) -> usize {
 }
 
 mod balloon;
+mod cleanup_boundaries;
 mod cleanup_ops;
 mod cleanup_panel;
 mod cleanup_review;

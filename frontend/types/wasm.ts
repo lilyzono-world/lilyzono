@@ -247,6 +247,51 @@ export interface EditorCoreExports {
   prepare_review_counts(len: number): WasmPtr;
   review_select_residuals(): number;
   review_output(): WasmPtr;
+  prepare_boundaries_input(len: number): WasmPtr;
+  boundaries_output(): WasmPtr;
+  cleanup_mask_bounds(pointCount: number): WasmBool;
+  cleanup_box_contains(
+    al: number,
+    at: number,
+    ar: number,
+    ab: number,
+    bl: number,
+    bt: number,
+    br: number,
+    bb: number,
+  ): WasmBool;
+  cleanup_panel_probe_size(width: number, height: number): WasmPtr;
+  cleanup_detect_panel(
+    probeW: number,
+    probeH: number,
+    pageW: number,
+    pageH: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ): WasmBool;
+  cleanup_balloon_patch(
+    sl: number,
+    st: number,
+    sr: number,
+    sb: number,
+    bl: number,
+    bt: number,
+    br: number,
+    bb: number,
+    pageW: number,
+    pageH: number,
+  ): WasmBool;
+  cleanup_group_clip_plan(
+    groupCount: number,
+    index: number,
+    boxL: number,
+    boxT: number,
+    boxR: number,
+    boxB: number,
+    hasInterior: boolean | number,
+  ): number;
 
   // Detection, glyphs, layout & OCR
   effect_is_line(

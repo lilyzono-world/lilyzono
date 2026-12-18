@@ -13,6 +13,7 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
   };
   const modules={
     './geometry.js':{pixelBox:(box,w,h)=>({left:box.left*w,top:box.top*h,right:box.right*w,bottom:box.bottom*h})},
+    './wasm.js':{editorCore:async()=>({})},
     '../translation/japanese-page.js':{cleanJapanesePage:cleanup,detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
       stageCalls.push({stage,input});
       return input.entries.filter(e=>input.ids.includes(e.id)).map(e=>({id:e.id,geometry:JSON.stringify([e.source,e.balloon,e.panel,e.polygon,e.kind]),mask:{box:bounds,blob:new Blob()},...(stage==='inpaint'?{cleanup:{box:bounds,blob:new Blob()}}:{}),status:stage==='inpaint'?'cleaned':'detected'}));

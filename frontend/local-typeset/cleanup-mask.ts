@@ -1,25 +1,29 @@
 import { asNormalizedBox, type NormalizedBox, type Point } from '../types/domain.js';
+import { wasmF64 } from '../types/wasm.js';
+import { requireEditorCore } from './wasm.js';
 
 export const MAX_MASK_POINTS = 4096;
 
 export function maskBounds(points: unknown): NormalizedBox | null {
   if (!Array.isArray(points) || points.length < 3 || points.length > MAX_MASK_POINTS) return null;
-  let left = 1, top = 1, right = 0, bottom = 0;
-  for (const point of points) {
+  const core = requireEditorCore();
+  const buf = wasmF64(core, core.prepare_boundaries_input(points.length * 2), points.length * 2);
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
     if (
       !Array.isArray(point) ||
       point.length !== 2 ||
-      !point.every((value): value is number => Number.isFinite(value) && value >= 0 && value <= 1)
+      typeof point[0] !== 'number' ||
+      typeof point[1] !== 'number'
     ) {
       return null;
     }
-    const [x, y] = point as Point;
-    left = Math.min(left, x);
-    top = Math.min(top, y);
-    right = Math.max(right, x);
-    bottom = Math.max(bottom, y);
+    buf[i * 2] = point[0];
+    buf[i * 2 + 1] = point[1];
   }
-  return right > left && bottom > top ? asNormalizedBox({ left, top, right, bottom }) : null;
+  if (!core.cleanup_mask_bounds(points.length)) return null;
+  const [left, top, right, bottom] = wasmF64(core, core.boundaries_output(), 4);
+  return asNormalizedBox({ left, top, right, bottom });
 }
 
 export function traceMask(

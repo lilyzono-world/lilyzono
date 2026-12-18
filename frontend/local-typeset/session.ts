@@ -44,6 +44,7 @@ import { captureSeriesStyle, type SeriesStylePreset } from './quality-presets.js
 import { setupRoomEditor } from './room-editor.js';
 import { hasBlockGeometry, blockGeometry, commitScene, composeScene, emptyScene, identifyBlocks, replaceScene, sceneBlock, sceneRenderKey, travelScene, writableEntries } from './image-scene.js';
 import { cleanupLayoutDetector, defaultCleanupStrategy, LIGHT_CLEANUP } from './cleanup-version.js';
+import { editorCore } from './wasm.js';
 
 async function prepareImageScene(page: PageState, input: DialogueEntry[], progress: ProgressCallback, detect = true): Promise<DialogueEntry[]> {
   const entries = identifyBlocks(input.map(entry => entry.id ? entry : {
@@ -265,6 +266,7 @@ async function updatePage(
   reviewStartedAt?: number,
   liveTab = false,
 ): Promise<void> {
+  await editorCore();
   if (page.scene || page.cleanupStrategy === 'koharu' || page.cleanupStrategy === 'medium') {
     const keepEffects = page.sfxMode === 'keep' && page.cleanupMode !== 'typeset';
     if (keepEffects) entries = entries.filter(entry => entry.kind !== 'free_text' || entry.manual || entry.polygon);
@@ -1904,6 +1906,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       progress,
     ) {
       const gen = sessionGeneration;
+      await editorCore();
       const cached = cleanedPages.get(image);
       const known = cached?.entries;
       const result = provider ? await provider(image, progress, known) : draft;

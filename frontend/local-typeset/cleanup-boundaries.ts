@@ -1,41 +1,42 @@
 import { requireOffscreen2d } from '../types/dom.js';
 import {
   asPixelBox,
-  type BoxBoundsTuple,
   type CleanupGroup,
   type CleanupRegionInput,
   type DrawMask,
   type PixelBox,
 } from '../types/domain.js';
-import { wasmU32, wasmU8 } from '../types/wasm.js';
+import { wasmF64, wasmU8 } from '../types/wasm.js';
 import { pixelBox } from './geometry.js';
 import { uploadPixels } from './imaging.js';
-import { overlaps } from './redraw-windows.js';
-
-const contains = (a: PixelBox, b: PixelBox): boolean =>
-  a.left <= b.left && a.top <= b.top && a.right >= b.right && a.bottom >= b.bottom;
-
-const offset = (box: PixelBox, x: number, y: number): BoxBoundsTuple => [
-  box.left - x,
-  box.top - y,
-  box.right - x,
-  box.bottom - y,
-];
+import { editorCore, requireEditorCore } from './wasm.js';
 
 async function balloonInterior(
   context: OffscreenCanvasRenderingContext2D,
   source: PixelBox,
   balloon: PixelBox,
 ): Promise<{ mask: OffscreenCanvas; x: number; y: number } | null> {
-  const { left, top, right, bottom } = balloon;
-  const x = Math.max(0, Math.min(left, source.left) - 12);
-  const y = Math.max(0, Math.min(top, source.top) - 12);
-  const width = Math.min(context.canvas.width, Math.max(right, source.right) + 12) - x;
-  const height = Math.min(context.canvas.height, Math.max(bottom, source.bottom) + 12) - y;
-  if (width * height > 512 * 768) return null;
+  const ready = requireEditorCore();
+  if (
+    !ready.cleanup_balloon_patch(
+      source.left,
+      source.top,
+      source.right,
+      source.bottom,
+      balloon.left,
+      balloon.top,
+      balloon.right,
+      balloon.bottom,
+      context.canvas.width,
+      context.canvas.height,
+    )
+  ) {
+    return null;
+  }
+  const [x, y, width, height, sl, st, sr, sb] = wasmF64(ready, ready.boundaries_output(), 8).slice();
   const patch = context.getImageData(x, y, width, height);
   const core = await uploadPixels(patch.data);
-  const address = core.cleanup_balloon(width, height, ...offset(source, x, y));
+  const address = core.cleanup_balloon(width, height, sl, st, sr, sb);
   if (!address) return null;
   patch.data.set(wasmU8(core, address, patch.data.length));
   const mask = new OffscreenCanvas(width, height);
@@ -48,36 +49,25 @@ export async function detectRectangularPanels(
   sources: ReadonlyArray<PixelBox | null>,
 ): Promise<Array<PixelBox | null>> {
   const { width, height } = context.canvas;
+  const ready = await editorCore();
   // Use a bounded probe on very large scans. At ordinary manga resolutions
   // keep the original raster so even a one-pixel rule is visible.
-  const scale = Math.min(1, Math.sqrt(4_000_000 / (width * height)));
-  const w = Math.max(1, Math.round(width * scale));
-  const h = Math.max(1, Math.round(height * scale));
+  const [w, h, scaled] = wasmF64(ready, ready.cleanup_panel_probe_size(width, height), 3).slice();
   let probe = context;
-  if (scale < 1) {
+  if (scaled) {
     probe = requireOffscreen2d(new OffscreenCanvas(w, h), { willReadFrequently: true });
     probe.drawImage(context.canvas, 0, 0, w, h);
   }
   const core = await uploadPixels(probe.getImageData(0, 0, w, h).data);
   return sources.map(source => {
     if (!source) return null;
-    const { left, top, right, bottom } = source;
-    const address = core.cleanup_panel(
-      w,
-      h,
-      Math.floor((left * w) / width),
-      Math.floor((top * h) / height),
-      Math.ceil((right * w) / width),
-      Math.ceil((bottom * h) / height),
-    );
-    if (!address) return null;
-    const [l, t, r, b] = wasmU32(core, address, 4);
-    return asPixelBox({
-      left: Math.ceil((l * width) / w),
-      top: Math.ceil((t * height) / h),
-      right: Math.floor((r * width) / w),
-      bottom: Math.floor((b * height) / h),
-    });
+    if (
+      !core.cleanup_detect_panel(w, h, width, height, source.left, source.top, source.right, source.bottom)
+    ) {
+      return null;
+    }
+    const [left, top, right, bottom] = wasmF64(core, core.boundaries_output(), 4);
+    return asPixelBox({ left, top, right, bottom });
   });
 }
 
@@ -85,6 +75,7 @@ export async function cleanupBoundaries(
   context: OffscreenCanvasRenderingContext2D,
   entries: ReadonlyArray<CleanupRegionInput>,
 ): Promise<CleanupGroup[]> {
+  const core = await editorCore();
   const { width, height } = context.canvas;
   const groups: CleanupGroup[] = entries.map(entry => ({
     source: pixelBox(entry.source, width, height),
@@ -102,13 +93,32 @@ export async function cleanupBoundaries(
       group.interior = await balloonInterior(context, group.source, group.balloon);
       // A transparent balloon may have no white interior to trace. Its
       // detector box can limit padding if the entire text box fits in it.
-      if (!contains(group.balloon, group.source)) group.balloon = null;
+      if (
+        !core.cleanup_box_contains(
+          group.balloon.left,
+          group.balloon.top,
+          group.balloon.right,
+          group.balloon.bottom,
+          group.source.left,
+          group.source.top,
+          group.source.right,
+          group.source.bottom,
+        )
+      ) {
+        group.balloon = null;
+      }
     }
   }
   return groups;
 }
 
-function rectangle(context: OffscreenCanvasRenderingContext2D, { left, top, right, bottom }: PixelBox): void {
+function rectangle(
+  context: OffscreenCanvasRenderingContext2D,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): void {
   context.rect(left, top, right - left, bottom - top);
 }
 
@@ -118,22 +128,61 @@ export function maskForGroup(
   box: PixelBox,
   drawMask: DrawMask,
 ): DrawMask {
-  const { source, manual, panel, balloon, interior, confirmedInk } = groups[index];
+  const { manual, interior, confirmedInk } = groups[index];
   if (manual) return drawMask;
-  const neighbors = groups.filter(
-    (other, i) => i !== index && (other.protected || !contains(source, other.source)) && overlaps(other.source, box),
+  const core = requireEditorCore();
+  const input = wasmF64(core, core.prepare_boundaries_input(groups.length * 16), groups.length * 16);
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    const at = i * 16;
+    input[at] = g.source.left;
+    input[at + 1] = g.source.top;
+    input[at + 2] = g.source.right;
+    input[at + 3] = g.source.bottom;
+    input[at + 4] = g.manual ? 1 : 0;
+    input[at + 5] = g.protected ? 1 : 0;
+    if (g.panel) {
+      input[at + 6] = 1;
+      input[at + 7] = g.panel.left;
+      input[at + 8] = g.panel.top;
+      input[at + 9] = g.panel.right;
+      input[at + 10] = g.panel.bottom;
+    } else {
+      input[at + 6] = 0;
+    }
+    if (g.balloon) {
+      input[at + 11] = 1;
+      input[at + 12] = g.balloon.left;
+      input[at + 13] = g.balloon.top;
+      input[at + 14] = g.balloon.right;
+      input[at + 15] = g.balloon.bottom;
+    } else {
+      input[at + 11] = 0;
+    }
+  }
+  const len = core.cleanup_group_clip_plan(
+    groups.length,
+    index,
+    box.left,
+    box.top,
+    box.right,
+    box.bottom,
+    Boolean(interior),
   );
-  const limits = [panel, balloon].filter(
-    (limit): limit is PixelBox => Boolean(limit && !contains(limit, box)),
-  );
-  if (!neighbors.length && !limits.length && !interior) return drawMask;
+  if (!len) return drawMask;
+  const out = wasmF64(core, core.boundaries_output(), len).slice();
+  const limitCount = out[0];
+  const hasCore = out[1] !== 0;
+  const unprotectedCount = out[2];
+  const protectedCount = out[3];
+  let cursor = 4;
 
   const mask = new OffscreenCanvas(box.right - box.left, box.bottom - box.top);
   const context = requireOffscreen2d(mask);
   context.translate(-box.left, -box.top);
-  for (const limit of limits) {
+  for (let i = 0; i < limitCount; i++, cursor += 4) {
     context.beginPath();
-    rectangle(context, limit);
+    rectangle(context, out[cursor], out[cursor + 1], out[cursor + 2], out[cursor + 3]);
     context.clip();
   }
   drawMask(context);
@@ -141,44 +190,40 @@ export function maskForGroup(
     context.globalCompositeOperation = 'destination-in';
     context.drawImage(interior.mask, interior.x, interior.y);
   }
+  const coreAt = cursor;
+  if (hasCore) cursor += 4;
   // Keep the group's own source ink where two tight boxes intersect, but do
   // not let optional padding claim pixels from the neighbor's source box.
-  if (neighbors.length) {
+  if (unprotectedCount) {
     context.save();
     context.beginPath();
-    rectangle(context, box);
-    const core = asPixelBox({
-      left: Math.max(box.left, source.left),
-      top: Math.max(box.top, source.top),
-      right: Math.min(box.right, source.right),
-      bottom: Math.min(box.bottom, source.bottom),
-    });
-    if (core.left < core.right && core.top < core.bottom) rectangle(context, core);
+    rectangle(context, box.left, box.top, box.right, box.bottom);
+    if (hasCore) {
+      rectangle(context, out[coreAt], out[coreAt + 1], out[coreAt + 2], out[coreAt + 3]);
+    }
     context.clip('evenodd');
     context.globalCompositeOperation = 'destination-out';
-    for (const { source: neighbor, protected: keep } of neighbors) {
-      if (keep) continue;
-      context.fillRect(neighbor.left, neighbor.top, neighbor.right - neighbor.left, neighbor.bottom - neighbor.top);
+    for (let i = 0; i < unprotectedCount; i++, cursor += 4) {
+      context.fillRect(out[cursor], out[cursor + 1], out[cursor + 2] - out[cursor], out[cursor + 3] - out[cursor + 1]);
     }
     context.restore();
   }
   context.globalCompositeOperation = 'destination-out';
-  const protectedNeighbors = neighbors.filter(other => other.protected);
-  if (confirmedInk && protectedNeighbors.length) {
+  if (confirmedInk && protectedCount) {
     // A rejected box can overlap a confirmed instance, for example when
     // the layout detector mistakes its tail for a nearby panel rule.
     const guard = new OffscreenCanvas(mask.width, mask.height);
     const exclude = requireOffscreen2d(guard);
     exclude.translate(-box.left, -box.top);
-    for (const { source: neighbor } of protectedNeighbors) {
-      exclude.fillRect(neighbor.left, neighbor.top, neighbor.right - neighbor.left, neighbor.bottom - neighbor.top);
+    for (let i = 0; i < protectedCount; i++, cursor += 4) {
+      exclude.fillRect(out[cursor], out[cursor + 1], out[cursor + 2] - out[cursor], out[cursor + 3] - out[cursor + 1]);
     }
     exclude.globalCompositeOperation = 'destination-out';
     confirmedInk(exclude);
     context.drawImage(guard, box.left, box.top);
   } else {
-    for (const { source: neighbor } of protectedNeighbors) {
-      context.fillRect(neighbor.left, neighbor.top, neighbor.right - neighbor.left, neighbor.bottom - neighbor.top);
+    for (let i = 0; i < protectedCount; i++, cursor += 4) {
+      context.fillRect(out[cursor], out[cursor + 1], out[cursor + 2] - out[cursor], out[cursor + 3] - out[cursor + 1]);
     }
   }
   return target => target.drawImage(mask, box.left, box.top);
