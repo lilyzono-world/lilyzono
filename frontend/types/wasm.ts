@@ -275,6 +275,19 @@ export interface EditorCoreExports {
   shaped_lines(width: number, gap: number, diamond: boolean | number): number;
   ocr_token_input(length: number): WasmPtr;
   ocr_best_token(): number;
+  ocr_text_input(len: number): WasmPtr;
+  ocr_clean_text(): number;
+  ocr_text_output(): WasmPtr;
+  ocr_crop_layout(left: number, top: number, right: number, bottom: number, view: number): WasmBool;
+  ocr_layout(): WasmPtr;
+  ocr_darken_light_ink(width: number, height: number, padX: number, padY: number): WasmPtr;
+  ocr_outlined_margin(): number;
+  ocr_outlined(width: number, height: number): WasmPtr;
+  ocr_masked_margin(width: number, height: number): number;
+  ocr_ink_on_paper(width: number, height: number, margin: number, lightInk: boolean): WasmPtr;
+  ocr_effect_fits(width: number, height: number): WasmBool;
+  ocr_masked_square(width: number, height: number): WasmPtr;
+  ocr_plain_padding(width: number, height: number): number;
   sfx_panel_span(width: number, height: number, anchor: number): number;
 
   // Paint, LZP project, PSD & ZIP
