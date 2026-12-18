@@ -32,9 +32,12 @@ Run what your change touches:
 npm run typecheck
 npm run build && npm test                  # tests read the built site and WASM
 npm run test:e2e-browser                   # UI changes; also test:scene-browser, test:typeset-browser
+cargo run --locked -p xtask -- wasm-budget # after a build: size limits of the two WASM files
 cargo test --locked --workspace           # every crate in the root workspace, or -p <crate>
 cargo test --locked --release --manifest-path native/Cargo.toml -j 2
 ```
+
+`cargo run --locked -p xtask -- lang-report` counts the lines of Rust and TypeScript.
 
 Clippy runs in CI with `-D warnings` for every crate in the root workspace.
 

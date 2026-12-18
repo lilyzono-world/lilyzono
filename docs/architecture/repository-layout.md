@@ -22,6 +22,7 @@
 | [crates/translation-core](../../crates/translation-core/) | Quy tắc dịch: lời nhắc và kiểm tra câu trả lời của API, Vision và JVR, gợi ý sổ tay từ, bộ nhớ nhân vật và xưng hô. Trình duyệt gọi qua `crates/wasm-editor` |
 | [crates/js-text](../../crates/js-text/) | Các quy tắc chuỗi và số của JavaScript mà mã chuyển sang Rust phải giữ đúng |
 | [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
+| [crates/xtask](../../crates/xtask/) | Lệnh cho người phát triển: kiểm tra dung lượng hai tệp WASM (`wasm-budget`) và đếm dòng Rust/TypeScript (`lang-report`) |
 | [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
 | [site](../../site/) | Tệp tĩnh viết tay của website (HTML, CSS, icon, font, giấy phép, `_headers`) |
