@@ -6,9 +6,11 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const pageWasm = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
 const pageModule = new WebAssembly.Module(pageWasm);
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const bundleCode = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
   export {
     bindLiveTabKeys,
     createLivePageChangeTracker,
@@ -39,7 +41,7 @@ const bundleCode = bundleFrontend(`
 `);
 
 function createEnv(overrides = {}) {
-  const loaded = runInNewContext(`${bundleCode}\nfrontend;`, {
+  const mod = runInNewContext(`${bundleCode}\nfrontend;`, {
     URL,
     TextEncoder,
     TextDecoder,
@@ -67,8 +69,9 @@ function createEnv(overrides = {}) {
     },
     ...overrides,
   });
-  loaded.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
-  return loaded;
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+  mod.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+  return mod;
 }
 
 test('computeLumaGridFromRgba & computeFrameDiffScore quantify frame motion accurately', () => {

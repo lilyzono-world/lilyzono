@@ -1,67 +1,54 @@
 import type { DetectedLayoutEntry, RawBox } from '../types/domain.js';
+import { wasmF64 } from '../types/wasm.js';
+import { ReaderJsonOp } from '../types/wasm-reader.js';
+import { readerJson, requireReaderCore } from './reader-wasm.js';
 
 export type BubblePoint = { x: number; y: number };
 export type BubbleImageRect = { left: number; top: number; width: number; height: number };
 
-const clampUnit = (n: number): number => Math.max(0, Math.min(1, n));
-const boxWidth = (box: RawBox): number => box.right - box.left;
-const boxHeight = (box: RawBox): number => box.bottom - box.top;
-const area = (box: RawBox): number => boxWidth(box) * boxHeight(box);
-
 // The reader uses centered object-fit: contain in its fit-to-height layouts.
 export function bubbleImageRect(image: HTMLImageElement): BubbleImageRect | undefined {
   const bounds = image.getBoundingClientRect();
-  const scale = Math.min(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight);
-  const width = image.naturalWidth * scale;
-  const height = image.naturalHeight * scale;
-  if (!(width > 0 && height > 0)) return;
-  return { left: bounds.left + (bounds.width - width) / 2, top: bounds.top + (bounds.height - height) / 2, width, height };
+  const core = requireReaderCore();
+  if (!core.bubble_image_rect_calc(
+    bounds.left,
+    bounds.top,
+    bounds.width,
+    bounds.height,
+    image.naturalWidth,
+    image.naturalHeight,
+  )) return;
+  const out = wasmF64(core, core.reader_f64_output(), 4);
+  return { left: out[0], top: out[1], width: out[2], height: out[3] };
 }
 
 export function bubblePoint(rect: BubbleImageRect, x: number, y: number, clamp = false): BubblePoint | undefined {
-  const rx = (x - rect.left) / rect.width;
-  const ry = (y - rect.top) / rect.height;
-  if (!clamp && (rx < 0 || rx > 1 || ry < 0 || ry > 1)) return;
-  return { x: clampUnit(rx), y: clampUnit(ry) };
+  const core = requireReaderCore();
+  if (!core.bubble_point_calc(rect.left, rect.top, rect.width, rect.height, x, y, clamp ? 1 : 0)) return;
+  const out = wasmF64(core, core.reader_f64_output(), 2);
+  return { x: out[0], y: out[1] };
 }
 
 export function bubbleRectBetween(a: BubblePoint, b: BubblePoint): RawBox {
-  return { left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) };
+  const core = requireReaderCore();
+  const out = wasmF64(core, core.bubble_rect_between_calc(a.x, a.y, b.x, b.y), 4);
+  return { left: out[0], top: out[1], right: out[2], bottom: out[3] };
 }
 
 export function bubbleTapWindow(point: BubblePoint, rect: BubbleImageRect): RawBox {
-  const width = Math.min(0.54, 230 / rect.width);
-  const height = Math.min(0.58, 200 / rect.height);
-  const left = Math.max(0, Math.min(1 - width, point.x - width / 2));
-  const top = Math.max(0, Math.min(1 - height, point.y - height / 2));
-  return { left, top, right: left + width, bottom: top + height };
-}
-
-function contains(box: RawBox, { x, y }: BubblePoint): boolean {
-  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  const core = requireReaderCore();
+  const out = wasmF64(core, core.bubble_tap_window_calc(point.x, point.y, rect.width, rect.height), 4);
+  return { left: out[0], top: out[1], right: out[2], bottom: out[3] };
 }
 
 export function bubbleTapRegion(around: RawBox, point: BubblePoint, regions: readonly DetectedLayoutEntry[]): RawBox | undefined {
-  const inCrop = { x: (point.x - around.left) / boxWidth(around), y: (point.y - around.top) / boxHeight(around) };
-  // Prefer the exact text hit, then a balloon hit. Never guess from the nearest unrelated text.
-  const hits = regions.flatMap(region => {
-    const box = contains(region.source, inCrop) ? region.source : region.balloon;
-    return box && contains(box, inCrop) ? [{ source: region.source, box, rank: box === region.source ? 0 : 1 }] : [];
-  });
-  hits.sort((a, b) => a.rank - b.rank || area(a.box) - area(b.box));
-  if (!hits.length) return;
-  const { left, top, right, bottom } = hits[0].source;
-  return {
-    left: around.left + clampUnit(left) * boxWidth(around),
-    top: around.top + clampUnit(top) * boxHeight(around),
-    right: around.left + clampUnit(right) * boxWidth(around),
-    bottom: around.top + clampUnit(bottom) * boxHeight(around),
-  };
+  if (!regions.length) return;
+  const core = requireReaderCore();
+  return readerJson(core, ReaderJsonOp.BUBBLE_TAP_REGION, { around, point, regions }) ?? undefined;
 }
 
 export function isBubbleCrop(box: RawBox, width: number, height: number): boolean {
-  return box.left >= 0 && box.top >= 0 && box.right <= 1 && box.bottom <= 1 &&
-    boxWidth(box) * width >= 8 && boxHeight(box) * height >= 8 && area(box) <= 0.4;
+  return requireReaderCore().bubble_is_crop(box.left, box.top, box.right, box.bottom, width, height) !== 0;
 }
 
 export async function cropBubbleImage(image: HTMLImageElement, box: RawBox, signal: AbortSignal): Promise<Blob> {

@@ -386,26 +386,33 @@ export interface PageJsonContract
   };
 }
 
-export const wasmMemory = (core: EditorCoreExports): ArrayBuffer =>
+export interface WasmMemoryHost {
+  readonly memory: WebAssembly.Memory;
+}
+
+export const wasmMemory = (core: WasmMemoryHost): ArrayBuffer =>
   core.memory.buffer as ArrayBuffer;
 
-export const wasmU8 = (core: EditorCoreExports, ptr: number, len: number): Uint8Array<ArrayBuffer> =>
+export const wasmU8 = (core: WasmMemoryHost, ptr: number, len: number): Uint8Array<ArrayBuffer> =>
   new Uint8Array(wasmMemory(core), ptr, len);
 
-export const wasmU8Copy = (core: EditorCoreExports, ptr: number, len: number): Uint8Array<ArrayBuffer> =>
+export const wasmU8Copy = (core: WasmMemoryHost, ptr: number, len: number): Uint8Array<ArrayBuffer> =>
   wasmU8(core, ptr, len).slice();
 
 export const wasmClampedCopy = (
-  core: EditorCoreExports,
+  core: WasmMemoryHost,
   ptr: number,
   len: number,
 ): Uint8ClampedArray<ArrayBuffer> => new Uint8ClampedArray(wasmMemory(core), ptr, len).slice();
 
-export const wasmF32 = (core: EditorCoreExports, ptr: number, len: number): Float32Array<ArrayBuffer> =>
+export const wasmF32 = (core: WasmMemoryHost, ptr: number, len: number): Float32Array<ArrayBuffer> =>
   new Float32Array(wasmMemory(core), ptr, len);
 
-export const wasmF64 = (core: EditorCoreExports, ptr: number, len: number): Float64Array<ArrayBuffer> =>
+export const wasmF64 = (core: WasmMemoryHost, ptr: number, len: number): Float64Array<ArrayBuffer> =>
   new Float64Array(wasmMemory(core), ptr, len);
 
-export const wasmU32 = (core: EditorCoreExports, ptr: number, len: number): Uint32Array<ArrayBuffer> =>
+export const wasmU32 = (core: WasmMemoryHost, ptr: number, len: number): Uint32Array<ArrayBuffer> =>
   new Uint32Array(wasmMemory(core), ptr, len);
+
+export const wasmI32 = (core: WasmMemoryHost, ptr: number, len: number): Int32Array<ArrayBuffer> =>
+  new Int32Array(wasmMemory(core), ptr, len);

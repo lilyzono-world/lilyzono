@@ -1,9 +1,13 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const bundle = bundleFrontend(`export { assembleScans, cropScan } from './raw/chapter-scan-capture.ts';`);
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
+const bundle = bundleFrontend(`export { assembleScans, cropScan } from './raw/chapter-scan-capture.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
 const region = Object.freeze({ left: 200, top: 100, right: 800, bottom: 900 });
 const box = [80, 32, 240, 256];
 
@@ -62,6 +66,7 @@ function fixture({ fail, gutters = false } = {}) {
       return bitmap;
     },
   });
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   function released() {
     assert.equal(live.size, 0);
     assert.ok(canvases.every(c => c.width === 0 && c.height === 0));

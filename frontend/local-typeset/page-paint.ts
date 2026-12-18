@@ -4,6 +4,7 @@ import { canvas, paintSegment } from '../layer-editor/pixels.js';
 import { require2d } from '../types/dom.js';
 import { type EditorCoreExports } from '../types/wasm.js';
 import { editorCore } from './wasm.js';
+import { readerCore } from '../raw/reader-wasm.js';
 
 interface PaintArtworkState {
   blob?: Blob;
@@ -208,7 +209,10 @@ export function setupPagePaint(
   async function mode(next?: PagePaintSettings): Promise<void> {
     settings = next;
     lastPoint = undefined;
-    if (settings) core ??= await editorCore();
+    if (settings) {
+      core ??= await editorCore();
+      await readerCore();
+    }
     syncVisibility();
     onHistoryChange?.();
   }

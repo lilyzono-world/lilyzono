@@ -1,6 +1,7 @@
 import { editorCore } from '../local-typeset/wasm.js';
-import { wasmU8, wasmU8Copy } from '../types/wasm.js';
-import { CHAPTER_IMAGE_TYPES, RAW_MAX_PAGES } from './images.js';
+import { wasmF64, wasmI32, wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { ReaderJsonOp } from '../types/wasm-reader.js';
+import { readerCore, readerJson } from './reader-wasm.js';
 
 export interface ChapterArchiveEntry {
   filename: string;
@@ -9,46 +10,24 @@ export interface ChapterArchiveEntry {
 
 export async function readChapterArchive(archive: Blob): Promise<ChapterArchiveEntry[]> {
   // The catalogue API writes ordered, uncompressed images to a seekable ZIP without a comment.
+  const core = await readerCore();
   const invalid = (): Error => new Error('Không đọc được bộ ảnh của chap này. Vui lòng tải lại.');
-  const footer = new DataView(await archive.slice(-22).arrayBuffer());
-  if (footer.byteLength !== 22 || footer.getUint32(0, true) !== 0x06054b50) throw invalid();
-  const count = footer.getUint16(10, true);
-  const directory = footer.getUint32(16, true);
-  if (!count || count > RAW_MAX_PAGES || directory + footer.getUint32(12, true) !== archive.size - 22) {
-    throw invalid();
-  }
+  const footer = new Uint8Array(await archive.slice(-22).arrayBuffer());
+  wasmU8(core, core.reader_u8_input(footer.length), footer.length).set(footer);
+  if (!core.archive_parse_footer(archive.size)) throw invalid();
+  const [count, directory] = wasmF64(core, core.reader_f64_output(), 2);
 
   const pages: ChapterArchiveEntry[] = [];
   let offset = 0;
   for (let number = 1; number <= count; number += 1) {
-    const header = new DataView(await archive.slice(offset, offset + 30).arrayBuffer());
-    if (
-      header.byteLength !== 30 ||
-      header.getUint32(0, true) !== 0x04034b50 ||
-      header.getUint16(6, true) !== 0 ||
-      header.getUint16(8, true) !== 0
-    ) {
-      throw invalid();
-    }
-    const size = header.getUint32(18, true);
-    const nameEnd = offset + 30 + header.getUint16(26, true);
-    const dataStart = nameEnd + header.getUint16(28, true);
-    if (!size || dataStart + size > directory) throw invalid();
+    const header = new Uint8Array(await archive.slice(offset, offset + 30).arrayBuffer());
+    wasmU8(core, core.reader_u8_input(header.length), header.length).set(header);
+    if (!core.archive_parse_header(offset, directory)) throw invalid();
+    const [size, nameEnd, dataStart] = wasmF64(core, core.reader_f64_output(), 3);
     const filename = await archive.slice(offset + 30, nameEnd).text();
-    const [name, extension] = filename.split('.');
-    if (
-      name !== String(number).padStart(3, '0') ||
-      filename !== `${name}.${extension}` ||
-      !Object.hasOwn(CHAPTER_IMAGE_TYPES, extension)
-    ) {
-      throw invalid();
-    }
-    const image = archive.slice(
-      dataStart,
-      dataStart + size,
-      CHAPTER_IMAGE_TYPES[extension as keyof typeof CHAPTER_IMAGE_TYPES],
-    );
-    pages.push({ filename, image });
+    const mime = readerJson(core, ReaderJsonOp.ARCHIVE_VALIDATE_FILENAME, { number, filename });
+    if (!mime) throw invalid();
+    pages.push({ filename, image: archive.slice(dataStart, dataStart + size, mime) });
     offset = dataStart + size;
   }
   if (offset !== directory) throw invalid();
@@ -122,34 +101,28 @@ async function writeArchive(entries: Entries, write: Write, signal?: AbortSignal
 }
 
 /** Each CBZ is itself produced under the ZIP lock. Pull it outside the lock, then let
- * Rust encode a one-member ZIP. Only the ZIP32 directory offsets/counts need rebasing. */
+ * Rust encode a one-member ZIP while reader-core rebases the ZIP32 central directory. */
 export async function streamNestedArchive(entries: AsyncIterable<ChapterArchiveEntry>, write: Write, signal: AbortSignal): Promise<void> {
-  const records: Uint8Array<ArrayBuffer>[] = [];
-  let footer: Uint8Array<ArrayBuffer> | undefined;
-  let offset = 0;
-  let directorySize = 0;
+  const tails: Uint8Array<ArrayBuffer>[] = [];
+  let totalBytes = 0;
   for await (const entry of entries) {
-    if (records.length === 0xffff) throw new Error('Too many ZIP entries');
+    if (tails.length === 0xffff) throw new Error('Too many ZIP entries');
     const tail = await lockedArchive([entry], write, signal);
-    const record = tail.subarray(0, -22);
-    footer = tail.subarray(-22);
-    const end = new DataView(footer.buffer, footer.byteOffset, footer.length);
-    const directory = new DataView(record.buffer, record.byteOffset, record.length);
-    if (directory.getUint32(0, true) !== 0x02014b50 || end.getUint32(0, true) !== 0x06054b50) {
-      throw new Error('Unexpected ZIP directory');
-    }
-    directory.setUint32(42, offset, true); // relative offset of this member's local header
-    offset += end.getUint32(16, true);
-    directorySize += record.length;
-    if (offset + directorySize + 22 > 0xffffffff) throw new Error('ZIP32 limit');
-    records.push(record);
+    tails.push(tail);
+    totalBytes += tail.length;
   }
-  if (!footer) throw new Error('Empty ZIP');
-  const end = new DataView(footer.buffer, footer.byteOffset, footer.length);
-  end.setUint16(8, records.length, true);
-  end.setUint16(10, records.length, true);
-  end.setUint32(12, directorySize, true);
-  end.setUint32(16, offset, true);
+  if (!tails.length) throw new Error('Empty ZIP');
   signal.throwIfAborted();
-  await write(new Blob([...records, footer]));
+  const core = await readerCore();
+  const concat = wasmU8(core, core.reader_u8_input(totalBytes), totalBytes);
+  const lens = wasmI32(core, core.reader_i32_input(tails.length), tails.length);
+  let cursor = 0;
+  for (let i = 0; i < tails.length; i++) {
+    concat.set(tails[i], cursor);
+    cursor += tails[i].length;
+    lens[i] = tails[i].length;
+  }
+  const outLen = core.archive_rebase_tails(tails.length);
+  if (!outLen) throw new Error('Unexpected ZIP directory');
+  await write(new Blob([wasmU8Copy(core, core.reader_u8_output(), outLen)]));
 }

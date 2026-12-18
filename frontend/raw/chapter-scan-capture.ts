@@ -3,6 +3,7 @@ import { pageCrop, type PageCrop } from './reader-fit.js';
 import { scanBounds, type ScanRegion } from './scan-pro.js';
 import { MAX_STRIP, preciseOverlap, ROW_WIDTH, rowCosts, stripBreak } from './chapter-scan-seams.js';
 import { isEmptyScan, sameScan, scanOverlap, scanSharpness, SCAN_H, SCAN_W, type ScanMode } from './chapter-scan-matcher.js';
+import { readerCore } from './reader-wasm.js';
 
 export interface ScanImage {
   blob: Blob;
@@ -49,6 +50,7 @@ export function scanMetrics(source: HTMLCanvasElement | ImageBitmap, region?: Sc
 }
 
 export async function readScanReplacement(file: File, region?: ScanRegion): Promise<ScanImage> {
+  await readerCore();
   if (!file.size || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Unsupported scan');
   const bitmap = await createImageBitmap(file);
   try {
@@ -303,6 +305,7 @@ export async function encodeRegion(bitmap: HTMLCanvasElement | ImageBitmap, crop
 }
 
 export async function cropScan(image: ScanImage, region?: ScanRegion): Promise<ScanImage> {
+  await readerCore();
   const frame: ScanFrame = { image };
   try {
     await prepareCrop(frame, region);
@@ -319,6 +322,7 @@ export async function assembleScans(
   images: ScanImage[], mode: ScanMode, onProgress: (done: number) => void, autoCrop = false,
   edits: { region?: ScanRegion; individual?: boolean; overlaps?: readonly (number | undefined)[] } = {},
 ): Promise<File[]> {
+  await readerCore();
   const files: File[] = [];
   const lossless = images.some(image => image.blob.type === 'image/png');
   const save = (blob: Blob) => files.push(scanFile(blob, files.length));

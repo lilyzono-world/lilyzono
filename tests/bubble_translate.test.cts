@@ -1,12 +1,16 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const bundle = bundleFrontend(`
   export { setupBubbleTranslation } from './raw/bubble-translate.js';
   export { readBubbleSettings, translateBubbleText } from './raw/bubble-provider.js';
   export { bubbleImageRect, bubblePoint } from './raw/bubble-geometry.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
   export { setUiLanguage } from './i18n.js';
 `);
 
@@ -183,6 +187,7 @@ function fixture(mode = 'free') {
   };
   runInNewContext(bundle, env);
   const api = env.frontend;
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   api.setupBubbleTranslation();
   const by = name => document.getElementById(`reader-bubble-${name}`);
   const pointer = (type, x, y, pointerType = 'mouse', target = image) => event(target, type, {

@@ -4,6 +4,7 @@ import { isEmptyScan, sameScan, scanOverlap, scanSharpness, SCAN_H, SCAN_W, type
 import { computeLumaGridFromRgba } from './live-tab-helpers.js';
 import { scanBounds, type ScanRegion } from './scan-pro.js';
 import { createVideoCrop } from './video-crop.js';
+import { readerCore } from './reader-wasm.js';
 
 const bi = (vi: string, en: string) => getUiLanguage() === 'en' ? en : vi;
 const MAX_SECONDS = 600, MAX_SAMPLES = 1800;
@@ -50,6 +51,7 @@ function validSize(video: HTMLVideoElement) {
 export async function extractScanVideo(file: File, options: VideoOptions): Promise<{
   images: ScanImage[]; warning: string; suggestedCrop?: ScanRegion;
 }> {
+  await readerCore();
   const { signal, progress, mode, region, hd, slots } = options;
   const crop = createVideoCrop();
   const images: ScanImage[] = [];

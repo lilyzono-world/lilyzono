@@ -8,6 +8,7 @@ import { setupScanControls, showCrop } from './scan-pro-controls.js';
 import type { ScanRegion } from './scan-pro.js';
 import { extractScanVideo } from './scan-video.js';
 import { loadScreenshots, readScreenshotClipboard, takeSharedScreenshots } from './scan-screenshots.js';
+import { readerCore } from './reader-wasm.js';
 
 type Phase = 'idle' | 'importing' | 'asking' | 'live' | 'paused' | 'saving' | 'review' | 'joining';
 type Page = ScanImage & { url: string; comicUrl?: string; original?: Page; skippedBefore?: boolean };
@@ -24,6 +25,7 @@ export function setupChapterScan(deps: {
   const el = maybeById<HTMLDialogElement>('chapter-scan');
   if (!el?.showModal || !el.querySelector('#scan-share')) return;
   const dialog = el;
+  void readerCore();
   const find = <T extends HTMLElement = HTMLElement>(id: string) => dialog.querySelector<T>(`#scan-${id}`)!;
   const button = (id: string) => find<HTMLButtonElement>(id);
   const mode = find<HTMLSelectElement>('mode'), lang = find<HTMLSelectElement>('lang');
@@ -435,6 +437,7 @@ export function setupChapterScan(deps: {
       void finishScan();
     };
     try {
+      const readerReady = readerCore();
       const options = {
         audio: false, selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'exclude', surfaceSwitching: 'exclude',
         video: {
@@ -444,6 +447,7 @@ export function setupChapterScan(deps: {
         },
       };
       const media = await navigator.mediaDevices.getDisplayMedia(options);
+      await readerReady;
       if (session !== id) { media.getTracks().forEach(track => track.stop()); return; }
       stream = media;
       const track = media.getVideoTracks()[0];

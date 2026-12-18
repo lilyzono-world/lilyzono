@@ -11,6 +11,7 @@ declare global {
 
   var TextDetector: (new () => TextDetector) | undefined;
   var __HASH_KOHARU_WASM__: string | undefined;
+  var __HASH_READER_WASM__: string | undefined;
   var __HASH_JA_EN_WORKER__: string | undefined;
   var __HASH_LAMA_GPU_WORKER__: string | undefined;
   var __HASH_KOHARU_LAYOUT_WORKER__: string | undefined;

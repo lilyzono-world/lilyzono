@@ -4,6 +4,19 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { transformSync } = require('esbuild');
+const readerCore = new WebAssembly.Instance(
+  new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm'))),
+  {},
+).exports;
+const readerWasmStub = {
+  requireReaderCore: () => readerCore,
+  loadedReaderCore: () => readerCore,
+  readerCore: async () => readerCore,
+};
+const wasmStub = {
+  wasmU8: (core, ptr, len) => new Uint8Array(core.memory.buffer, ptr, len),
+  wasmI32: (core, ptr, len) => new Int32Array(core.memory.buffer, ptr, len),
+};
 
 function load(name, context = {}) {
   const source = readFileSync(join(__dirname, '../frontend/raw', name), 'utf8');
@@ -58,11 +71,15 @@ function fixture(memory) {
   };
   const window = { ...element(), innerHeight: 800, innerWidth: 1280 };
   const document = { ...element(), createElement: element, visibilityState: 'visible' };
-  const fit = load('reader-fit.ts', { document });
+  const fit = load('reader-fit.ts', {
+    document,
+    require: id => id === './reader-wasm.js' ? readerWasmStub : id === '../types/wasm.js' ? wasmStub : stubs,
+  });
   const { createChapterReader } = load('reader.ts', {
     window, document, navigator: { deviceMemory: memory }, localStorage: { getItem: k => k.endsWith('layout') ? 'vertical' : null },
     Image: element, Option: element, setTimeout: noop, clearTimeout: noop,
     require: id => id === './reader-budget.js' ? budget : id === './reader-fit.js' ? fit :
+      id === './reader-wasm.js' ? readerWasmStub :
       id === './page-turn.js' ? load('page-turn.ts') : stubs,
     URL: {
       createObjectURL(blob) {

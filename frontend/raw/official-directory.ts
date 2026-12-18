@@ -5,6 +5,7 @@ import {
   suggestCorrectedQuery,
   type TitleSuggestion,
 } from './official-search-intel.js';
+import { readerCore } from './reader-wasm.js';
 
 export { comicKind, coverAccentHue, displayGenres, getTitleMonogram, OFFICIAL_GENRES } from './library-presentation.js';
 
@@ -455,6 +456,7 @@ export async function searchOfficialMangaAdvanced(
 
   let resolvedQuery = rawQuery;
   let autoCorrectedFrom: string | undefined;
+  if (rawQuery) await readerCore();
   const localInfo = rawQuery && useLocalAliases
     ? resolveLocalTitleSuggestions(rawQuery, 5)
     : { exactAlias: undefined, hasPrefixMatch: false, suggestions: [] as TitleSuggestion[] };
@@ -549,6 +551,7 @@ export async function fetchOfficialAutocomplete(
 ): Promise<TitleSuggestion[]> {
   const clean = rawQuery.trim().slice(0, 80);
   if (clean.length < 2) return [];
+  await readerCore();
   const { exactAlias, suggestions: localMatches } = !category || category === 'Manga'
     ? resolveLocalTitleSuggestions(clean, 4) : { exactAlias: undefined, suggestions: [] };
   const searchTerm = exactAlias?.query || clean;

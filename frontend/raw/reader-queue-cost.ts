@@ -1,5 +1,6 @@
 import { getUiLanguage } from '../i18n.js';
-import { RAW_MAX_PAGES } from './images.js';
+import { ReaderJsonOp } from '../types/wasm-reader.js';
+import { readerJson, requireReaderCore } from './reader-wasm.js';
 
 export const queueText = (vi: string, en: string): string => getUiLanguage() === 'en' ? en : vi;
 const text = queueText;
@@ -19,15 +20,11 @@ type PriceField = typeof priceFields[number];
 export type Pricing = { mode: 'page' | 'tokens' } & Partial<Record<PriceField, number>>;
 
 export function normalizePricing(raw: unknown): Pricing {
-  const data = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
-  const result: Pricing = { mode: data.mode === 'tokens' ? 'tokens' : 'page' };
-  for (const key of priceFields) {
-    const value = data[key];
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1e9) continue;
-    if (key.endsWith('Tokens') && (!Number.isInteger(value) || !value)) continue;
-    result[key] = value;
-  }
-  return result;
+  return readerJson(
+    requireReaderCore(),
+    ReaderJsonOp.QUEUE_NORMALIZE_PRICING,
+    raw && typeof raw === 'object' ? raw : {},
+  ) as Pricing;
 }
 
 export function readPricing(): Pricing {
@@ -37,11 +34,12 @@ export function readPricing(): Pricing {
 
 /** Include the entire chapter even on retry. Cached pages can reduce the actual bill. */
 export function estimateCost(pages: number, price: Pricing): number | undefined {
-  if (!Number.isInteger(pages) || pages < 1 || pages > QUEUE_LIMIT * RAW_MAX_PAGES) return;
-  const { mode, page, input, output, inputTokens, outputTokens } = normalizePricing(price);
-  if (mode === 'page') return page === undefined ? undefined : pages * page;
-  if (input === undefined || output === undefined || !inputTokens || !outputTokens) return;
-  return pages * (input * inputTokens + output * outputTokens) / 1_000_000;
+  if (typeof pages !== 'number' || !Number.isFinite(pages)) return undefined;
+  const cost = readerJson(requireReaderCore(), ReaderJsonOp.QUEUE_ESTIMATE_COST, {
+    pages,
+    pricing: price,
+  });
+  return cost === null ? undefined : cost;
 }
 
 export function costText(pages: number, price: Pricing): string {
@@ -60,8 +58,13 @@ export function costText(pages: number, price: Pricing): string {
 
 /** Shared synchronous consent gate. No OCR, provider lookup or model load to estimate. */
 export function approveTranslation(settings: QueueSettings, chapters: number, pages: number, price: Pricing): boolean {
-  if (!Number.isInteger(chapters) || chapters < 1 || chapters > QUEUE_LIMIT ||
-      !Number.isInteger(pages) || pages < chapters || pages > chapters * RAW_MAX_PAGES || !settings.label.trim()) return false;
+  if (
+    typeof chapters !== 'number' || !Number.isFinite(chapters) ||
+    typeof pages !== 'number' || !Number.isFinite(pages) ||
+    !readerJson(requireReaderCore(), ReaderJsonOp.QUEUE_VALIDATE_APPROVAL, { settings, chapters, pages })
+  ) {
+    return false;
+  }
   const privacy = settings.sendsImages
     ? text('Ảnh trang và văn bản nhận diện sẽ được gửi đến nhà cung cấp. Chỉ tiếp tục nếu bạn đồng ý chia sẻ.',
       'Page images and recognized text will be sent to the provider. Continue only if you agree to share them.')

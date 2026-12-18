@@ -1,11 +1,15 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const proBundle = bundleFrontend(`
   export { setupPagePaint } from './local-typeset/page-paint.js';
   export { setEditorCore } from './local-typeset/wasm.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
 
 function createMockCanvasContext(canvas) {
@@ -144,6 +148,7 @@ function createMod() {
     },
   };
   const mod = runInNewContext(`${proBundle}\nfrontend;`, context);
+  mod.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { mod, makeEl };
 }
 

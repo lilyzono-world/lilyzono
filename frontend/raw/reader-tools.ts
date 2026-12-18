@@ -1,6 +1,7 @@
 import type { PageEditorHandle } from '../local-typeset/session.js';
 import type { RawBox } from '../types/domain.js';
 import { bubbleImageRect, bubblePoint } from './bubble-geometry.js';
+import { loadedReaderCore } from './reader-wasm.js';
 import { readerText } from './smart-reader.js';
 
 interface ReaderLayer {
@@ -15,7 +16,7 @@ export const readerLayer = (image: HTMLImageElement): ReaderLayer | undefined =>
 
 export function dialogueAt(image: HTMLImageElement, x: number, y: number): boolean {
   const editor = layers.get(image)?.editor;
-  if (!editor || editor.tool || editor.viewMode !== 'rendered') return false;
+  if (!editor || editor.tool || editor.viewMode !== 'rendered' || !loadedReaderCore()) return false;
   const rect = bubbleImageRect(image);
   const point = rect && bubblePoint(rect, x, y);
   return Boolean(point && editor.dialogueEntries.some(({ room }) => point.x >= room.left && point.x <= room.right &&
@@ -38,7 +39,7 @@ function containsCenter(region: RawBox, box: RawBox): boolean {
 
 export function regionEdit(image: HTMLImageElement, box: RawBox): ((text: string) => boolean) | undefined {
   const editor = layers.get(image)?.editor;
-  if (!editor || editor.tool || editor.viewMode !== 'rendered') return;
+  if (!editor || editor.tool || editor.viewMode !== 'rendered' || !loadedReaderCore()) return;
   const entries = editor.dialogueEntries;
   const matches = entries.filter(({ room, source }) => containsCenter(box, source) || containsCenter(source, box) ||
     containsCenter(box, room) || containsCenter(room, box));

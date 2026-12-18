@@ -2,6 +2,7 @@ import { trackFeatureUse } from '../analytics.js';
 import { t, tf } from '../i18n.js';
 import { writePsd } from '../local-typeset/psd.js';
 import { editorCore } from '../local-typeset/wasm.js';
+import { readerCore } from '../raw/reader-wasm.js';
 import { setStatus } from '../status.js';
 import { cleanJapanesePage } from '../translation/japanese-page.js';
 import { byId, require2d } from '../types/dom.js';
@@ -52,7 +53,7 @@ export async function openLayerEditor(file: File | Blob, displayName = file inst
   if (opening || dialog.open) return false;
   opening = true;
   try {
-    const core = await editorCore();
+    const [core] = await Promise.all([editorCore(), readerCore()]);
     let doc: PsdDocument;
     if (/\.(?:psd|psb)$/i.test(displayName) || file.type === 'image/vnd.adobe.photoshop') {
       if (file.size > 180 * 1024 * 1024) throw new Error(t('dyn.layer.psdTooBig', 'Tệp PSD/PSB vượt 180 MB.'));

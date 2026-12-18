@@ -1,9 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const vm = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const bundle = bundleFrontend(`
+  export { setReaderCore } from './raw/reader-wasm.js';
   export * from './raw/personal-library.js';
   export { collectPersonal, loadLabels, nextNumber, PERSONAL_KEY } from './raw/personal-collection.js';
   export { setUiLanguage } from './i18n.js';
@@ -75,6 +79,7 @@ function fixture({ history = [], sources = new Map(), pages = [], labels, blocke
     dom.document.addEventListener(type, e => events.push([type, plain(e.detail)]));
   }
   const ctx = vm.createContext({
+    TextEncoder, TextDecoder,
     window: { location: {} }, document: dom.document, indexedDB, Blob,
     URL: { createObjectURL(blob) { blobs.push(blob); return `blob:test-${blobs.length}`; }, revokeObjectURL(url) { revoked.push(url); } },
     CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } },
@@ -86,6 +91,7 @@ function fixture({ history = [], sources = new Map(), pages = [], labels, blocke
   });
   vm.runInContext(bundle, ctx);
   const app = ctx.frontend;
+  app.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   if (labels) storage.set(app.PERSONAL_KEY, JSON.stringify(labels));
   app.setupPersonalLibrary();
   return { ...dom, app, storage, events, reads, blobs, revoked, waiting };
@@ -93,8 +99,9 @@ function fixture({ history = [], sources = new Map(), pages = [], labels, blocke
 
 test('safe without a document; corrupt or foreign label fields never provide series/history data', () => {
   // The existing i18n analytics dependency expects browser globals during module loading.
-  const ctx = vm.createContext({ window: { location: {} }, document: fakeDom().document });
+  const ctx = vm.createContext({ TextEncoder, TextDecoder, window: { location: {} }, document: fakeDom().document });
   vm.runInContext(bundle, ctx);
+  ctx.frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   delete ctx.document;
   assert.doesNotThrow(() => ctx.frontend.setupPersonalLibrary());
   assert.doesNotThrow(() => ctx.frontend.onNewScan('no-dom'));

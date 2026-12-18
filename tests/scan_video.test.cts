@@ -1,10 +1,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { getEventListeners } = require('node:events');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const bundle = bundleFrontend(`export { extractScanVideo } from './raw/scan-video.ts';`);
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
+const bundle = bundleFrontend(`export { extractScanVideo } from './raw/scan-video.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
 const recording = new File(['data'], 'private-title.webm', { type: 'video/webm' });
 // One seeded strip of pixels. Each viewport starts at a different source row.
 let seed = 17;
@@ -64,6 +68,7 @@ function fixture(rows, config = {}) {
     document: { addEventListener() {}, createElement: tag => tag === 'video' ? video : canvas() },
     URL: { createObjectURL(file) { urls.add(file); return file; }, revokeObjectURL(file) { urls.delete(file); } },
   });
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const run = options => api.extractScanVideo(config.file ?? recording, { mode: 'auto', hd: false, slots: 100, bytes: 200,
     signal: controller.signal, progress: message => messages.push(message), ...options });
   function cleaned() {

@@ -4,6 +4,7 @@ import { type DetectedLayoutEntry, type SourceLanguage } from '../types/domain.j
 import { type JapaneseWorkerRequest, type JapaneseWorkerResponse, type WorkerScope } from '../types/worker.js';
 import { filterLiveTabRegions } from '../raw/live-tab-helpers.js';
 import { editorCore } from '../local-typeset/wasm.js';
+import { readerCore } from '../raw/reader-wasm.js';
 import { recognizeCjkRegions } from './cjk-ocr.js';
 import { comicLayout } from './comic-layout.js';
 import { koharuLayout } from './koharu-layout.js';
@@ -43,6 +44,7 @@ async function readPage(
   const detected = detector === 'legacy'
     ? await comicLayout(await pageCanvas(blob), rtl, progress, reviewStartedAt, sfxMode)
     : (await koharuLayout(blob, rtl, progress, cpuOnly)).filter(entry => sfxMode !== 'keep' || entry.label !== 1);
+  if (liveTab) await readerCore();
   const layout = liveTab ? filterLiveTabRegions(detected, sfxMode) : detected;
   if (!recognize) return layout;
   const image = await pageCanvas(blob);

@@ -6,6 +6,7 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const wasmBytes = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const koharuBundle = bundleFrontend(`
   export {
@@ -35,6 +36,7 @@ const koharuBundle = bundleFrontend(`
   export { snapMovedBox } from './local-typeset/room-editor.js';
   export { readProject, writeProject } from './local-typeset/project.js';
   export { setEditorCore } from './local-typeset/wasm.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
 
 function createMockCanvasContext(canvas) {
@@ -287,6 +289,7 @@ function createHarness({ userAgent = '', coarsePhoneViewport = false, gpu = '' }
     },
   };
   const mod = runInNewContext(`${koharuBundle}\nfrontend;`, context);
+  mod.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { mod, nodes, storage, makeEl };
 }
 

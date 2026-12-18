@@ -1,9 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const bundle = bundleFrontend(`export { createVideoCrop } from './raw/video-crop.ts';`);
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
+const bundle = bundleFrontend(`export { createVideoCrop } from './raw/video-crop.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
 
 // Paint only pixels requested by the thumbnail canvas. Source coordinates
 // are thousandths, independent of the detector's sample resolution.
@@ -33,7 +37,9 @@ function fixture(failure) {
     canvases.push(canvas);
     return canvas;
   } };
-  const crop = runInNewContext(bundle + '\nfrontend.createVideoCrop()', { document });
+  const frontend = runInNewContext(bundle + '\nfrontend', { document });
+  frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+  const crop = frontend.createVideoCrop();
   return { ...crop, draws, canvases };
 }
 

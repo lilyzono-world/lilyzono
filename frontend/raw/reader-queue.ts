@@ -5,6 +5,7 @@ import {
   costText, normalizePricing, PRICE_KEY, priceFields, QUEUE_LIMIT, queueText as text, readPricing,
 } from './reader-queue-cost.js';
 import { QUEUE_KEY, queueable, ReaderQueue, type QueueJob, type ReaderQueueOptions } from './reader-queue-state.js';
+import { loadedReaderCore, readerCore } from './reader-wasm.js';
 
 const mounted = new WeakSet<HTMLElement>();
 const byId = (id: string): HTMLElement | null => document.getElementById?.(id);
@@ -58,9 +59,10 @@ function pricingEditor() {
   preview.setAttribute('role', 'status');
   panel.append(summary, help, grid, preview);
   mode.addEventListener('change', update);
-  let price: ReturnType<typeof readPricing>, pages = 0, unsaved = false;
+  let price: ReturnType<typeof readPricing> = { mode: 'page' }, pages = 0, unsaved = false;
 
   function reload(): void {
+    if (!loadedReaderCore()) return;
     price = readPricing();
     mode.value = price.mode;
     for (const field of fields) field.input.value = String(price[field.key] ?? '');
@@ -73,7 +75,7 @@ function pricingEditor() {
     });
     preview.textContent = [
       invalid ? text('Kiểm tra giá và số token.', 'Check rates and token counts.') : '',
-      pages ? costText(pages, price) : '',
+      pages && loadedReaderCore() ? costText(pages, price) : '',
       unsaved ? text('Giá chỉ có hiệu lực trong thẻ này.', 'Rates apply only in this tab.') : '',
     ].filter(Boolean).join(' ');
     preview.hidden = !preview.textContent;
@@ -114,7 +116,8 @@ function pricingEditor() {
     }
     showEstimate();
   }
-  reload();
+  if (loadedReaderCore()) reload();
+  else void readerCore().then(() => reload()).catch(() => {});
   return { panel, render, reload, get: () => price };
 }
 
@@ -267,6 +270,7 @@ export function setupReaderQueue(opts: ReaderQueueOptions): void {
   async function refresh(): Promise<void> {
     const ticket = ++revision;
     const previous = new Set(queue.jobs);
+    if (!loadedReaderCore()) await readerCore();
     const rows = await readingHistory().catch(() => undefined);
     if (ticket !== revision) return;
     if (!rows) return queue.notice(['Không đọc được lịch sử trên thiết bị.', 'Cannot read history on this device.']);
@@ -284,6 +288,7 @@ export function setupReaderQueue(opts: ReaderQueueOptions): void {
   async function enqueue(id: unknown, current = false): Promise<void> {
     if (typeof id !== 'string' || !id || id.length > 2048 || queue.running) return;
     const ticket = revision;
+    if (!loadedReaderCore()) await readerCore();
     const row = history.get(id) ?? await readChapterHistory(id).catch(() => undefined);
     if (ticket !== revision || (current && id !== opts.currentId())) return;
     if (queueable(row) && row.id === id && !history.has(id)) {

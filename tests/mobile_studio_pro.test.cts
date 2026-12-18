@@ -13,8 +13,10 @@ const proBundle = bundleFrontend(`
   export { createDialogueInspector } from './local-typeset/dialogue-inspector.js';
   export { createChapterReader } from './raw/reader.js';
   export { encodeQrMatrix, renderQrSvg } from './raw/qr-encode.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
   export { extractGlossarySuggestions } from './translation/glossary-extract.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 function createMockDom() {
   const nodes = new Map();
@@ -169,6 +171,7 @@ function loadProModule(extra = {}) {
   };
   const mod = runInNewContext(`${proBundle}\nfrontend;`, context);
   mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+  mod.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { mod, nodes, docHandlers, winHandlers, storage, windowObj, makeEl };
 }
 

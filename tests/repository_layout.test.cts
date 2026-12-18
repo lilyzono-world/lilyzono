@@ -18,6 +18,8 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
     'crates/psd/Cargo.toml',
     'crates/script-core/Cargo.toml',
     'crates/wasm-editor/Cargo.toml',
+    'crates/wasm-reader/Cargo.toml',
+    'crates/reader-core/Cargo.toml',
     'crates/pipeline/Cargo.toml',
     'crates/engine/Cargo.toml',
     'desktop/Cargo.toml',
@@ -36,7 +38,7 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
   // One workspace at the root; native/ keeps its own.
   assert.match(read('Cargo.toml'), /^\[workspace\]$/m);
   assert.match(read('native/Cargo.toml'), /^\[workspace\]$/m);
-  for (const crate of ['crates/engine', 'crates/pipeline', 'crates/wasm-editor', 'desktop']) {
+  for (const crate of ['crates/engine', 'crates/pipeline', 'crates/reader-core', 'crates/wasm-editor', 'crates/wasm-reader', 'desktop']) {
     assert.ok(!existsSync(resolve(root, crate, 'Cargo.lock')), `${crate} must use the workspace lockfile`);
   }
 });
@@ -66,6 +68,10 @@ test('CI and WASM build reference real crate manifests', () => {
   assert.ok(editor, 'WASM editor build declaration missing');
   assertFile(`${editor[1]}/Cargo.toml`);
   assert.equal(editor[2], 'dist/site/assets/koharu-page.wasm');
+  const reader = build.match(/reader:\s*\['([^']+)',\s*'lilyzono_reader_wasm',\s*'([^']+)'\]/);
+  assert.ok(reader, 'WASM reader build declaration missing');
+  assertFile(`${reader[1]}/Cargo.toml`);
+  assert.equal(reader[2], 'dist/site/assets/reader-core.wasm');
 });
 
 test('Docker packaging and compile-time includes retain valid source inputs', () => {

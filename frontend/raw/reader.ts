@@ -38,6 +38,7 @@ import {
 import { type RawChapterPageEntry } from './images.js';
 import { readerBudget, readerDecodeWindow } from './reader-budget.js';
 import { pageCrop, type PageCrop } from './reader-fit.js';
+import { loadedReaderCore, readerCore } from './reader-wasm.js';
 import { bindReaderEditor, dialogueAt, openReaderDialogue } from './reader-tools.js';
 import { anchorDelta, captureViewport, restorePan, restoreZoom, savedViewport, type ReaderHistory, type ReaderViewport } from './reader-tools-position.js';
 import { downloadReaderPages } from './smart-reader-export.js';
@@ -816,7 +817,11 @@ export function createChapterReader(requestTranslation?: (scope: ReaderScope) =>
       // naturalWidth can be available before the first frame can be drawn.
       // Do not cache a false negative: the load event schedules another fit.
       if (autoCrop && page.crop === undefined && page.img.complete && page.img.naturalWidth) {
-        page.crop = pageCrop(page.img);
+        if (loadedReaderCore()) {
+          page.crop = pageCrop(page.img);
+        } else {
+          void readerCore().catch(() => {});
+        }
       }
       const crop = autoCrop ? page.crop : null;
       const width = crop?.width ?? w, height = crop?.height ?? h;
