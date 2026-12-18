@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Text removal has two modes, With NVIDIA and Without NVIDIA. Both use HighRes detection and LaMa cleanup; the first runs on the NVIDIA card, the second on the CPU. The light mode with the older detector ("Lilyzono Medium") is gone: saved settings and chapters that chose it now use Without NVIDIA. The default follows the graphics card the browser or app reports, so phones and machines without NVIDIA start in Without NVIDIA.
+- Moved the remaining page-processing and chapter-scan logic from TypeScript to Rust (`crates/pipeline`, `crates/wasm-editor`, `crates/reader-core`, `crates/wasm-reader`): PDF 1.4 JPEG export and unencrypted image-PDF import (FlateDecode via `flate2`/`zlib-rs`, fixing multi-digit indirect reference backtracking and truncated TIFF predictor 2 streams), balloon paper sampling, line continuation and mask sizing, project quality checks, lettering paint geometry, layer bounds, SFX room expansion and mask alpha normalization (shared between Studio and `frontend/core`), LZP project manifest/archive/legacy-region/PSD layer math, and chapter scan capture, video extraction and live-frame trimming. Re-verified against the prior TypeScript across 182,762 cases (plus 65,536 CMYK grid pairs and 3 lone-surrogate checks) with 0 diffs and 279/279 threshold perturbations caught; `koharu-page.wasm` is 2,899,943 bytes (limit 3,120,000) and `reader-core.wasm` is 487,346 bytes (limit 550,000).
 
 ## [v0.8.0](https://github.com/lilyzono-world/lilyzono/tree/v0.8.0) — Updates install themselves
 

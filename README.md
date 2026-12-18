@@ -34,7 +34,7 @@ npm start            # http://127.0.0.1:4173/
 | Path | Contents |
 | --- | --- |
 | [frontend/](frontend/) | TypeScript for the Studio and reader. [core/](frontend/core/) is the public engine API, [local-typeset/](frontend/local-typeset/) cleanup and lettering, [translation/](frontend/translation/) OCR, detection and translators. |
-| [crates/](crates/) | Rust libraries: [wasm-editor](crates/wasm-editor/) (WASM engine), [psd](crates/psd/), [script-core](crates/script-core/). |
+| [crates/](crates/) | Rust libraries: [pipeline](crates/pipeline/) (cleanup, OCR, detections, lettering, PDF, quality, LZP projects), [wasm-editor](crates/wasm-editor/) (Studio WASM), [reader-core](crates/reader-core/) & [wasm-reader](crates/wasm-reader/) (reader & scan WASM), [translation-core](crates/translation-core/), [js-text](crates/js-text/), [engine](crates/engine/), [psd](crates/psd/), [script-core](crates/script-core/), [xtask](crates/xtask/). |
 | [server/](server/src/) | Rust HTTP server, local desktop mode and CLI tools. |
 | [desktop/](desktop/) | Windows app (tao + wry WebView2). |
 | [native/](native/) | LibTorch model backend, to become an optional component of the Windows app. |
