@@ -9,8 +9,14 @@ import { wasmF64 } from '../types/wasm.js';
 import { editorCore } from './wasm.js';
 
 export interface RoomRegionInput extends RawBox {
+  /** Legacy detector label: 1 marks dialogue. */
   label?: number;
+  /** Set by detectors whose labels mean something else (HighRes uses 0 for dialogue). */
+  dialogue?: boolean;
 }
+
+/** Only dialogue regions take a share of the balloon that holds them. */
+export const opensBalloonRoom = (region: RoomRegionInput): boolean => region.dialogue ?? region.label === 1;
 
 export async function letteringRooms(
   regions: ReadonlyArray<RoomRegionInput>,
@@ -26,7 +32,7 @@ export async function letteringRooms(
   ];
   const length = regions.length * 5 + balloons.length * 4;
   const input = wasmF64(core, ptr, length);
-  regions.forEach((box, i) => input.set([...coords(box), box.label === 1 ? 1 : 0], i * 5));
+  regions.forEach((box, i) => input.set([...coords(box), opensBalloonRoom(box) ? 1 : 0], i * 5));
   balloons.forEach((box, i) => input.set(coords(box), regions.length * 5 + i * 4));
   core.assign_rooms(regions.length);
   const result = wasmF64(core, ptr, length);

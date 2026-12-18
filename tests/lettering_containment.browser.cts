@@ -62,7 +62,7 @@ window.renderDone = (async()=>{
    const info=layer?.text;
    const family=info?.style.font.name;
    if(family==='PatrickHand-Regular'){
-    if(![...document.fonts].some(face=>face.family==='Patrick Hand'&&face.status==='loaded'))throw new Error('Patrick Hand did not load');
+    if(![...document.fonts].some(face=>face.family.replace(/\x22/g,'')==='Patrick Hand'&&face.status==='loaded'))throw new Error('Patrick Hand did not load');
     assertText(info.text,fixture.text.toLocaleUpperCase('vi'));
    }else if(family==='000WildWords2TB-Roman'){
     assertText(info.text,fixture.text);

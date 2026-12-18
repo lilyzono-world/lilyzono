@@ -198,7 +198,9 @@ async function detectPage(data: HighResRequest): Promise<void> {
       return overlap > Math.min(a.box.bottom - a.box.top, b.box.bottom - b.box.top) * 0.5
         ? (data.rtl ? b.box.right - a.box.right : a.box.left - b.box.left) : a.box.top - b.box.top;
     });
-    const rooms = await letteringRooms(texts.map(d => d.box), balloons.map(d => d.box));
+    // HighRes labels dialogue 0; without the flag no room would open into its balloon
+    // and Vietnamese text would be squeezed into the original vertical column.
+    const rooms = await letteringRooms(texts.map(d => ({ ...d.box, dialogue: d.label === 0 })), balloons.map(d => d.box));
     const entries: DetectedLayoutEntry[] = [];
     for (const [index, d] of texts.entries()) {
       const balloon = holder(d, balloons), panel = holder(d, panels);
