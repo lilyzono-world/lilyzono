@@ -2,8 +2,10 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const code = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export * from './raw/history.js';
   export * from './raw/offline-limits.js';
   export { chapterImageStats } from './raw/images.js';
@@ -15,7 +17,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function load(globals = {}) {
   const sandbox = {
-    Blob, DOMException, queueMicrotask,
+    Blob, DOMException, queueMicrotask, TextEncoder, TextDecoder,
     // The standalone bundle includes i18n's existing analytics dependency.
     window: { [Symbol.for('lilyzono.ga4.context')]: {} },
     IDBKeyRange: { bound: ([id]) => ({ id }) },
@@ -23,6 +25,7 @@ function load(globals = {}) {
     ...globals,
   };
   runInNewContext(code, sandbox);
+  sandbox.frontend.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   return sandbox.frontend;
 }
 
@@ -184,8 +187,8 @@ test('supplemental SFX keeps nearby dialogue and protects balloon interiors, eve
   const balloon = [120, 100, 230, 215, .80, 0];
   const insideBalloon = [140, 120, 212, 205, .66, 2];
   const outsideBalloon = [225, 114, 259, 175, .64, 2];
-  assert.deepEqual(Array.from(app.supplementalEffects([balloon], [[paintOverSpeech, insideBalloon, outsideBalloon], [speech]])), [outsideBalloon]);
-  assert.deepEqual(Array.from(app.uncertainEffects([[paintOverSpeech, speech, insideBalloon, outsideBalloon]], [balloon])), [outsideBalloon]);
+  assert.deepEqual(Array.from(app.supplementalEffects([balloon], [[paintOverSpeech, insideBalloon, outsideBalloon], [speech]]), b => Array.from(b)), [outsideBalloon]);
+  assert.deepEqual(Array.from(app.uncertainEffects([[paintOverSpeech, speech, insideBalloon, outsideBalloon]], [balloon]), b => Array.from(b)), [outsideBalloon]);
   assert.equal(app.confirmedZoomEffect(paintOverSpeech, [paintOverSpeech, speech]), undefined);
   assert.deepEqual(Array.from(app.confirmedZoomEffect(outsideBalloon, [balloon, outsideBalloon])), [...outsideBalloon.slice(0, 4), .30, 2]);
 });
@@ -198,7 +201,7 @@ test('supplemental SFX rejects thin noise and lone marginal detections; corrobor
   const uncertain = [70, 40, 101, 80, .35, 2];
   const agree = [71, 41, 100, 80, .22, 2];
   assert.equal(app.supplementalEffects([], [[rule, speck, reversed, uncertain], [rule, speck, reversed]]).length, 0);
-  assert.deepEqual(Array.from(app.supplementalEffects([], [[uncertain], [agree]])), [uncertain]);
+  assert.deepEqual(Array.from(app.supplementalEffects([], [[uncertain], [agree]]), b => Array.from(b)), [uncertain]);
   const weak = [70, 40, 101, 80, .057, 2];
   const weakCrop = [71, 41, 100, 80, .109, 2];
   assert.equal(app.supplementalEffects([weak], [[weakCrop]]).length, 0);

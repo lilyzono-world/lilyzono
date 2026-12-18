@@ -1,17 +1,17 @@
 import { AutoModel, Tensor, type PreTrainedModel } from '@huggingface/transformers';
 import { isolatedSceneInk } from '../local-typeset/automatic-mask.js';
 import { detectRectangularPanels } from '../local-typeset/cleanup-boundaries.js';
-import { letteringRooms, relativeBox } from '../local-typeset/geometry.js';
+import { letteringRooms } from '../local-typeset/geometry.js';
 import { tensors, uploadPixels } from '../local-typeset/imaging.js';
 import { isNonTextLineRegion } from '../local-typeset/line-filter.js';
 import { spreadSlices } from '../local-typeset/spread-split.js';
-import { editorCore } from '../local-typeset/wasm.js';
+import { editorCore, pageJson } from '../local-typeset/wasm.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import { asPixelBox, type DetectedLayoutEntry, type PixelBox, type ProgressCallback } from '../types/domain.js';
 import { wasmF64 } from '../types/wasm.js';
+import { TranslationJsonOp } from '../types/wasm-translation.js';
 import {
   confirmedZoomEffect,
-  CORROBORATED_SMALL_SCORE,
   type DetectionBoxTuple,
   supplementalEffects,
   uncertainEffects,
@@ -26,15 +26,6 @@ type DetectorModel = PreTrainedModel & ((inputs: {
 }) => Promise<{ labels: Tensor; boxes: Tensor; scores: Tensor }>);
 
 let detector: DetectorModel | undefined;
-
-interface DetectedRegion {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-  score: number;
-  label: number;
-}
 
 async function detect(
   image: OffscreenCanvas,
@@ -63,22 +54,14 @@ async function detect(
   }
 }
 
-function offsets(length: number, tileSize: number): number[] {
-  const positions: number[] = [];
-  const last = length - tileSize;
-  for (let position = 0; position < last; position += Math.floor(tileSize * 0.7)) {
-    positions.push(position);
-  }
-  return [...positions, last];
-}
-
 async function findRegions(
   image: OffscreenCanvas,
   rtl: boolean,
   progress: ProgressCallback,
   reviewStartedAt?: number,
   sfxMode: 'keep' | 'remove' = 'remove',
-): Promise<{ regions: DetectedRegion[]; balloons: DetectedRegion[] }> {
+): Promise<{ regions: DetectionBoxTuple[]; balloons: DetectionBoxTuple[] }> {
+  const core = await editorCore();
   if (!detector) {
     progress('Đang tải bộ nhận diện vùng chữ…');
     detector = (await AutoModel.from_pretrained(DETECTOR, {
@@ -104,13 +87,13 @@ async function findRegions(
         height: slice.height,
       });
       primary.push(
-        ...half.filter(
-          ([left, , right]) =>
-            !(
-              (slice.left > 0 && left < slice.left + 5) ||
-              (slice.left + slice.width < image.width && right > slice.left + slice.width - 5)
-            ),
-        ),
+        ...(pageJson(core, TranslationJsonOp.COMIC_LAYOUT, {
+          kind: 'filter_slice',
+          boxes: half,
+          sliceLeft: slice.left,
+          sliceWidth: slice.width,
+          imageWidth: image.width,
+        }).boxes ?? []),
       );
     }
   }
@@ -119,19 +102,32 @@ async function findRegions(
     progress('Đang dò thêm SFX nhỏ…');
     const width = Math.round(image.width * 0.60);
     const height = Math.round(image.height * 0.51);
-    for (const y of offsets(image.height, height)) {
-      for (const x of offsets(image.width, width)) {
+    const yOffsets =
+      pageJson(core, TranslationJsonOp.COMIC_LAYOUT, {
+        kind: 'offsets',
+        length: image.height,
+        tileSize: height,
+      }).offsets ?? [];
+    const xOffsets =
+      pageJson(core, TranslationJsonOp.COMIC_LAYOUT, {
+        kind: 'offsets',
+        length: image.width,
+        tileSize: width,
+      }).offsets ?? [];
+    for (const y of yOffsets) {
+      for (const x of xOffsets) {
         const crop = await detect(image, context, { x, y, width, height });
         tiles.push(
-          crop.filter(
-            ([left, top, right, bottom]) =>
-              !(
-                (x && left < x + 5) ||
-                (y && top < y + 5) ||
-                (x + width < image.width && right > x + width - 5) ||
-                (y + height < image.height && bottom > y + height - 5)
-              ),
-          ),
+          pageJson(core, TranslationJsonOp.COMIC_LAYOUT, {
+            kind: 'filter_tile',
+            boxes: crop,
+            x,
+            y,
+            width,
+            height,
+            imageWidth: image.width,
+            imageHeight: image.height,
+          }).boxes ?? [],
         );
       }
     }
@@ -141,24 +137,19 @@ async function findRegions(
     ...primary,
     ...supplementalEffects(primary, tiles, Number.isFinite(reviewStartedAt)),
   ];
-  const known = all.filter(b => b[5] !== 0 && b[4] >= 0.30);
-  const weak = sfxMode === 'keep' ? [] : primary.filter(([l, t, r, b, s, k]) => k === 2 && s >= 0.055 && s < 0.30 && b - t > (r - l) * 1.5);
+  const weakCrops = sfxMode === 'keep'
+    ? []
+    : (pageJson(core, TranslationJsonOp.COMIC_LAYOUT, {
+        kind: 'weak_crops',
+        primary,
+        all,
+        imageWidth: image.width,
+        imageHeight: image.height,
+      }).crops ?? []);
   const imageContext = requireOffscreen2d(image);
-  for (const proposal of weak) {
-    const [l, t, r, b] = proposal;
-    if (known.some(([x, y, u, v]) => Math.min(r, u) - Math.max(l, x) > (r - l) * 0.6 && Math.min(b, v) - Math.max(t, y) > (b - t) * 0.6)) {
-      continue;
-    }
-    const crop = asPixelBox({
-      left: Math.max(0, Math.floor(l) - 4),
-      top: Math.max(0, Math.floor(t) - 4),
-      right: Math.min(image.width, Math.ceil(r) + 4),
-      bottom: Math.min(image.height, Math.ceil(b) + 4),
-    });
-    if (await isolatedSceneInk(imageContext, crop, 'repeated')) {
-      const effect: DetectionBoxTuple = [proposal[0], proposal[1], proposal[2], proposal[3], 0.30, 2];
-      known.push(effect);
-      all.push(effect);
+  for (const { proposal, crop } of weakCrops) {
+    if (await isolatedSceneInk(imageContext, asPixelBox(crop), 'repeated')) {
+      all.push([proposal[0], proposal[1], proposal[2], proposal[3], 0.30, 2]);
     }
   }
   if (sfxMode !== 'keep' && Number.isFinite(reviewStartedAt)) {
@@ -169,32 +160,32 @@ async function findRegions(
         progress('Đang phóng vùng nghi có SFX để kiểm tra lại…');
         announced = true;
       }
-      const [left, top, right, bottom] = proposal;
-      const width = Math.min(image.width, Math.ceil(Math.max(110, (right - left) * 2.4)));
-      const height = Math.min(image.height, Math.ceil(Math.max(110, (bottom - top) * 2.4)));
-      const x = Math.max(0, Math.min(image.width - width, Math.floor((left + right - width) / 2)));
-      const y = Math.max(0, Math.min(image.height - height, Math.floor((top + bottom - height) / 2)));
+      const { x = 0, y = 0, width = 0, height = 0 } = pageJson(
+        core,
+        TranslationJsonOp.COMIC_LAYOUT,
+        { kind: 'zoom_box', proposal, imageWidth: image.width, imageHeight: image.height },
+      );
       const enlarged = await detect(image, context, { x, y, width, height });
       const confirmed = confirmedZoomEffect(proposal, enlarged);
       if (confirmed) all.push(confirmed);
     }
   }
-  const core = await editorCore();
   const ptr = core.prepare_detections(all.length);
   const input = wasmF64(core, ptr, all.length * 6);
   all.forEach((box, index) => input.set(box, index * 6));
   const kept = core.order_detections_in_direction(image.width, image.height, true, rtl);
   const result = wasmF64(core, ptr, kept * 6);
-  const regions: DetectedRegion[] = [];
-  const balloons: DetectedRegion[] = [];
+  const regions: DetectionBoxTuple[] = [];
+  const balloons: DetectionBoxTuple[] = [];
   for (let i = 0; i < kept; i++) {
-    const [left, top, right, bottom, score, label] = result.subarray(i * 6, i * 6 + 6);
-    (label === 0 ? balloons : regions).push({ left, top, right, bottom, score, label });
+    const tuple = Array.from(result.subarray(i * 6, i * 6 + 6)) as DetectionBoxTuple;
+    (tuple[5] === 0 ? balloons : regions).push(tuple);
   }
-  const text: DetectedRegion[] = [];
+  const text: DetectionBoxTuple[] = [];
   for (const region of regions) {
-    if (sfxMode === 'keep' && region.label !== 1) continue;
-    if (region.label !== 2 || !(await isNonTextLineRegion(image, asPixelBox(region)))) text.push(region);
+    if (sfxMode === 'keep' && region[5] !== 1) continue;
+    const pixel = { left: region[0], top: region[1], right: region[2], bottom: region[3] };
+    if (region[5] !== 2 || !(await isNonTextLineRegion(image, asPixelBox(pixel)))) text.push(region);
   }
   return { regions: text, balloons };
 }
@@ -206,44 +197,32 @@ export async function comicLayout(
   reviewStartedAt?: number,
   sfxMode: 'keep' | 'remove' = 'remove',
 ): Promise<DetectedLayoutEntry[]> {
+  const core = await editorCore();
   const { regions, balloons } = await findRegions(image, rtl, progress, reviewStartedAt, sfxMode);
-  const rooms = await letteringRooms(regions, balloons);
+  const roomInputs = regions.map(([left, top, right, bottom, , label]) => ({
+    left,
+    top,
+    right,
+    bottom,
+    label,
+  }));
+  const rooms = await letteringRooms(roomInputs, balloons.map(([left, top, right, bottom]) => ({ left, top, right, bottom })));
   const panels: Array<PixelBox | null> =
     regions.length && reviewStartedAt === undefined
       ? await detectRectangularPanels(
           requireOffscreen2d(image),
-          regions.map(region => asPixelBox(region)),
+          regions.map(([left, top, right, bottom]) => asPixelBox({ left, top, right, bottom })),
         )
       : [];
-  const area = (box: DetectedRegion): number => (box.right - box.left) * (box.bottom - box.top);
-  const overlap = (a: DetectedRegion, b: DetectedRegion): number =>
-    Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
-    Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-  return regions.map((region, index) => {
-    const balloon =
-      region.label === 1
-        ? balloons.reduce<DetectedRegion | null>(
-            (best, candidate) =>
-              overlap(region, candidate) >= 0.85 * area(region) && (!best || area(candidate) < area(best))
-                ? candidate
-                : best,
-            null,
-          )
-        : null;
-    const panel = panels[index];
-    return {
-      kind: region.label === 1 ? 'dialogue' : 'free_text',
-      ...(panel ? { panel: relativeBox(panel, image.width, image.height) } : {}),
-      // Supplemental detections promoted by corroborating views or stroke shape.
-      ...(region.label === 2 && region.score === CORROBORATED_SMALL_SCORE
-        ? { outlinedEffect: true, corroboratedSmall: true }
-        : region.label === 2 && region.score === 0.30
-          ? { outlinedEffect: true }
-          : {}),
-      ...(balloon ? { balloon: relativeBox(balloon, image.width, image.height) } : {}),
-      ja: '',
-      source: relativeBox(region, image.width, image.height),
-      room: relativeBox(rooms[index], image.width, image.height),
-    };
-  });
+  return (
+    pageJson(core, TranslationJsonOp.COMIC_LAYOUT, {
+      kind: 'build_entries',
+      regions,
+      balloons,
+      rooms,
+      panels,
+      imageWidth: image.width,
+      imageHeight: image.height,
+    }).entries ?? []
+  );
 }

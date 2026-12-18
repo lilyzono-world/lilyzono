@@ -1,15 +1,15 @@
 import { InferenceSession, Tensor } from 'onnxruntime-web';
 import { inferenceWeights } from '../local-typeset/inference-weights.js';
+import { editorCore, requireEditorCore } from '../local-typeset/wasm.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import { type DrawMask, type OcrEvidenceRead, type ProgressCallback, type RawBox } from '../types/domain.js';
+import { wasmF32, wasmU8 } from '../types/wasm.js';
 
 // Baberu OCR v1.2 by genshiai-daichi (Apache-2.0).
 const MODEL = 'https://huggingface.co/genshiai-daichi/baberu-ocr/resolve/b9868433dbda3ed9ba1357d008599ff4ada873d5/';
 const FILES = ['vision_int4.onnx', 'decoder_prefill_int8.onnx', 'decoder_step_int8.onnx'] as const;
 const CACHE_NAMES = ['k', 'v'].flatMap(kind => Array.from({ length: 6 }, (_, i) => kind + i));
 const SIDE = 224;
-const MEAN = [0.485, 0.456, 0.406];
-const STD = [0.229, 0.224, 0.225];
 
 interface SceneReader {
   vocab: string[];
@@ -49,6 +49,7 @@ function imageInput(
   drawMask?: DrawMask,
   inverse = false,
 ): Tensor {
+  const core = requireEditorCore();
   const { left, top, right, bottom } = box;
   const context = requireOffscreen2d(new OffscreenCanvas(SIDE, SIDE), { willReadFrequently: true });
   context.fillStyle = '#fff';
@@ -66,19 +67,14 @@ function imageInput(
     drawMask(mask);
     alpha = mask.getImageData(0, 0, SIDE, SIDE).data;
   }
-  const area = SIDE * SIDE;
-  const channels = new Float32Array(3 * area);
-  for (let c = 0; c < 3; c++) {
-    for (let i = 0; i < area; i++) {
-      const value = data[4 * i + c] / 255;
-      const onPaper = alpha
-        ? 1 - (inverse ? value : 1 - value) * (alpha[4 * i + 3] / 255)
-        : inverse
-          ? 1 - value
-          : value;
-      channels[c * area + i] = (onPaper - MEAN[c]) / STD[c];
-    }
+  const inPtr = core.ocr_rgba_input(data.length);
+  wasmU8(core, inPtr, data.length).set(data);
+  if (alpha) {
+    const maskPtr = core.ocr_mask_input(alpha.length);
+    wasmU8(core, maskPtr, alpha.length).set(alpha);
   }
+  const outLen = core.ocr_scene_image_input(Boolean(alpha), inverse);
+  const channels = wasmF32(core, core.ocr_f32_output_ptr(), outLen).slice();
   return new Tensor('float32', channels, [1, 3, SIDE, SIDE]);
 }
 
@@ -89,29 +85,20 @@ const dispose = (outputs?: InferenceSession.OnnxValueMapType): void => {
 
 function bestToken(
   tensor: Tensor,
-  used: Set<number>,
   previous: number,
   repeated: number,
   vocab: ReadonlyArray<string>,
 ): { best: number; logConfidence: number } {
+  const core = requireEditorCore();
   const width = vocab.length + 4;
   const data = tensor.data as Float32Array;
   const raw = data.subarray(data.length - width);
   const symbol = vocab[previous - 4];
   const cap = symbol && /^[\p{L}\p{N}]$/u.test(symbol) && symbol !== 'ー' ? 12 : 16;
-  let best = 2;
-  let score = raw[2];
-  for (let i = 4; i < width; i++) {
-    if (i === previous && repeated >= cap) continue;
-    const value = used.has(i) ? (raw[i] < 0 ? raw[i] * 1.2 : raw[i] / 1.2) : raw[i];
-    if (value > score) {
-      best = i;
-      score = value;
-    }
-  }
-  let total = 0;
-  for (const logit of raw) total += Math.exp(logit - raw[best]);
-  return { best, logConfidence: -Math.log(total) };
+  const f32Ptr = core.ocr_f32_input(raw.length);
+  wasmF32(core, f32Ptr, raw.length).set(raw);
+  const best = core.ocr_scene_best_token(previous, repeated, cap);
+  return { best, logConfidence: core.ocr_last_confidence() };
 }
 
 export async function readSceneText(
@@ -122,6 +109,7 @@ export async function readSceneText(
   drawMask?: DrawMask,
   inverse = false,
 ): Promise<OcrEvidenceRead> {
+  const core = await editorCore();
   if (!loading) {
     progress('Đang tải OCR chuyên đọc SFX và chữ trên hình (~122 MB lần đầu)…');
     loading = loadSceneReader().catch(error => {
@@ -138,13 +126,12 @@ export async function readSceneText(
     encoded = await vision.run({ pixel_values: pixels });
     const { vision_embeds: embeds } = encoded;
     outputs = await prefill.run({ vision_embeds: embeds, input_ids: bos });
-    const used = new Set<number>();
+    core.ocr_scene_reset(vocab.length + 4);
     const text: string[] = [];
     let logConfidence = 0, previous = 0, repeated = 0;
     for (let position = embeds.dims[1] + 1; text.length < 96; position++) {
       const { best, logConfidence: tokenConfidence } = bestToken(
         outputs.logits,
-        used,
         previous,
         repeated,
         vocab,
@@ -152,7 +139,6 @@ export async function readSceneText(
       if (best === 2) break;
       logConfidence += tokenConfidence;
       text.push(vocab[best - 4]);
-      used.add(best);
       repeated = best === previous ? repeated + 1 : 1;
       previous = best;
       if (text.length === 96) break;

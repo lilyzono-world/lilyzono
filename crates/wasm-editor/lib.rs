@@ -9,6 +9,7 @@
 
 mod highres;
 mod ocr;
+mod ocr_exports;
 mod paint;
 mod project;
 mod psd;

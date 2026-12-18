@@ -1,6 +1,7 @@
 import { InferenceSession, Tensor } from 'onnxruntime-web';
 import { pixelBox } from '../local-typeset/geometry.js';
 import { inferenceWeights } from '../local-typeset/inference-weights.js';
+import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import {
   type DetectedLayoutEntry,
@@ -8,7 +9,8 @@ import {
   type ProgressCallback,
   type SourceLanguage,
 } from '../types/domain.js';
-
+import { wasmF32, wasmMemory, wasmU8 } from '../types/wasm.js';
+import { TranslationJsonOp } from '../types/wasm-translation.js';
 import {
   CJK_SCRIPT,
   HANGUL,
@@ -46,10 +48,19 @@ interface PpOcrModel {
 }
 
 const modelCache = new Map<CjkRecLang, Promise<PpOcrModel>>();
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+let cachedDictRef: readonly string[] | undefined;
+let cachedDictLen = -1;
 
 /** Parse UTF-8 PP-OCR character dictionary while preserving exact 1-based line alignment. */
 export function parsePpOcrDict(raw: string): string[] {
-  return raw.replace(/\r?\n$/u, '').split(/\r?\n/u);
+  return (
+    pageJson(requireEditorCore(), TranslationJsonOp.OCR_HELPERS, {
+      kind: 'parse_dict',
+      raw,
+    }).dict ?? []
+  );
 }
 
 async function getPpOcrModel(lang: CjkRecLang, progress?: ProgressCallback): Promise<PpOcrModel> {
@@ -57,6 +68,7 @@ async function getPpOcrModel(lang: CjkRecLang, progress?: ProgressCallback): Pro
   if (cached) return cached;
 
   const task = (async () => {
+    await editorCore();
     progress?.(lang === 'ko' ? 'Đang tải bộ đọc chữ Hàn (PP-OCR)…' : 'Đang tải bộ đọc chữ Trung (PP-OCR)…');
     const onnxUrl = lang === 'ko' ? KO_REC_ONNX_URL : ZH_REC_ONNX_URL;
     const dictUrl = lang === 'ko' ? KO_REC_DICT_URL : ZH_REC_DICT_URL;
@@ -90,192 +102,19 @@ export function decodePpOcrCtc(
   numClasses: number,
   dict: readonly string[],
 ): { text: string; confidence: number } {
-  let prev = 0;
-  let raw = '';
-  let confSum = 0;
-  let confCount = 0;
-
-  for (let step = 0; step < timeSteps; step++) {
-    const offset = step * numClasses;
-    let best = 0;
-    let bestVal = -Infinity;
-    for (let c = 0; c < numClasses; c++) {
-      const val = outputData[offset + c];
-      if (val > bestVal) {
-        bestVal = val;
-        best = c;
-      }
-    }
-    if (best !== 0 && best !== prev) {
-      let prob = bestVal;
-      if (bestVal > 1.001 || bestVal < 0) {
-        let expSum = 0;
-        for (let c = 0; c < numClasses; c++) {
-          expSum += Math.exp(outputData[offset + c] - bestVal);
-        }
-        prob = expSum > 0 ? 1 / expSum : 0;
-      } else {
-        prob = Math.max(0, Math.min(1, bestVal));
-      }
-      const ch =
-        best - 1 < dict.length
-          ? dict[best - 1]
-          : best === dict.length + 1
-            ? ' '
-            : '';
-      if (ch) {
-        raw += ch;
-        confSum += prob;
-        confCount++;
-      }
-    }
-    prev = best;
+  const core = requireEditorCore();
+  if (dict !== cachedDictRef || dict.length !== cachedDictLen) {
+    const dictBytes = utf8Encoder.encode(dict.join('\0'));
+    const dictPtr = core.ocr_dict_input(dictBytes.length);
+    wasmU8(core, dictPtr, dictBytes.length).set(dictBytes);
+    cachedDictRef = dict;
+    cachedDictLen = dict.length;
   }
-
-  const text = raw.replace(/\s+/gu, ' ').trim();
-  const confidence = confCount > 0 ? confSum / confCount : 0;
-  return { text, confidence };
-}
-
-function estimateBackgroundLuminance(rgba: Uint8ClampedArray, width: number, height: number): number {
-  const hist = new Int32Array(256);
-  let count = 0;
-  const sample = (x: number, y: number): void => {
-    const idx = (y * width + x) * 4;
-    if (rgba[idx + 3] < 16) {
-      hist[255]++;
-      count++;
-      return;
-    }
-    const lum = Math.max(0, Math.min(255, Math.round(0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2])));
-    hist[lum]++;
-    count++;
-  };
-  for (let x = 0; x < width; x++) {
-    sample(x, 0);
-    if (height > 1) sample(x, height - 1);
-  }
-  for (let y = 1; y < height - 1; y++) {
-    sample(0, y);
-    if (width > 1) sample(width - 1, y);
-  }
-  if (!count) return 255;
-  const mid = Math.floor(count / 2);
-  let seen = 0;
-  for (let lum = 0; lum < 256; lum++) {
-    seen += hist[lum];
-    if (seen > mid) return lum;
-  }
-  return 255;
-}
-
-function findProjectionBands(
-  counts: Float32Array,
-  length: number,
-  threshold: number,
-  maxGap: number,
-): Array<[number, number]> {
-  const raw: Array<[number, number]> = [];
-  let start = -1;
-  for (let i = 0; i < length; i++) {
-    if (counts[i] >= threshold) {
-      if (start < 0) start = i;
-    } else if (start >= 0) {
-      raw.push([start, i]);
-      start = -1;
-    }
-  }
-  if (start >= 0) raw.push([start, length]);
-  if (raw.length <= 1) return raw;
-
-  const merged: Array<[number, number]> = [raw[0]];
-  for (let i = 1; i < raw.length; i++) {
-    const prev = merged[merged.length - 1];
-    const curr = raw[i];
-    if (curr[0] - prev[1] <= maxGap) {
-      prev[1] = curr[1];
-    } else {
-      merged.push([curr[0], curr[1]]);
-    }
-  }
-  return merged;
-}
-
-function segmentVerticalColumnChars(
-  ink: Uint8Array,
-  imgWidth: number,
-  imgHeight: number,
-  colLeft: number,
-  colRight: number,
-  colTop: number,
-  colBottom: number,
-): SplitTextBox[] {
-  const colWidth = Math.max(1, colRight - colLeft);
-  const colHeight = Math.max(1, colBottom - colTop);
-  const rowCounts = new Float32Array(colHeight);
-  for (let y = colTop; y < colBottom; y++) {
-    let sum = 0;
-    const rowOff = y * imgWidth;
-    for (let x = colLeft; x < colRight; x++) sum += ink[rowOff + x];
-    rowCounts[y - colTop] = sum;
-  }
-
-  const charBands = findProjectionBands(rowCounts, colHeight, 1, Math.max(1, Math.round(colWidth * 0.12)));
-  if (charBands.length <= 1) {
-    return [{
-      left: Math.max(0, colLeft - 2),
-      top: Math.max(0, colTop - 2),
-      right: Math.min(imgWidth, colRight + 2),
-      bottom: Math.min(imgHeight, colBottom + 2),
-    }];
-  }
-
-  // Merge small radical parts whose combined height stays square-ish like a CJK glyph.
-  const maxMergedH = Math.max(10, Math.round(colWidth * 1.28));
-  const combined: Array<[number, number]> = [[colTop + charBands[0][0], colTop + charBands[0][1]]];
-  for (let i = 1; i < charBands.length; i++) {
-    const prev = combined[combined.length - 1];
-    const nextTop = colTop + charBands[i][0];
-    const nextBottom = colTop + charBands[i][1];
-    const prevH = prev[1] - prev[0];
-    const nextH = nextBottom - nextTop;
-    const minFrag = Math.max(4, Math.round(colWidth * 0.42));
-    if (
-      (prevH < minFrag || nextH < minFrag) &&
-      nextBottom - prev[0] <= maxMergedH
-    ) {
-      prev[1] = nextBottom;
-    } else {
-      combined.push([nextTop, nextBottom]);
-    }
-  }
-
-  return combined
-    .filter(([t, b]) => b - t >= 4)
-    .map(([t, b]) => {
-      let minX = colRight;
-      let maxX = colLeft;
-      for (let y = t; y < b; y++) {
-        const rowOff = y * imgWidth;
-        for (let x = colLeft; x < colRight; x++) {
-          if (ink[rowOff + x]) {
-            if (x < minX) minX = x;
-            if (x + 1 > maxX) maxX = x + 1;
-          }
-        }
-      }
-      if (minX >= maxX) {
-        minX = colLeft;
-        maxX = colRight;
-      }
-      const pad = 2;
-      return {
-        left: Math.max(0, minX - pad),
-        top: Math.max(0, t - pad),
-        right: Math.min(imgWidth, maxX + pad),
-        bottom: Math.min(imgHeight, b + pad),
-      };
-    });
+  const f32Ptr = core.ocr_f32_input(outputData.length);
+  wasmF32(core, f32Ptr, outputData.length).set(outputData);
+  const textLen = core.ocr_cjk_ctc_decode(timeSteps, numClasses);
+  const text = textLen ? utf8Decoder.decode(wasmU8(core, core.ocr_u8_output_ptr(), textLen)) : '';
+  return { text, confidence: core.ocr_last_confidence() };
 }
 
 /**
@@ -289,171 +128,36 @@ export function splitBubbleTextLines(
   height: number,
   lang: CjkRecLang,
 ): { lines: SplitTextBox[]; invertToDarkOnWhite: boolean } {
+  const core = requireEditorCore();
   if (width < 4 || height < 4) return { lines: [], invertToDarkOnWhite: false };
-
-  const bgLum = estimateBackgroundLuminance(rgba, width, height);
-  const invertToDarkOnWhite = bgLum < 110;
-  const pixelCount = width * height;
-  const diffs = new Float32Array(pixelCount);
-  let maxDiff = 0;
-
-  for (let i = 0; i < pixelCount; i++) {
-    const off = i * 4;
-    if (rgba[off + 3] < 16) continue;
-    const lum = 0.299 * rgba[off] + 0.587 * rgba[off + 1] + 0.114 * rgba[off + 2];
-    const d = Math.abs(lum - bgLum);
-    diffs[i] = d;
-    if (d > maxDiff) maxDiff = d;
-  }
-
-  const threshold = Math.max(26, maxDiff * 0.30);
-  const ink = new Uint8Array(pixelCount);
-  let inkTotal = 0;
-  for (let i = 0; i < pixelCount; i++) {
-    if (diffs[i] >= threshold) {
-      ink[i] = 1;
-      inkTotal++;
-    }
-  }
-  if (inkTotal < 4) {
-    return { lines: [], invertToDarkOnWhite };
-  }
-
-  const rowInk = new Float32Array(height);
-  const colInk = new Float32Array(width);
-  for (let y = 0; y < height; y++) {
-    const off = y * width;
-    let sum = 0;
-    for (let x = 0; x < width; x++) {
-      const v = ink[off + x];
-      if (v) {
-        sum++;
-        colInk[x]++;
-      }
-    }
-    rowInk[y] = sum;
-  }
-
-  // Smooth horizontal projection slightly to suppress 1px gaps.
-  const smoothRow = new Float32Array(height);
-  for (let y = 0; y < height; y++) {
-    const prev = y > 0 ? rowInk[y - 1] : rowInk[y];
-    const next = y + 1 < height ? rowInk[y + 1] : rowInk[y];
-    smoothRow[y] = (prev + 2 * rowInk[y] + next) / 4;
-  }
-
-  const smoothCol = new Float32Array(width);
-  for (let x = 0; x < width; x++) {
-    const prev = x > 0 ? colInk[x - 1] : colInk[x];
-    const next = x + 1 < width ? colInk[x + 1] : colInk[x];
-    smoothCol[x] = (prev + 2 * colInk[x] + next) / 4;
-  }
-
-  const rowThresh = Math.max(1, width * 0.015);
-  const hGap = Math.max(2, Math.round(height * 0.032));
-  let rowBands = findProjectionBands(smoothRow, height, rowThresh, hGap);
-
-  // Check for vertical Chinese columns inside tall bubbles (right-to-left column order).
-  if (lang === 'zh' && height > width * 1.35) {
-    const colThresh = Math.max(1, height * 0.018);
-    const colGap = Math.max(1, Math.round(width * 0.025));
-    const colBands = findProjectionBands(smoothCol, width, colThresh, colGap);
-    if (colBands.length >= 1 && colBands.length <= 4) {
-      const columnsWithBounds = colBands
-        .map(([l, r]) => {
-          let top = height;
-          let bottom = 0;
-          for (let y = 0; y < height; y++) {
-            const off = y * width;
-            for (let x = l; x < r; x++) {
-              if (ink[off + x]) {
-                if (y < top) top = y;
-                if (y + 1 > bottom) bottom = y + 1;
-              }
-            }
-          }
-          return { left: l, top, right: r, bottom };
-        })
-        .filter(c => c.bottom > c.top && c.bottom - c.top > (c.right - c.left) * 1.55);
-
-      const singleTallHorizBand =
-        rowBands.length === 1 && rowBands[0][1] - rowBands[0][0] > width * 1.35;
-      if (
-        columnsWithBounds.length >= 1 &&
-        columnsWithBounds.length === colBands.length &&
-        (columnsWithBounds.length >= 2 || singleTallHorizBand)
-      ) {
-        // Vertical CJK reads right-to-left across columns, top-to-bottom within each column.
-        columnsWithBounds.sort((a, b) => b.left - a.left);
-        const verticalLines = columnsWithBounds.map(col => ({
-          ...col,
-          verticalChars: segmentVerticalColumnChars(
-            ink,
-            width,
-            height,
-            col.left,
-            col.right,
-            col.top,
-            col.bottom,
-          ),
-        }));
-        return { lines: verticalLines, invertToDarkOnWhite };
-      }
-    }
-  }
-
-  // Merge split Korean syllable sub-bands (e.g., 그, 고, 무 where bottom vowel detaches cleanly).
-  if (rowBands.length > 1) {
-    const refHeight = Math.max(...rowBands.map(([t, b]) => b - t));
-    const maxComboHeight = Math.max(refHeight * 1.35, 36);
-    const merged: Array<[number, number]> = [rowBands[0]];
-    for (let i = 1; i < rowBands.length; i++) {
-      const prev = merged[merged.length - 1];
-      const curr = rowBands[i];
-      const prevH = prev[1] - prev[0];
-      const currH = curr[1] - curr[0];
-      if (
-        (Math.min(prevH, currH) < refHeight * 0.56 || lang === 'ko' && Math.min(prevH, currH) < refHeight * 0.65) &&
-        curr[1] - prev[0] <= maxComboHeight &&
-        curr[0] - prev[1] <= Math.max(4, Math.round(refHeight * 0.35))
-      ) {
-        prev[1] = curr[1];
-      } else {
-        merged.push([curr[0], curr[1]]);
-      }
-    }
-    rowBands = merged;
-  }
-
+  const inPtr = core.ocr_rgba_input(rgba.length);
+  wasmU8(core, inPtr, rgba.length).set(rgba);
+  const lineCount = core.ocr_cjk_split_lines(width, height, lang === 'zh');
+  const invertToDarkOnWhite = Boolean(core.ocr_cjk_invert_flag());
+  const flatLen = core.ocr_i32_output_len();
+  const flat = new Int32Array(wasmMemory(core), core.ocr_i32_output_ptr(), flatLen);
   const lines: SplitTextBox[] = [];
-  for (const [bandTop, bandBottom] of rowBands) {
-    const bandH = bandBottom - bandTop;
-    let minX = width;
-    let maxX = 0;
-    for (let y = bandTop; y < bandBottom; y++) {
-      const off = y * width;
-      for (let x = 0; x < width; x++) {
-        if (ink[off + x]) {
-          if (x < minX) minX = x;
-          if (x + 1 > maxX) maxX = x + 1;
-        }
+  let pos = 0;
+  for (let i = 0; i < lineCount; i++) {
+    const box: SplitTextBox = {
+      left: flat[pos++],
+      top: flat[pos++],
+      right: flat[pos++],
+      bottom: flat[pos++],
+    };
+    const vcCount = flat[pos++];
+    if (vcCount > 0) {
+      box.verticalChars = [];
+      for (let k = 0; k < vcCount; k++) {
+        box.verticalChars.push({
+          left: flat[pos++],
+          top: flat[pos++],
+          right: flat[pos++],
+          bottom: flat[pos++],
+        });
       }
     }
-    const bandW = maxX - minX;
-    if (bandH < 5 || bandW < 4) continue;
-    const padY = Math.max(2, Math.round(bandH * 0.18));
-    const padX = Math.max(3, Math.round(bandH * 0.25));
-    lines.push({
-      left: Math.max(0, minX - padX),
-      top: Math.max(0, bandTop - padY),
-      right: Math.min(width, maxX + padX),
-      bottom: Math.min(height, bandBottom + padY),
-    });
-    if (lines.length >= 14) break;
-  }
-
-  if (!lines.length && width >= 4 && height >= 5) {
-    lines.push({ left: 0, top: 0, right: width, bottom: height });
+    lines.push(box);
   }
   return { lines, invertToDarkOnWhite };
 }
@@ -465,60 +169,11 @@ export function buildPpOcrLineTensor(
   srcHeight: number,
   invertToDarkOnWhite: boolean,
 ): { data: Float32Array; tensorWidth: number } {
-  const H = 48;
-  const safeW = Math.max(1, srcWidth);
-  const safeH = Math.max(1, srcHeight);
-  const scaledW = Math.max(1, Math.min(960, Math.round((safeW / safeH) * H)));
-  const tensorWidth = Math.max(H, Math.min(960, Math.ceil((safeW / safeH) * H)));
-  const plane = H * tensorWidth;
-  const data = new Float32Array(3 * plane);
-  // Fill tensor with normalized white background (+1.0) so right-side padding stays white.
-  data.fill(1);
-
-  const scaleX = safeW / scaledW;
-  const scaleY = safeH / H;
-
-  for (let y = 0; y < H; y++) {
-    const sy = Math.min(safeH - 1, Math.max(0, (y + 0.5) * scaleY - 0.5));
-    const y0 = Math.floor(sy);
-    const y1 = Math.min(safeH - 1, y0 + 1);
-    const fy = sy - y0;
-
-    for (let x = 0; x < scaledW; x++) {
-      const sx = Math.min(safeW - 1, Math.max(0, (x + 0.5) * scaleX - 0.5));
-      const x0 = Math.floor(sx);
-      const x1 = Math.min(safeW - 1, x0 + 1);
-      const fx = sx - x0;
-
-      const i00 = (y0 * safeW + x0) * 4;
-      const i10 = (y0 * safeW + x1) * 4;
-      const i01 = (y1 * safeW + x0) * 4;
-      const i11 = (y1 * safeW + x1) * 4;
-
-      const w00 = (1 - fx) * (1 - fy);
-      const w10 = fx * (1 - fy);
-      const w01 = (1 - fx) * fy;
-      const w11 = fx * fy;
-
-      const a = rgba[i00 + 3] * w00 + rgba[i10 + 3] * w10 + rgba[i01 + 3] * w01 + rgba[i11 + 3] * w11;
-      const alpha = a / 255;
-      let r = (rgba[i00] * w00 + rgba[i10] * w10 + rgba[i01] * w01 + rgba[i11] * w11) * alpha + 255 * (1 - alpha);
-      let g = (rgba[i00 + 1] * w00 + rgba[i10 + 1] * w10 + rgba[i01 + 1] * w01 + rgba[i11 + 1] * w11) * alpha + 255 * (1 - alpha);
-      let b = (rgba[i00 + 2] * w00 + rgba[i10 + 2] * w10 + rgba[i01 + 2] * w01 + rgba[i11 + 2] * w11) * alpha + 255 * (1 - alpha);
-
-      if (invertToDarkOnWhite) {
-        r = 255 - r;
-        g = 255 - g;
-        b = 255 - b;
-      }
-
-      const dst = y * tensorWidth + x;
-      data[dst] = (b / 255 - 0.5) / 0.5;
-      data[plane + dst] = (g / 255 - 0.5) / 0.5;
-      data[2 * plane + dst] = (r / 255 - 0.5) / 0.5;
-    }
-  }
-
+  const core = requireEditorCore();
+  const inPtr = core.ocr_rgba_input(rgba.length);
+  wasmU8(core, inPtr, rgba.length).set(rgba);
+  const tensorWidth = core.ocr_cjk_build_tensor(srcWidth, srcHeight, invertToDarkOnWhite);
+  const data = wasmF32(core, core.ocr_f32_output_ptr(), 3 * 48 * tensorWidth).slice();
   return { data, tensorWidth };
 }
 
@@ -676,17 +331,19 @@ export async function recognizeCjkRegions(
   ) => Promise<string[]>,
 ): Promise<string[]> {
   if (!regions.length) return [];
+  const core = await editorCore();
 
   let resolved: SourceLanguage = sourceLang;
   if (sourceLang === 'auto') {
-    const sample = [...regions]
-      .sort((a, b) => {
-        if (a.kind !== b.kind) return a.kind === 'dialogue' ? -1 : 1;
-        const areaA = (a.source.right - a.source.left) * (a.source.bottom - a.source.top);
-        const areaB = (b.source.right - b.source.left) * (b.source.bottom - b.source.top);
-        return areaB - areaA;
-      })
-      .slice(0, 3);
+    const sampleIndices =
+      pageJson(core, TranslationJsonOp.OCR_HELPERS, {
+        kind: 'cjk_auto_sample',
+        regions: regions.map(r => ({
+          dialogue: r.kind === 'dialogue',
+          area: (r.source.right - r.source.left) * (r.source.bottom - r.source.top),
+        })),
+      }).indices ?? [];
+    const sample = sampleIndices.map(i => regions[i]);
 
     progress('Đang tự động nhận diện ngôn ngữ trang…');
     const koModel = await getPpOcrModel('ko', progress);

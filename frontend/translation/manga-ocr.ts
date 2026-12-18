@@ -12,7 +12,7 @@ import { isolatedSceneInk } from '../local-typeset/automatic-mask.js';
 import { pixelBox } from '../local-typeset/geometry.js';
 import { uploadPixels } from '../local-typeset/imaging.js';
 import { sampleAround } from '../local-typeset/paper-sample.js';
-import { editorCore } from '../local-typeset/wasm.js';
+import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import {
   type DetectedLayoutEntry,
@@ -22,7 +22,8 @@ import {
   type PixelBox,
   type ProgressCallback,
 } from '../types/domain.js';
-import { wasmF32, wasmU8 } from '../types/wasm.js';
+import { wasmClampedCopy, wasmF32, wasmU8 } from '../types/wasm.js';
+import { TranslationJsonOp } from '../types/wasm-translation.js';
 import { whiteCanvas } from './ocr-image.js';
 
 const OCR = 'kimchireader/manga-ocr-onnx-q8';
@@ -81,18 +82,20 @@ async function recognizeCrop(
     const best = core.ocr_best_token();
     if (best === 3) break;
     if (withConfidence) {
-      let total = 0;
-      for (const value of last) total += Math.exp(value - last[best]);
-      logConfidence -= Math.log(total);
+      logConfidence += core.ocr_token_log_confidence(best);
     }
     tokens.push(BigInt(best));
   }
-  const text = activeOcr.tokenizer
-    .decode(tokens.map(Number), { skip_special_tokens: true })
-    .replace(/\s+/gu, '')
-    .replace(/^[、，]+/u, '');
+  const rawText = activeOcr.tokenizer.decode(tokens.map(Number), { skip_special_tokens: true });
+  const finished = pageJson(core, TranslationJsonOp.OCR_HELPERS, {
+    kind: 'manga_finish',
+    text: rawText,
+    logConfidence,
+    tokenCount: tokens.length,
+  });
+  const text = finished.text ?? '';
   if (!withConfidence) return text;
-  return { text, confidence: tokens.length > 1 ? Math.exp(logConfidence / (tokens.length - 1)) : 0 };
+  return { text, confidence: finished.confidence ?? 0 };
 }
 
 function cleanupCrop(
@@ -103,25 +106,28 @@ function cleanupCrop(
   lightInk = false,
   inset = 0,
 ): RawImage | null {
+  const core = requireEditorCore();
   const box = pixelBox(source, image.width, image.height);
   const { right, bottom } = box;
   const left = box.left + inset, top = box.top + inset;
   const w = right - left, h = bottom - top;
-  if (Math.min(w, h) < 3) return null;
-  const side = Math.max(w, h);
-  const size = Math.min(512, Math.ceil(side * scale));
-  const width = Math.max(1, Math.round((w / side) * size));
-  const height = Math.max(1, Math.round((h / side) * size));
-  const px = Math.max(2, Math.round(padding * width));
-  const py = Math.max(2, Math.round(padding * height));
+  const layout = pageJson(core, TranslationJsonOp.OCR_HELPERS, {
+    kind: 'manga_crop_layout',
+    w,
+    h,
+    scale,
+    padding,
+  }).layout;
+  if (!layout) return null;
+  const [width, height, px, py] = layout;
   const context = whiteCanvas(new OffscreenCanvas(1, 1), width + 2 * px, height + 2 * py);
   context.drawImage(image, left, top, w, h, px, py, width, height);
   if (lightInk) {
     const inverse = context.getImageData(px, py, width, height);
-    for (let i = 0; i < inverse.data.length; i += 4) {
-      const gray = (inverse.data[i] + inverse.data[i + 1] + inverse.data[i + 2]) / 3;
-      inverse.data.fill(Math.max(0, Math.min(255, (215 - gray) * 4)), i, i + 3);
-    }
+    const ptr = core.ocr_rgba_input(inverse.data.length);
+    wasmU8(core, ptr, inverse.data.length).set(inverse.data);
+    core.ocr_manga_invert_light_ink();
+    inverse.data.set(wasmU8(core, ptr, inverse.data.length));
     context.putImageData(inverse, px, py);
   }
   const { data, width: dw, height: dh } = context.getImageData(0, 0, context.canvas.width, context.canvas.height);
@@ -129,6 +135,7 @@ function cleanupCrop(
 }
 
 async function outlinedCleanupCrop(image: OffscreenCanvas, source: NormalizedBox): Promise<RawImage | null> {
+  const core = await editorCore();
   const box = pixelBox(source, image.width, image.height, 4);
   const { left, top, right, bottom } = box;
   const width = right - left, height = bottom - top;
@@ -141,15 +148,12 @@ async function outlinedCleanupCrop(image: OffscreenCanvas, source: NormalizedBox
   const selected = mask.getImageData(0, 0, width, height).data;
   const pixels = original.getImageData(left, top, width, height).data;
   const margin = 4, w = width + 2 * margin, h = height + 2 * margin;
-  const isolated = new Uint8ClampedArray(w * h * 4).fill(255);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      if (!selected[i + 3]) continue;
-      const j = ((y + margin) * w + x + margin) * 4;
-      isolated.set(pixels.subarray(i, i + 3), j);
-    }
-  }
+  const inPtr = core.ocr_rgba_input(pixels.length);
+  wasmU8(core, inPtr, pixels.length).set(pixels);
+  const maskPtr = core.ocr_mask_input(selected.length);
+  wasmU8(core, maskPtr, selected.length).set(selected);
+  const outLen = core.ocr_manga_compose_outlined(width, height, margin);
+  const isolated = wasmClampedCopy(core, core.ocr_u8_output_ptr(), outLen);
   return new RawImage(isolated, w, h, 4);
 }
 
@@ -159,6 +163,7 @@ export async function readCleanupRegion(
   progress: ProgressCallback,
   view = 0,
 ): Promise<OcrEvidenceRead> {
+  await editorCore();
   const padding = [0.05, 0.18, 0.10, 0, 0.12, 0.12][view];
   const crop =
     view === 3
@@ -181,28 +186,27 @@ export async function readMaskedCleanupRegion(
   progress: ProgressCallback,
   lightInk = false,
 ): Promise<OcrEvidenceRead> {
+  const core = await editorCore();
   const { left, top, right, bottom } = box;
   const w = right - left, h = bottom - top;
   if (Math.min(w, h) < 6 || w * h > 500_000) return { text: '', confidence: 0 };
-  const margin = Math.max(4, Math.round(Math.min(w, h) * 0.12));
+  const margin = pageJson(core, TranslationJsonOp.OCR_HELPERS, {
+    kind: 'manga_margins',
+    w,
+    h,
+  }).maskedMargin ?? 4;
   const width = w + 2 * margin, height = h + 2 * margin;
   const mask = requireOffscreen2d(new OffscreenCanvas(w, h), { willReadFrequently: true });
   mask.translate(-left, -top);
   drawMask(mask);
   const selected = mask.getImageData(0, 0, w, h).data;
   const source = requireOffscreen2d(image).getImageData(left, top, w, h).data;
-  const pixels = new Uint8ClampedArray(width * height * 4).fill(255);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const alpha = selected[i + 3] / 255;
-      if (!alpha) continue;
-      const gray = (source[i] + source[i + 1] + source[i + 2]) / 3;
-      const ink = lightInk ? Math.max(0, (gray - 182) * 3.5) : 255 - gray;
-      const j = ((y + margin) * width + x + margin) * 4;
-      pixels.fill(255 - Math.min(255, ink) * alpha, j, j + 3);
-    }
-  }
+  const inPtr = core.ocr_rgba_input(source.length);
+  wasmU8(core, inPtr, source.length).set(source);
+  const maskPtr = core.ocr_mask_input(selected.length);
+  wasmU8(core, maskPtr, selected.length).set(selected);
+  const outLen = core.ocr_manga_compose_masked(w, h, margin, lightInk);
+  const pixels = wasmClampedCopy(core, core.ocr_u8_output_ptr(), outLen);
   if (!ocr) {
     progress('Đang tải MangaOCR để xác nhận chữ Nhật…');
     ocr = await loadOCR();
@@ -222,10 +226,13 @@ async function isolatedSoundEffect(image: OffscreenCanvas, source: NormalizedBox
   const core = await uploadPixels(data);
   const ptr = core.balloon_fill(width, height, ...bounds, false);
   if (!ptr) return null;
-  const mask = wasmU8(core, ptr, data.length);
-  for (let i = 0; i < data.length; i += 4) {
-    if (!mask[i + 3]) data.fill(255, i, i + 4);
-  }
+  const mask = wasmU8(core, ptr, data.length).slice();
+  const inPtr = core.ocr_rgba_input(data.length);
+  wasmU8(core, inPtr, data.length).set(data);
+  const maskPtr = core.ocr_mask_input(mask.length);
+  wasmU8(core, maskPtr, mask.length).set(mask);
+  core.ocr_manga_clear_unmasked();
+  data.set(wasmU8(core, inPtr, data.length));
   const side = Math.max(width, height);
   const square = new OffscreenCanvas(side, side);
   const context = whiteCanvas(square, side, side);
@@ -243,6 +250,7 @@ export async function recognizeRegions(
   progress: ProgressCallback,
 ): Promise<string[]> {
   if (!regions.length) return [];
+  const core = await editorCore();
   if (!ocr) {
     progress('Đang tải MangaOCR dự phòng…');
     ocr = await loadOCR();
@@ -268,7 +276,11 @@ export async function recognizeRegions(
       texts.push('');
       continue;
     }
-    const padding = Math.max(2, Math.round(Math.min(w, h) * 0.08));
+    const padding = pageJson(core, TranslationJsonOp.OCR_HELPERS, {
+      kind: 'manga_margins',
+      w,
+      h,
+    }).regionPadding ?? 2;
     const width = w + padding * 2;
     const height = h + padding * 2;
     const context = whiteCanvas(crop, width, height);

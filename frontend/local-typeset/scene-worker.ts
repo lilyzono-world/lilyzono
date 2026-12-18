@@ -9,6 +9,7 @@ import { pixelBox } from './geometry.js';
 import { whiteDialogueInkMask } from './paper-sample.js';
 import { isolatedSceneInk } from './automatic-mask.js';
 import { koharuLayout } from '../translation/koharu-layout.js';
+import { editorCore } from './wasm.js';
 
 export interface SceneStageInput {
   image: Blob;
@@ -222,6 +223,7 @@ export async function paintSceneMask(input: SceneStageInput & { mask: Blob }): P
 }
 
 export async function recognizeSceneBlocks(input: SceneStageInput & { sourceLang?: import('../types/domain.js').SourceLanguage }, progress: ProgressCallback): Promise<Array<{ id: string; text: string }>> {
+  await editorCore();
   const { recognizeRegions } = await import('../translation/manga-ocr.js');
   const { recognizeCjkRegions } = await import('../translation/cjk-ocr.js');
   const bitmap = await createImageBitmap(input.image);

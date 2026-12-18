@@ -1,6 +1,31 @@
-import type { DialogueKind, OcrEvidenceRead } from './domain.js';
+import type { DetectedLayoutEntry, DialogueKind, NormalizedBox, OcrEvidenceRead, PixelBox } from './domain.js';
+import type { WasmBool, WasmPtr } from './wasm.js';
 
-export interface TranslationCoreExports {}
+export type WasmDetectionTuple = [number, number, number, number, number, number];
+
+export interface TranslationCoreExports {
+  ocr_token_log_confidence(best: number): number;
+  ocr_rgba_input(len: number): WasmPtr;
+  ocr_mask_input(len: number): WasmPtr;
+  ocr_dict_input(len: number): WasmPtr;
+  ocr_f32_input(len: number): WasmPtr;
+  ocr_f32_output_ptr(): WasmPtr;
+  ocr_u8_output_ptr(): WasmPtr;
+  ocr_i32_output_ptr(): WasmPtr;
+  ocr_i32_output_len(): number;
+  ocr_cjk_invert_flag(): WasmBool;
+  ocr_last_confidence(): number;
+  ocr_cjk_split_lines(width: number, height: number, is_zh: boolean | number): number;
+  ocr_cjk_build_tensor(width: number, height: number, invert: boolean | number): number;
+  ocr_cjk_ctc_decode(time_steps: number, num_classes: number): number;
+  ocr_scene_reset(width: number): void;
+  ocr_scene_best_token(previous: number, repeated: number, cap: number): number;
+  ocr_scene_image_input(has_alpha: boolean | number, inverse: boolean | number): number;
+  ocr_manga_invert_light_ink(): void;
+  ocr_manga_compose_outlined(width: number, height: number, margin: number): number;
+  ocr_manga_compose_masked(width: number, height: number, margin: number, light_ink: boolean | number): number;
+  ocr_manga_clear_unmasked(): void;
+}
 
 export const TranslationJsonOp = {
   JVR_LINE: 10,
@@ -16,6 +41,9 @@ export const TranslationJsonOp = {
   JVR9_BUILD_PROMPT: 20,
   JVR9_PARSE_NUMBERED: 21,
   GLOSSARY_EXTRACT: 22,
+  SFX_DETECTIONS: 23,
+  COMIC_LAYOUT: 24,
+  OCR_HELPERS: 25,
 } as const;
 
 export type TranslationJsonOpCode =
@@ -157,5 +185,70 @@ export interface TranslationJsonContract {
       limit: number;
     };
     res: { suggestions: Array<{ source: string; target: string; count: number }> };
+  };
+  23: {
+    req:
+      | { kind: 'uncertain'; views: ReadonlyArray<ReadonlyArray<WasmDetectionTuple>>; accepted: ReadonlyArray<WasmDetectionTuple> }
+      | { kind: 'confirmed_zoom'; proposal: WasmDetectionTuple; enlarged: ReadonlyArray<WasmDetectionTuple> }
+      | { kind: 'supplemental'; primary: ReadonlyArray<WasmDetectionTuple>; tiles: ReadonlyArray<ReadonlyArray<WasmDetectionTuple>>; cleanup?: boolean };
+    res: { boxes?: WasmDetectionTuple[]; box?: WasmDetectionTuple | null };
+  };
+  24: {
+    req:
+      | { kind: 'offsets'; length: number; tileSize: number }
+      | { kind: 'filter_slice'; boxes: ReadonlyArray<WasmDetectionTuple>; sliceLeft: number; sliceWidth: number; imageWidth: number }
+      | { kind: 'filter_tile'; boxes: ReadonlyArray<WasmDetectionTuple>; x: number; y: number; width: number; height: number; imageWidth: number; imageHeight: number }
+      | { kind: 'weak_crops'; primary: ReadonlyArray<WasmDetectionTuple>; all: ReadonlyArray<WasmDetectionTuple>; imageWidth: number; imageHeight: number }
+      | { kind: 'zoom_box'; proposal: WasmDetectionTuple; imageWidth: number; imageHeight: number }
+      | {
+          kind: 'build_entries';
+          regions: ReadonlyArray<WasmDetectionTuple>;
+          balloons: ReadonlyArray<WasmDetectionTuple>;
+          rooms: ReadonlyArray<NormalizedBox>;
+          panels: ReadonlyArray<PixelBox | null>;
+          imageWidth: number;
+          imageHeight: number;
+        };
+    res: {
+      offsets?: number[];
+      boxes?: WasmDetectionTuple[];
+      crops?: Array<{ proposal: WasmDetectionTuple; crop: PixelBox }>;
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+      entries?: DetectedLayoutEntry[];
+    };
+  };
+  25: {
+    req:
+      | { kind: 'parse_dict'; raw: string }
+      | { kind: 'cjk_auto_sample'; regions: Array<{ dialogue: boolean; area: number }> }
+      | { kind: 'manga_finish'; text: string; logConfidence: number; tokenCount: number }
+      | { kind: 'manga_crop_layout'; w: number; h: number; scale: number; padding: number }
+      | { kind: 'manga_margins'; w: number; h: number }
+      | {
+          kind: 'japanese_page_simple';
+          detector: string | null;
+          cpuOnly: boolean;
+          liveTab: boolean;
+          sourceLang: string;
+          rtl: boolean;
+          recognize: boolean;
+          reviewStartedAt: number | null;
+          sfxMode: string;
+        }
+      | { kind: 'japanese_page_merge'; texts: string[]; isFreeText: boolean[]; extra: string[] };
+    res: {
+      dict?: string[];
+      indices?: number[];
+      text?: string;
+      confidence?: number;
+      layout?: [number, number, number, number] | null;
+      maskedMargin?: number;
+      regionPadding?: number;
+      simple?: boolean;
+      merged?: string[];
+    };
   };
 }

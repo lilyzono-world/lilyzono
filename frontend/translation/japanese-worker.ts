@@ -3,6 +3,7 @@ import { env as visionEnv } from 'onnxruntime-web';
 import { type DetectedLayoutEntry, type SourceLanguage } from '../types/domain.js';
 import { type JapaneseWorkerRequest, type JapaneseWorkerResponse, type WorkerScope } from '../types/worker.js';
 import { filterLiveTabRegions } from '../raw/live-tab-helpers.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { recognizeCjkRegions } from './cjk-ocr.js';
 import { comicLayout } from './comic-layout.js';
 import { koharuLayout } from './koharu-layout.js';
@@ -61,6 +62,7 @@ async function readPage(
 
 workerSelf.onmessage = async ({ data }) => {
   try {
+    await editorCore();
     let result: unknown;
     if (data.type === 'scene-mask') {
       const { paintSceneMask } = await import('../local-typeset/scene-worker.js');
