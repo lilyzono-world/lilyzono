@@ -3,8 +3,8 @@
 //! Studio runs the same two heavy models in the browser with WebGPU or WASM.
 //! Inside the app it can hand them to this engine instead, which runs them
 //! with ONNX Runtime on CUDA or DirectML when available and on all CPU cores
-//! otherwise. Only tensors cross the boundary: pre- and post-processing stay
-//! in Studio so both paths produce the same layout and cleanup.
+//! otherwise. Processing comes from crates/pipeline, the same code Studio's
+//! WASM core runs, so both paths produce the same layout and cleanup.
 //!
 //! Requests arrive through [`Engine::handle`] as small HTTP-like messages:
 //!
@@ -18,6 +18,10 @@
 //!   f32 tensor.
 //! - `POST /highres/masks?id=N` takes u32 query indices and returns those
 //!   480x480 mask logits in order.
+//! - `POST /highres/layout?width=W&height=H&device=gpu|cpu&rtl=1|0` takes the
+//!   page's RGB bytes and returns its finished layout (`Layout::encode`:
+//!   numbers as little-endian f64, then mask bytes). `/status` reports
+//!   `"layout": true`; Studio uses the two calls above with older apps.
 //! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
 
@@ -28,6 +32,7 @@ mod lama_shape;
 mod onnx_edit;
 pub mod packs;
 
+use lilyzono_pipeline::{highres, highres::layout, image};
 use ort::{
     environment::Environment,
     ep,
@@ -584,19 +589,23 @@ impl Engine {
             "lama": provider(&models.lama[0]),
             "cuda": self.pack_status(0),
             "openvino": self.pack_status(1),
+            // Studio runs the whole HighRes layout here only when this is set;
+            // older apps answer no such field.
+            "layout": true,
         })
     }
 
-    /// Runs HighRes and keeps its mask logits for [`Engine::highres_masks`].
-    pub fn highres(
+    /// Runs HighRes: class logits then boxes, every query's mask logits,
+    /// and the provider that ran it.
+    fn run_highres(
         &self,
         input: &[f32],
         device: Device,
-    ) -> Result<(u64, Vec<f32>, &'static str), String> {
+    ) -> Result<(Vec<f32>, Vec<f32>, &'static str), String> {
         if input.len() != 3 * HIGHRES_SIDE * HIGHRES_SIDE {
             return Err("HighRes input must be 1x3x1920x1920".into());
         }
-        let (head, masks, provider) = self.with_model(Kind::HighRes, device, |model| {
+        self.with_model(Kind::HighRes, device, |model| {
             let tensor =
                 TensorRef::from_array_view(([1usize, 3, HIGHRES_SIDE, HIGHRES_SIDE], input))
                     .map_err(|e| e.to_string())?;
@@ -620,7 +629,16 @@ impl Engine {
                 HIGHRES_QUERIES * HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE,
             )?;
             Ok((head, masks, model.provider))
-        })?;
+        })
+    }
+
+    /// Runs HighRes and keeps its mask logits for [`Engine::highres_masks`].
+    pub fn highres(
+        &self,
+        input: &[f32],
+        device: Device,
+    ) -> Result<(u64, Vec<f32>, &'static str), String> {
+        let (head, masks, provider) = self.run_highres(input, device)?;
         let id = {
             let mut next = lock(&self.next_id);
             *next += 1;
@@ -638,9 +656,47 @@ impl Engine {
         height: usize,
         device: Device,
     ) -> Result<(u64, Vec<f32>, &'static str), String> {
-        let input = lilyzono_pipeline::highres::input::tensor(rgb, width, height, HIGHRES_SIDE)
+        let input = highres::input::tensor(rgb, width, height, HIGHRES_SIDE)
             .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
         self.highres(&input, device)
+    }
+
+    /// The page's finished layout from its RGB bytes, in the form of
+    /// `Layout::encode`: the numbers as little-endian f64, then the mask
+    /// bytes. Everything after the model runs here too, so no mask logits
+    /// cross to Studio.
+    pub fn highres_layout(
+        &self,
+        rgb: Vec<u8>,
+        width: u32,
+        height: u32,
+        device: Device,
+        rtl: bool,
+    ) -> Result<(Vec<u8>, &'static str), String> {
+        let input = highres::input::tensor(&rgb, width as usize, height as usize, HIGHRES_SIDE)
+            .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
+        let (head, masks, provider) = self.run_highres(&input, device)?;
+        let (logits, boxes) = head.split_at(HIGHRES_LABELS);
+        let plan = layout::plan(logits, boxes, width, height)?;
+        let side = HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE;
+        let projected = plan
+            .mask_queries()
+            .iter()
+            .map(|&query| {
+                let logits = &masks[query as usize * side..(query as usize + 1) * side];
+                let mask = layout::project_mask(logits, width, height, HIGHRES_MASK_SIDE);
+                (query, mask)
+            })
+            .collect();
+        let page = image::RgbImage::from_raw(width, height, rgb)
+            .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
+        let (numbers, mask_bytes) = plan.finish(&projected, &page, rtl)?.encode();
+        let mut body = Vec::with_capacity(numbers.len() * 8 + mask_bytes.len());
+        for number in numbers {
+            body.extend_from_slice(&number.to_le_bytes());
+        }
+        body.extend_from_slice(&mask_bytes);
+        Ok((body, provider))
     }
 
     pub fn highres_masks(&self, id: u64, queries: &[u32]) -> Result<Vec<f32>, String> {
@@ -768,6 +824,23 @@ impl Engine {
                         headers.push(("X-Engine-Provider", provider.to_string()));
                         (bytes_of(&head), "application/octet-stream")
                     })
+                }
+                ("POST", "/highres/layout") => {
+                    let rtl = param(&request.query, "rtl") != Some("0");
+                    match (
+                        size(&request.query, "width"),
+                        size(&request.query, "height"),
+                    ) {
+                        (Some(w), Some(h)) if w <= u32::MAX as usize && h <= u32::MAX as usize => {
+                            let device = Device::parse(&request.query);
+                            self.highres_layout(request.body, w as u32, h as u32, device, rtl)
+                                .map(|(body, provider)| {
+                                    headers.push(("X-Engine-Provider", provider.to_string()));
+                                    (body, "application/octet-stream")
+                                })
+                        }
+                        _ => Err("Expected ?width= and ?height=".into()),
+                    }
                 }
                 ("POST", "/highres/masks") => {
                     let id = param(&request.query, "id").and_then(|v| v.parse().ok());

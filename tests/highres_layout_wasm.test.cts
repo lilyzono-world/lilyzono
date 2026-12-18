@@ -30,8 +30,18 @@ test('a dialogue block in a balloon comes back with its balloon, box and mask', 
   assert.deepEqual(queries, [0, 1]);
   api.projectHighResMask(core, 0, square(228, 144, 252, 264));
   api.projectHighResMask(core, 1, square(120, 72, 360, 360));
-  const { texts, balloons } = api.finishHighResLayout(core, true);
+  const layout = api.finishHighResLayout(core, true);
+  // The app engine sends the same numbers as little-endian f64, then the masks.
+  const numbers = new Float64Array(core.memory.buffer, core.highres_layout_meta(), 2 + 4 + 22).slice();
+  const maskBytes = layout.texts.reduce((sum, t) => sum + (t.mask ? t.mask.pixels.length : 0), 0);
+  const body = new Uint8Array(numbers.length * 8 + maskBytes);
+  numbers.forEach((n, i) => new DataView(body.buffer).setFloat64(i * 8, n, true));
+  body.set(new Uint8Array(core.memory.buffer, core.highres_layout_masks(), maskBytes), numbers.length * 8);
   core.highres_release();
+  const fromEngine = api.decodeEngineLayout(body.buffer);
+  assert.deepEqual(JSON.stringify(fromEngine), JSON.stringify(layout));
+  assert.throws(() => api.decodeEngineLayout(body.buffer.slice(0, body.length - 1)));
+  const { texts, balloons } = layout;
   assert.equal(balloons.length, 1);
   assert.equal(texts.length, 1);
   const [text] = texts;

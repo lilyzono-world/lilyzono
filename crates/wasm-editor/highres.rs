@@ -4,14 +4,9 @@
 //! boundary. The layout worker owns this state for one page at a time.
 use image::RgbImage;
 use lilyzono_pipeline::highres::input::Resizer;
-use lilyzono_pipeline::highres::layout::{
-    self, CLASSES, InstanceMask, Layout, MASK_SIDE, Plan, QUERIES, Rect,
-};
+use lilyzono_pipeline::highres::layout::{self, CLASSES, InstanceMask, MASK_SIDE, Plan, QUERIES};
 use std::cell::RefCell;
 use std::collections::HashMap;
-
-/// Values per text in [`highres_layout_meta`].
-const TEXT_FIELDS: usize = 22;
 
 #[derive(Default)]
 struct State {
@@ -127,7 +122,7 @@ pub extern "C" fn highres_layout_finish(rtl: bool) -> i32 {
         match result {
             Ok(layout) => {
                 let count = layout.texts.len() as i32;
-                (s.meta, s.masks) = encode(&layout);
+                (s.meta, s.masks) = layout.encode();
                 count
             }
             Err(_) => -1,
@@ -135,15 +130,13 @@ pub extern "C" fn highres_layout_finish(rtl: bool) -> i32 {
     })
 }
 
-/// Text count, balloon count, each balloon's edges, then for each text:
-/// label, score, edges, has balloon, its edges, has panel, its edges, has
-/// mask, its edges, assisted. Unset edges are 0.
+/// The numbers of `Layout::encode`.
 #[unsafe(no_mangle)]
 pub extern "C" fn highres_layout_meta() -> *const f64 {
     STATE.with_borrow(|s| s.meta.as_ptr())
 }
 
-/// Every text's mask pixels, one after another.
+/// The mask bytes of `Layout::encode`.
 #[unsafe(no_mangle)]
 pub extern "C" fn highres_layout_masks() -> *const u8 {
     STATE.with_borrow(|s| s.masks.as_ptr())
@@ -152,49 +145,6 @@ pub extern "C" fn highres_layout_masks() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn highres_release() {
     STATE.with_borrow_mut(|s| *s = State::default());
-}
-
-fn encode(layout: &Layout) -> (Vec<f64>, Vec<u8>) {
-    let edges = |rect: Option<Rect>| {
-        let r = rect.unwrap_or_default();
-        [
-            f64::from(u8::from(rect.is_some())),
-            r.left,
-            r.top,
-            r.right,
-            r.bottom,
-        ]
-    };
-    let mut meta = vec![layout.texts.len() as f64, layout.balloons.len() as f64];
-    for balloon in &layout.balloons {
-        meta.extend([balloon.left, balloon.top, balloon.right, balloon.bottom]);
-    }
-    let mut masks = Vec::new();
-    for text in &layout.texts {
-        let r = text.rect;
-        meta.extend([
-            f64::from(text.label),
-            text.score,
-            r.left,
-            r.top,
-            r.right,
-            r.bottom,
-        ]);
-        meta.extend(edges(text.balloon));
-        meta.extend(edges(text.panel));
-        meta.extend(edges(text.mask.as_ref().map(|m| {
-            Rect::new(m.left as f64, m.top as f64, m.right as f64, m.bottom as f64)
-        })));
-        meta.push(f64::from(u8::from(text.assisted)));
-        if let Some(mask) = &text.mask {
-            masks.extend_from_slice(&mask.pixels);
-        }
-    }
-    debug_assert_eq!(
-        meta.len(),
-        2 + 4 * layout.balloons.len() + TEXT_FIELDS * layout.texts.len()
-    );
-    (meta, masks)
 }
 
 #[cfg(test)]
@@ -214,32 +164,5 @@ mod tests {
         let meta = unsafe { std::slice::from_raw_parts(highres_layout_meta(), 2) };
         assert_eq!(meta, [0.0, 0.0]);
         highres_release();
-    }
-
-    #[test]
-    fn each_text_takes_a_fixed_number_of_values_and_its_mask_follows() {
-        let rect = Rect::new(1.0, 2.0, 3.0, 4.0);
-        let mask = InstanceMask::new(1, 2, 3, 3, vec![255, 0]);
-        let layout = Layout {
-            texts: vec![layout::Text {
-                label: 1,
-                score: 0.5,
-                rect,
-                balloon: None,
-                panel: Some(rect),
-                mask: Some(mask),
-                assisted: true,
-            }],
-            balloons: vec![rect],
-        };
-        let (meta, masks) = encode(&layout);
-        assert_eq!(meta.len(), 2 + 4 + TEXT_FIELDS);
-        let text = &meta[6..];
-        assert_eq!(text[..6], [1.0, 0.5, 1.0, 2.0, 3.0, 4.0]);
-        assert_eq!(text[6], 0.0);
-        assert_eq!(text[11..16], [1.0, 1.0, 2.0, 3.0, 4.0]);
-        assert_eq!(text[16..21], [1.0, 1.0, 2.0, 3.0, 3.0]);
-        assert_eq!(text[21], 1.0);
-        assert_eq!(masks, [255, 0]);
     }
 }

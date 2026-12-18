@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    paths: ['desktop/**', 'crates/engine/**', 'crates/wasm-editor/highres_input.rs', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'crates/engine/**', 'crates/pipeline/**', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'crates/engine/**', 'crates/wasm-editor/highres_input.rs', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'crates/engine/**', 'crates/pipeline/**', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:

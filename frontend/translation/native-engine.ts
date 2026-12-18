@@ -4,7 +4,7 @@
  * ENGINE_ORIGIN to its own Studio window only; browsers never see it, and
  * Studio does not try to reach it outside the app.
  *
- * Only tensors cross: Studio still prepares inputs and post-processes outputs,
+ * The engine and Studio's WASM core share their processing (crates/pipeline),
  * so a page cleaned by the engine matches one cleaned in the browser.
  */
 export const ENGINE_ORIGIN = 'https://lilyzono-engine.localhost';
@@ -20,6 +20,8 @@ export interface EngineStatus {
   cuda?: EngineCuda | null;
   /** The optional OpenVINO pack for machines without a usable GPU. */
   openvino?: EnginePack | null;
+  /** Runs the whole HighRes layout (/highres/layout); absent before app 0.9. */
+  layout?: boolean;
 }
 
 /**
@@ -117,6 +119,11 @@ export async function engineReady(model: 'highres' | 'lama'): Promise<boolean> {
   return status?.state.phase === 'ready' && Boolean(status[model]);
 }
 
+/** True when the engine can return a page's finished HighRes layout. */
+export async function engineHasLayout(): Promise<boolean> {
+  return (await engineStatus())?.layout === true;
+}
+
 /** Stops using the engine in this context after an error; the browser path takes over. */
 export function disableEngine(reason: unknown): void {
   if (broken) return;
@@ -168,6 +175,20 @@ async function highResResult(response: Response): Promise<EngineHighRes> {
 export async function engineHighResPage(rgb: Uint8Array, width: number, height: number, cpu: boolean): Promise<EngineHighRes> {
   const response = await post(`/highres/page?width=${width}&height=${height}&device=${cpu ? 'cpu' : 'gpu'}`, new Uint8Array(rgb));
   return highResResult(response);
+}
+
+/** The page's finished HighRes layout from its RGB bytes (width x height x 3):
+ * the layout's numbers as little-endian f64, then its mask bytes. The model
+ * and everything after it run in the app; no mask logits cross. */
+export async function engineHighResLayout(
+  rgb: Uint8Array, width: number, height: number, cpu: boolean, rtl: boolean,
+): Promise<{ body: ArrayBuffer; provider: string; inferenceMs: number }> {
+  const response = await post(`/highres/layout?width=${width}&height=${height}&device=${cpu ? 'cpu' : 'gpu'}&rtl=${rtl ? 1 : 0}`, new Uint8Array(rgb));
+  return {
+    body: await response.arrayBuffer(),
+    provider: response.headers.get('X-Engine-Provider') ?? '',
+    inferenceMs: Number(response.headers.get('X-Engine-Ms')) || 0,
+  };
 }
 
 /** Mask logits of the given queries from the last HighRes run. */

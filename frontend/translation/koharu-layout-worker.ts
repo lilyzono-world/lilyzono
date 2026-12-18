@@ -9,9 +9,9 @@ import { inferenceGpuDevice, isNvidia } from './gpu-device.js';
 import { completeLetterKeylines } from '../local-typeset/letter-keylines.js';
 import { useHighResMaskMatmul } from './highres-mask-matmul.js';
 import { HIGHRES_MASK_SIDE, HIGHRES_SIDE, loadHighResPage, prepareHighResInput } from './highres-input.js';
-import { finishHighResLayout, planHighResLayout, projectHighResMask } from './highres-layout.js';
+import { decodeEngineLayout, finishHighResLayout, planHighResLayout, projectHighResMask, type HighResLayout } from './highres-layout.js';
 import { readSelectedMasks } from './highres-readback.js';
-import { disableEngine, engineHighResMasks, engineHighResPage, engineReady } from './native-engine.js';
+import { disableEngine, engineHasLayout, engineHighResLayout, engineHighResMasks, engineHighResPage, engineReady } from './native-engine.js';
 
 export const HIGHRES_MODEL_URL = 'https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/resolve/a5818861f184f496c2e45063c9542ffb7abccd37/model.onnx';
 type HighResRequest = { image: Blob; rtl: boolean; cpu?: boolean };
@@ -80,8 +80,14 @@ async function detectPage(data: HighResRequest): Promise<void> {
     const { tensor, engine: inputEngine } = page ? { tensor: undefined, engine: 'rust' as const } : prepareHighResInput(core, rgba, width, height);
     const ready = performance.now();
     progress(`Koharu Layout HighRes · nhận diện chữ, SFX và mask trên ${data.cpu ? 'CPU' : 'GPU'}…`);
-    let logits: Float32Array, boxes: Float32Array, nativeRun: Awaited<ReturnType<typeof engineHighResPage>> | undefined;
-    if (page) {
+    let layout: HighResLayout | undefined, logits: Float32Array | undefined, boxes: Float32Array | undefined;
+    let nativeRun: Awaited<ReturnType<typeof engineHighResPage>> | undefined;
+    if (page && await engineHasLayout()) {
+      // The app runs the model and the whole layout; only the result crosses.
+      const run = await engineHighResLayout(page, width, height, Boolean(data.cpu), data.rtl);
+      layout = decodeEngineLayout(run.body);
+      backend = `engine-${run.provider}`;
+    } else if (page) {
       nativeRun = await engineHighResPage(page, width, height, Boolean(data.cpu));
       ({ labels: logits, boxes } = nativeRun);
       backend = `engine-${nativeRun.provider}`;
@@ -93,27 +99,32 @@ async function detectPage(data: HighResRequest): Promise<void> {
       if (output.masks.size !== 300 * HIGHRES_MASK_SIDE ** 2) throw Error('Đầu ra Layout HighRes không đúng kích thước.');
     }
     const inferenceMs = performance.now() - ready;
-    // Selection, mask fitting and reading order run in the core
-    // (crates/pipeline/src/highres/layout.rs); only the needed masks cross.
-    const maskQueries = planHighResLayout(core, logits, boxes, width, height);
-    let selectedMasks: Map<number, Float32Array> | undefined, cpuMasks: Float32Array | undefined;
-    if (nativeRun) selectedMasks = await engineHighResMasks(nativeRun.id, maskQueries, HIGHRES_MASK_SIDE);
-    else if (output) {
-      selectedMasks = device && output.masks.location === 'gpu-buffer'
-        ? await readSelectedMasks(device, output.masks.gpuBuffer, maskQueries, HIGHRES_MASK_SIDE) : undefined;
-      cpuMasks = selectedMasks ? undefined : await output.masks.getData() as Float32Array;
-      // Release the full GPU result as soon as the selected masks have been copied.
-      for (const tensor of Object.values(output)) tensor.dispose();
-      output = undefined;
+    let readbackMasks = 0;
+    if (!layout) {
+      // Selection, mask fitting and reading order run in the core
+      // (crates/pipeline/src/highres/layout.rs); only the needed masks cross.
+      const maskQueries = planHighResLayout(core, logits!, boxes!, width, height);
+      let selectedMasks: Map<number, Float32Array> | undefined, cpuMasks: Float32Array | undefined;
+      if (nativeRun) selectedMasks = await engineHighResMasks(nativeRun.id, maskQueries, HIGHRES_MASK_SIDE);
+      else if (output) {
+        selectedMasks = device && output.masks.location === 'gpu-buffer'
+          ? await readSelectedMasks(device, output.masks.gpuBuffer, maskQueries, HIGHRES_MASK_SIDE) : undefined;
+        cpuMasks = selectedMasks ? undefined : await output.masks.getData() as Float32Array;
+        // Release the full GPU result as soon as the selected masks have been copied.
+        for (const tensor of Object.values(output)) tensor.dispose();
+        output = undefined;
+      }
+      readbackMasks = selectedMasks?.size ?? 300;
+      progress('Đang chiếu và chỉnh mask HighRes theo nét ảnh gốc…');
+      for (const query of maskQueries) {
+        const values = selectedMasks?.get(query) ??
+          cpuMasks?.subarray(query * HIGHRES_MASK_SIDE ** 2, (query + 1) * HIGHRES_MASK_SIDE ** 2);
+        if (!values) throw Error('Không đọc được mask HighRes.');
+        projectHighResMask(core, query, values);
+      }
+      layout = finishHighResLayout(core, data.rtl);
     }
-    progress('Đang chiếu và chỉnh mask HighRes theo nét ảnh gốc…');
-    for (const query of maskQueries) {
-      const values = selectedMasks?.get(query) ??
-        cpuMasks?.subarray(query * HIGHRES_MASK_SIDE ** 2, (query + 1) * HIGHRES_MASK_SIDE ** 2);
-      if (!values) throw Error('Không đọc được mask HighRes.');
-      projectHighResMask(core, query, values);
-    }
-    const { texts, balloons } = finishHighResLayout(core, data.rtl);
+    const { texts, balloons } = layout;
     // HighRes labels dialogue 0; without the flag no room would open into its balloon
     // and Vietnamese text would be squeezed into the original vertical column.
     const rooms = await letteringRooms(texts.map(d => ({ ...d.box, dialogue: d.label === 0 })), balloons);
@@ -149,7 +160,7 @@ async function detectPage(data: HighResRequest): Promise<void> {
     worker.postMessage({ result: entries, metrics: {
       backend, warm, inputEngine, decodeMs: decoded - began, modelMs: modelReady - decoded,
       inputMs: ready - modelReady, inferenceMs, postprocessMs: totalMs - (ready - began) - inferenceMs,
-      maskReadbackBytes: (selectedMasks?.size ?? 300) * HIGHRES_MASK_SIDE ** 2 * 4,
+      maskReadbackBytes: readbackMasks * HIGHRES_MASK_SIDE ** 2 * 4,
       adapter: info && { vendor: info.vendor, architecture: info.architecture, description: info.description },
       totalMs, blocks: entries.length,
     } });

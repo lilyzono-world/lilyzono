@@ -4,8 +4,9 @@ import { HIGHRES_MASK_SIDE } from './highres-input.js';
 
 /**
  * The page's layout from Koharu Layout HighRes output, worked out by the
- * core (crates/pipeline/src/highres/layout.rs). Load the page first with
- * loadHighResPage. This file only moves values across the WASM boundary.
+ * core (crates/pipeline/src/highres/layout.rs), in the browser through WASM
+ * or in the app's engine. Load the page first with loadHighResPage. This
+ * file only moves values across those boundaries.
  */
 export interface HighResText {
   /** 0 dialogue, 1 effect. */
@@ -49,31 +50,54 @@ export function projectHighResMask(core: EditorCoreExports, query: number, logit
 export function finishHighResLayout(core: EditorCoreExports, rtl: boolean): HighResLayout {
   const count = core.highres_layout_finish(rtl);
   if (count < 0) throw Error('Không chỉnh được mask HighRes.');
-  const header = wasmF64(core, core.highres_layout_meta(), 2);
-  const balloonCount = header[1];
-  const meta = wasmF64(core, core.highres_layout_meta(), 2 + balloonCount * 4 + count * 22).slice();
-  const rect = (at: number): PixelBox => asPixelBox({ left: meta[at], top: meta[at + 1], right: meta[at + 2], bottom: meta[at + 3] });
-  const balloons = Array.from({ length: balloonCount }, (_, i) => rect(2 + i * 4));
-  const sizes: number[] = [];
-  let at = 2 + balloonCount * 4;
-  const records = Array.from({ length: count }, () => {
-    const record = at;
-    at += 22;
-    const hasMask = meta[record + 16] === 1;
-    const box = rect(record + 17);
-    sizes.push(hasMask ? (box.right - box.left) * (box.bottom - box.top) : 0);
-    return record;
-  });
-  const total = sizes.reduce((sum, size) => sum + size, 0);
-  const masks = total ? wasmU8(core, core.highres_layout_masks(), total).slice() : new Uint8Array();
+  const balloons = wasmF64(core, core.highres_layout_meta(), 2)[1];
+  const numbers = wasmF64(core, core.highres_layout_meta(), 2 + balloons * 4 + count * TEXT_FIELDS).slice();
+  const total = maskBytes(numbers);
+  return decodeHighResLayout(numbers, total ? wasmU8(core, core.highres_layout_masks(), total).slice() : new Uint8Array());
+}
+
+/** The app engine's /highres/layout answer: the numbers as little-endian f64, then the mask bytes. */
+export function decodeEngineLayout(body: ArrayBuffer): HighResLayout {
+  const view = new DataView(body);
+  const read = (count: number) => Float64Array.from({ length: count }, (_, i) => view.getFloat64(i * 8, true));
+  if (body.byteLength < 16) throw Error('Engine HighRes layout has the wrong size');
+  const header = read(2);
+  const length = 2 + header[1] * 4 + header[0] * TEXT_FIELDS;
+  if (body.byteLength < length * 8) throw Error('Engine HighRes layout has the wrong size');
+  const numbers = read(length);
+  const masks = new Uint8Array(body, length * 8);
+  if (masks.length !== maskBytes(numbers)) throw Error('Engine HighRes layout has the wrong size');
+  return decodeHighResLayout(numbers, masks);
+}
+
+/** Values per text; see Layout::encode in crates/pipeline/src/highres/layout.rs. */
+const TEXT_FIELDS = 22;
+
+function textRecords(numbers: Float64Array): number[] {
+  return Array.from({ length: numbers[0] }, (_, i) => 2 + numbers[1] * 4 + i * TEXT_FIELDS);
+}
+
+function maskSize(numbers: Float64Array, record: number): number {
+  return numbers[record + 16] === 1
+    ? (numbers[record + 19] - numbers[record + 17]) * (numbers[record + 20] - numbers[record + 18]) : 0;
+}
+
+function maskBytes(numbers: Float64Array): number {
+  return textRecords(numbers).reduce((sum, record) => sum + maskSize(numbers, record), 0);
+}
+
+function decodeHighResLayout(numbers: Float64Array, masks: Uint8Array): HighResLayout {
+  const rect = (at: number): PixelBox => asPixelBox({ left: numbers[at], top: numbers[at + 1], right: numbers[at + 2], bottom: numbers[at + 3] });
+  const balloons = Array.from({ length: numbers[1] }, (_, i) => rect(2 + i * 4));
   let offset = 0;
-  const texts = records.map((record, index): HighResText => {
-    const text: HighResText = { label: meta[record], score: meta[record + 1], box: rect(record + 2), assisted: meta[record + 21] === 1 };
-    if (meta[record + 6] === 1) text.balloon = rect(record + 7);
-    if (meta[record + 11] === 1) text.panel = rect(record + 12);
-    if (sizes[index]) {
-      text.mask = { box: rect(record + 17), pixels: masks.subarray(offset, offset + sizes[index]) };
-      offset += sizes[index];
+  const texts = textRecords(numbers).map((record): HighResText => {
+    const text: HighResText = { label: numbers[record], score: numbers[record + 1], box: rect(record + 2), assisted: numbers[record + 21] === 1 };
+    if (numbers[record + 6] === 1) text.balloon = rect(record + 7);
+    if (numbers[record + 11] === 1) text.panel = rect(record + 12);
+    const size = maskSize(numbers, record);
+    if (size) {
+      text.mask = { box: rect(record + 17), pixels: masks.subarray(offset, offset + size) };
+      offset += size;
     }
     return text;
   });

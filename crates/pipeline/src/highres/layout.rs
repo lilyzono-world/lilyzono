@@ -109,7 +109,7 @@ impl InstanceMask {
         self.right - self.left
     }
 
-    fn rect(&self) -> Rect {
+    pub fn rect(&self) -> Rect {
         Rect::new(
             self.left as f64,
             self.top as f64,
@@ -961,6 +961,54 @@ pub struct Layout {
     pub balloons: Vec<Rect>,
 }
 
+/// Values per text in [`Layout::encode`]'s numbers.
+pub const TEXT_FIELDS: usize = 22;
+
+impl Layout {
+    /// The layout as numbers and mask bytes, the form that crosses to
+    /// Studio from the WASM core and from the app's engine. Numbers: text
+    /// count, balloon count, each balloon's edges, then for each text its
+    /// label, score, edges, then a flag and edges for its balloon, its
+    /// panel and its mask, then whether it is assisted; unset edges are 0.
+    /// Bytes: every text's mask pixels, one after another.
+    pub fn encode(&self) -> (Vec<f64>, Vec<u8>) {
+        let edges = |rect: Option<Rect>| {
+            let r = rect.unwrap_or_default();
+            [
+                f64::from(u8::from(rect.is_some())),
+                r.left,
+                r.top,
+                r.right,
+                r.bottom,
+            ]
+        };
+        let mut numbers = vec![self.texts.len() as f64, self.balloons.len() as f64];
+        for balloon in &self.balloons {
+            numbers.extend([balloon.left, balloon.top, balloon.right, balloon.bottom]);
+        }
+        let mut masks = Vec::new();
+        for text in &self.texts {
+            let r = text.rect;
+            numbers.extend([
+                f64::from(text.label),
+                text.score,
+                r.left,
+                r.top,
+                r.right,
+                r.bottom,
+            ]);
+            numbers.extend(edges(text.balloon));
+            numbers.extend(edges(text.panel));
+            numbers.extend(edges(text.mask.as_ref().map(InstanceMask::rect)));
+            numbers.push(f64::from(u8::from(text.assisted)));
+            if let Some(mask) = &text.mask {
+                masks.extend_from_slice(&mask.pixels);
+            }
+        }
+        (numbers, masks)
+    }
+}
+
 /// The detections chosen from the model's scores and boxes, waiting for the
 /// mask logits of [`Plan::mask_queries`].
 #[derive(Clone, Debug)]
@@ -1524,6 +1572,32 @@ mod tests {
         assert_eq!(m.pixels[15 * w + 12], 255);
         assert_eq!(m.pixels[15 * w + 28], 0);
         assert_eq!(m.pixels[15 * w + 45], 0);
+    }
+
+    #[test]
+    fn each_text_takes_a_fixed_number_of_values_and_its_mask_follows() {
+        let r = rect(1.0, 2.0, 3.0, 4.0);
+        let layout = Layout {
+            texts: vec![Text {
+                label: 1,
+                score: 0.5,
+                rect: r,
+                balloon: None,
+                panel: Some(r),
+                mask: Some(mask(1, 2, 3, 3, &[255, 0])),
+                assisted: true,
+            }],
+            balloons: vec![r],
+        };
+        let (numbers, masks) = layout.encode();
+        assert_eq!(numbers.len(), 2 + 4 + TEXT_FIELDS);
+        let text = &numbers[6..];
+        assert_eq!(text[..6], [1.0, 0.5, 1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(text[6], 0.0);
+        assert_eq!(text[11..16], [1.0, 1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(text[16..21], [1.0, 1.0, 2.0, 3.0, 3.0]);
+        assert_eq!(text[21], 1.0);
+        assert_eq!(masks, [255, 0]);
     }
 
     #[test]

@@ -5,3 +5,6 @@
 //! runtime: callers pass pixels and model outputs in, and get results back.
 
 pub mod highres;
+
+/// The image types this crate takes and returns.
+pub use image;
