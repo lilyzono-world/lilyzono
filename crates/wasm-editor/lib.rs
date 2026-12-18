@@ -254,6 +254,7 @@ mod lettering_style;
 mod outlined;
 mod paper;
 mod printed_ink;
+mod redraw_windows;
 mod scene_ink;
 mod screentone;
 mod telea;

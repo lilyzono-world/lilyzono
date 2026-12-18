@@ -43,7 +43,7 @@ const bundle = bundleFrontend(`
   export { setupSharedTranslationSettings } from './editor/shared-settings.js';
   export { WORKER_DEFAULT_IDLE_LIMIT, WORKER_TIMEOUT_MESSAGE } from './local-typeset/cleanup-limit.js';
   export { googleProvider, scriptProvider, translateGoogleText } from './local-typeset/providers.js';
-  export { redrawWindows, compactRedrawWindows, widerRedrawWindow, fullRedrawWindow, wideContextRedrawWindows, contextualRedrawWindow, redrawInputSize } from './local-typeset/redraw-windows.js';
+  export { redrawWindows, compactRedrawWindows, fullRedrawWindow, wideContextRedrawWindows, contextualRedrawWindow, redrawInputSize } from './local-typeset/redraw-windows.js';
   export { retainedInk, residualImproved, seamError, confirmedMask } from './local-typeset/cleanup-review.js';
   export { allowLamaWindows } from './local-typeset/lama-shape.js';
   export { confirmedZoomEffect, CORROBORATED_SMALL_SCORE, supplementalEffects, uncertainEffects } from './translation/sfx-detections.js';

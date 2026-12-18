@@ -10,6 +10,7 @@ pub mod alpha;
 pub mod borders;
 pub mod telea;
 pub mod tiles;
+pub mod windows;
 
 /// `Math.round`: halves go up, including negative ones (-2.5 → -2).
 pub(crate) fn js_round(value: f64) -> f64 {
