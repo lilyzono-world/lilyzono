@@ -6,7 +6,11 @@
 //! in TypeScript: the confidence uses `Math.exp` and `Math.log`, whose last
 //! digits differ between browsers.
 //!
-//! Pixels are RGBA.
+//! Pixels are RGBA. Korean and Chinese are read with another model, see
+//! [`lines`], and lettering on art with a third, see [`scene`].
+
+pub mod lines;
+pub mod scene;
 
 use crate::cleanup::js_round;
 use crate::cleanup::windows::Rect;

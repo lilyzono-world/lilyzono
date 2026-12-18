@@ -49,7 +49,7 @@ const bundle = bundleFrontend(`
   export { redrawWindows, compactRedrawWindows, fullRedrawWindow, wideContextRedrawWindows, contextualRedrawWindow, redrawInputSize } from './local-typeset/redraw-windows.js';
   export { retainedInk, residualImproved, seamError, confirmedMask } from './local-typeset/cleanup-review.js';
   export { allowLamaWindows } from './local-typeset/lama-shape.js';
-  export { confirmedZoomEffect, CORROBORATED_SMALL_SCORE, supplementalEffects, uncertainEffects } from './translation/sfx-detections.js';
+  export { confirmedZoomEffect, effectViews, nextFaintEffect, regionTraits, supplementalEffects, uncertainEffects, wholeDetections, zoomView } from './translation/comic-detections.js';
   export { numericCaptionEvidence, confirmedWhiteJapanese, confirmedJapanese, confirmedSceneJapanese, corroboratedJapaneseBlock, corroboratedJapanesePhrase, corroboratedOutlinedJapanese } from './translation/japanese-evidence.js';
   export { fragmentOfUnverifiedCaption, overlapsExistingText, recoveredEntryIndex } from './local-typeset/scene-recovery.js';
   export { detectedGlyphBlocks } from './local-typeset/automatic-mask.js';
@@ -147,12 +147,14 @@ const bundle = bundleFrontend(`
   export { isVisionCapableApiConfig } from './translation/api-providers.js';
   export { translatePageWithVisionApi, VisionUnsupportedError } from './translation/api-key.js';
   export {
-    parsePpOcrDict,
-    decodePpOcrCtc,
-    splitBubbleTextLines,
-    buildPpOcrLineTensor,
+    decodeLine,
+    lineInput,
+    loadLineDictionary,
+    splitLines,
     hasSourceScript,
   } from './translation/cjk-ocr.js';
+  export { requireEditorCore } from './local-typeset/wasm.js';
+  export { finishSceneText, loadSceneVocabulary, nextToken } from './translation/scene-ocr.js';
   export { assignMultilangNativeText } from './translation/native-ocr.js';
   export { onRequestPost as translateQwenRequest } from '../functions/api/translate/ja-en.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);

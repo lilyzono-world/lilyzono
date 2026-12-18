@@ -1,24 +1,35 @@
 import { InferenceSession, Tensor } from 'onnxruntime-web';
 import { inferenceWeights } from '../local-typeset/inference-weights.js';
+import { editorCore, requireEditorCore } from '../local-typeset/wasm.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import { type DrawMask, type OcrEvidenceRead, type ProgressCallback, type RawBox } from '../types/domain.js';
+import { wasmF32, wasmU8 } from '../types/wasm.js';
 
 // Baberu OCR v1.2 by genshiai-daichi (Apache-2.0).
 const MODEL = 'https://huggingface.co/genshiai-daichi/baberu-ocr/resolve/b9868433dbda3ed9ba1357d008599ff4ada873d5/';
 const FILES = ['vision_int4.onnx', 'decoder_prefill_int8.onnx', 'decoder_step_int8.onnx'] as const;
 const CACHE_NAMES = ['k', 'v'].flatMap(kind => Array.from({ length: 6 }, (_, i) => kind + i));
-const SIDE = 224;
-const MEAN = [0.485, 0.456, 0.406];
-const STD = [0.229, 0.224, 0.225];
+/** The token that ends a text. */
+const END = 2;
+
+// The model's input and the choice of tokens are in crates/pipeline
+// (ocr::scene). This file draws the crop, runs the model and works out the
+// confidence.
 
 interface SceneReader {
-  vocab: string[];
   vision: InferenceSession;
   prefill: InferenceSession;
   step: InferenceSession;
 }
 
 let loading: Promise<SceneReader> | undefined;
+
+/** Keeps the model's vocabulary, a JSON array, for {@link nextToken}. */
+export function loadSceneVocabulary(bytes: Uint8Array): void {
+  const core = requireEditorCore();
+  wasmU8(core, core.ocr_text_input(bytes.length), bytes.length).set(bytes);
+  if (!core.scene_ocr_vocabulary()) throw new Error('Từ điển OCR chữ cảnh không hợp lệ.');
+}
 
 async function loadSceneReader(): Promise<SceneReader> {
   const sessions: InferenceSession[] = [];
@@ -27,28 +38,28 @@ async function loadSceneReader(): Promise<SceneReader> {
       inferenceWeights(MODEL + 'tokenizer/vocab.json'),
       ...FILES.map(file => inferenceWeights(MODEL + 'onnx/' + file)),
     ]);
-    const vocab = JSON.parse(new TextDecoder().decode(vocabBytes)) as unknown;
-    if (!Array.isArray(vocab) || vocab.length !== 14626) {
-      throw new Error('Từ điển OCR chữ cảnh không hợp lệ.');
-    }
+    await editorCore();
+    loadSceneVocabulary(new Uint8Array(vocabBytes));
     for (const bytes of weights) {
       sessions.push(await InferenceSession.create(bytes, { executionProviders: ['wasm'] }));
     }
     const [vision, prefill, step] = sessions;
-    return { vocab: vocab as string[], vision, prefill, step };
+    return { vision, prefill, step };
   } catch (error) {
     await Promise.allSettled(sessions.map(session => session.release()));
     throw error;
   }
 }
 
-function imageInput(
+export function sceneInput(
   image: OffscreenCanvas,
   box: RawBox,
   margin: number,
   drawMask?: DrawMask,
   inverse = false,
 ): Tensor {
+  const core = requireEditorCore();
+  const SIDE = core.scene_ocr_side();
   const { left, top, right, bottom } = box;
   const context = requireOffscreen2d(new OffscreenCanvas(SIDE, SIDE), { willReadFrequently: true });
   context.fillStyle = '#fff';
@@ -66,20 +77,12 @@ function imageInput(
     drawMask(mask);
     alpha = mask.getImageData(0, 0, SIDE, SIDE).data;
   }
-  const area = SIDE * SIDE;
-  const channels = new Float32Array(3 * area);
-  for (let c = 0; c < 3; c++) {
-    for (let i = 0; i < area; i++) {
-      const value = data[4 * i + c] / 255;
-      const onPaper = alpha
-        ? 1 - (inverse ? value : 1 - value) * (alpha[4 * i + 3] / 255)
-        : inverse
-          ? 1 - value
-          : value;
-      channels[c * area + i] = (onPaper - MEAN[c]) / STD[c];
-    }
-  }
-  return new Tensor('float32', channels, [1, 3, SIDE, SIDE]);
+  // Drawing the mask may use the core's buffers, so they are filled after it.
+  wasmU8(core, core.prepare_rgba(SIDE * SIDE), data.length).set(data);
+  if (alpha) wasmU8(core, core.prepare_image_mask(SIDE * SIDE), alpha.length).set(alpha);
+  const ptr = core.scene_ocr_input(Boolean(alpha), inverse);
+  if (!ptr) throw new Error('Kích thước ảnh và mask không khớp.');
+  return new Tensor('float32', wasmF32(core, ptr, 3 * SIDE * SIDE).slice(), [1, 3, SIDE, SIDE]);
 }
 
 const ids = (value: number): Tensor => new Tensor('int64', [BigInt(value)], [1, 1]);
@@ -87,31 +90,22 @@ const dispose = (outputs?: InferenceSession.OnnxValueMapType): void => {
   if (outputs) Object.values(outputs).forEach(tensor => tensor.dispose());
 };
 
-function bestToken(
-  tensor: Tensor,
-  used: Set<number>,
-  previous: number,
-  repeated: number,
-  vocab: ReadonlyArray<string>,
-): { best: number; logConfidence: number } {
-  const width = vocab.length + 4;
-  const data = tensor.data as Float32Array;
-  const raw = data.subarray(data.length - width);
-  const symbol = vocab[previous - 4];
-  const cap = symbol && /^[\p{L}\p{N}]$/u.test(symbol) && symbol !== 'ー' ? 12 : 16;
-  let best = 2;
-  let score = raw[2];
-  for (let i = 4; i < width; i++) {
-    if (i === previous && repeated >= cap) continue;
-    const value = used.has(i) ? (raw[i] < 0 ? raw[i] * 1.2 : raw[i] / 1.2) : raw[i];
-    if (value > score) {
-      best = i;
-      score = value;
-    }
-  }
+/** Adds the next token to a text started with scene_ocr_start; {@link END} when the text is complete. */
+export function nextToken(text: number, logits: Float32Array): { token: number; logConfidence: number } {
+  const core = requireEditorCore();
+  wasmF32(core, core.ocr_token_input(logits.length), logits.length).set(logits);
+  const token = core.scene_ocr_next(text);
+  if (token < 0) throw new Error('Kết quả OCR chữ cảnh không hợp lệ.');
   let total = 0;
-  for (const logit of raw) total += Math.exp(logit - raw[best]);
-  return { best, logConfidence: -Math.log(total) };
+  for (const logit of logits) total += Math.exp(logit - logits[token]);
+  return { token, logConfidence: -Math.log(total) };
+}
+
+/** Ends a text and returns it. */
+export function finishSceneText(text: number): string {
+  const core = requireEditorCore();
+  const length = core.scene_ocr_finish(text);
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(wasmU8(core, core.ocr_text_output(), length));
 }
 
 export async function readSceneText(
@@ -129,47 +123,42 @@ export async function readSceneText(
       throw error;
     });
   }
-  const { vocab, vision, prefill, step } = await loading;
-  const pixels = imageInput(image, box, margin, drawMask, inverse);
+  const { vision, prefill, step } = await loading;
+  const pixels = sceneInput(image, box, margin, drawMask, inverse);
   const bos = ids(1);
+  const reading = requireEditorCore().scene_ocr_start();
+  let text: string | undefined;
   let encoded: InferenceSession.OnnxValueMapType | undefined;
   let outputs: InferenceSession.OnnxValueMapType | undefined;
   try {
     encoded = await vision.run({ pixel_values: pixels });
     const { vision_embeds: embeds } = encoded;
     outputs = await prefill.run({ vision_embeds: embeds, input_ids: bos });
-    const used = new Set<number>();
-    const text: string[] = [];
-    let logConfidence = 0, previous = 0, repeated = 0;
-    for (let position = embeds.dims[1] + 1; text.length < 96; position++) {
-      const { best, logConfidence: tokenConfidence } = bestToken(
-        outputs.logits,
-        used,
-        previous,
-        repeated,
-        vocab,
-      );
-      if (best === 2) break;
-      logConfidence += tokenConfidence;
-      text.push(vocab[best - 4]);
-      used.add(best);
-      repeated = best === previous ? repeated + 1 : 1;
-      previous = best;
-      if (text.length === 96) break;
-      const token = ids(best), offset = ids(position);
+    let length = 0, logConfidence = 0;
+    for (let position = embeds.dims[1] + 1; length < 96; position++) {
+      const { dims, data } = outputs.logits;
+      const logits = (data as Float32Array).subarray(data.length - dims[dims.length - 1]);
+      const next = nextToken(reading, logits);
+      if (next.token === END) break;
+      logConfidence += next.logConfidence;
+      length++;
+      if (length === 96) break;
+      const token = ids(next.token), offset = ids(position);
       try {
         const feed: Record<string, Tensor> = { input_ids: token, position_ids: offset };
         for (const name of CACHE_NAMES) feed['past_' + name] = outputs['present_' + name];
-        const next = await step.run(feed);
+        const following = await step.run(feed);
         dispose(outputs);
-        outputs = next;
+        outputs = following;
       } finally {
         token.dispose();
         offset.dispose();
       }
     }
-    return { text: text.join(''), confidence: text.length ? Math.exp(logConfidence / text.length) : 0 };
+    text = finishSceneText(reading);
+    return { text, confidence: length ? Math.exp(logConfidence / length) : 0 };
   } finally {
+    if (text === undefined) finishSceneText(reading);
     pixels.dispose();
     bos.dispose();
     dispose(encoded);

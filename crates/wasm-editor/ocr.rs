@@ -29,6 +29,25 @@ pub extern "C" fn ocr_best_token() -> usize {
     })
 }
 
+/// The logits `ocr_token_input` made room for.
+pub(crate) fn with_logits<T>(read: impl FnOnce(&[f32]) -> T) -> T {
+    LOGITS.with_borrow(|logits| read(logits))
+}
+
+/// Takes the text `ocr_text_input` made room for.
+pub(crate) fn take_text() -> String {
+    let bytes = TEXT.take();
+    String::from_utf8(bytes)
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
+}
+
+/// Leaves a text at `ocr_text_output` and returns its length in bytes.
+pub(crate) fn put_text(text: String) -> usize {
+    let length = text.len();
+    TEXT.set(text.into_bytes());
+    length
+}
+
 thread_local! {
     static TEXT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static CROP: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };

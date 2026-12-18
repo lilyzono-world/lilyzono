@@ -5,6 +5,7 @@
 //! runtime: callers pass pixels and model outputs in, and get results back.
 
 pub mod cleanup;
+pub mod detections;
 pub mod evidence;
 pub mod highres;
 pub mod lettering;

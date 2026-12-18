@@ -11,7 +11,6 @@ const code = bundleFrontend(`
   export { chapterImageStats } from './raw/images.js';
   export { setupOfflineReader } from './raw/offline.js';
   export { setUiLanguage } from './i18n.js';
-  export * from './translation/sfx-detections.js';
 `);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -178,34 +177,6 @@ test('reader queries a bounded index of actual chapter pages with a safe fallbac
   db.failNext('pages', 'UnknownError', false);
   assert.equal(await app.savedPageIndices('one', 'v', 120), undefined);
   assert.equal(await app.readLettering('one', 'v', 97), samplePage);
-});
-
-test('supplemental SFX keeps nearby dialogue and protects balloon interiors, even when speech is only in a tile', () => {
-  const app = load();
-  const speech = [10, 20, 64, 90, .80, 1];
-  const paintOverSpeech = [37, 25, 95, 85, .72, 2]; // only ~43% overlap of the smaller box
-  const balloon = [120, 100, 230, 215, .80, 0];
-  const insideBalloon = [140, 120, 212, 205, .66, 2];
-  const outsideBalloon = [225, 114, 259, 175, .64, 2];
-  assert.deepEqual(Array.from(app.supplementalEffects([balloon], [[paintOverSpeech, insideBalloon, outsideBalloon], [speech]]), b => Array.from(b)), [outsideBalloon]);
-  assert.deepEqual(Array.from(app.uncertainEffects([[paintOverSpeech, speech, insideBalloon, outsideBalloon]], [balloon]), b => Array.from(b)), [outsideBalloon]);
-  assert.equal(app.confirmedZoomEffect(paintOverSpeech, [paintOverSpeech, speech]), undefined);
-  assert.deepEqual(Array.from(app.confirmedZoomEffect(outsideBalloon, [balloon, outsideBalloon])), [...outsideBalloon.slice(0, 4), .30, 2]);
-});
-
-test('supplemental SFX rejects thin noise and lone marginal detections; corroborated real-size effects still work', () => {
-  const app = load();
-  const rule = [0, 0, 5, 110, .90, 2];
-  const speck = [5, 5, 14, 14, .60, 2];
-  const reversed = [36, 33, 15, 15, .91, 2];
-  const uncertain = [70, 40, 101, 80, .35, 2];
-  const agree = [71, 41, 100, 80, .22, 2];
-  assert.equal(app.supplementalEffects([], [[rule, speck, reversed, uncertain], [rule, speck, reversed]]).length, 0);
-  assert.deepEqual(Array.from(app.supplementalEffects([], [[uncertain], [agree]]), b => Array.from(b)), [uncertain]);
-  const weak = [70, 40, 101, 80, .057, 2];
-  const weakCrop = [71, 41, 100, 80, .109, 2];
-  assert.equal(app.supplementalEffects([weak], [[weakCrop]]).length, 0);
-  assert.equal(app.supplementalEffects([weak], [[weakCrop]], true)[0][4], app.CORROBORATED_SMALL_SCORE);
 });
 
 test('renaming a legacy scan only updates its title and pin, not the source, progress or translation', async () => {

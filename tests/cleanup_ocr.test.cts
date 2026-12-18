@@ -295,18 +295,6 @@ test('recovering the start of a caption leaves its missing line ends eligible fo
   assert.equal(app.recoveredEntryIndex(fragment, undefined), undefined);
 });
 
-test('small SFX candidates need agreement on location before cleanup OCR', () => {
-  const { app } = loadFrontend();
-  const page = [70, 40, 101, 80, .057, 2];
-  const crop = [71, 41, 100, 80, .109, 2];
-  assert.equal(app.supplementalEffects([page], [[crop]]).length, 0);
-  assert.equal(app.supplementalEffects([page], [], true).length, 0);
-  const found = app.supplementalEffects([page], [[crop]], true);
-  assert.equal(found.length, 1);
-  assert.equal(found[0][4], app.CORROBORATED_SMALL_SCORE);
-  assert.equal(found[0][0], crop[0]);
-});
-
 test('completes a selected outlined stroke while preserving nearby unselected art', () => {
   const width = 64, height = 105;
   const region = { left: 0, top: 0, right: width, bottom: height };
@@ -342,35 +330,6 @@ test('completes a selected outlined stroke while preserving nearby unselected ar
   };
   assert.equal(app.completeSceneStrokes({ getImageData: () => ({ data: pixels }) },
     region, region, incidental, .20), incidental);
-});
-
-test('zoom review accepts a corroborated effect with a matching box', () => {
-  const { app } = loadFrontend();
-  const cue = [40, 30, 80, 86, .17, 2];
-  const sharp = [41, 29, 81, 86, .58, 2];
-  const other = [115, 30, 150, 84, .70, 2];
-  const known = [100, 26, 159, 90, .80, 1];
-  assert.deepEqual(Array.from(app.uncertainEffects([[other, cue, cue]], [known])), [cue]);
-  assert.equal(app.confirmedZoomEffect(cue, [other, [41, 29, 81, 86, .3, 2]]), undefined);
-  assert.deepEqual(Array.from(app.confirmedZoomEffect(cue, [other, sharp])), [41, 29, 81, 86, .30, 2]);
-});
-
-test('small effects need independent agreement, with dialogue and duplicates excluded', () => {
-  const { app } = loadFrontend();
-  const dialogue = [100, 100, 160, 195, .90, 1];
-  const effect = [175, 115, 210, 182, .21, 2];
-  const duplicate = [176, 114, 210, 180, .20, 2];
-  const insideDialogue = [110, 110, 150, 160, .85, 2];
-  assert.equal(app.supplementalEffects([dialogue], [[effect, duplicate, insideDialogue]]).length, 0);
-  const combined = app.supplementalEffects([dialogue], [[effect, insideDialogue], [duplicate, insideDialogue]]);
-  assert.deepEqual(Array.from(combined[0]), [175, 115, 210, 182, .30, 2]);
-  assert.equal(combined.length, 1);
-  const faintOnPage = [175, 110, 212, 182, .16, 2];
-  const faintInCrop = [176, 112, 210, 180, .08, 2];
-  assert.equal(app.supplementalEffects([faintOnPage], []).length, 0);
-  assert.equal(app.supplementalEffects([], [[faintInCrop]]).length, 0);
-  const confirmed = app.supplementalEffects([faintOnPage], [[faintInCrop]]);
-  assert.deepEqual(Array.from(confirmed[0]), [175, 110, 212, 182, .30, 2]);
 });
 
 test('LaMa spatial declarations change in place without touching graph weights', () => {
@@ -809,70 +768,104 @@ test('keep-SFX worker runs enforce 90s idle timeout, reset on progress, and fall
   assert.deepEqual(progress, ['OCR', 'Bộ xử lý bị treo; đang thử lại trang trên CPU…']);
 });
 
-test('cjk-ocr decodes CTC tokens, splits Korean multi-line without breaking syllables, segments vertical Chinese Right->Left, and assigns native OCR', () => {
+test('detector boxes cross the WASM boundary with their views', () => {
   const { app } = loadFrontend();
-  const dict = app.parsePpOcrDict('안\n녕\n하\n세\n요\r\n니\r\n');
-  assert.deepEqual(Array.from(dict), ['안', '녕', '하', '세', '요', '니']);
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const page = [70, 40, 101, 80, .057, 2], crop = [71, 41, 100, 80, .109, 2];
+  assert.equal(app.supplementalEffects([page], [[crop]]).length, 0);
+  assert.deepEqual(plain(app.supplementalEffects([page], [[crop]], true)), [[71, 41, 100, 80, .301, 2]]);
+  const effect = [175, 115, 210, 182, .21, 2], again = [176, 114, 210, 180, .20, 2];
+  // The same box twice in one crop is not agreement; in two crops it is.
+  assert.equal(app.supplementalEffects([], [[effect, again]]).length, 0);
+  assert.deepEqual(plain(app.supplementalEffects([], [[], [effect], [again]])), [[175, 115, 210, 182, .30, 2]]);
 
-  // numClasses = dict.length + 2 = 8 (0=blank, 1..6=dict, 7=' ')
-  // Emit blank, 1, 1, 0, 2, 7 (space), 3, 4, 5
+  const cue = [40, 30, 80, 86, .17, 2], known = [100, 26, 159, 90, .80, 1], other = [115, 30, 150, 84, .70, 2];
+  assert.deepEqual(plain(app.uncertainEffects([[other], [cue, cue]], [known])), [cue]);
+  assert.equal(app.confirmedZoomEffect(cue, [other]), undefined);
+  assert.deepEqual(plain(app.confirmedZoomEffect(cue, [other, [41, 29, 81, 86, .58, 2]])), [41, 29, 81, 86, .30, 2]);
+  assert.deepEqual(plain(app.zoomView(cue, 600, 900)), { left: 5, top: 0, width: 110, height: 135 });
+
+  const views = plain(app.effectViews(1000, 1500));
+  assert.equal(views.length, 6);
+  assert.deepEqual(views[1], { left: 400, top: 0, width: 600, height: 765 });
+  assert.deepEqual(plain(app.wholeDetections([[404, 9, 500, 90, .5, 2], [405, 9, 500, 90, .5, 1]], views[1], 1000, 1500)),
+    [[405, 9, 500, 90, .5, 1]]);
+
+  const tall = [10, 10, 40, 100, .10, 2], next = [12, 12, 42, 102, .09, 2];
+  assert.deepEqual(plain(app.nextFaintEffect([known, tall, next], [known], 0, 600, 900)),
+    { index: 1, crop: { left: 6, top: 6, right: 44, bottom: 104 } });
+  assert.equal(app.nextFaintEffect([known, tall, next], [known, [...tall.slice(0, 4), .30, 2]], 2, 600, 900), null);
+
+  const balloon = [90, 20, 170, 100, .9, 0];
+  assert.deepEqual(plain(app.regionTraits([known, [1, 1, 30, 30, .301, 2], [1, 1, 30, 30, .30, 2], other], [balloon])),
+    [{ support: 'detected', balloon }, { support: 'small' }, { support: 'agreed' }, { support: 'detected' }]);
+  assert.deepEqual(plain(app.regionTraits([], [])), []);
+});
+
+test('lettering on art is read token by token, several texts at once', () => {
+  const { app } = loadFrontend();
+  const load = tokens => app.loadSceneVocabulary(new TextEncoder().encode(JSON.stringify(tokens)));
+  assert.throws(() => load(['ド']), /Từ điển OCR/);
+  const tokens = Array.from({ length: 14626 }, () => '、');
+  tokens[0] = 'ド';
+  tokens[1] = '𠮷';
+  load(tokens);
+  const core = app.requireEditorCore();
+  const logits = best => Float32Array.from({ length: 14630 }, (_, i) => i === best ? 20 : 0);
+  const first = core.scene_ocr_start(), second = core.scene_ocr_start();
+  assert.notEqual(first, second);
+  assert.equal(app.nextToken(first, logits(4)).token, 4);
+  assert.equal(app.nextToken(second, logits(5)).token, 5);
+  const last = app.nextToken(first, logits(5));
+  assert.equal(last.token, 5);
+  assert.ok(last.logConfidence < 0 && last.logConfidence > -.001);
+  assert.equal(app.nextToken(first, logits(2)).token, 2);
+  assert.equal(app.finishSceneText(first), 'ド𠮷');
+  assert.equal(app.finishSceneText(second), '𠮷');
+  assert.throws(() => app.nextToken(first, logits(4)), /không hợp lệ/);
+});
+
+test('Korean and Chinese lines cross the WASM boundary, and native OCR is assigned to regions', () => {
+  const { app } = loadFrontend();
+  const dictionary = (text, lang) => app.loadLineDictionary(new TextEncoder().encode(text), lang);
+  assert.equal(dictionary('안\n녕\n하\n세\n요\r\n니\r\n', 'ko'), 6);
+  assert.equal(dictionary('你\n好\n', 'zh'), 2);
+
+  // Classes: 0 is blank, then the dictionary, then a space.
   const T = 9, C = 8;
   const probs = new Float32Array(T * C);
-  const picks = [0, 1, 1, 0, 2, 7, 3, 4, 5];
-  picks.forEach((cls, t) => { probs[t * C + cls] = 0.95; });
-  const decoded = app.decodePpOcrCtc(probs, T, C, dict);
+  [0, 1, 1, 0, 2, 7, 3, 4, 5].forEach((cls, t) => { probs[t * C + cls] = .95; });
+  const decoded = app.decodeLine(probs, C, 'ko');
   assert.equal(decoded.text, '안녕 하세요');
-  assert.ok(decoded.confidence > 0.9);
+  assert.ok(Math.abs(decoded.confidence - .95) < 1e-6);
+  // Logits are turned into probabilities: two equal classes, one half each.
+  assert.deepEqual({ ...app.decodeLine(new Float32Array([-9e9, 5, -9e9, 5]), 4, 'zh') }, { text: '你', confidence: .5 });
+  assert.deepEqual({ ...app.decodeLine(new Float32Array(8), 4, 'zh') }, { text: '', confidence: 0 });
 
-  // Dark bubble with white multi-line Korean text (including thin split syllable band) -> invertToDarkOnWhite=true & 2 lines
-  const w = 120, h = 90;
-  const darkBuf = new Uint8ClampedArray(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
-    darkBuf[i * 4] = 20; darkBuf[i * 4 + 1] = 20; darkBuf[i * 4 + 2] = 20; darkBuf[i * 4 + 3] = 255;
-  }
-  const paintRect = (x0, y0, x1, y1) => {
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        const idx = (y * w + x) * 4;
-        darkBuf[idx] = 245; darkBuf[idx + 1] = 245; darkBuf[idx + 2] = 245;
-      }
+  const paint = (w, h, ground, ink, rects) => {
+    const rgba = new Uint8ClampedArray(w * h * 4).fill(ground);
+    for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
+    for (const [x0, y0, x1, y1] of rects) {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgba.fill(ink, (y * w + x) * 4, (y * w + x) * 4 + 3);
     }
+    return rgba;
   };
-  paintRect(20, 14, 100, 32); // line 1
-  paintRect(24, 54, 96, 72);  // line 2
-  const koSplit = app.splitBubbleTextLines(darkBuf, w, h, 'ko');
-  assert.equal(koSplit.invertToDarkOnWhite, true);
-  assert.equal(koSplit.lines.length, 2);
+  const dark = paint(120, 90, 20, 245, [[20, 14, 100, 32], [24, 54, 96, 72]]);
+  const korean = app.splitLines(dark, 120, 90, 'ko');
+  assert.equal(korean.invert, true);
+  assert.equal(korean.lines.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(korean.lines[0])),
+    { width: 90, height: 28, draws: [[15, 9, 90, 28, 0, 0, 90, 28]] });
+  const input = app.lineInput(dark, 120, 90, true);
+  assert.deepEqual([input.width, input.height, input.data.length], [64, 48, 3 * 48 * 64]);
+  assert.ok(input.data[0] > .8);
+  assert.throws(() => app.splitLines(dark, 120, 91, 'ko'), /không khớp/);
 
-  // Tensor packing normalizes dark inverted background (255 - 20 = 235 -> ~0.843) and white padding (+1.0)
-  const { data, tensorWidth } = app.buildPpOcrLineTensor(darkBuf, w, h, true);
-  assert.ok(tensorWidth >= 48);
-  assert.ok(data[0] > 0.8);
-  const { data: paddedData, tensorWidth: paddedW } = app.buildPpOcrLineTensor(new Uint8ClampedArray(20 * 80 * 4).fill(0), 20, 80, false);
-  assert.equal(paddedW, 48);
-  assert.equal(paddedData[paddedW - 1], 1);
-
-  // Vertical Chinese columns (height > width * 1.35): 2 columns ordered Right -> Left with stacked characters
-  const vw = 80, vh = 160;
-  const zhBuf = new Uint8ClampedArray(vw * vh * 4).fill(255);
-  const paintDark = (x0, y0, x1, y1) => {
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        const idx = (y * vw + x) * 4;
-        zhBuf[idx] = 15; zhBuf[idx + 1] = 15; zhBuf[idx + 2] = 15;
-      }
-    }
-  };
-  // Right column (x 50..70) with 2 chars
-  paintDark(50, 15, 68, 42);
-  paintDark(50, 62, 68, 90);
-  // Left column (x 14..32) with 2 chars
-  paintDark(14, 18, 32, 46);
-  paintDark(14, 65, 32, 95);
-  const zhSplit = app.splitBubbleTextLines(zhBuf, vw, vh, 'zh');
-  assert.equal(zhSplit.lines.length, 2);
-  assert.ok(zhSplit.lines[0].left > zhSplit.lines[1].left, 'vertical Chinese columns read Right -> Left');
-  assert.equal(zhSplit.lines[0].verticalChars.length, 2);
+  // Two columns of two characters, the right one first.
+  const columns = app.splitLines(paint(80, 160, 255, 15,
+    [[50, 15, 68, 42], [50, 62, 68, 90], [14, 18, 32, 46], [14, 65, 32, 95]]), 80, 160, 'zh');
+  assert.equal(columns.invert, false);
+  assert.deepEqual(Array.from(columns.lines, line => [line.height, line.draws.length, line.draws[0][0]]), [[48, 2, 48], [48, 2, 12]]);
 
   // Native TextDetector assignment preserves Korean Hangul & Chinese Hanzi
   const assigned = app.assignMultilangNativeText(

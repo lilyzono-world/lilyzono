@@ -121,7 +121,7 @@ fn has_katakana_run(text: &str, needed: usize) -> bool {
 }
 
 /// `Math.min(a, b)` propagating NaN as JavaScript does.
-fn js_min(a: f64, b: f64) -> f64 {
+pub(crate) fn js_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else {
@@ -130,7 +130,7 @@ fn js_min(a: f64, b: f64) -> f64 {
 }
 
 /// `Math.max(a, b)` propagating NaN as JavaScript does.
-fn js_max(a: f64, b: f64) -> f64 {
+pub(crate) fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else {

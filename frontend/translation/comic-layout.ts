@@ -11,11 +11,16 @@ import { asPixelBox, type DetectedLayoutEntry, type PixelBox, type ProgressCallb
 import { wasmF64 } from '../types/wasm.js';
 import {
   confirmedZoomEffect,
-  CORROBORATED_SMALL_SCORE,
   type DetectionBoxTuple,
+  type DetectorView,
+  effectViews,
+  nextFaintEffect,
+  regionTraits,
   supplementalEffects,
   uncertainEffects,
-} from './sfx-detections.js';
+  wholeDetections,
+  zoomView,
+} from './comic-detections.js';
 
 const DETECTOR = 'ogkalu/comic-text-and-bubble-detector';
 const DETECTOR_SIZE = 640;
@@ -27,19 +32,12 @@ type DetectorModel = PreTrainedModel & ((inputs: {
 
 let detector: DetectorModel | undefined;
 
-interface DetectedRegion {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-  score: number;
-  label: number;
-}
+const edges = ([left, top, right, bottom]: DetectionBoxTuple): PixelBox => asPixelBox({ left, top, right, bottom });
 
 async function detect(
   image: OffscreenCanvas,
   context: OffscreenCanvasRenderingContext2D,
-  { x, y, width, height }: { x: number; y: number; width: number; height: number },
+  { left: x, top: y, width, height }: DetectorView,
 ): Promise<DetectionBoxTuple[]> {
   context.drawImage(image, x, y, width, height, 0, 0, DETECTOR_SIZE, DETECTOR_SIZE);
   const { data } = context.getImageData(0, 0, DETECTOR_SIZE, DETECTOR_SIZE);
@@ -63,22 +61,13 @@ async function detect(
   }
 }
 
-function offsets(length: number, tileSize: number): number[] {
-  const positions: number[] = [];
-  const last = length - tileSize;
-  for (let position = 0; position < last; position += Math.floor(tileSize * 0.7)) {
-    positions.push(position);
-  }
-  return [...positions, last];
-}
-
 async function findRegions(
   image: OffscreenCanvas,
   rtl: boolean,
   progress: ProgressCallback,
   reviewStartedAt?: number,
   sfxMode: 'keep' | 'remove' = 'remove',
-): Promise<{ regions: DetectedRegion[]; balloons: DetectedRegion[] }> {
+): Promise<{ regions: DetectionBoxTuple[]; balloons: DetectionBoxTuple[] }> {
   if (!detector) {
     progress('Đang tải bộ nhận diện vùng chữ…');
     detector = (await AutoModel.from_pretrained(DETECTOR, {
@@ -92,109 +81,59 @@ async function findRegions(
   progress('Đang tìm vùng chữ…');
   const preview = new OffscreenCanvas(DETECTOR_SIZE, DETECTOR_SIZE);
   const context = requireOffscreen2d(preview, { willReadFrequently: true });
-  const primary = await detect(image, context, { x: 0, y: 0, width: image.width, height: image.height });
-  const slices = spreadSlices(image.width, image.height);
+  const core = await editorCore();
+  const { width, height } = image;
+  const primary = await detect(image, context, { left: 0, top: 0, width, height });
+  const slices = spreadSlices(width, height);
   if (slices.length > 1) {
     progress('Đang quét từng trang đôi…');
     for (const slice of slices) {
-      const half = await detect(image, context, {
-        x: slice.left,
-        y: slice.top,
-        width: slice.width,
-        height: slice.height,
-      });
-      primary.push(
-        ...half.filter(
-          ([left, , right]) =>
-            !(
-              (slice.left > 0 && left < slice.left + 5) ||
-              (slice.left + slice.width < image.width && right > slice.left + slice.width - 5)
-            ),
-        ),
-      );
+      primary.push(...wholeDetections(await detect(image, context, slice), slice, width, height));
     }
   }
-  const tiles: DetectionBoxTuple[][] = [];
-  if (sfxMode !== 'keep' && Math.min(image.width, image.height) >= 320) {
-    progress('Đang dò thêm SFX nhỏ…');
-    const width = Math.round(image.width * 0.60);
-    const height = Math.round(image.height * 0.51);
-    for (const y of offsets(image.height, height)) {
-      for (const x of offsets(image.width, width)) {
-        const crop = await detect(image, context, { x, y, width, height });
-        tiles.push(
-          crop.filter(
-            ([left, top, right, bottom]) =>
-              !(
-                (x && left < x + 5) ||
-                (y && top < y + 5) ||
-                (x + width < image.width && right > x + width - 5) ||
-                (y + height < image.height && bottom > y + height - 5)
-              ),
-          ),
-        );
-      }
-    }
+  const crops: DetectionBoxTuple[][] = [];
+  const views = sfxMode === 'keep' ? [] : effectViews(width, height);
+  if (views.length) progress('Đang dò thêm SFX nhỏ…');
+  for (const view of views) {
+    crops.push(wholeDetections(await detect(image, context, view), view, width, height));
   }
 
-  const all: DetectionBoxTuple[] = [
-    ...primary,
-    ...supplementalEffects(primary, tiles, Number.isFinite(reviewStartedAt)),
-  ];
-  const known = all.filter(b => b[5] !== 0 && b[4] >= 0.30);
-  const weak = sfxMode === 'keep' ? [] : primary.filter(([l, t, r, b, s, k]) => k === 2 && s >= 0.055 && s < 0.30 && b - t > (r - l) * 1.5);
-  const imageContext = requireOffscreen2d(image);
-  for (const proposal of weak) {
-    const [l, t, r, b] = proposal;
-    if (known.some(([x, y, u, v]) => Math.min(r, u) - Math.max(l, x) > (r - l) * 0.6 && Math.min(b, v) - Math.max(t, y) > (b - t) * 0.6)) {
-      continue;
-    }
-    const crop = asPixelBox({
-      left: Math.max(0, Math.floor(l) - 4),
-      top: Math.max(0, Math.floor(t) - 4),
-      right: Math.min(image.width, Math.ceil(r) + 4),
-      bottom: Math.min(image.height, Math.ceil(b) + 4),
-    });
-    if (await isolatedSceneInk(imageContext, crop, 'repeated')) {
-      const effect: DetectionBoxTuple = [proposal[0], proposal[1], proposal[2], proposal[3], 0.30, 2];
-      known.push(effect);
-      all.push(effect);
+  const reviewing = Number.isFinite(reviewStartedAt);
+  const all = [...primary, ...supplementalEffects(primary, crops, reviewing)];
+  if (sfxMode !== 'keep') {
+    const imageContext = requireOffscreen2d(image);
+    for (let faint = nextFaintEffect(primary, all, 0, width, height); faint;
+      faint = nextFaintEffect(primary, all, faint.index + 1, width, height)) {
+      if (await isolatedSceneInk(imageContext, faint.crop, 'repeated')) {
+        const [left, top, right, bottom] = primary[faint.index];
+        all.push([left, top, right, bottom, 0.30, 2]);
+      }
     }
   }
-  if (sfxMode !== 'keep' && Number.isFinite(reviewStartedAt)) {
-    const pending = uncertainEffects([primary, ...tiles], all);
-    let announced = false;
+  if (sfxMode !== 'keep' && reviewing) {
+    const pending = uncertainEffects([primary, ...crops], all);
+    if (pending.length) progress('Đang phóng vùng nghi có SFX để kiểm tra lại…');
     for (const proposal of pending) {
-      if (!announced) {
-        progress('Đang phóng vùng nghi có SFX để kiểm tra lại…');
-        announced = true;
-      }
-      const [left, top, right, bottom] = proposal;
-      const width = Math.min(image.width, Math.ceil(Math.max(110, (right - left) * 2.4)));
-      const height = Math.min(image.height, Math.ceil(Math.max(110, (bottom - top) * 2.4)));
-      const x = Math.max(0, Math.min(image.width - width, Math.floor((left + right - width) / 2)));
-      const y = Math.max(0, Math.min(image.height - height, Math.floor((top + bottom - height) / 2)));
-      const enlarged = await detect(image, context, { x, y, width, height });
+      const enlarged = await detect(image, context, zoomView(proposal, width, height));
       const confirmed = confirmedZoomEffect(proposal, enlarged);
       if (confirmed) all.push(confirmed);
     }
   }
-  const core = await editorCore();
   const ptr = core.prepare_detections(all.length);
   const input = wasmF64(core, ptr, all.length * 6);
   all.forEach((box, index) => input.set(box, index * 6));
-  const kept = core.order_detections_in_direction(image.width, image.height, true, rtl);
+  const kept = core.order_detections_in_direction(width, height, true, rtl);
   const result = wasmF64(core, ptr, kept * 6);
-  const regions: DetectedRegion[] = [];
-  const balloons: DetectedRegion[] = [];
+  const regions: DetectionBoxTuple[] = [];
+  const balloons: DetectionBoxTuple[] = [];
   for (let i = 0; i < kept; i++) {
-    const [left, top, right, bottom, score, label] = result.subarray(i * 6, i * 6 + 6);
-    (label === 0 ? balloons : regions).push({ left, top, right, bottom, score, label });
+    const box = Array.from(result.subarray(i * 6, i * 6 + 6)) as DetectionBoxTuple;
+    (box[5] === 0 ? balloons : regions).push(box);
   }
-  const text: DetectedRegion[] = [];
+  const text: DetectionBoxTuple[] = [];
   for (const region of regions) {
-    if (sfxMode === 'keep' && region.label !== 1) continue;
-    if (region.label !== 2 || !(await isNonTextLineRegion(image, asPixelBox(region)))) text.push(region);
+    if (sfxMode === 'keep' && region[5] !== 1) continue;
+    if (region[5] !== 2 || !(await isNonTextLineRegion(image, edges(region)))) text.push(region);
   }
   return { regions: text, balloons };
 }
@@ -207,42 +146,27 @@ export async function comicLayout(
   sfxMode: 'keep' | 'remove' = 'remove',
 ): Promise<DetectedLayoutEntry[]> {
   const { regions, balloons } = await findRegions(image, rtl, progress, reviewStartedAt, sfxMode);
-  const rooms = await letteringRooms(regions, balloons);
+  const rooms = await letteringRooms(
+    regions.map(region => ({ ...edges(region), label: region[5] })),
+    balloons.map(edges),
+  );
   const panels: Array<PixelBox | null> =
     regions.length && reviewStartedAt === undefined
-      ? await detectRectangularPanels(
-          requireOffscreen2d(image),
-          regions.map(region => asPixelBox(region)),
-        )
+      ? await detectRectangularPanels(requireOffscreen2d(image), regions.map(edges))
       : [];
-  const area = (box: DetectedRegion): number => (box.right - box.left) * (box.bottom - box.top);
-  const overlap = (a: DetectedRegion, b: DetectedRegion): number =>
-    Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
-    Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const traits = regionTraits(regions, balloons);
   return regions.map((region, index) => {
-    const balloon =
-      region.label === 1
-        ? balloons.reduce<DetectedRegion | null>(
-            (best, candidate) =>
-              overlap(region, candidate) >= 0.85 * area(region) && (!best || area(candidate) < area(best))
-                ? candidate
-                : best,
-            null,
-          )
-        : null;
+    const { support, balloon } = traits[index];
     const panel = panels[index];
     return {
-      kind: region.label === 1 ? 'dialogue' : 'free_text',
+      kind: region[5] === 1 ? 'dialogue' : 'free_text',
       ...(panel ? { panel: relativeBox(panel, image.width, image.height) } : {}),
       // Supplemental detections promoted by corroborating views or stroke shape.
-      ...(region.label === 2 && region.score === CORROBORATED_SMALL_SCORE
-        ? { outlinedEffect: true, corroboratedSmall: true }
-        : region.label === 2 && region.score === 0.30
-          ? { outlinedEffect: true }
-          : {}),
-      ...(balloon ? { balloon: relativeBox(balloon, image.width, image.height) } : {}),
+      ...(support === 'detected' ? {} : { outlinedEffect: true }),
+      ...(support === 'small' ? { corroboratedSmall: true } : {}),
+      ...(balloon ? { balloon: relativeBox(edges(balloon), image.width, image.height) } : {}),
       ja: '',
-      source: relativeBox(region, image.width, image.height),
+      source: relativeBox(edges(region), image.width, image.height),
       room: relativeBox(rooms[index], image.width, image.height),
     };
   });
