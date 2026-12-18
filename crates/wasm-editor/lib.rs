@@ -258,6 +258,7 @@ mod lettering;
 mod lettering_bounds;
 mod lettering_style;
 mod line_ocr;
+mod mask;
 mod outlined;
 mod paper;
 mod pdf;

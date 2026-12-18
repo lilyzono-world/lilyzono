@@ -9,9 +9,12 @@
 //! and JavaScript rounding, so a page cleans up the same as before.
 
 pub mod alpha;
+pub mod automatic_mask;
 pub mod borders;
 pub mod boundaries;
 pub mod glyphs;
+pub mod line_continuation;
+pub mod paper_sample;
 pub mod patch;
 pub mod plan;
 pub mod regions;

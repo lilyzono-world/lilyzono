@@ -88,9 +88,10 @@ export async function isolatedSceneInk(
 ): Promise<DrawMask | null> {
   const { left, top, right, bottom } = box;
   const width = right - left, height = bottom - top;
-  if (width < 20 || height < 20 || width > 512 || height > 512) return null;
+  const core = await editorCore();
+  if (!core.mask_isolated_scene_ink_fits(width, height)) return null;
   const patch = context.getImageData(left, top, width, height);
-  const core = await uploadPixels(patch.data);
+  await uploadPixels(patch.data);
   const modes: Record<string, number> = {
     dialogue: 1,
     'beside-outline': 2,
@@ -112,14 +113,11 @@ export async function segmentGlyphs(
   progress: ProgressCallback,
   completeOutline = false,
 ): Promise<GlyphSegmentation> {
-  await editorCore();
+  const core = await editorCore();
   const tiles = planVerticalUnetTiles(image.width, image.height, SIDE);
   if (tiles.length > 1) {
-    const scale = Math.min(1, SIDE / Math.max(1, image.width));
-    const outW = Math.max(1, Math.round(image.width * scale));
-    const outH = Math.max(1, Math.round(image.height * scale));
+    const [outW, outH] = wasmF64(core, core.mask_glyph_merged_size(image.width, image.height), 2).slice();
     const outArea = outW * outH;
-    const core = requireEditorCore();
     core.glyph_merge_begin(outW, outH);
     const fullCanvas = new OffscreenCanvas(outW, outH);
     const fullCtx = requireOffscreen2d(fullCanvas, { willReadFrequently: true });
@@ -132,9 +130,7 @@ export async function segmentGlyphs(
     try {
       for (let ti = 0; ti < tiles.length; ti++) {
         const tile = tiles[ti];
-        const tScale = Math.min(1, SIDE / Math.max(image.width, tile.height));
-        const tW = Math.max(1, Math.round(image.width * tScale));
-        const tH = Math.max(1, Math.round(tile.height * tScale));
+        const [tW, tH] = wasmF64(core, core.mask_glyph_scaled_size(image.width, tile.height), 2).slice();
         tileCtx.fillStyle = '#727272';
         tileCtx.fillRect(0, 0, SIDE, SIDE);
         tileCtx.drawImage(image, 0, tile.top, image.width, tile.height, 0, 0, tW, tH);
@@ -195,9 +191,7 @@ export async function segmentGlyphs(
     }
   }
 
-  const scale = Math.min(1, SIDE / Math.max(image.width, image.height));
-  const width = Math.max(1, Math.round(image.width * scale));
-  const height = Math.max(1, Math.round(image.height * scale));
+  const [width, height] = wasmF64(core, core.mask_glyph_scaled_size(image.width, image.height), 2).slice();
   const input = new OffscreenCanvas(SIDE, SIDE);
   const ctx = requireOffscreen2d(input, { willReadFrequently: true });
   ctx.fillStyle = '#727272';
@@ -258,21 +252,24 @@ export async function unclaimedGlyphs(
 ): Promise<UnclaimedGlyphCandidate[]> {
   const { canvas, sx, sy } = segmentation;
   const { width, height } = canvas;
+  const core = await editorCore();
   const uncovered = new OffscreenCanvas(width, height);
   const context = requireOffscreen2d(uncovered, { willReadFrequently: true });
   context.drawImage(canvas, 0, 0);
-  for (const { source } of groups) {
-    const left = Math.floor(source.left * sx) - 2;
-    const top = Math.floor(source.top * sy) - 2;
-    context.clearRect(
-      left,
-      top,
-      Math.ceil(source.right * sx) + 2 - left,
-      Math.ceil(source.bottom * sy) + 2 - top,
-    );
+  if (groups.length) {
+    const input = wasmF64(core, core.mask_prepare_f64(groups.length * 4), groups.length * 4);
+    for (let i = 0; i < groups.length; i++) {
+      const { left, top, right, bottom } = groups[i].source;
+      input.set([left, top, right, bottom], i * 4);
+    }
+    const clearCount = core.mask_unclaimed_clear_rects(groups.length, sx, sy);
+    const rects = wasmF64(core, core.mask_f64_output(), clearCount * 4);
+    for (let i = 0; i < clearCount; i++) {
+      context.clearRect(rects[i * 4], rects[i * 4 + 1], rects[i * 4 + 2], rects[i * 4 + 3]);
+    }
   }
   const rgba = context.getImageData(0, 0, width, height).data;
-  const core = await uploadPixels(rgba);
+  await uploadPixels(rgba);
   const address = core.unclaimed_glyph_groups(width, height);
   const [count] = wasmU32(core, address, 1);
   const boxes = wasmU32(core, address + 4, count * 4).slice();
@@ -370,7 +367,7 @@ export async function segmentGlyphCrops(
   const context = requireOffscreen2d(atlas);
   context.fillStyle = '#727272';
   context.fillRect(0, 0, SIDE, SIDE);
-  const core = requireEditorCore();
+  const core = await editorCore();
   boxesIn(core, boxes);
   const slots = boxesOut(core, core.glyph_atlas_slots());
   boxes.forEach(({ left, top, right, bottom }, index) => {
@@ -396,7 +393,7 @@ export async function refineCaptionMask(
   progress: ProgressCallback,
 ): Promise<GlyphMaskRegion> {
   const { box, source } = region;
-  const core = requireEditorCore();
+  const core = await editorCore();
   const crops = boxesOut(core, core.glyph_caption_crops(box.left, box.top, box.right, box.bottom, image.width, image.height));
   if (!crops.length) return region;
   progress('Đang rà lại chữ đè trên nền ở độ phân giải gốc…');
@@ -500,21 +497,29 @@ export async function tightenMaskAtPageScale(
   tightenArtwork = true,
   coreRadius = 2,
 ): Promise<{ box: PixelBox; drawMask: DrawMask } | null> {
-  const pad = tightenArtwork ? 6 : 0;
-  const px = Math.max(0, box.left - pad);
-  const py = Math.max(0, box.top - pad);
-  const right = Math.min(context.canvas.width, box.right + pad);
-  const bottom = Math.min(context.canvas.height, box.bottom + pad);
-  const w = right - px, h = bottom - py;
-  if (w <= 0 || h <= 0 || w * h > 1_000_000) return { box, drawMask };
+  const core = await editorCore();
+  if (
+    !core.mask_tighten_patch_plan(
+      box.left,
+      box.top,
+      box.right,
+      box.bottom,
+      context.canvas.width,
+      context.canvas.height,
+      tightenArtwork,
+    )
+  ) {
+    return { box, drawMask };
+  }
+  const [px, py, w, h, tightenFlag] = wasmF64(core, core.mask_f64_output(), 5).slice();
+  const tighten = Boolean(tightenFlag);
 
   const maskCanvas = new OffscreenCanvas(w, h);
   const maskCtx = requireOffscreen2d(maskCanvas, { willReadFrequently: true });
   maskCtx.translate(-px, -py);
   drawMask(maskCtx);
   const maskImage = maskCtx.getImageData(0, 0, w, h);
-  const tighten = tightenArtwork && w >= 6 && h >= 6;
-  const core = tighten ? await uploadPixels(context.getImageData(px, py, w, h).data) : requireEditorCore();
+  if (tighten) await uploadPixels(context.getImageData(px, py, w, h).data);
   wasmU8(core, core.prepare_image_mask(w * h), maskImage.data.length).set(maskImage.data);
   const trimmed = core.trim_mask(w, h, coreRadius, tighten);
   if (!trimmed) return null;
