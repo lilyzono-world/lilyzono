@@ -22,6 +22,10 @@ pub(crate) fn with_page_and_mask<T>(read: impl FnOnce(&[u8], &[u8]) -> T) -> T {
     TILE.with_borrow(|tile| read(&tile.rgba, &tile.mask))
 }
 
+pub(crate) fn with_rgba_and_mask_mut<T>(run: impl FnOnce(&mut [u8], &mut Vec<u8>) -> T) -> T {
+    TILE.with_borrow_mut(|tile| run(&mut tile.rgba, &mut tile.mask))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn cleanup_balloon(
     w: usize,

@@ -5,8 +5,11 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const { isDisplayLettering, DISPLAY_FONT, DISPLAY_POSTSCRIPT } = runInNewContext(
-  bundleFrontend(`export * from './local-typeset/display-lettering.js'`) + ';frontend');
+const wasm = readFileSync(process.env.LETTERING_WASM || join(__dirname, '../dist/site/assets/koharu-page.wasm'));
+const { isDisplayLettering, DISPLAY_FONT, DISPLAY_POSTSCRIPT, setEditorCore } = runInNewContext(
+  bundleFrontend(`export * from './local-typeset/display-lettering.js'; export { setEditorCore } from './local-typeset/wasm.js';`) + ';frontend',
+  { TextEncoder, TextDecoder });
+setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(wasm), { canvas: { measure: () => 0 } }).exports);
 const box = (right, bottom) => ({ left: 0, top: 0, right, bottom });
 const source = box(.07, .24);
 const column = { kind: 'dialogue', ja: '大発見！！', translation: 'bam', source, room: source };
@@ -43,7 +46,6 @@ test('balloons, edits, other roles and malformed geometry opt out', () => {
 });
 
 // Use the real layout engine with an in-memory canvas and deterministic font availability.
-const wasm = readFileSync(process.env.LETTERING_WASM || join(__dirname, '../dist/site/assets/koharu-page.wasm'));
 const studio = bundleFrontend(`
   export { renderPage } from './local-typeset/lettering.js';
   export { preparePresetFonts, importUserFonts } from './local-typeset/preset-fonts.js';

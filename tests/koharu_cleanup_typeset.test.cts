@@ -6,6 +6,8 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const wasmBytes = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
+const wasmModule = new WebAssembly.Module(wasmBytes);
+const realWasm = () => new WebAssembly.Instance(wasmModule, { canvas: { measure: () => 0 } }).exports;
 
 const koharuBundle = bundleFrontend(`
   export {
@@ -286,6 +288,7 @@ function createHarness({ userAgent = '', coarsePhoneViewport = false, gpu = '' }
     },
   };
   const mod = runInNewContext(`${koharuBundle}\nfrontend;`, context);
+  mod.setEditorCore(realWasm());
   return { mod, nodes, storage, makeEl };
 }
 
@@ -735,19 +738,20 @@ test('page-paint supports rgbToHex, undo/redo, live cursor, Shift+Click line, an
   assert.equal(mod.rgbToHex(255, 16, 0), '#ff1000');
   assert.equal(mod.rgbToHex(-10, 300, 12.6), '#00ff0d');
 
-  const mem = new WebAssembly.Memory({ initial: 1 });
+  const core = realWasm();
   mod.setEditorCore({
-    memory: mem,
-    paint_input() { return 64; },
-    paint_segment(w, h) {
-      const view = new Uint8Array(mem.buffer, 64, w * h * 4);
+    ...core,
+    paint_segment(w, h, fx, fy, tx, ty, r, c, tool) {
+      const ok = core.paint_segment(w, h, fx, fy, tx, ty, r, c, tool);
+      const ptr = core.paint_input(w * h * 4);
+      const view = new Uint8Array(core.memory.buffer, ptr, w * h * 4);
       for (let i = 0; i < view.length; i += 4) {
         view[i] = 10;
         view[i + 1] = 20;
         view[i + 2] = 30;
         view[i + 3] = 255;
       }
-      return 1;
+      return ok;
     },
   });
 

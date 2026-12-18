@@ -1,6 +1,7 @@
 import { require2d } from '../types/dom.js';
 import { type LayerNode, type PsdDocument, type PsdExportLayer } from '../types/domain.js';
-import { type EditorCoreExports, wasmClampedCopy, wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { type EditorCoreExports, wasmClampedCopy, wasmF64, wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { requireEditorCore } from '../local-typeset/wasm.js';
 
 export function canvas(width: number, height: number): HTMLCanvasElement {
   const result = document.createElement('canvas');
@@ -38,7 +39,7 @@ export function readPsd(core: EditorCoreExports, bytes: Uint8Array): PsdDocument
       originalLeft: layer.left,
       originalTop: layer.top,
       angle: 0,
-      size: Math.max(8, Math.min(160, Math.round((height / lines) * 0.85))),
+      size: core.studio_psd_layer_font_size(height, lines),
       font: 'Arial',
       color: '#000000',
     };
@@ -139,17 +140,24 @@ export function psdLayers(
     const { ink, left, top } = layer;
     let result: PsdExportLayer = { ...shared, canvas: ink, offsetX: left, offsetY: top };
     if ((transform.a !== 1 || transform.d !== 1 || transform.b || transform.c) && ink.width && ink.height) {
-      const corners = [
-        [0, 0],
-        [ink.width, 0],
-        [0, ink.height],
-        [ink.width, ink.height],
-      ].map(([x, y]) => transform.transformPoint({ x, y }));
-      const x = Math.max(0, Math.floor(Math.min(...corners.map(point => point.x))));
-      const y = Math.max(0, Math.floor(Math.min(...corners.map(point => point.y))));
-      const right = Math.min(pageWidth, Math.ceil(Math.max(...corners.map(point => point.x))));
-      const bottom = Math.min(pageHeight, Math.ceil(Math.max(...corners.map(point => point.y))));
-      const raster = canvas(Math.max(0, right - x), Math.max(0, bottom - y));
+      const core = requireEditorCore();
+      const [x, y, rw, rh] = wasmF64(
+        core,
+        core.studio_transformed_layer_bounds(
+          transform.a,
+          transform.b,
+          transform.c,
+          transform.d,
+          transform.e,
+          transform.f,
+          ink.width,
+          ink.height,
+          pageWidth,
+          pageHeight,
+        ),
+        4,
+      );
+      const raster = canvas(rw, rh);
       if (raster.width && raster.height) {
         const context = require2d(raster);
         context.translate(-x, -y);
@@ -200,13 +208,8 @@ export function paintSegment(
   tool: number,
   clone?: { source: CanvasRenderingContext2D; dx: number; dy: number },
 ): void {
-  const left = Math.max(0, Math.floor(Math.min(from.x, to.x) - radius - 1));
-  const top = Math.max(0, Math.floor(Math.min(from.y, to.y) - radius - 1));
-  const right = Math.min(ink.width, Math.ceil(Math.max(from.x, to.x) + radius + 1));
-  const bottom = Math.min(ink.height, Math.ceil(Math.max(from.y, to.y) + radius + 1));
-  if (right <= left || bottom <= top) return;
-  const width = right - left;
-  const height = bottom - top;
+  if (!core.studio_paint_segment_bounds(from.x, from.y, to.x, to.y, radius, ink.width, ink.height)) return;
+  const [left, top, width, height] = wasmF64(core, core.studio_output(), 4).slice();
   const context = require2d(ink, { willReadFrequently: true });
   const target = context.getImageData(left, top, width, height);
   const sample = clone?.source.getImageData(left + clone.dx, top + clone.dy, width, height);
@@ -250,13 +253,14 @@ export function paintSelection(
   color: number,
   erase: boolean,
 ): boolean {
-  const left = Math.max(0, Math.floor(Math.min(...points.map(point => point.x))));
-  const top = Math.max(0, Math.floor(Math.min(...points.map(point => point.y))));
-  const right = Math.min(ink.width, Math.ceil(Math.max(...points.map(point => point.x))));
-  const bottom = Math.min(ink.height, Math.ceil(Math.max(...points.map(point => point.y))));
-  if (right <= left || bottom <= top) return false;
-  const width = right - left;
-  const height = bottom - top;
+  if (!points.length) return false;
+  const ptBuf = wasmF64(core, core.prepare_studio_input(points.length * 2), points.length * 2);
+  for (let i = 0; i < points.length; i++) {
+    ptBuf[i * 2] = points[i].x;
+    ptBuf[i * 2 + 1] = points[i].y;
+  }
+  if (!core.studio_paint_selection_bounds(points.length, ink.width, ink.height)) return false;
+  const [left, top, width, height] = wasmF64(core, core.studio_output(), 4).slice();
   const mask = canvas(width, height);
   const raster = require2d(mask);
   raster.translate(-left, -top);

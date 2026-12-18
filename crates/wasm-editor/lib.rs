@@ -263,6 +263,7 @@ mod redraw_windows;
 mod scene_ink;
 mod scene_regions;
 mod screentone;
+mod studio;
 mod telea;
 mod tone;
 mod translation;

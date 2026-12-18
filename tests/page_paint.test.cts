@@ -1,7 +1,10 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const wasmModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
 
 const proBundle = bundleFrontend(`
   export { setupPagePaint } from './local-typeset/page-paint.js';
@@ -150,13 +153,12 @@ function createMod() {
 test('setupPagePaint clone mode requires sample, sets reticle on Alt+Click, stamps with tool=2, and notifies history', async () => {
   const { mod, makeEl } = createMod();
   let lastTool = -1;
-  const mem = new WebAssembly.Memory({ initial: 4 });
+  const core = new WebAssembly.Instance(wasmModule, { canvas: { measure: () => 0 } }).exports;
   mod.setEditorCore({
-    memory: mem,
-    paint_input() { return 64; },
-    paint_segment(_w, _h, _fx, _fy, _tx, _ty, _r, _c, tool) {
+    ...core,
+    paint_segment(w, h, fx, fy, tx, ty, r, c, tool) {
       lastTool = tool;
-      return 1;
+      return core.paint_segment(w, h, fx, fy, tx, ty, r, c, tool);
     },
   });
 

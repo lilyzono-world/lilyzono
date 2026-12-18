@@ -454,6 +454,110 @@ export interface EditorCoreExports {
   plan_seam_review_improved(altScore: number, score: number): WasmBool;
   plan_residual_seam_ok(afterSeam: number, beforeSeam: number): WasmBool;
   plan_sorted_unique_skipped(count: number): number;
+  prepare_studio_input(len: number): WasmPtr;
+  prepare_studio_text(len: number): WasmPtr;
+  studio_output(): WasmPtr;
+  studio_rows_output(): WasmPtr;
+  studio_balloon_contour_patch(
+    sl: number,
+    st: number,
+    sr: number,
+    sb: number,
+    bl: number,
+    bt: number,
+    br: number,
+    bb: number,
+    pageW: number,
+    pageH: number,
+  ): WasmBool;
+  studio_balloon_contour(
+    w: number,
+    h: number,
+    l: number,
+    t: number,
+    r: number,
+    b: number,
+    x: number,
+    y: number,
+  ): number;
+  studio_contour_rows(w: number, h: number, x: number, y: number): number;
+  studio_is_display_lettering(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    width: number,
+    height: number,
+    jaLen: number,
+    forceSfx: boolean | number,
+  ): WasmBool;
+  studio_sfx_occupied_box(
+    left: number,
+    width: number,
+    y: number,
+    leading: number,
+    lineCount: number,
+    stroke: number,
+  ): WasmPtr;
+  studio_sfx_room_lane(
+    bl: number,
+    bt: number,
+    br: number,
+    bb: number,
+    pageW: number,
+    pageH: number,
+    scale: number,
+    leading: number,
+  ): WasmBool;
+  studio_sfx_room_bounds(
+    span: number,
+    left: number,
+    top: number,
+    laneH: number,
+    anchor: number,
+    origW: number,
+    scale: number,
+    stroke: number,
+  ): WasmBool;
+  studio_region_contrast(
+    width: number,
+    height: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ): number;
+  studio_snap_moved_box(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    peerCount: number,
+    threshold: number,
+  ): WasmPtr;
+  studio_psd_layer_font_size(height: number, lines: number): number;
+  studio_paint_segment_bounds(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    radius: number,
+    inkW: number,
+    inkH: number,
+  ): WasmBool;
+  studio_paint_selection_bounds(pointCount: number, inkW: number, inkH: number): WasmBool;
+  studio_transformed_layer_bounds(
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+    e: number,
+    f: number,
+    inkW: number,
+    inkH: number,
+    pageW: number,
+    pageH: number,
+  ): WasmPtr;
 
   // Detection, glyphs, layout & OCR
   effect_is_line(
@@ -735,3 +839,6 @@ export const wasmF64 = (core: EditorCoreExports, ptr: number, len: number): Floa
 
 export const wasmU32 = (core: EditorCoreExports, ptr: number, len: number): Uint32Array<ArrayBuffer> =>
   new Uint32Array(wasmMemory(core), ptr, len);
+
+export const wasmI32 = (core: EditorCoreExports, ptr: number, len: number): Int32Array<ArrayBuffer> =>
+  new Int32Array(wasmMemory(core), ptr, len);

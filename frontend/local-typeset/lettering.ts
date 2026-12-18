@@ -8,7 +8,7 @@ import {
   type TargetLanguage,
   type ImageScene,
 } from '../types/domain.js';
-import { type LayoutLayerSpec, type LayoutPosition, type LayoutResult, PageJsonOp } from '../types/wasm.js';
+import { type LayoutLayerSpec, type LayoutPosition, type LayoutResult, PageJsonOp, wasmU8 } from '../types/wasm.js';
 import { isDisplayLettering } from './display-lettering.js';
 import { pixelBox } from './geometry.js';
 import { letteringContours } from './lettering-contour.js';
@@ -25,7 +25,7 @@ import {
   vietnameseFallbackFont,
 } from './preset-fonts.js';
 import { canOpenSfxRoom, openSfxRooms } from './sfx-room.js';
-import { editorCore, pageJson } from './wasm.js';
+import { editorCore, pageJson, requireEditorCore } from './wasm.js';
 import { blockGeometry } from './image-scene.js';
 
 const DEFAULT_FONT = 'Arial';
@@ -52,27 +52,11 @@ export function computeRegionContrast(
   if (width <= 0 || height <= 0 || rgba.length < width * height * 4) {
     return { dark: false, luma: 255 };
   }
-  const left = Math.max(0, Math.min(width - 1, Math.floor(box.left * width)));
-  const top = Math.max(0, Math.min(height - 1, Math.floor(box.top * height)));
-  const right = Math.max(left + 1, Math.min(width, Math.ceil(box.right * width)));
-  const bottom = Math.max(top + 1, Math.min(height, Math.ceil(box.bottom * height)));
-  const bw = right - left;
-  const bh = bottom - top;
-  const step = Math.max(1, Math.floor(Math.sqrt((bw * bh) / 400)));
-  let totalLuma = 0;
-  let count = 0;
-  for (let y = top; y < bottom; y += step) {
-    const rowOff = y * width;
-    for (let x = left; x < right; x += step) {
-      const idx = (rowOff + x) * 4;
-      if (rgba[idx + 3] < 16) continue;
-      totalLuma += rgba[idx] * 0.299 + rgba[idx + 1] * 0.587 + rgba[idx + 2] * 0.114;
-      count++;
-    }
-  }
-  if (!count) return { dark: false, luma: 255 };
-  const luma = totalLuma / count;
-  return { dark: luma < 120, luma: Math.round(luma) };
+  const core = requireEditorCore();
+  const len = width * height * 4;
+  wasmU8(core, core.prepare_rgba(width * height), len).set(rgba.subarray(0, len));
+  const packed = core.studio_region_contrast(width, height, box.left, box.top, box.right, box.bottom);
+  return { dark: Boolean(packed & 0x100), luma: packed & 0xff };
 }
 
 async function draw(context: CanvasRenderingContext2D, blob?: Blob | null): Promise<void> {

@@ -1,8 +1,8 @@
 import { trackFeatureUse, trackUsage } from '../analytics.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { asNormalizedBox, type DialogueEntry, type NormalizedBox, type Point } from '../types/domain.js';
-import { type EditorCoreExports } from '../types/wasm.js';
-import { editorCore } from './wasm.js';
+import { type EditorCoreExports, wasmF64 } from '../types/wasm.js';
+import { editorCore, requireEditorCore } from './wasm.js';
 
 const corners = ['nw', 'ne', 'sw', 'se'] as const;
 
@@ -21,54 +21,27 @@ export function snapMovedBox(
   peers: ReadonlyArray<NormalizedBox>,
   threshold = 0.008,
 ): { box: NormalizedBox; snapX: number | null; snapY: number | null } {
-  const xTargets = [0.5];
-  const yTargets = [0.5];
-  for (const peer of peers) {
-    xTargets.push(peer.left, (peer.left + peer.right) / 2, peer.right);
-    yTargets.push(peer.top, (peer.top + peer.bottom) / 2, peer.bottom);
-  }
-  const boxXs = [box.left, (box.left + box.right) / 2, box.right];
-  let bestDx = 0;
-  let bestDistX = threshold + 1e-9;
-  let snapX: number | null = null;
-  for (const bx of boxXs) {
-    for (const tx of xTargets) {
-      const dx = tx - bx;
-      const dist = Math.abs(dx);
-      if (dist < bestDistX && box.left + dx >= -1e-6 && box.right + dx <= 1 + 1e-6) {
-        bestDistX = dist;
-        bestDx = dx;
-        snapX = tx;
-      }
+  const core = requireEditorCore();
+  if (peers.length) {
+    const input = wasmF64(core, core.prepare_studio_input(peers.length * 4), peers.length * 4);
+    for (let i = 0; i < peers.length; i++) {
+      const peer = peers[i];
+      input[i * 4] = peer.left;
+      input[i * 4 + 1] = peer.top;
+      input[i * 4 + 2] = peer.right;
+      input[i * 4 + 3] = peer.bottom;
     }
   }
-  const boxYs = [box.top, (box.top + box.bottom) / 2, box.bottom];
-  let bestDy = 0;
-  let bestDistY = threshold + 1e-9;
-  let snapY: number | null = null;
-  for (const by of boxYs) {
-    for (const ty of yTargets) {
-      const dy = ty - by;
-      const dist = Math.abs(dy);
-      if (dist < bestDistY && box.top + dy >= -1e-6 && box.bottom + dy <= 1 + 1e-6) {
-        bestDistY = dist;
-        bestDy = dy;
-        snapY = ty;
-      }
-    }
-  }
-  if (snapX === null && snapY === null) {
-    return { box, snapX: null, snapY: null };
-  }
+  const [left, top, right, bottom, hasX, snapX, hasY, snapY] = wasmF64(
+    core,
+    core.studio_snap_moved_box(box.left, box.top, box.right, box.bottom, peers.length, threshold),
+    8,
+  );
+  if (!hasX && !hasY) return { box, snapX: null, snapY: null };
   return {
-    box: asNormalizedBox({
-      left: Math.max(0, Math.min(1, box.left + bestDx)),
-      right: Math.max(0, Math.min(1, box.right + bestDx)),
-      top: Math.max(0, Math.min(1, box.top + bestDy)),
-      bottom: Math.max(0, Math.min(1, box.bottom + bestDy)),
-    }),
-    snapX,
-    snapY,
+    box: asNormalizedBox({ left, right, top, bottom }),
+    snapX: hasX ? snapX : null,
+    snapY: hasY ? snapY : null,
   };
 }
 

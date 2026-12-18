@@ -1,26 +1,26 @@
 import { type DialogueEntry } from '../types/domain.js';
-import { type BalloonContour, type EditorCoreExports, wasmU8 } from '../types/wasm.js';
+import { type BalloonContour, type EditorCoreExports, wasmF64, wasmI32, wasmU8 } from '../types/wasm.js';
 import { pixelBox } from './geometry.js';
+import { requireEditorCore } from './wasm.js';
 
 const cache = new WeakMap<Blob, Map<string, BalloonContour | null>>();
+
+function readContourRows(core: EditorCoreExports, count: number, top: number): BalloonContour {
+  const flat = wasmI32(core, core.studio_rows_output(), count * 2);
+  const rows: Array<[number, number]> = new Array(count);
+  for (let i = 0; i < count; i++) rows[i] = [flat[i * 2], flat[i * 2 + 1]];
+  return { top, rows };
+}
 
 // Keep one contiguous interior span per raster row. A line must fit every
 // row it covers; a notch or tail cannot be hidden by a rectangular envelope.
 export function contourRows(mask: Uint8Array, width: number, height: number, x: number, y: number): BalloonContour {
-  const rows: Array<[number, number]> = [];
-  for (let row = 0; row < height; row++) {
-    let bestLeft = 0, bestRight = 0, start = -1;
-    for (let col = 0; col <= width; col++) {
-      const inside = col < width && mask[(row * width + col) * 4 + 3] >= 128;
-      if (inside && start < 0) start = col;
-      if (!inside && start >= 0) {
-        if (col - start > bestRight - bestLeft) { bestLeft = start; bestRight = col; }
-        start = -1;
-      }
-    }
-    rows.push([x + bestLeft, x + bestRight]);
-  }
-  return { top: y, rows };
+  const core = requireEditorCore();
+  const len = width * height * 4;
+  const ptr = core.prepare_rgba(width * height);
+  wasmU8(core, ptr, len).set(mask.subarray(0, len));
+  const count = core.studio_contour_rows(width, height, x, y);
+  return readContourRows(core, count, y);
 }
 
 export function letteringContours(
@@ -38,28 +38,26 @@ export function letteringContours(
     const balloon = pixelBox(entry.balloon, pageWidth, pageHeight);
     const key = JSON.stringify([pageWidth, pageHeight, source, balloon]);
     if (saved.has(key)) return saved.get(key)!;
-    const x = Math.max(0, Math.min(source.left, balloon.left) - 12);
-    const y = Math.max(0, Math.min(source.top, balloon.top) - 12);
-    const width = Math.min(pageWidth, Math.max(source.right, balloon.right) + 12) - x;
-    const height = Math.min(pageHeight, Math.max(source.bottom, balloon.bottom) + 12) - y;
     let contour: BalloonContour | null = null;
-    if (width > 0 && height > 0 && width * height <= 1_000_000 && source.right > source.left && source.bottom > source.top) {
+    if (
+      core.studio_balloon_contour_patch(
+        source.left,
+        source.top,
+        source.right,
+        source.bottom,
+        balloon.left,
+        balloon.top,
+        balloon.right,
+        balloon.bottom,
+        pageWidth,
+        pageHeight,
+      )
+    ) {
+      const [x, y, width, height, sl, st, sr, sb] = wasmF64(core, core.studio_output(), 8).slice();
       const pixels = context.getImageData(x, y, width, height).data;
-      const bounds = [source.left - x, source.top - y, source.right - x, source.bottom - y] as const;
-      const read = (): number => {
-        wasmU8(core, core.prepare_rgba(width * height), pixels.length).set(pixels);
-        return core.cleanup_balloon(width, height, ...bounds);
-      };
-      let address = read();
-      if (!address) {
-        // The same closed-interior detector can read black balloons after
-        // inversion. It still rejects open backgrounds instead of guessing.
-        for (let i = 0; i < pixels.length; i += 4) {
-          pixels[i] = 255 - pixels[i]; pixels[i + 1] = 255 - pixels[i + 1]; pixels[i + 2] = 255 - pixels[i + 2];
-        }
-        address = read();
-      }
-      if (address) contour = contourRows(wasmU8(core, address, pixels.length), width, height, x, y);
+      wasmU8(core, core.prepare_rgba(width * height), pixels.length).set(pixels);
+      const count = core.studio_balloon_contour(width, height, sl, st, sr, sb, x, y);
+      if (count) contour = readContourRows(core, count, y);
     }
     saved.set(key, contour);
     return contour;

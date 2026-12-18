@@ -10,6 +10,7 @@ pub mod highres;
 pub mod lettering;
 pub mod ocr;
 pub mod scene;
+pub mod studio;
 
 /// The image types this crate takes and returns.
 pub use image;

@@ -1,6 +1,6 @@
 import { requireOffscreen2d } from '../types/dom.js';
 import { type DialogueEntry } from '../types/domain.js';
-import { type EditorCoreExports, type LayoutResult, wasmU8 } from '../types/wasm.js';
+import { type EditorCoreExports, type LayoutResult, wasmF64, wasmU8 } from '../types/wasm.js';
 import { pixelBox, relativeBox } from './geometry.js';
 
 const BOX_EDGES = ['left', 'top', 'right', 'bottom'] as const;
@@ -36,14 +36,12 @@ export function openSfxRooms(
     .filter(position => position.visible)
     .map(position => {
       const { index, y, box, leading, lines, stroke } = position;
-      const margin = Math.ceil((stroke || 0) / 2) + 2;
-      return {
-        index,
-        left: box.left - margin,
-        right: box.left + box.width + margin,
-        top: y - leading / 2 - margin,
-        bottom: y + (lines.length - 0.5) * leading + margin,
-      };
+      const [left, top, right, bottom] = wasmF64(
+        core,
+        core.studio_sfx_occupied_box(box.left, box.width, y, leading, lines.length, stroke || 0),
+        4,
+      );
+      return { index, left, right, top, bottom };
     });
   for (const region of overflow) {
     const entry = entries[region - 1];
@@ -56,25 +54,16 @@ export function openSfxRooms(
   return entries.map((entry, index) => {
     if (!canOpenSfxRoom(entry)) return entry;
     const box = pixelBox(entry.room, width, height);
-    const originalWidth = box.right - box.left;
-    const originalHeight = box.bottom - box.top;
-    if (originalWidth < 8 || (scale === 1 && originalHeight <= originalWidth * 1.65)) return entry;
-
-    const nominalHeight = Math.min(originalHeight, Math.ceil(Math.min(originalWidth * 0.56, width / 30)));
-    const lineHeight = (byIndex.get(index)?.leading ?? 0) * scale;
-    const laneHeight =
-      scale === 1
-        ? nominalHeight
-        : Math.min(height, Math.max(nominalHeight, Math.ceil(lineHeight / 0.76) + 2));
-    const anchor = (box.left + box.right) / 2;
-    const reach = Math.max(originalWidth / 2, Math.min(originalWidth * 0.8, width * 0.06)) * scale;
-    const left = Math.max(0, Math.floor(anchor - reach));
-    const right = Math.min(width, Math.ceil(anchor + reach));
-    const laneWidth = right - left;
-    const top = Math.max(
-      0,
-      Math.min(height - laneHeight, Math.floor((box.top + box.bottom - laneHeight) / 2)),
-    );
+    const leading = byIndex.get(index)?.leading ?? 0;
+    if (!core.studio_sfx_room_lane(box.left, box.top, box.right, box.bottom, width, height, scale, leading)) {
+      return entry;
+    }
+    const [left, top, laneWidth, laneHeight, anchor, originalWidth] = wasmF64(
+      core,
+      core.studio_output(),
+      6,
+    ).slice();
+    const right = left + laneWidth;
     const bottom = top + laneHeight;
     probe.width = laneWidth;
     probe.height = laneHeight;
@@ -101,19 +90,22 @@ export function openSfxRooms(
     const ptr = core.prepare_rgba(laneWidth * laneHeight);
     wasmU8(core, ptr, pixels.length).set(pixels);
     const span = core.sfx_panel_span(laneWidth, laneHeight, Math.floor(anchor) - left);
-    const margin = Math.max(3, Math.ceil((entry.style?.stroke || 0) / 2) + 1);
-    const l = left + (span & 0xffff) + margin;
-    const r = left + (span >>> 16) - margin;
-    // Preserve the source center, with a small allowance when one side hits a panel edge.
-    const drift = originalWidth * (scale === 1 ? 0.22 : 0.49);
-    const room = {
-      left: Math.max(l, Math.ceil(2 * (anchor - drift) - r)),
-      top,
-      right: Math.min(r, Math.floor(2 * (anchor + drift) - l)),
-      bottom,
-    };
-    if (room.right - room.left < 8) return entry;
-
+    if (
+      !core.studio_sfx_room_bounds(
+        span,
+        left,
+        top,
+        laneHeight,
+        anchor,
+        originalWidth,
+        scale,
+        entry.style?.stroke || 0,
+      )
+    ) {
+      return entry;
+    }
+    const [rl, rt, rr, rb] = wasmF64(core, core.studio_output(), 4);
+    const room = { left: rl, top: rt, right: rr, bottom: rb };
     occupied.push({ index, ...room });
     return { ...entry, room: relativeBox(room, width, height) };
   });
