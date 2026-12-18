@@ -2,14 +2,15 @@
 //!
 //! cargo run --release --example fetch -- models <dir>
 //! cargo run --release --example fetch -- cuda <dir>
+//! cargo run --release --example fetch -- openvino <dir>
 
-use lilyzono_engine::{cuda_pack, files};
+use lilyzono_engine::{files, packs};
 use std::{path::Path, time::Instant};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (Some(what), Some(dir)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: fetch models|cuda <dir>");
+        eprintln!("usage: fetch models|cuda|openvino <dir>");
         std::process::exit(2);
     };
     let dir = Path::new(dir);
@@ -25,8 +26,9 @@ fn main() {
         "models" => [files::HIGHRES, files::LAMA]
             .iter()
             .try_for_each(|file| files::ensure(dir, file, &mut report).map(drop)),
-        "cuda" => cuda_pack::install_from_pypi(dir, report),
-        _ => Err("expected models or cuda".into()),
+        "cuda" => packs::CUDA.install(dir, report),
+        "openvino" => packs::OPENVINO.install(dir, report),
+        _ => Err("expected models, cuda or openvino".into()),
     };
     match result {
         Ok(()) => println!("done in {:.0} s", started.elapsed().as_secs_f64()),
@@ -35,7 +37,12 @@ fn main() {
             std::process::exit(1);
         }
     }
-    if what == "cuda" {
-        println!("installed: {}", cuda_pack::installed(dir));
+    let pack = match what.as_str() {
+        "cuda" => Some(&packs::CUDA),
+        "openvino" => Some(&packs::OPENVINO),
+        _ => None,
+    };
+    if let Some(pack) = pack {
+        println!("installed: {}", pack.installed(dir));
     }
 }

@@ -1,12 +1,17 @@
-//! The optional CUDA runtime for NVIDIA cards.
+//! Optional runtimes the app downloads when asked.
 //!
-//! DirectML ships with the app and runs HighRes in about 4.3 s on an RTX 4060.
-//! CUDA brings that to 2.6 s, but its libraries take 2.3 GB, so the app
-//! fetches them only when asked. Every file comes from the official PyPI
-//! wheels of ONNX Runtime and NVIDIA (CUDA 12, cuDNN 9.10, which work with
-//! drivers from 525 on). Only the members ONNX Runtime loads are read, with
-//! HTTP range requests, so about 1.5 GB is downloaded. Each file is checked
-//! against its SHA-256 before it is used.
+//! The ZIP ships ONNX Runtime with DirectML. Two other builds help on some
+//! machines, and each comes as a pack of DLLs read out of the official PyPI
+//! wheels with HTTP range requests (only the members ONNX Runtime loads), each
+//! checked against its SHA-256 before use:
+//!
+//! - [`CUDA`]: NVIDIA cards. HighRes 2.6 s instead of 4.3 s on an RTX 4060.
+//!   2.2 GB on disk, about 1.5 GB downloaded.
+//! - [`OPENVINO`]: machines without a usable GPU. HighRes on the CPU in
+//!   18.8 s instead of 30.9 s on an i7-13650HX. 79 MB.
+//!
+//! One ONNX Runtime library is loaded per process, so a pack is used from
+//! the next start.
 
 use flate2::read::DeflateDecoder;
 use sha2::{Digest, Sha256};
@@ -16,11 +21,31 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Written last; names the exact set of files below.
-pub const PACK_ID: &str = "ort-1.24.4-cuda-12.9-cudnn-9.10.2";
+/// Written last, with the pack's id.
 const MARKER: &str = "pack.txt";
-/// Written when CUDA failed on this machine, so the next start uses DirectML.
+/// Written when the pack's runtime failed on this machine, so the next start
+/// uses the bundled one.
 pub const FAILED: &str = "failed.txt";
+
+pub struct Pack {
+    /// Names the exact set of files; stored in pack.txt.
+    pub id: &'static str,
+    /// Folder under `<app data>/engine`.
+    pub dir: &'static str,
+    pub parts: &'static [Part],
+}
+
+pub const CUDA: Pack = Pack {
+    id: "ort-1.24.4-cuda-12.9-cudnn-9.10.2",
+    dir: "cuda",
+    parts: &CUDA_PARTS,
+};
+
+pub const OPENVINO: Pack = Pack {
+    id: "ort-openvino-1.24.1-openvino-2025.4.1",
+    dir: "openvino",
+    parts: &OPENVINO_PARTS,
+};
 const PYPI: &str = "https://files.pythonhosted.org/packages/";
 
 pub struct Part {
@@ -48,7 +73,7 @@ const fn part(wheel: &'static str, member: &'static str, bytes: u64, sha256: &'s
 /// The modules an ONNX Runtime CUDA session loads, measured on Windows 11
 /// with a process module scan. nvrtc is optional for these two models but
 /// cuDNN asks for it, so it stays.
-pub const PARTS: [Part; 15] = [
+const CUDA_PARTS: [Part; 15] = [
     part(
         "f2/86/70cecfdab1e963cc7f8c11e72040dfcd5cff85b1de2de74deba9611e0059/onnxruntime_gpu-1.24.4-cp312-cp312-win_amd64.whl",
         "onnxruntime/capi/onnxruntime.dll",
@@ -141,15 +166,85 @@ pub const PARTS: [Part; 15] = [
     ),
 ];
 
-pub fn total_bytes() -> u64 {
-    PARTS.iter().map(|p| p.bytes).sum()
+/// ONNX Runtime built with OpenVINO, and the OpenVINO CPU plugin with the
+/// ONNX frontend and TBB it needs.
+const OPENVINO_PARTS: [Part; 9] = [
+    part(
+        "59/37/d301f2c68b19a9485ed5db3047e0fb52478f3e73eb08c7d2a7c61be7cc1c/onnxruntime_openvino-1.24.1-cp312-cp312-win_amd64.whl",
+        "onnxruntime/capi/onnxruntime.dll",
+        16_161_648,
+        "66e62f7bebf65b048ff1a93c40a73df93c36f93ce5bb085076de92b1a1e754fd",
+    ),
+    part(
+        "59/37/d301f2c68b19a9485ed5db3047e0fb52478f3e73eb08c7d2a7c61be7cc1c/onnxruntime_openvino-1.24.1-cp312-cp312-win_amd64.whl",
+        "onnxruntime/capi/onnxruntime_providers_openvino.dll",
+        1_351_024,
+        "85bddbff00fb464d3fe2669993845769d42a8c570ddd947d20ad1aebe4096ef1",
+    ),
+    part(
+        "59/37/d301f2c68b19a9485ed5db3047e0fb52478f3e73eb08c7d2a7c61be7cc1c/onnxruntime_openvino-1.24.1-cp312-cp312-win_amd64.whl",
+        "onnxruntime/capi/onnxruntime_providers_shared.dll",
+        22_384,
+        "5cb1ffe332a2bca0f3957d0a484394d505b0cfdc048daee7a8d0568f86c697d3",
+    ),
+    part(
+        "64/c2/582bd6d01fc6588bfe35c0f363d294a54daa4587cafe30e932fa51420d04/openvino-2025.4.1-20426-cp312-cp312-win_amd64.whl",
+        "openvino/libs/openvino.dll",
+        15_156_080,
+        "28fc34988e653d3710a75c654be1a8a18f26c00c35809db3846ebe5083335082",
+    ),
+    part(
+        "64/c2/582bd6d01fc6588bfe35c0f363d294a54daa4587cafe30e932fa51420d04/openvino-2025.4.1-20426-cp312-cp312-win_amd64.whl",
+        "openvino/libs/openvino_intel_cpu_plugin.dll",
+        41_650_544,
+        "e4d224cd5b51905416a7c1687c7fea63f14fc282a07c53d2bdb76b555d2f87cd",
+    ),
+    part(
+        "64/c2/582bd6d01fc6588bfe35c0f363d294a54daa4587cafe30e932fa51420d04/openvino-2025.4.1-20426-cp312-cp312-win_amd64.whl",
+        "openvino/libs/openvino_onnx_frontend.dll",
+        4_309_872,
+        "287080fd413711e645667f4a3a56172a639fd999dd10ca700ce4c2a82d1449b7",
+    ),
+    part(
+        "64/c2/582bd6d01fc6588bfe35c0f363d294a54daa4587cafe30e932fa51420d04/openvino-2025.4.1-20426-cp312-cp312-win_amd64.whl",
+        "openvino/libs/tbb12.dll",
+        192_880,
+        "18866358d94d8657feabf3cd05e205904b6cee2da99a00a5e08f82eb7c41ad02",
+    ),
+    part(
+        "64/c2/582bd6d01fc6588bfe35c0f363d294a54daa4587cafe30e932fa51420d04/openvino-2025.4.1-20426-cp312-cp312-win_amd64.whl",
+        "openvino/libs/tbbbind_2_5.dll",
+        210_800,
+        "221f9395c808bdcbd5c9c30ec76b771da8e22a5af38700100c7a645aafd37e18",
+    ),
+    part(
+        "64/c2/582bd6d01fc6588bfe35c0f363d294a54daa4587cafe30e932fa51420d04/openvino-2025.4.1-20426-cp312-cp312-win_amd64.whl",
+        "openvino/libs/tbbmalloc.dll",
+        110_960,
+        "69a8a7206abd344bc18713e7c8fe305d35ae12f2ea466ac8b7c0cc5d254f35e3",
+    ),
+];
+
+impl Pack {
+    pub fn total_bytes(&self) -> u64 {
+        self.parts.iter().map(|p| p.bytes).sum()
+    }
+
+    /// True when every file is in place from a finished install. Sizes only;
+    /// the hashes were checked when the files were written.
+    pub fn installed(&self, dir: &Path) -> bool {
+        installed(dir, self.id, self.parts)
+    }
+
+    /// Fetches the pack from PyPI into `dir`.
+    pub fn install(&self, dir: &Path, progress: impl FnMut(u64, u64)) -> Result<(), String> {
+        install(dir, self.id, self.parts, &Http, PYPI, progress)
+    }
 }
 
-/// True when every file is in place from a finished install. Sizes only;
-/// the hashes were checked when the files were written.
-pub fn installed(dir: &Path) -> bool {
-    fs::read_to_string(dir.join(MARKER)).is_ok_and(|m| m.trim() == PACK_ID)
-        && PARTS
+fn installed(dir: &Path, id: &str, parts: &[Part]) -> bool {
+    fs::read_to_string(dir.join(MARKER)).is_ok_and(|m| m.trim() == id)
+        && parts
             .iter()
             .all(|p| fs::metadata(dir.join(p.name())).is_ok_and(|m| m.len() == p.bytes))
 }
@@ -319,6 +414,7 @@ fn extract(
 /// extracted files.
 pub fn install(
     dir: &Path,
+    id: &str,
     parts: &[Part],
     source: &dyn Source,
     base: &str,
@@ -354,12 +450,7 @@ pub fn install(
             })?;
         }
     }
-    fs::write(dir.join(MARKER), PACK_ID).map_err(|e| e.to_string())
-}
-
-/// [`install`] of [`PARTS`] from PyPI.
-pub fn install_from_pypi(dir: &Path, progress: impl FnMut(u64, u64)) -> Result<(), String> {
-    install(dir, &PARTS, &Http, PYPI, progress)
+    fs::write(dir.join(MARKER), id).map_err(|e| e.to_string())
 }
 
 /// The NVIDIA driver installs nvcuda.dll; without it CUDA cannot run.
@@ -415,12 +506,13 @@ mod tests {
             b_part(B_SHA),
         ];
         let mut last = (0, 0);
-        install(&dir, &parts, &Memory, "mem:", |d, t| last = (d, t)).unwrap();
+        install(&dir, "test", &parts, &Memory, "mem:", |d, t| last = (d, t)).unwrap();
         assert_eq!(last, (4101, 4101));
         assert_eq!(fs::read(dir.join("a.txt")).unwrap(), b"hello");
         let b = fs::read(dir.join("b.bin")).unwrap();
         assert!(b.iter().enumerate().all(|(i, &v)| v == i as u8));
-        assert_eq!(fs::read_to_string(dir.join(MARKER)).unwrap(), PACK_ID);
+        assert_eq!(fs::read_to_string(dir.join(MARKER)).unwrap(), "test");
+        assert!(installed(&dir, "test", &parts));
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -428,7 +520,7 @@ mod tests {
     fn a_wrong_hash_leaves_nothing_behind() {
         let dir = temp("bad");
         let wrong = "0000000000000000000000000000000000000000000000000000000000000000";
-        assert!(install(&dir, &[b_part(wrong)], &Memory, "mem:", |_, _| {}).is_err());
+        assert!(install(&dir, "test", &[b_part(wrong)], &Memory, "mem:", |_, _| {}).is_err());
         assert!(!dir.join("b.bin").exists() && !dir.join("b.part").exists());
         assert!(!dir.join(MARKER).exists());
         fs::remove_dir_all(dir).unwrap();
@@ -439,7 +531,8 @@ mod tests {
     #[ignore]
     fn pypi_serves_the_pinned_bytes() {
         let dir = temp("pypi");
-        let cudart = PARTS
+        let cudart = CUDA
+            .parts
             .iter()
             .find(|p| p.name() == "cudart64_12.dll")
             .unwrap();
@@ -449,18 +542,19 @@ mod tests {
             cudart.bytes,
             cudart.sha256,
         )];
-        install(&dir, &parts, &Http, PYPI, |_, _| {}).unwrap();
+        install(&dir, "test", &parts, &Http, PYPI, |_, _| {}).unwrap();
         assert!(verified(&dir.join("cudart64_12.dll"), cudart));
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn the_shipped_pack_is_complete() {
-        assert_eq!(total_bytes(), 2_204_171_584);
-        for p in &PARTS {
+    fn the_shipped_packs_are_complete() {
+        assert_eq!(CUDA.total_bytes(), 2_204_171_584);
+        assert_eq!(OPENVINO.total_bytes(), 79_166_192);
+        for p in CUDA.parts.iter().chain(OPENVINO.parts) {
             assert_eq!(p.sha256.len(), 64);
             assert!(p.name().ends_with(".dll"));
         }
-        assert!(!installed(&temp("none")));
+        assert!(!CUDA.installed(&temp("none")));
     }
 }

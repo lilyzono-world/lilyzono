@@ -18,6 +18,8 @@ export interface EngineStatus {
   lama: string | null;
   /** The optional CUDA pack for NVIDIA cards; null in builds without it. */
   cuda?: EngineCuda | null;
+  /** The optional OpenVINO pack for machines without a usable GPU. */
+  openvino?: EnginePack | null;
 }
 
 /**
@@ -25,13 +27,16 @@ export interface EngineStatus {
  * used after the app restarts. active: in use. failed: download or CUDA
  * failed (error); the app keeps using DirectML.
  */
-export interface EngineCuda {
-  driver: boolean;
+export interface EnginePack {
   state: 'absent' | 'downloading' | 'restart' | 'active' | 'failed';
   bytes: number;
   done?: number;
   total?: number;
   error?: string;
+}
+
+export interface EngineCuda extends EnginePack {
+  driver: boolean;
 }
 
 /** True in the app's Studio page, and in workers started from it with ?engine=1. */
@@ -83,9 +88,27 @@ export async function engineCuda(): Promise<EngineCuda | undefined> {
 
 /** Starts downloading the CUDA pack (about 1.5 GB) in the app. */
 export async function engineInstallCuda(): Promise<EngineCuda> {
-  const response = await fetch(`${ENGINE_ORIGIN}/cuda/install`, { method: 'POST', cache: 'no-store' });
+  return installPack('cuda') as Promise<EngineCuda>;
+}
+
+/** Current OpenVINO pack state, fetched fresh. Worth offering when the engine
+ * reports HighRes on "cpu", i.e. no GPU provider works on this machine. */
+export async function engineOpenVino(): Promise<EnginePack | undefined> {
+  if (!engineRequested()) return undefined;
+  const response = await fetch(`${ENGINE_ORIGIN}/status`, { cache: 'no-store', signal: AbortSignal.timeout(3000) }).catch(() => undefined);
+  if (!response?.ok) return undefined;
+  return ((await response.json()) as EngineStatus).openvino ?? undefined;
+}
+
+/** Starts downloading the OpenVINO pack (about 80 MB) in the app. */
+export async function engineInstallOpenVino(): Promise<EnginePack> {
+  return installPack('openvino');
+}
+
+async function installPack(name: 'cuda' | 'openvino'): Promise<EnginePack> {
+  const response = await fetch(`${ENGINE_ORIGIN}/${name}/install`, { method: 'POST', cache: 'no-store' });
   if (!response.ok) throw new Error(await response.text().catch(() => `Engine error ${response.status}`));
-  return response.json() as Promise<EngineCuda>;
+  return response.json() as Promise<EnginePack>;
 }
 
 /** True when the engine has this model loaded and has not failed in this context. */

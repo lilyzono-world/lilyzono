@@ -44,7 +44,7 @@ test('workers started from the app pass the flag on and use a ready engine',asyn
   assert.ok(calls.includes('POST https://lilyzono-engine.localhost/highres/page?width=2&height=3&device=cpu'));
 });
 
-test('the CUDA pack state and install go through the engine',async()=>{
+test('pack states and installs go through the engine',async()=>{
   let cuda:any={driver:true,state:'absent',bytes:2204171584};
   const {api,calls}=context('?engine=1',{
     '/status':()=>({body:{...ready,cuda}}),
@@ -54,6 +54,14 @@ test('the CUDA pack state and install go through the engine',async()=>{
   assert.equal((await api.engineInstallCuda()).state,'downloading');
   assert.equal((await api.engineCuda()).state,'downloading');
   assert.ok(calls.includes('POST https://lilyzono-engine.localhost/cuda/install'));
+  let openvino:any={state:'absent',bytes:79166192};
+  const ov=context('?engine=1',{
+    '/status':()=>({body:{...ready,highres:'cpu',openvino}}),
+    '/openvino/install':()=>{openvino={...openvino,state:'downloading',done:0,total:79166192};return {body:openvino};},
+  });
+  assert.equal((await ov.api.engineOpenVino()).state,'absent');
+  assert.equal((await ov.api.engineInstallOpenVino()).state,'downloading');
+  assert.ok(ov.calls.includes('POST https://lilyzono-engine.localhost/openvino/install'));
   const outside=context('?v=1',{'/status':()=>({body:{...ready,cuda}})});
   assert.equal(await outside.api.engineCuda(),undefined);
   assert.deepEqual(outside.calls,[]);

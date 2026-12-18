@@ -2,6 +2,10 @@
 //!
 //! cargo run --release --example bench -- <onnxruntime.dll> <models dir> <pages dir> [gpu|cpu] [limit]
 //!
+//! When the first argument is a folder instead, it is used as the app's
+//! packs folder (with cuda/ and openvino/ inside) and the engine picks the
+//! runtime the way the app does.
+//!
 //! The models directory must hold koharu-layout-highres.onnx and
 //! lama-manga.onnx (the pinned files). Each page runs HighRes from its RGB
 //! bytes, then LaMa on three 512 x 512 windows, and prints the provider and
@@ -22,7 +26,13 @@ fn main() {
         Device::Gpu
     };
     let limit: usize = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(10);
-    let engine = Engine::new(PathBuf::from(&args[0]), PathBuf::from(&args[1]));
+    let runtime = PathBuf::from(&args[0]);
+    let engine = if runtime.is_dir() {
+        Engine::with_packs(runtime.join("none.dll"), PathBuf::from(&args[1]), runtime)
+    } else {
+        Engine::new(runtime, PathBuf::from(&args[1]))
+    };
+    println!("runtime: {}", engine.runtime().display());
     let mut pages: Vec<PathBuf> = std::fs::read_dir(&args[2])
         .expect("pages dir")
         .filter_map(|e| e.ok().map(|e| e.path()))

@@ -21,13 +21,15 @@
 //! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
 
-pub mod cuda_pack;
 pub mod files;
+pub mod packs;
 // Shared with Studio's WASM core so both paths feed the model identical input.
 #[path = "../../wasm-editor/highres_input.rs"]
 mod highres_input;
+mod highres_ov;
 pub mod lama_dml;
 mod lama_shape;
+mod onnx_edit;
 
 use ort::{
     environment::Environment,
@@ -133,17 +135,16 @@ pub struct Engine {
     models: Mutex<Models>,
     masks: Mutex<Option<Masks>>,
     next_id: Mutex<u64>,
-    cuda: Cuda,
+    /// Folder holding the optional packs, when the app manages them.
+    packs_dir: Option<PathBuf>,
+    /// The pack this process loaded ONNX Runtime from, if any.
+    active: Option<&'static packs::Pack>,
+    /// Indexed like [`PACKS`].
+    installs: [Mutex<Install>; 2],
 }
 
-/// The optional CUDA pack (see [`cuda_pack`]).
-#[derive(Default)]
-struct Cuda {
-    dir: Option<PathBuf>,
-    /// This process loaded ONNX Runtime from the pack.
-    active: bool,
-    install: Mutex<Install>,
-}
+/// The optional runtimes (see [`packs`]), in order of preference.
+const PACKS: [&packs::Pack; 2] = [&packs::CUDA, &packs::OPENVINO];
 
 #[derive(Default, Clone)]
 enum Install {
@@ -252,16 +253,11 @@ impl Engine {
         highres: files::Pinned,
         lama: files::Pinned,
     ) -> Arc<Engine> {
-        Self::build(runtime, models_dir, [highres, lama], Cuda::default())
+        Arc::new(Self::raw(runtime, models_dir, [highres, lama]))
     }
 
-    fn build(
-        runtime: PathBuf,
-        models_dir: PathBuf,
-        pins: [files::Pinned; 2],
-        cuda: Cuda,
-    ) -> Arc<Engine> {
-        Arc::new(Engine {
+    fn raw(runtime: PathBuf, models_dir: PathBuf, pins: [files::Pinned; 2]) -> Engine {
+        Engine {
             runtime,
             models_dir,
             pins,
@@ -270,28 +266,30 @@ impl Engine {
             models: Mutex::new(Models::default()),
             masks: Mutex::new(None),
             next_id: Mutex::new(0),
-            cuda,
-        })
+            packs_dir: None,
+            active: None,
+            installs: Default::default(),
+        }
     }
 
-    /// Like [`Engine::new`], with the CUDA pack kept in `cuda_dir`. When the
-    /// pack is complete, the NVIDIA driver is present and CUDA has not failed
-    /// here before, ONNX Runtime is loaded from the pack instead of `runtime`.
-    pub fn with_cuda_pack(runtime: PathBuf, models_dir: PathBuf, cuda_dir: PathBuf) -> Arc<Engine> {
-        let active = cuda_pack::driver_present()
-            && cuda_pack::installed(&cuda_dir)
-            && !cuda_dir.join(cuda_pack::FAILED).exists();
-        let runtime = if active {
-            cuda_dir.join("onnxruntime.dll")
-        } else {
-            runtime
-        };
-        let cuda = Cuda {
-            dir: Some(cuda_dir),
-            active,
-            install: Mutex::new(Install::Idle),
-        };
-        Self::build(runtime, models_dir, [files::HIGHRES, files::LAMA], cuda)
+    /// Like [`Engine::new`], with the optional packs kept under `packs_dir`
+    /// (one folder each). ONNX Runtime is loaded from the first pack that is
+    /// complete, usable here and has not failed here before: CUDA when the
+    /// NVIDIA driver is present, then OpenVINO. Otherwise from `runtime`.
+    pub fn with_packs(runtime: PathBuf, models_dir: PathBuf, packs_dir: PathBuf) -> Arc<Engine> {
+        let active = PACKS.into_iter().find(|pack| {
+            let dir = packs_dir.join(pack.dir);
+            (pack.id != packs::CUDA.id || packs::driver_present())
+                && pack.installed(&dir)
+                && !dir.join(packs::FAILED).exists()
+        });
+        let runtime = active.map_or(runtime, |pack| {
+            packs_dir.join(pack.dir).join("onnxruntime.dll")
+        });
+        let mut engine = Self::raw(runtime, models_dir, [files::HIGHRES, files::LAMA]);
+        engine.packs_dir = Some(packs_dir);
+        engine.active = active;
+        Arc::new(engine)
     }
 
     /// Path of the ONNX Runtime library this engine loads.
@@ -299,31 +297,37 @@ impl Engine {
         &self.runtime
     }
 
-    /// Starts fetching the CUDA pack in the background. The app uses it from
-    /// the next start.
-    pub fn install_cuda(self: &Arc<Self>) -> Result<(), String> {
-        let Some(dir) = self.cuda.dir.clone() else {
-            return Err("CUDA is not available in this build".into());
+    fn pack_index(name: &str) -> Option<usize> {
+        PACKS.iter().position(|pack| pack.dir == name)
+    }
+
+    /// Starts fetching a pack ("cuda" or "openvino") in the background. The
+    /// app uses it from the next start.
+    pub fn install_pack(self: &Arc<Self>, name: &str) -> Result<(), String> {
+        let (Some(index), Some(root)) = (Self::pack_index(name), self.packs_dir.clone()) else {
+            return Err(format!("No {name} pack in this build"));
         };
-        if !cuda_pack::driver_present() {
+        let pack = PACKS[index];
+        if pack.id == packs::CUDA.id && !packs::driver_present() {
             return Err("No NVIDIA driver found".into());
         }
         {
-            let mut install = lock(&self.cuda.install);
+            let mut install = lock(&self.installs[index]);
             if matches!(*install, Install::Running { .. }) {
                 return Ok(());
             }
             *install = Install::Running {
                 done: 0,
-                total: cuda_pack::total_bytes(),
+                total: pack.total_bytes(),
             };
         }
         let engine = Arc::clone(self);
+        let dir = root.join(pack.dir);
         thread::spawn(move || {
-            let result = cuda_pack::install_from_pypi(&dir, |done, total| {
-                *lock(&engine.cuda.install) = Install::Running { done, total };
+            let result = pack.install(&dir, |done, total| {
+                *lock(&engine.installs[index]) = Install::Running { done, total };
             });
-            *lock(&engine.cuda.install) = match result {
+            *lock(&engine.installs[index]) = match result {
                 Ok(()) => Install::Done,
                 Err(error) => Install::Failed(error),
             };
@@ -331,32 +335,43 @@ impl Engine {
         Ok(())
     }
 
-    fn cuda_status(&self) -> Value {
-        let Some(dir) = &self.cuda.dir else {
+    /// absent, downloading (done/total), restart (used from the next start),
+    /// active, or failed (error).
+    fn pack_status(&self, index: usize) -> Value {
+        let Some(root) = &self.packs_dir else {
             return Value::Null;
         };
-        let failed = fs::read_to_string(dir.join(cuda_pack::FAILED)).ok();
-        let install = lock(&self.cuda.install).clone();
+        let pack = PACKS[index];
+        let dir = root.join(pack.dir);
+        let failed = fs::read_to_string(dir.join(packs::FAILED)).ok();
+        let active = self.active.is_some_and(|a| a.id == pack.id);
+        let install = lock(&self.installs[index]).clone();
         let (state, extra) = match install {
             Install::Running { done, total } => {
                 ("downloading", json!({"done": done, "total": total}))
             }
             Install::Failed(error) => ("failed", json!({"error": error})),
             Install::Done => ("restart", json!({})),
-            Install::Idle if self.cuda.active => ("active", json!({})),
+            Install::Idle if active => ("active", json!({})),
             Install::Idle if failed.is_some() => ("failed", json!({"error": failed})),
-            Install::Idle if cuda_pack::installed(dir) => ("restart", json!({})),
+            Install::Idle if pack.installed(&dir) => ("restart", json!({})),
             Install::Idle => ("absent", json!({})),
         };
-        let mut out = json!({
-            "driver": cuda_pack::driver_present(),
-            "state": state,
-            "bytes": cuda_pack::total_bytes(),
-        });
+        let mut out = json!({"state": state, "bytes": pack.total_bytes()});
+        if pack.id == packs::CUDA.id {
+            out["driver"] = json!(packs::driver_present());
+        }
         if let (Value::Object(out), Value::Object(extra)) = (&mut out, extra) {
             out.extend(extra);
         }
         out
+    }
+
+    /// Notes that the active pack failed, so the next start skips it.
+    fn pack_failed(&self, error: &str) {
+        if let (Some(pack), Some(root)) = (self.active, &self.packs_dir) {
+            let _ = fs::write(root.join(pack.dir).join(packs::FAILED), error);
+        }
     }
 
     pub fn phase(&self) -> Phase {
@@ -442,7 +457,26 @@ impl Engine {
                 .with_optimization_level(GraphOptimizationLevel::Level3)
                 .map_err(|e| e.to_string())
         };
-        if device == Device::Gpu {
+        let openvino = self.active.is_some_and(|p| p.id == packs::OPENVINO.id);
+        if openvino && matches!(kind, Kind::HighRes) {
+            // The OpenVINO build has no GPU provider; its CPU plugin runs
+            // HighRes about 40% faster than ONNX Runtime's CPU kernels.
+            let session = highres_ov::for_openvino(&bytes).and_then(|patched| {
+                base()?
+                    .with_execution_providers([ep::OpenVINO::default()
+                        .with_device_type("CPU")
+                        .build()
+                        .error_on_failure()])
+                    .map_err(|e| e.to_string())?
+                    .commit_from_memory(&patched)
+                    .map_err(|e| e.to_string())
+            });
+            match session {
+                Ok(session) => return Model::new(session, "openvino"),
+                Err(error) => self.pack_failed(&error),
+            }
+        }
+        if device == Device::Gpu && !openvino {
             // Measured on an RTX 4060: TF32 changes HighRes boxes (IoU 0.4-0.7
             // against CPU), so it stays off. fp16 models are worse still.
             let cuda = base()?.with_execution_providers([ep::CUDA::default()
@@ -460,10 +494,8 @@ impl Engine {
                 Ok(session) => return Model::new(session, "cuda"),
                 // The pack's runtime has no DirectML: note the failure so the
                 // next start goes back to the bundled runtime.
-                Err(error) if self.cuda.active => {
-                    if let Some(dir) = &self.cuda.dir {
-                        let _ = fs::write(dir.join(cuda_pack::FAILED), error);
-                    }
+                Err(error) if self.active.is_some_and(|p| p.id == packs::CUDA.id) => {
+                    self.pack_failed(&error)
                 }
                 Err(_) => {}
             }
@@ -553,7 +585,8 @@ impl Engine {
             "state": phase,
             "highres": provider(&models.highres[0]),
             "lama": provider(&models.lama[0]),
-            "cuda": self.cuda_status(),
+            "cuda": self.pack_status(0),
+            "openvino": self.pack_status(1),
         })
     }
 
@@ -703,12 +736,19 @@ impl Engine {
         let result: Result<(Vec<u8>, &'static str), String> =
             match (request.method.as_str(), request.path.as_str()) {
                 ("OPTIONS", _) => Ok((Vec::new(), "text/plain")),
-                ("POST", "/cuda/install") => self.install_cuda().map(|()| {
-                    (
-                        self.cuda_status().to_string().into_bytes(),
-                        "application/json",
-                    )
-                }),
+                ("POST", "/cuda/install" | "/openvino/install") => {
+                    let name = request
+                        .path
+                        .trim_start_matches('/')
+                        .trim_end_matches("/install");
+                    self.install_pack(name).map(|()| {
+                        let index = Self::pack_index(name).unwrap_or(0);
+                        (
+                            self.pack_status(index).to_string().into_bytes(),
+                            "application/json",
+                        )
+                    })
+                }
                 ("GET", "/status") => {
                     self.prepare();
                     Ok((self.status().to_string().into_bytes(), "application/json"))
@@ -804,9 +844,9 @@ enum Kind {
     Lama,
 }
 
-/// Where the app keeps the optional CUDA pack.
-pub fn cuda_dir(base: &Path) -> PathBuf {
-    base.join("engine").join("cuda")
+/// Where the app keeps the optional packs (`cuda/`, `openvino/`).
+pub fn packs_dir(base: &Path) -> PathBuf {
+    base.join("engine")
 }
 
 /// Where the app keeps the runtime and models: `<base>/engine/...`.
@@ -972,23 +1012,23 @@ mod tests {
     }
 
     #[test]
-    fn cuda_pack_state_is_reported() {
+    fn pack_states_are_reported() {
         let o = Some(ALLOWED_ORIGINS[0]);
         let plain = engine();
         assert_eq!(plain.status()["cuda"], Value::Null);
-        assert_eq!(
-            plain
-                .handle(request("POST", "/cuda/install", "", o, vec![]))
-                .status,
-            500
-        );
-        let dir = std::env::temp_dir().join(format!("lilyzono-cuda-state-{}", std::process::id()));
-        let e = Engine::with_cuda_pack("/nonexistent".into(), "/nonexistent".into(), dir.clone());
-        let cuda = &e.status()["cuda"];
-        assert_eq!(cuda["bytes"], cuda_pack::total_bytes());
-        if !cuda_pack::driver_present() {
-            assert_eq!(cuda["state"], "absent");
-            assert_eq!(e.runtime(), Path::new("/nonexistent"));
+        assert_eq!(plain.status()["openvino"], Value::Null);
+        let refused = plain.handle(request("POST", "/openvino/install", "", o, vec![]));
+        assert_eq!(refused.status, 500);
+        let dir = std::env::temp_dir().join(format!("lilyzono-packs-{}", std::process::id()));
+        let e = Engine::with_packs("/nonexistent".into(), "/nonexistent".into(), dir.clone());
+        let status = e.status();
+        assert_eq!(status["cuda"]["bytes"], packs::CUDA.total_bytes());
+        assert_eq!(status["openvino"]["state"], "absent");
+        assert_eq!(status["openvino"]["bytes"], packs::OPENVINO.total_bytes());
+        assert!(status["openvino"].get("driver").is_none());
+        assert_eq!(e.runtime(), Path::new("/nonexistent"));
+        if !packs::driver_present() {
+            assert_eq!(status["cuda"]["state"], "absent");
             let refused = e.handle(request("POST", "/cuda/install", "", o, vec![]));
             assert_eq!(refused.status, 500);
             assert!(!dir.exists(), "nothing is downloaded without a driver");
