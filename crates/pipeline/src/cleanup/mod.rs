@@ -8,6 +8,8 @@
 
 pub mod alpha;
 pub mod borders;
+pub mod line_continuation;
+pub mod paper_sample;
 pub mod telea;
 pub mod tiles;
 
