@@ -45,7 +45,6 @@ import { captureSeriesStyle, type SeriesStylePreset } from './quality-presets.js
 import { setupRoomEditor } from './room-editor.js';
 import { hasBlockGeometry, blockGeometry, commitScene, composeScene, emptyScene, identifyBlocks, replaceScene, sceneBlock, sceneRenderKey, travelScene, writableEntries } from './image-scene.js';
 import { cleanupLayoutDetector, defaultCleanupStrategy, LIGHT_CLEANUP } from './cleanup-version.js';
-import { editorCore } from './wasm.js';
 
 async function prepareImageScene(page: PageState, input: DialogueEntry[], progress: ProgressCallback, detect = true): Promise<DialogueEntry[]> {
   const entries = identifyBlocks(input.map(entry => entry.id ? entry : {

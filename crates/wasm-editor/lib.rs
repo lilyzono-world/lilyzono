@@ -17,8 +17,6 @@ mod psd;
 mod raw_zip;
 mod sfx_room;
 
-pub(crate) use lilyzono_pipeline::lettering::geometry::Rect;
-
 /// Bounds for a lettering rectangle, in fractions of the original image.
 #[unsafe(no_mangle)]
 pub extern "C" fn edge(start: f64, end: f64, upper: bool) -> f64 {
