@@ -590,7 +590,7 @@ mod tests {
     fn other_origins_are_refused() {
         let e = engine();
         for origin in [
-            None,
+            Some("null"),
             Some("https://example.org"),
             Some("http://lilyzono.pages.dev"),
         ] {
@@ -600,6 +600,17 @@ mod tests {
                 403
             );
         }
+    }
+
+    #[test]
+    fn requests_without_origin_come_from_studio() {
+        let r = engine().handle(request("OPTIONS", "/status", "", None, vec![]));
+        assert_eq!(r.status, 204);
+        assert!(
+            r.headers
+                .iter()
+                .any(|(k, v)| *k == "Access-Control-Allow-Origin" && v == ALLOWED_ORIGINS[0])
+        );
     }
 
     #[test]
