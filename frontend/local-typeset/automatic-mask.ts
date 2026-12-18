@@ -7,10 +7,11 @@ import {
   type PixelBox,
   type ProgressCallback,
 } from '../types/domain.js';
-import { type EditorCoreExports, wasmClampedCopy, wasmF32, wasmU32, wasmU8 } from '../types/wasm.js';
+import { type EditorCoreExports, wasmClampedCopy, wasmF32, wasmF64, wasmU32, wasmU8 } from '../types/wasm.js';
 import { planVerticalUnetTiles } from './mask-ops.js';
 import { predictGlyphs } from './glyph-inference.js';
 import { editorCore, tensors, uploadPixels } from './imaging.js';
+import { requireEditorCore } from './wasm.js';
 
 const SIDE = 1024;
 const AREA = SIDE * SIDE;
@@ -88,8 +89,6 @@ export async function segmentGlyphs(
     const outW = Math.max(1, Math.round(image.width * scale));
     const outH = Math.max(1, Math.round(image.height * scale));
     const outArea = outW * outH;
-    const mergedRgba = new Uint8ClampedArray(outArea * 4);
-    const mergedSeeds = new Uint8ClampedArray(outArea * 4);
     const fullCanvas = new OffscreenCanvas(outW, outH);
     const fullCtx = requireOffscreen2d(fullCanvas, { willReadFrequently: true });
     fullCtx.drawImage(image, 0, 0, outW, outH);
@@ -97,6 +96,9 @@ export async function segmentGlyphs(
     fullCanvas.width = fullCanvas.height = 0;
     const tileCanvas = new OffscreenCanvas(SIDE, SIDE);
     const tileCtx = requireOffscreen2d(tileCanvas, { willReadFrequently: true });
+    const mergeCore = requireEditorCore();
+    wasmU8(mergeCore, mergeCore.cleanup_prepare_mask(outArea), outArea * 4).fill(0);
+    wasmU8(mergeCore, mergeCore.cleanup_prepare_extra_mask(outArea), outArea * 4).fill(0);
     let lastCore: EditorCoreExports | undefined;
     try {
       for (let ti = 0; ti < tiles.length; ti++) {
@@ -138,34 +140,15 @@ export async function segmentGlyphs(
             const grown = tPixels.complete_outlined_glyphs(tW, tH);
             rgba.set(wasmU8(tPixels, grown, rgba.length));
           }
-          const outTop = Math.floor((tile.top / image.height) * outH);
-          const outBottom = Math.min(outH, Math.ceil(((tile.top + tile.height) / image.height) * outH));
-          for (let oy = outTop; oy < outBottom; oy++) {
-            const sy = Math.min(tH - 1, Math.max(0, Math.floor(((oy - outTop) / Math.max(1, outBottom - outTop)) * tH)));
-            for (let ox = 0; ox < outW; ox++) {
-              const sx = Math.min(tW - 1, Math.max(0, Math.floor((ox / outW) * tW)));
-              const srcIdx4 = (sy * tW + sx) * 4;
-              const dst4 = (oy * outW + ox) * 4;
-              const srcA = rgba[srcIdx4 + 3];
-              if (srcA > mergedRgba[dst4 + 3]) {
-                mergedRgba[dst4] = rgba[srcIdx4];
-                mergedRgba[dst4 + 1] = rgba[srcIdx4 + 1];
-                mergedRgba[dst4 + 2] = rgba[srcIdx4 + 2];
-                mergedRgba[dst4 + 3] = srcA;
-              }
-              const seedA = tileSeeds[srcIdx4 + 3];
-              if (seedA > mergedSeeds[dst4 + 3]) {
-                mergedSeeds[dst4] = tileSeeds[srcIdx4];
-                mergedSeeds[dst4 + 1] = tileSeeds[srcIdx4 + 1];
-                mergedSeeds[dst4 + 2] = tileSeeds[srcIdx4 + 2];
-                mergedSeeds[dst4 + 3] = seedA;
-              }
-            }
-          }
+          wasmU8(mergeCore, mergeCore.cleanup_prepare_rgba(tW * tH), rgba.length).set(rgba);
+          wasmU8(mergeCore, mergeCore.cleanup_prepare_alt_rgba(tW * tH), tileSeeds.length).set(tileSeeds);
+          mergeCore.cleanup_merge_glyph_tile(tW, tH, outW, outH, tile.top, tile.height, image.height);
         } finally {
           seg.dispose();
         }
       }
+      const mergedRgba = wasmClampedCopy(mergeCore, mergeCore.cleanup_mask_ptr(), outArea * 4);
+      const mergedSeeds = wasmClampedCopy(mergeCore, mergeCore.cleanup_extra_mask_ptr(), outArea * 4);
       const canvas = new OffscreenCanvas(outW, outH);
       requireOffscreen2d(canvas).putImageData(new ImageData(mergedRgba, outW, outH), 0, 0);
       return {
@@ -246,29 +229,17 @@ function splitGlyphColumns(
   right: number,
   bottom: number,
 ): BoxBoundsTuple[] {
-  const width = right - left;
-  const height = bottom - top;
-  if (width < 65 || width < height * 0.65) return [];
-  const shoulder = Math.max(24, Math.ceil(width * 0.22));
-  let start = -1;
-  let gap: [number, number] | [] = [];
-  for (let x = left + shoulder; x <= right - shoulder; x++) {
-    let ink = 0;
-    for (let y = top; y < bottom && ink <= 2; y++) {
-      if (rgba[(y * stride + x) * 4 + 3] >= 128) ink++;
-    }
-    if (ink <= 2 && x < right - shoulder) {
-      if (start < 0) start = x;
-    } else if (start >= 0) {
-      if (x - start >= 8 && (!gap.length || x - start > gap[1] - gap[0])) gap = [start, x];
-      start = -1;
-    }
-  }
-  if (!gap.length) return [];
-  return [
-    [left, top, gap[0], bottom],
-    [gap[1], top, right, bottom],
-  ];
+  const core = requireEditorCore();
+  wasmU8(core, core.cleanup_prepare_rgba(rgba.length / 4), rgba.length).set(rgba);
+  const count = core.cleanup_split_glyph_columns(stride, left, top, right, bottom);
+  if (!count) return [];
+  const raw = wasmU32(core, core.cleanup_u32_ptr(), count * 4);
+  return Array.from({ length: count }, (_, i): BoxBoundsTuple => [
+    raw[i * 4],
+    raw[i * 4 + 1],
+    raw[i * 4 + 2],
+    raw[i * 4 + 3],
+  ]);
 }
 
 export async function unclaimedGlyphs(
@@ -332,11 +303,6 @@ export async function unclaimedGlyphs(
   return found;
 }
 
-const area = (box: PixelBox): number => (box.right - box.left) * (box.bottom - box.top);
-const sharedArea = (a: PixelBox, b: PixelBox): number =>
-  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
-  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-
 export function detectedGlyphBlocks(
   segmentation: GlyphSegmentation,
   claimed: ReadonlyArray<PixelBox>,
@@ -346,49 +312,55 @@ export function detectedGlyphBlocks(
 ): GlyphBlockProposal[] {
   const { blocks, sx, sy } = segmentation;
   if (!blocks || blocks.length % 7) return [];
-  const proposals: GlyphBlockProposal[] = [];
-  // The pinned detector's block head returns xywh, objectness, English and Japanese.
-  for (let i = 0; i < blocks.length; i += 7) {
-    const x = blocks[i], y = blocks[i + 1], w = blocks[i + 2], h = blocks[i + 3];
-    const japanese = blocks[i + 6], english = blocks[i + 5];
-    const score = blocks[i + 4] * japanese;
-    if (score < 0.30 || japanese <= english || w < 9 || h < 9) continue;
-    const source = asPixelBox({
-      left: Math.max(0, Math.floor((x - w / 2) / sx)),
-      top: Math.max(0, Math.floor((y - h / 2) / sy)),
-      right: Math.min(imageWidth, Math.ceil((x + w / 2) / sx)),
-      bottom: Math.min(imageHeight, Math.ceil((y + h / 2) / sy)),
-    });
-    if (source.right <= source.left || source.bottom <= source.top || area(source) > 0.16 * imageWidth * imageHeight) {
-      continue;
+  const core = requireEditorCore();
+  wasmF32(core, core.cleanup_prepare_f32(blocks.length), blocks.length).set(blocks);
+  if (claimed.length) {
+    const claimedBuf = wasmF64(core, core.cleanup_prepare_f64(claimed.length * 4), claimed.length * 4);
+    for (let i = 0; i < claimed.length; i++) {
+      claimedBuf[i * 4] = claimed[i].left;
+      claimedBuf[i * 4 + 1] = claimed[i].top;
+      claimedBuf[i * 4 + 2] = claimed[i].right;
+      claimedBuf[i * 4 + 3] = claimed[i].bottom;
     }
-    if (claimed.some(box => sharedArea(box, source) >= 0.65 * Math.min(area(source), area(box)))) continue;
-    proposals.push({ source, score });
   }
-  proposals.sort((a, b) => b.score - a.score);
-  const unique: GlyphBlockProposal[] = [];
-  for (const candidate of proposals) {
-    if (
-      unique.some(
-        ({ source }) => sharedArea(source, candidate.source) >= 0.52 * Math.min(area(source), area(candidate.source)),
-      )
-    ) {
-      continue;
-    }
-    unique.push(candidate);
-    if (unique.length === limit) break;
-  }
-  return unique;
+  const count = core.cleanup_detected_glyph_blocks(
+    blocks.length,
+    sx,
+    sy,
+    claimed.length,
+    imageWidth,
+    imageHeight,
+    limit,
+  );
+  if (!count) return [];
+  const out = wasmF64(core, core.cleanup_f64_ptr(), count * 5);
+  return Array.from({ length: count }, (_, i) => ({
+    source: asPixelBox({
+      left: out[i * 5],
+      top: out[i * 5 + 1],
+      right: out[i * 5 + 2],
+      bottom: out[i * 5 + 3],
+    }),
+    score: out[i * 5 + 4],
+  }));
 }
 
 export function matchingGlyphBlock(
   blocks: ReadonlyArray<GlyphBlockProposal>,
   box: PixelBox,
 ): GlyphBlockProposal | undefined {
-  return blocks.find(({ source }) => {
-    const shared = sharedArea(source, box);
-    return shared >= 0.60 * (area(source) + area(box) - shared);
-  });
+  if (!blocks.length) return undefined;
+  const core = requireEditorCore();
+  const buf = wasmF64(core, core.cleanup_prepare_f64(blocks.length * 4), blocks.length * 4);
+  for (let i = 0; i < blocks.length; i++) {
+    const s = blocks[i].source;
+    buf[i * 4] = s.left;
+    buf[i * 4 + 1] = s.top;
+    buf[i * 4 + 2] = s.right;
+    buf[i * 4 + 3] = s.bottom;
+  }
+  const index = core.cleanup_matching_glyph_block(blocks.length, box.left, box.top, box.right, box.bottom);
+  return index >= 0 ? blocks[index] : undefined;
 }
 
 export function glyphMaskRegion(
@@ -415,35 +387,26 @@ export function horizontalGlyphLines(
   { canvas, rgba, sx, sy }: GlyphSegmentation,
   source: PixelBox,
 ): PixelBox[] {
-  const { left, top, right, bottom } = source;
-  if (right - left < Math.max(110, 1.15 * (bottom - top))) return [];
-  const x0 = Math.floor(left * sx), x1 = Math.min(canvas.width, Math.ceil(right * sx));
-  const y0 = Math.floor(top * sy), y1 = Math.min(canvas.height, Math.ceil(bottom * sy));
-  const minimumInk = Math.max(2, Math.round((x1 - x0) * 0.018));
-  const minimumGap = Math.max(3, Math.round((y1 - y0) * 0.045));
-  const minimumHeight = Math.max(7, Math.round((y1 - y0) * 0.12));
-  const lines: Array<[number, number]> = [];
-  let start = y0, last = y0 - minimumGap;
-  for (let y = y0; y < y1; y++) {
-    let ink = 0;
-    for (let x = x0; x < x1 && ink < minimumInk; x++) {
-      if (rgba[(y * canvas.width + x) * 4 + 3] >= 128) ink++;
-    }
-    if (ink < minimumInk) continue;
-    if (y - last >= minimumGap) {
-      if (last - start + 1 >= minimumHeight) lines.push([start, last + 1]);
-      start = y;
-    }
-    last = y;
-  }
-  if (last - start + 1 >= minimumHeight) lines.push([start, last + 1]);
-  if (lines.length < 2 || lines.length > 4) return [];
-  return lines.map(([first, end]) =>
+  const core = requireEditorCore();
+  wasmU8(core, core.cleanup_prepare_rgba(rgba.length / 4), rgba.length).set(rgba);
+  const count = core.cleanup_horizontal_glyph_lines(
+    canvas.width,
+    canvas.height,
+    sx,
+    sy,
+    source.left,
+    source.top,
+    source.right,
+    source.bottom,
+  );
+  if (!count) return [];
+  const out = wasmF64(core, core.cleanup_f64_ptr(), count * 4);
+  return Array.from({ length: count }, (_, i) =>
     asPixelBox({
-      left,
-      right,
-      top: Math.max(top, Math.floor((first - 1) / sy)),
-      bottom: Math.min(bottom, Math.ceil((end + 1) / sy)),
+      left: out[i * 4],
+      top: out[i * 4 + 1],
+      right: out[i * 4 + 2],
+      bottom: out[i * 4 + 3],
     }),
   );
 }

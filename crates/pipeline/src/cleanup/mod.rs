@@ -7,9 +7,13 @@
 //! so a page cleans up the same as before.
 
 pub mod alpha;
+pub mod automatic_mask;
 pub mod borders;
 pub mod line_continuation;
 pub mod paper_sample;
+pub mod redraw_windows;
+pub mod scene_recovery;
+pub mod scene_regions;
 pub mod telea;
 pub mod tiles;
 

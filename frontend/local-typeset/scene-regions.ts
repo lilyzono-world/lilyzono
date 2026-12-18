@@ -1,11 +1,12 @@
 import { Tensor } from 'onnxruntime-web';
 import { requireOffscreen2d } from '../types/dom.js';
 import { asPixelBox, type DrawMask, type PixelBox, type ProgressCallback } from '../types/domain.js';
-import { wasmF32, wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { wasmF32, wasmF64, wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { CleanupJsonOp } from '../types/wasm-cleanup.js';
 import { editorCore, tensors } from './imaging.js';
 import { predictScene, type ScenePrediction, type SceneTensor } from './scene-inference.js';
 import { spreadSlices } from './spread-split.js';
-import { requireEditorCore } from './wasm.js';
+import { pageJson, requireEditorCore } from './wasm.js';
 import { whiteInkView } from './white-ink.js';
 
 // Japanese manga layout model by JustANormalTinkerer (AGPL-3.0).
@@ -43,17 +44,29 @@ export interface SceneRegionMask {
   drawMask: DrawMask;
 }
 
-const area = ({ left, top, right, bottom }: PixelBox): number => (right - left) * (bottom - top);
-const sharedArea = (a: PixelBox, b: PixelBox): number =>
-  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
-  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-
 export const sceneCoverage = (source: PixelBox, other: PixelBox): number =>
-  sharedArea(source, other) / area(source);
+  requireEditorCore().cleanup_scene_coverage(
+    source.left,
+    source.top,
+    source.right,
+    source.bottom,
+    other.left,
+    other.top,
+    other.right,
+    other.bottom,
+  );
 
 export function sceneOverlap(a: PixelBox, b: PixelBox): number {
-  const intersection = sharedArea(a, b);
-  return intersection / (area(a) + area(b) - intersection);
+  return requireEditorCore().cleanup_scene_overlap(
+    a.left,
+    a.top,
+    a.right,
+    a.bottom,
+    b.left,
+    b.top,
+    b.right,
+    b.bottom,
+  );
 }
 
 interface SceneView {
@@ -112,31 +125,33 @@ function proposals(
   const [batch, channels, anchors] = output.dims;
   if (batch !== 1 || channels !== 40) throw new Error('Đầu ra phân vùng chữ cảnh không hợp lệ.');
   const data = output.data as Float32Array;
-  const candidates: Array<{ source: PixelBox; score: number; sfx: boolean; anchor: number }> = [];
-  for (let i = 0; i < anchors; i++) {
-    const text = data[4 * anchors + i], sound = data[5 * anchors + i];
-    const score = Math.max(text, sound);
-    if (score < 0.23 || score < data[6 * anchors + i] || score < data[7 * anchors + i]) continue;
-    const w = data[2 * anchors + i], h = data[3 * anchors + i];
-    if (w <= 3 || h <= 3) continue;
-    const x = data[i] - view.x, y = data[anchors + i] - view.y;
-    const source = asPixelBox({
-      left: Math.max(0, Math.floor(view.left + (x - w / 2) / view.sx)),
-      top: Math.max(0, Math.floor(view.top + (y - h / 2) / view.sy)),
-      right: Math.min(width, Math.ceil(view.left + (x + w / 2) / view.sx)),
-      bottom: Math.min(height, Math.ceil(view.top + (y + h / 2) / view.sy)),
-    });
-    if (source.right - source.left < 6 || source.bottom - source.top < 6) continue;
-    candidates.push({ source, score, sfx: sound > text, anchor: i });
-  }
-  const kept: Array<{ source: PixelBox; score: number; sfx: boolean; weights: Float32Array }> = [];
-  for (const candidate of candidates.sort((a, b) => b.score - a.score)) {
-    if (kept.some(other => sceneOverlap(other.source, candidate.source) >= 0.52)) continue;
-    const { anchor } = candidate;
-    const weights = Float32Array.from({ length: 32 }, (_, i) => data[(i + 8) * anchors + anchor]);
-    kept.push({ source: candidate.source, score: candidate.score, sfx: candidate.sfx, weights });
-  }
-  return kept;
+  const core = requireEditorCore();
+  wasmF32(core, core.cleanup_prepare_f32(data.length), data.length).set(data);
+  const count = core.cleanup_decode_scene_proposals(
+    anchors,
+    view.x,
+    view.y,
+    view.left,
+    view.top,
+    view.sx,
+    view.sy,
+    width,
+    height,
+  );
+  if (!count) return [];
+  const meta = wasmF64(core, core.cleanup_f64_ptr(), count * 6);
+  const weights = wasmF32(core, core.cleanup_f32_ptr(), count * 32);
+  return Array.from({ length: count }, (_, i) => ({
+    source: asPixelBox({
+      left: meta[i * 6],
+      top: meta[i * 6 + 1],
+      right: meta[i * 6 + 2],
+      bottom: meta[i * 6 + 3],
+    }),
+    score: meta[i * 6 + 4],
+    sfx: meta[i * 6 + 5] !== 0,
+    weights: weights.slice(i * 32, (i + 1) * 32),
+  }));
 }
 
 async function scanView(
@@ -228,37 +243,31 @@ export async function detectSceneRegions(
     full.push(...(await scanView(progress, inverse, false, undefined, true)));
   }
 
-  const kept: SceneCandidate[] = [];
-  for (const candidate of full.sort((a, b) => b.score - a.score)) {
-    const previous = kept.find(other => sceneOverlap(other.source, candidate.source) >= 0.54);
-    if (previous) {
-      if (!previous.inverse && !candidate.inverse) {
-        const finer = prototypeCellSpan(candidate) < prototypeCellSpan(previous);
-        const corroborated = previous.stretch !== candidate.stretch || previous.prototype !== candidate.prototype;
-        if (finer) {
-          previous.source = candidate.source;
-          previous.sfx = candidate.sfx;
-          previous.weights = candidate.weights;
-          previous.prototype = candidate.prototype;
-          previous.stretch = candidate.stretch;
-        }
-        previous.score = Math.max(previous.score, candidate.score);
-        if (corroborated) previous.corroborated = true;
-      } else if (previous.inverse && !candidate.inverse) {
-        previous.source = candidate.source;
-        previous.score = Math.max(previous.score, candidate.score);
-        previous.sfx = candidate.sfx;
-        previous.weights = candidate.weights;
-        previous.prototype = candidate.prototype;
-        previous.stretch = candidate.stretch;
-        previous.inverse = false;
-        previous.corroborated = false;
-      }
-    } else {
-      kept.push({ ...candidate });
+  const protoIds = new Map<ScenePrototype, number>();
+  const protoIdOf = (proto: ScenePrototype): number => {
+    let id = protoIds.get(proto);
+    if (id === undefined) {
+      id = protoIds.size;
+      protoIds.set(proto, id);
     }
-  }
-  return kept;
+    return id;
+  };
+  const merged = pageJson(requireEditorCore(), CleanupJsonOp.MERGE_SCENE_CANDIDATES, {
+    candidates: full.map(c => ({
+      source: c.source,
+      score: c.score,
+      cellSpan: prototypeCellSpan(c),
+      stretch: c.stretch,
+      protoId: protoIdOf(c.prototype),
+      inverse: c.inverse,
+    })),
+  });
+  return merged.map(item => ({
+    ...full[item.weightIndex],
+    score: item.score,
+    corroborated: item.corroborated || undefined,
+    inverse: item.inverse,
+  }));
 }
 
 export async function zoomSceneEffect(
@@ -282,40 +291,21 @@ export function directionalMaskBounds(
   imageHeight: number,
   grow: number,
 ): { seedBounds: PixelBox; finalBounds: PixelBox } {
-  const sw = source.right - source.left;
-  const sh = source.bottom - source.top;
-  let seedBounds: PixelBox;
-  if (sh > sw * 1.25) {
-    const endReach = Math.min(8, Math.round(sw * 0.25));
-    seedBounds = asPixelBox({
-      left: Math.max(0, source.left),
-      top: Math.max(0, source.top - endReach),
-      right: Math.min(imageWidth, source.right),
-      bottom: Math.min(imageHeight, source.bottom + endReach),
-    });
-  } else if (sw > sh * 1.25) {
-    const endReach = Math.min(8, Math.round(sh * 0.25));
-    seedBounds = asPixelBox({
-      left: Math.max(0, source.left - endReach),
-      top: Math.max(0, source.top),
-      right: Math.min(imageWidth, source.right + endReach),
-      bottom: Math.min(imageHeight, source.bottom),
-    });
-  } else {
-    seedBounds = asPixelBox({
-      left: Math.max(0, source.left - 2),
-      top: Math.max(0, source.top - 2),
-      right: Math.min(imageWidth, source.right + 2),
-      bottom: Math.min(imageHeight, source.bottom + 2),
-    });
-  }
-  const finalBounds = asPixelBox({
-    left: Math.max(0, seedBounds.left - grow),
-    top: Math.max(0, seedBounds.top - grow),
-    right: Math.min(imageWidth, seedBounds.right + grow),
-    bottom: Math.min(imageHeight, seedBounds.bottom + grow),
-  });
-  return { seedBounds, finalBounds };
+  const core = requireEditorCore();
+  const ptr = core.cleanup_directional_mask_bounds(
+    source.left,
+    source.top,
+    source.right,
+    source.bottom,
+    imageWidth,
+    imageHeight,
+    grow,
+  );
+  const b = wasmF64(core, ptr, 8);
+  return {
+    seedBounds: asPixelBox({ left: b[0], top: b[1], right: b[2], bottom: b[3] }),
+    finalBounds: asPixelBox({ left: b[4], top: b[5], right: b[6], bottom: b[7] }),
+  };
 }
 
 export function pruneWeakPrototypeComponents(samples: Float32Array, w: number, h: number): Uint8Array {
@@ -341,16 +331,12 @@ export function sceneRegionMask(
   const y0 = Math.max(0, Math.floor(((source.top - originY) * sy + y) / stepY) - padding);
   const y1 = Math.min(height, Math.ceil(((source.bottom - originY) * sy + y) / stepY) + padding);
   const w = x1 - x0, h = y1 - y0;
-  const samples = new Float32Array(w * h);
-  const plane = width * height;
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      const index = (y0 + r) * width + x0 + c;
-      let total = 0;
-      for (let k = 0; k < weights.length; k++) total += data[plane * k + index] * weights[k];
-      samples[r * w + c] = total;
-    }
-  }
+  const core = requireEditorCore();
+  wasmF32(core, core.cleanup_prepare_f32(data.length), data.length).set(data);
+  wasmF32(core, core.cleanup_prepare_f32_alt(weights.length), weights.length).set(weights);
+  const samplesPtr = core.cleanup_project_prototype_samples(width, height, weights.length, x0, y0, x1, y1);
+  if (!samplesPtr) return null;
+  const samples = wasmF32(core, samplesPtr, w * h).slice();
   const active = pruneWeakPrototypeComponents(samples, w, h);
   const mask = new OffscreenCanvas(w, h);
   const context = requireOffscreen2d(mask);
@@ -378,32 +364,26 @@ export function sceneRegionMask(
   const seedCtx = requireOffscreen2d(seedCanvas, { willReadFrequently: true });
   seedCtx.drawImage(mask, left - box.left, top - box.top, maskWidth, maskHeight);
   const seedImage = seedCtx.getImageData(0, 0, bw, bh);
-  const seed = new Uint8Array(bw * bh);
-  let seedCount = 0;
-  for (let row = 0; row < bh; row++) {
-    const py = box.top + row;
-    const inY = py >= seedBounds.top && py < seedBounds.bottom;
-    for (let col = 0; col < bw; col++) {
-      const px = box.left + col;
-      const i = row * bw + col;
-      const active = inY && px >= seedBounds.left && px < seedBounds.right && seedImage.data[i * 4 + 3] >= 128;
-      if (active) {
-        seed[i] = 1;
-        seedCount++;
-        seedImage.data[i * 4 + 3] = 255;
-      } else {
-        seedImage.data[i * 4 + 3] = 0;
-      }
-    }
-  }
-  if (seedCount < 4) return null;
+  wasmU8(core, core.cleanup_prepare_rgba(bw * bh), seedImage.data.length).set(seedImage.data);
+  const seedPtr = core.cleanup_build_scene_seed(
+    bw,
+    bh,
+    box.left,
+    box.top,
+    seedBounds.left,
+    seedBounds.top,
+    seedBounds.right,
+    seedBounds.bottom,
+  );
+  if (!seedPtr) return null;
+  seedImage.data.set(wasmU8(core, core.cleanup_rgba_ptr(), seedImage.data.length));
+  const seed = wasmU8Copy(core, seedPtr, bw * bh);
   seedCtx.putImageData(seedImage, 0, 0);
 
   const expanded = new OffscreenCanvas(bw, bh);
   const expCtx = requireOffscreen2d(expanded, { willReadFrequently: true });
   const nativeData = expCtx.createImageData(bw, bh);
   // Separable Koharu-style GROW = 3 px L-inf dilation at native page resolution within directional bounds.
-  const core = requireEditorCore();
   wasmU8(core, core.prepare_image_mask(bw * bh), seed.length).set(seed);
   const dilatedPtr = core.dilate_scene_seed(bw, bh, GROW);
   if (dilatedPtr) nativeData.data.set(wasmU8(core, dilatedPtr, nativeData.data.length));
