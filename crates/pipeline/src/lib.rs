@@ -7,6 +7,7 @@
 pub mod cleanup;
 pub mod detections;
 pub mod evidence;
+pub mod font_names;
 pub mod highres;
 pub mod lettering;
 pub mod ocr;

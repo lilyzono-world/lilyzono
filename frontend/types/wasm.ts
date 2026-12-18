@@ -15,6 +15,7 @@ import type { ProjectCoreExports, ProjectJsonContract, ProjectJsonOpCode } from 
 import type { QualityJsonContract, QualityJsonOpCode } from './wasm-quality.js';
 import type {
   EditorRulesExports,
+  FontNamesExports,
   SeriesMemoryJsonContract,
   SeriesMemoryJsonOpCode,
 } from './wasm-rules.js';
@@ -28,7 +29,8 @@ export interface EditorCoreExports
     MaskWasmExports,
     LetteringCoreExports,
     ProjectCoreExports,
-    EditorRulesExports {
+    EditorRulesExports,
+    FontNamesExports {
   readonly memory: WebAssembly.Memory;
   highres_page_input(pixels: number): WasmPtr;
   highres_page_rgb(): WasmPtr;

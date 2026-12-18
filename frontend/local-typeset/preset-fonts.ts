@@ -3,8 +3,9 @@ import { maybeById } from '../types/dom.js';
 import { type DialogueEntry, type FontRole } from '../types/domain.js';
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
 import { PageJsonOp, type FontDefinition } from '../types/wasm.js';
+import { fontNames } from '../types/wasm-rules.js';
 import { DISPLAY_FONT, DISPLAY_POSTSCRIPT } from './display-lettering.js';
-import { editorCore, pageJson } from './wasm.js';
+import { editorCore, pageJson, requireEditorCore } from './wasm.js';
 
 const STORE = 'gai-bang';
 const MAX_FONT_BYTES = 8 * 1024 * 1024;
@@ -252,54 +253,6 @@ export function preparePresetFonts(): Promise<FontDefinition[]> {
   return prepared;
 }
 
-function nameTableEntry(bytes: ArrayBuffer, targetNameId: number): string {
-  const view = new DataView(bytes);
-  try {
-    if (view.byteLength < 12) return '';
-    const tableCount = view.getUint16(4);
-    for (let i = 0; i < tableCount; i++) {
-      const record = 12 + 16 * i;
-      if (record + 16 > view.byteLength) break;
-      if (view.getUint32(record) !== 0x6e616d65) continue;
-      const table = view.getUint32(record + 8);
-      const tableEnd = table + view.getUint32(record + 12);
-      if (table + 6 > view.byteLength || tableEnd > view.byteLength) break;
-      const count = view.getUint16(table + 2);
-      const dataStart = table + view.getUint16(table + 4);
-      for (let j = 0; j < count; j++) {
-        const row = table + 6 + 12 * j;
-        if (row + 12 > dataStart) break;
-        const platform = view.getUint16(row);
-        if (view.getUint16(row + 6) !== targetNameId || ![0, 1, 3].includes(platform)) continue;
-        const size = view.getUint16(row + 8);
-        const offset = dataStart + view.getUint16(row + 10);
-        if (size <= 0 || size > 128 || offset + size > tableEnd) continue;
-        const name = new TextDecoder(platform === 1 ? 'latin1' : 'utf-16be')
-          .decode(new Uint8Array(bytes, offset, size))
-          .replace(/[\0\r\n]/g, '')
-          .trim();
-        if (name) return name;
-      }
-      break;
-    }
-  } catch {}
-  return '';
-}
-
-function postscriptName(bytes: ArrayBuffer): string {
-  return nameTableEntry(bytes, 6);
-}
-
-function familyNameFromFont(bytes: ArrayBuffer, filename: string): string {
-  const raw = nameTableEntry(bytes, 16) || nameTableEntry(bytes, 1);
-  if (raw) return raw.slice(0, 80);
-  const stem = filename
-    .replace(/\.(?:ttf|otf|woff2?)$/i, '')
-    .replace(/[_-]+/g, ' ')
-    .trim();
-  return stem.slice(0, 80) || 'Custom Font';
-}
-
 export async function importUserFonts(
   files: ReadonlyArray<File>,
 ): Promise<{ imported: string[]; definitions: FontDefinition[] }> {
@@ -308,8 +261,8 @@ export async function importUserFonts(
   for (const file of files) {
     if (file.size <= 0 || file.size > MAX_FONT_BYTES || !/\.(ttf|otf|woff2)$/i.test(file.name)) continue;
     const bytes = await file.arrayBuffer();
-    const ps = postscriptName(bytes).toLowerCase();
-    const detected = familyNameFromFont(bytes, file.name);
+    const { postscript, family: detected } = fontNames(requireEditorCore(), bytes, file.name);
+    const ps = postscript.toLowerCase();
     const spec = definitions.find(({ postscript }) => postscript.toLowerCase() === ps)
       ?? (!ps ? definitions.find(({ family }) => family.toLowerCase() === detected.toLowerCase()) : undefined);
     const family = spec?.family ?? detected;

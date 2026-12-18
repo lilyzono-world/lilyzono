@@ -249,6 +249,7 @@ mod comic_layout;
 mod detection;
 mod enclosed_paper;
 mod evidence;
+mod font_names;
 mod font_profile;
 mod glyph_groups;
 mod glyph_mask;
