@@ -4,6 +4,8 @@
 
 - Vietnamese lettering after HighRes detection uses the whole speech balloon again. The detector labels dialogue 0, but room assignment only opened a balloon for label 1, so every line was fitted into the narrow box of the original vertical Japanese column: one or two words per line at 4 to 10 px on real pages. Text now spreads across the balloon at a readable size.
 
+- A line whose share of a double balloon is too awkward to fill (for example the lower half of the box around an upper-right lobe) is now lettered in its own room instead of being dropped. Before, the original text was erased and the balloon stayed empty.
+
 ## [v0.7.1](https://github.com/lilyzono-world/lilyzono/tree/v0.7.1) — Faster on machines without a graphics card
 
 - On a machine where no GPU works with the engine, the cleanup settings offer a CPU speed-up pack (about 80 MB). It is used after the app restarts.

@@ -1403,3 +1403,32 @@ test('Rust/WASM exports cleanup review, band repair, prototype pruning, and dila
 });
 
 
+
+test('a dialogue that cannot fill its half of a double balloon falls back to its own room', async () => {
+  const wasm = await core();
+  // Chapter 10 page 7: one detected balloon box holds an upper-right and a lower-left lobe.
+  const balloon = { left: .6727, top: .7167, right: .9042, bottom: .9608 };
+  const style = { mangaVi: true, uppercase: true, leading: 1.31, align: 'center', font: 'X' };
+  const upper = { kind: 'dialogue', ja: '...上等じゃない', translation: 'ĐƯỢC LẮM.', balloon, style,
+    source: { left: .8167, top: .7386, right: .8843, bottom: .8130 },
+    room: { left: .8039, top: .7316, right: .8972, bottom: .8201 } };
+  const lower = { kind: 'dialogue', ja: '最近いいとこなかったし', translation: 'CẬU CÓ THẤY NGÔI SAO KIA KHÔNG?', balloon, style,
+    source: { left: .7091, top: .8338, right: .8140, bottom: .9277 },
+    room: { left: .6891, top: .8283, right: .8339, bottom: .9366 } };
+  const contour = { top: 1150, rows: [] };
+  for (let y = 1150; y < 1535; y++) {
+    let left = Infinity, right = -Infinity;
+    for (const [cx, cy, rx, ry] of [[965, 1240, 60, 93], [865, 1410, 98, 123]]) {
+      const t = 1 - ((y - cy) / ry) ** 2;
+      if (t > 0) { left = Math.min(left, cx - rx * Math.sqrt(t)); right = Math.max(right, cx + rx * Math.sqrt(t)); }
+    }
+    contour.rows.push(left < right ? [left, right] : [0, 0]);
+  }
+  const result = json(wasm, 2, { width: 1136, height: 1600, language: 'vi', font: 'Arial',
+    entries: [upper, lower], balloonContours: [contour, contour] });
+  assert.deepEqual(result.overflow, []);
+  const drawn = result.positions.find(position => position.index === 0);
+  assert.ok(drawn, 'the short line must still be lettered');
+  assert.ok(drawn.box.left >= 1136 * upper.room.left - 1 && drawn.box.left + drawn.box.width <= 1136 * upper.room.right + 1);
+  assert.equal(result.dialogueRooms[0], null);
+});

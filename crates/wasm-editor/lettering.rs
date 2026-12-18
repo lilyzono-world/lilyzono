@@ -534,6 +534,44 @@ pub fn layout(input: &Value) -> Option<Value> {
     let w = input["width"].as_f64()?;
     let h = input["height"].as_f64()?;
     let entries = input["entries"].as_array()?;
+    let mut shares: Vec<_> = (0..entries.len())
+        .map(|i| {
+            if input["language"] == "en" || input["language"] == "vi" {
+                balloon_share(entries, i, w, h)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let result = layout_with(input, &shares)?;
+    // A balloon share can be harder to fill than the assigned room (contour
+    // notches, a neighbour's half). Never leave a cleaned balloon empty for it:
+    // fit those entries in their assigned room instead.
+    let mut retry = false;
+    for index in result["overflow"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_u64)
+    {
+        if let Some(share) = (index as usize)
+            .checked_sub(1)
+            .and_then(|i| shares.get_mut(i))
+            && share.take().is_some()
+        {
+            retry = true;
+        }
+    }
+    if retry {
+        layout_with(input, &shares)
+    } else {
+        Some(result)
+    }
+}
+
+fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
+    let w = input["width"].as_f64()?;
+    let h = input["height"].as_f64()?;
+    let entries = input["entries"].as_array()?;
     let layered = input["psdFont"].is_string();
     let font = input["font"]
         .as_str()
@@ -541,15 +579,6 @@ pub fn layout(input: &Value) -> Option<Value> {
         .unwrap_or("Arial");
     let english = input["language"] == "en";
     let uniform = input["uniform"].as_bool().unwrap_or(true);
-    let shares: Vec<_> = (0..entries.len())
-        .map(|i| {
-            if english || input["language"] == "vi" {
-                balloon_share(entries, i, w, h)
-            } else {
-                None
-            }
-        })
-        .collect();
     let mut letterings = Vec::new();
     let mut overflow = Vec::new();
     let mut sizes = Vec::new();
