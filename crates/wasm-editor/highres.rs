@@ -3,7 +3,7 @@
 //! lives in lilyzono-pipeline; this file only moves bytes across the WASM
 //! boundary. The layout worker owns this state for one page at a time.
 use image::RgbImage;
-use lilyzono_pipeline::highres::input::Resizer;
+use lilyzono_pipeline::highres::input::{self, Resizer};
 use lilyzono_pipeline::highres::layout::{self, CLASSES, InstanceMask, MASK_SIDE, Plan, QUERIES};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -24,11 +24,24 @@ struct State {
 }
 thread_local! { static STATE: RefCell<State> = RefCell::new(State::default()); }
 
+/// Room for the page's RGBA pixels. Call [`highres_page_rgb`] once written.
 #[unsafe(no_mangle)]
-pub extern "C" fn highres_page_input(len: usize) -> *mut u8 {
+pub extern "C" fn highres_page_input(pixels: usize) -> *mut u8 {
+    let Some(len) = pixels.checked_mul(4) else {
+        return std::ptr::null_mut();
+    };
     STATE.with_borrow_mut(|s| {
         s.page.resize(len, 0);
         s.page.as_mut_ptr()
+    })
+}
+
+/// Keeps the page as RGB, as the model's input and the layout read it.
+#[unsafe(no_mangle)]
+pub extern "C" fn highres_page_rgb() -> *const u8 {
+    STATE.with_borrow_mut(|s| {
+        input::drop_alpha(&mut s.page);
+        s.page.as_ptr()
     })
 }
 
@@ -157,7 +170,8 @@ mod tests {
         // SAFETY: the buffer was just sized to 300 x 9 values.
         let values = unsafe { std::slice::from_raw_parts_mut(input, QUERIES * (CLASSES + 4)) };
         values.fill(-20.0);
-        highres_page_input(4 * 3 * 3).cast_const();
+        highres_page_input(4 * 3);
+        highres_page_rgb();
         assert_eq!(highres_layout_plan(4, 3), 0);
         assert_eq!(highres_layout_finish(false), 0);
         // SAFETY: two header values for an empty layout.

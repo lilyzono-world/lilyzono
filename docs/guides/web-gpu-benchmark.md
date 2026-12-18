@@ -4,7 +4,7 @@ Luồng xử lý Studio chạy hoàn toàn trong trình duyệt. HighRes và LaM
 
 ## Tiền xử lý HighRes bằng Rust/WASM — 12/12/2026
 
-Chạy `npm run build:editor` rồi `npm run benchmark:highres` (Node 24.21.0, bản WASM release 1.867.633 byte). Mỗi kích thước dùng cùng ảnh RGBA tổng hợp, khởi động một cặp rồi đo 7 cặp xen kẽ thứ tự, lấy trung vị từng nhánh. Cả hai nhánh đều chuẩn bị tensor, đưa RGB vào lõi để xử lý mask và giải phóng trạng thái trang. So từng byte của 11.059.200 số FP32 sau **mỗi cặp** bên ngoài khoảng đo; tất cả đều khớp.
+Đo khi bản TypeScript còn trong mã nguồn; bản đó và lệnh đo đã được bỏ ngày 19/12/2026 (Node 24.21.0, bản WASM release 1.867.633 byte). Mỗi kích thước dùng cùng ảnh RGBA tổng hợp, khởi động một cặp rồi đo 7 cặp xen kẽ thứ tự, lấy trung vị từng nhánh. Cả hai nhánh đều chuẩn bị tensor, đưa RGB vào lõi để xử lý mask và giải phóng trạng thái trang. So từng byte của 11.059.200 số FP32 sau **mỗi cặp** bên ngoài khoảng đo; tất cả đều khớp.
 
 | Ảnh đầu vào | TypeScript | Rust/WASM | Tỷ lệ |
 | --- | ---: | ---: | ---: |
@@ -17,7 +17,7 @@ Chạy `npm run build:editor` rồi `npm run benchmark:highres` (Node 24.21.0, b
 
 Ví dụ 1411 × 2000: mảng trung gian TypeScript trước đây cần 1411 × 1920 × 3 × 4 = 32.509.440 byte. Lõi mới chỉ cần một hàng trung gian (16.932 byte), dải xuất tối đa 32 × 1920 × 3 × 4 = 737.280 byte và các bảng trọng số. RGB ghi thẳng vào bộ nhớ WASM thay vì tạo thêm một bản JS. Tensor cuối vẫn là 44.236.800 byte, không hạ độ phân giải hoặc độ chính xác. Đây là kích thước các mảng, **không phải** số đo RAM toàn tiến trình.
 
-Đây không phải phép đo tốc độ dịch trang. Không bao gồm tải model, giải mã ảnh, suy luận, hậu xử lý, OCR hay dàn chữ. Số đo GPU dưới đây là của phiên bản trước. Để đo trên trình duyệt, worker ghi riêng `decodeMs`, `modelMs`, `inputMs`, `inputEngine`, `inferenceMs`, `postprocessMs` và `totalMs` vào console cục bộ khi có suy luận mới.
+Đây không phải phép đo tốc độ dịch trang. Không bao gồm tải model, giải mã ảnh, suy luận, hậu xử lý, OCR hay dàn chữ. Số đo GPU dưới đây là của phiên bản trước. Để đo trên trình duyệt, worker ghi riêng `decodeMs`, `modelMs`, `inputMs`, `inferenceMs`, `postprocessMs` và `totalMs` vào console cục bộ khi có suy luận mới.
 
 ## Thay đổi WebGPU — 11/12/2026
 

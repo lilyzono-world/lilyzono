@@ -58,7 +58,7 @@ Rust/WASM xử lý thứ tự đọc, ghép kết quả OCR với bóng thoại,
 
 [Cách Lilyzono áp dụng lõi redraw và dịch của Koharu](koharu-pipeline.md)
 
-**Xử lý trên web:** HighRes và LaMa chạy trực tiếp bằng ONNX/WebGPU, không cần Native hoặc kết nối localhost. Ưu tiên NVIDIA khi trình duyệt cung cấp adapter đó; giữ nguyên FP32, đầu vào 1920 px và chỉnh từng khối. Rust/WASM chuẩn bị đầu vào HighRes theo dải 32 hàng; bản TypeScript dự phòng vẫn chạy được khi trình duyệt còn giữ lõi cũ. Các yêu cầu trùng ảnh, chiều đọc và chế độ trong cùng worker dùng chung một lần nhận diện. Phiên HighRes được giải phóng sau 90 giây không dùng trên GPU hoặc 150 giây trên CPU. [Kiểm thử và hướng dẫn chọn GPU](web-gpu-benchmark.md).
+**Xử lý trên web:** HighRes và LaMa chạy trực tiếp bằng ONNX/WebGPU, không cần Native hoặc kết nối localhost. Ưu tiên NVIDIA khi trình duyệt cung cấp adapter đó; giữ nguyên FP32, đầu vào 1920 px và chỉnh từng khối. Rust/WASM chuẩn bị đầu vào HighRes theo dải 32 hàng. Các yêu cầu trùng ảnh, chiều đọc và chế độ trong cùng worker dùng chung một lần nhận diện. Phiên HighRes được giải phóng sau 90 giây không dùng trên GPU hoặc 150 giây trên CPU. [Kiểm thử và hướng dẫn chọn GPU](web-gpu-benchmark.md).
 
 ## Dùng Index-Translate 9B trên web
 

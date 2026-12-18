@@ -15,8 +15,9 @@ export type WasmBool = number;
 
 export interface EditorCoreExports {
   readonly memory: WebAssembly.Memory;
-  highres_page_input(len: number): WasmPtr;
-  highres_input_band?(width: number, height: number, side: number, first: number, count: number): WasmPtr;
+  highres_page_input(pixels: number): WasmPtr;
+  highres_page_rgb(): WasmPtr;
+  highres_input_band(width: number, height: number, side: number, first: number, count: number): WasmPtr;
   highres_layout_input(): WasmPtr;
   highres_layout_plan(width: number, height: number): number;
   highres_layout_queries(): WasmPtr;

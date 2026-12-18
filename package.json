@@ -21,7 +21,6 @@
     "start:demo": "node tools/serve.ts dist/demo",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit",
     "test": "node --test tests/*.test.cts",
-    "benchmark:highres": "node tools/benchmark_highres.cts",
     "test:typeset-browser": "node tests/lettering_containment.browser.cts",
     "test:e2e-browser": "node tests/e2e_smoke.browser.cts",
     "test:scene-browser": "node tests/image_scene.browser.cts",

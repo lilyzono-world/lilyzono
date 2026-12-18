@@ -1,6 +1,6 @@
 //! HighRes preprocessing over the existing RGB page, in bounded bands. No model
 //! weights or browser objects cross this interface. CPU arithmetic intentionally
-//! matches the original highres-input.ts: f64 sums, one f32 intermediate, nearest-even pixels.
+//! matches the original highres-input.ts (now only a caller): f64 sums, one f32 intermediate, nearest-even pixels.
 
 const MAX_SIDE: usize = 1920;
 const MAX_SOURCE_SIDE: usize = 65_536;
@@ -142,6 +142,15 @@ impl Resizer {
     }
 }
 
+/// RGBA to RGB in place, so a page is never held twice.
+pub fn drop_alpha(pixels: &mut Vec<u8>) {
+    let count = pixels.len() / 4;
+    for i in 0..count {
+        pixels.copy_within(i * 4..i * 4 + 3, i * 3);
+    }
+    pixels.truncate(count * 3);
+}
+
 /// The whole 3 x side x side tensor, built band by band. The app's native
 /// engine calls this; Studio's WASM build streams bands instead to keep its
 /// memory flat.
@@ -190,6 +199,54 @@ mod tests {
         );
         assert!(resizer.run(&rgb, 2, 1, 2, 1, 2).is_null());
         assert!(resizer.run(&rgb, 2, 2, 2, 0, 2).is_null());
+    }
+
+    #[test]
+    fn alpha_is_dropped_in_place() {
+        let mut pixels = vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        drop_alpha(&mut pixels);
+        assert_eq!(pixels, [1, 2, 3, 5, 6, 7, 9, 10, 11]);
+        drop_alpha(&mut Vec::new());
+    }
+
+    /// FNV-1a over the bits of every tensor for a list of page sizes and sides.
+    fn hash(sizes: impl IntoIterator<Item = (usize, usize, usize)>) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for (width, height, side) in sizes {
+            let mut seed = (width + height * side) as u32;
+            let mut page: Vec<u8> = std::iter::repeat_with(|| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 24) as u8
+            })
+            .take(width * height * 4)
+            .collect();
+            drop_alpha(&mut page);
+            for value in tensor(&page, width, height, side).unwrap() {
+                hash = (hash ^ u64::from(value.to_bits())).wrapping_mul(0x100_0000_01b3);
+            }
+        }
+        hash
+    }
+
+    /// The hashes come from highres-input.ts, which did this before and gave
+    /// the same bits: both filters, partial bands, padding and 1 px pages.
+    #[test]
+    fn tensors_match_the_typescript_they_replaced() {
+        let edges = [
+            (1, 1, 1),
+            (2, 1, 1),
+            (1, 5, 9),
+            (2, 3, 32),
+            (35, 48, 33),
+            (59, 33, 65),
+            (17, 2051, 129),
+            (2093, 71, 65),
+            (256, 256, 256),
+            (191, 257, 640),
+        ];
+        assert_eq!(hash(edges), 0xe40a_c9b3_1fba_270f);
+        let many = (1..=50).map(|i| (113 * i % 309 + 1, 79 * i % 193 + 1, 19 * i % 151 + 1));
+        assert_eq!(hash(many), 0x69e3_507d_20b8_75e5);
     }
 
     #[test]

@@ -77,7 +77,7 @@ async function detectPage(data: HighResRequest): Promise<void> {
     const modelReady = performance.now();
     // The app's engine resizes the page itself; only the browser path needs the tensor here.
     const page = native ? loadHighResPage(core, rgba, width, height) : undefined;
-    const { tensor, engine: inputEngine } = page ? { tensor: undefined, engine: 'rust' as const } : prepareHighResInput(core, rgba, width, height);
+    const tensor = page ? undefined : prepareHighResInput(core, rgba, width, height);
     const ready = performance.now();
     progress(`Koharu Layout HighRes · nhận diện chữ, SFX và mask trên ${data.cpu ? 'CPU' : 'GPU'}…`);
     let layout: HighResLayout | undefined, logits: Float32Array | undefined, boxes: Float32Array | undefined;
@@ -158,7 +158,7 @@ async function detectPage(data: HighResRequest): Promise<void> {
     const info = device?.adapterInfo;
     const totalMs = performance.now() - began;
     worker.postMessage({ result: entries, metrics: {
-      backend, warm, inputEngine, decodeMs: decoded - began, modelMs: modelReady - decoded,
+      backend, warm, decodeMs: decoded - began, modelMs: modelReady - decoded,
       inputMs: ready - modelReady, inferenceMs, postprocessMs: totalMs - (ready - began) - inferenceMs,
       maskReadbackBytes: readbackMasks * HIGHRES_MASK_SIDE ** 2 * 4,
       adapter: info && { vendor: info.vendor, architecture: info.architecture, description: info.description },
