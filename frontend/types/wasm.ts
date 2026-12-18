@@ -108,6 +108,24 @@ export interface EditorCoreExports {
   glyph_merged_seeds(): WasmPtr;
   trim_mask(width: number, height: number, coreRadius: number, tighten: boolean): WasmPtr;
   trim_bounds_ptr(): WasmPtr;
+  scene_output(): WasmPtr;
+  prepare_scene_input(len: number): WasmPtr;
+  prepare_scene_model_output(len: number): WasmPtr;
+  prepare_scene_prototype(width: number, height: number): WasmPtr;
+  prepare_scene_weights(): WasmPtr;
+  scene_spread(width: number, height: number, overlapRatio: number, minOverlap: number): number;
+  scene_view(cropWidth: number, cropHeight: number, side: number, stretch: boolean): void;
+  scene_proposals(channels: number, anchors: number, x: number, y: number, left: number, top: number, side: number, sx: number, sy: number, pageWidth: number, pageHeight: number): number;
+  scene_clear_of_seam(sliceLeft: number, sliceWidth: number, pageWidth: number): number;
+  scene_join(): number;
+  scene_zoom_crop(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number): void;
+  scene_zoom_match(left: number, top: number, right: number, bottom: number): number;
+  scene_overlap(al: number, at: number, ar: number, ab: number, bl: number, bt: number, br: number, bb: number): number;
+  scene_coverage(al: number, at: number, ar: number, ab: number, bl: number, bt: number, br: number, bb: number): number;
+  scene_mask(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number, x: number, y: number, originLeft: number, originTop: number, side: number, sx: number, sy: number): WasmPtr;
+  prepare_scene_seed(): WasmPtr;
+  scene_seed(grow: number): WasmPtr;
+  scene_expanded(): WasmPtr;
   prepare_redraw_regions(count: number): WasmPtr;
   redraw_output(): WasmPtr;
   redraw_windows(kind: number, width: number, height: number, option: number): number;
@@ -191,8 +209,6 @@ export interface EditorCoreExports {
   retained_ink(width: number, height: number, skipped: boolean | number): number;
   white_ink_threshold(pixels: number): WasmPtr;
   confirmed_mask(width: number, height: number, has_support: boolean | number): number;
-  prune_weak_prototype_components(width: number, height: number): WasmPtr;
-  dilate_scene_seed(width: number, height: number, grow: number): WasmPtr;
 
   // Detection, glyphs, layout & OCR
   effect_is_line(

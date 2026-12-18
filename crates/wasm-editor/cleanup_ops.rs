@@ -1424,6 +1424,31 @@ mod tests {
     }
 
     #[test]
+    fn pruning_keeps_strong_effect_parts_and_drops_weak_ghosts() {
+        let (w, h) = (12, 12);
+        let mut samples = vec![-2.0f32; w * h];
+        for y in 1..=3 {
+            for x in 1..=3 {
+                samples[y * w + x] = 6.8;
+            }
+            for x in 7..=9 {
+                samples[y * w + x] = 4.9;
+            }
+        }
+        for y in 8..=10 {
+            for x in 8..=9 {
+                samples[y * w + x] = if x == 8 && y == 8 { 1.55 } else { 0.4 };
+            }
+        }
+        let mut active = vec![0u8; w * h];
+        prune_weak_prototype_components(&samples, &mut active, w, h);
+        assert_eq!(active[2 * w + 2], 1);
+        assert_eq!(active[2 * w + 8], 1);
+        assert_eq!(active[8 * w + 8], 0);
+        assert_eq!(active[10 * w + 9], 0);
+    }
+
+    #[test]
     fn dilate_scene_seed_matches_bruteforce_for_all_shapes() {
         for &(w, h) in &[(1usize, 1usize), (3, 3), (7, 5), (13, 9)] {
             let mut seed = vec![0u8; w * h];

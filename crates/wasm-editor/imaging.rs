@@ -856,43 +856,6 @@ pub extern "C" fn confirmed_mask(width: usize, height: usize, has_support: bool)
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn prune_weak_prototype_components(width: usize, height: usize) -> *const u8 {
-    TILE.with_borrow_mut(|tile| {
-        let area = width.saturating_mul(height);
-        if width == 0 || height == 0 || tile.tensor.len() < area {
-            return std::ptr::null();
-        }
-        tile.mask.resize(area, 0);
-        super::cleanup_ops::prune_weak_prototype_components(
-            &tile.tensor[..area],
-            &mut tile.mask[..area],
-            width,
-            height,
-        );
-        tile.mask.as_ptr()
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn dilate_scene_seed(width: usize, height: usize, grow: usize) -> *const u8 {
-    TILE.with_borrow_mut(|tile| {
-        let area = width.saturating_mul(height);
-        if width == 0 || height == 0 || tile.mask.len() < area {
-            return std::ptr::null();
-        }
-        tile.rgba.resize(area.saturating_mul(4), 0);
-        super::cleanup_ops::dilate_scene_seed(
-            &tile.mask[..area],
-            &mut tile.rgba,
-            width,
-            height,
-            grow,
-        );
-        tile.rgba.as_ptr()
-    })
-}
-
 // Cleanup mask work from lilyzono_pipeline::cleanup. The page or region is
 // the RGBA from `prepare_rgba`, the mask the RGBA from `prepare_image_mask`;
 // both must be width × height. Results replace the buffer they came from and

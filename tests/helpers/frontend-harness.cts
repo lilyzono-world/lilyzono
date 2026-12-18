@@ -53,7 +53,6 @@ const bundle = bundleFrontend(`
   export { continueBackgroundBands } from './local-typeset/background-bands.js';
   export { completeLetterKeylines } from './local-typeset/letter-keylines.js';
   export { includeIsolatedTextMarks } from './local-typeset/caption-mask.js';
-  export { directionalMaskBounds, pruneWeakPrototypeComponents } from './local-typeset/scene-regions.js';
   export { elongatedStripChunks } from './local-typeset/geometry.js';
   export { spreadSlices } from './local-typeset/spread-split.js';
   export { whiteInkView, whiteLetterMask } from './local-typeset/white-ink.js';

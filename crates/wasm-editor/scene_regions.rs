@@ -1,0 +1,396 @@
+//! Lettering on art through lilyzono_pipeline::scene.
+//!
+//! Numbers go in through `prepare_scene_input` and come back in
+//! `scene_output`. The model's detection output goes in through
+//! `prepare_scene_model_output`, the prototypes of the scan a mask is read
+//! from through `prepare_scene_prototype` (kept between calls) and the
+//! box's mask weights through `prepare_scene_weights`.
+
+use lilyzono_pipeline::cleanup::windows::Rect;
+use lilyzono_pipeline::scene::{self, Found, PROTOTYPES, Proposal, Slice, View};
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct State {
+    input: Vec<f64>,
+    output: Vec<f64>,
+    model_output: Vec<f32>,
+    prototype: Vec<f32>,
+    prototype_size: (usize, usize),
+    weights: [f32; PROTOTYPES],
+    mask: Vec<u8>,
+    limit: Option<(Rect, Rect)>,
+    seed: Vec<u8>,
+    expanded: Vec<u8>,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::default();
+}
+
+fn put(state: &mut State, values: impl IntoIterator<Item = f64>) {
+    state.output.clear();
+    state.output.extend(values);
+}
+
+fn rect(values: &[f64]) -> Rect {
+    Rect::new(values[0], values[1], values[2], values[3])
+}
+
+fn edges(r: Rect) -> [f64; 4] {
+    [r.left, r.top, r.right, r.bottom]
+}
+
+fn flag(value: bool) -> f64 {
+    if value { 1.0 } else { 0.0 }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_output() -> *const f64 {
+    STATE.with_borrow(|s| s.output.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_scene_input(len: usize) -> *mut f64 {
+    STATE.with_borrow_mut(|s| {
+        s.input.clear();
+        s.input.resize(len, 0.0);
+        s.input.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_scene_model_output(len: usize) -> *mut f32 {
+    STATE.with_borrow_mut(|s| {
+        s.model_output.clear();
+        s.model_output.resize(len, 0.0);
+        s.model_output.as_mut_ptr()
+    })
+}
+
+/// Room for the 32 prototype planes of one scan, `width` × `height` each.
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_scene_prototype(width: usize, height: usize) -> *mut f32 {
+    STATE.with_borrow_mut(|s| {
+        s.prototype_size = (width, height);
+        s.prototype.clear();
+        s.prototype
+            .resize(width.saturating_mul(height).saturating_mul(PROTOTYPES), 0.0);
+        s.prototype.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_scene_weights() -> *mut f32 {
+    STATE.with_borrow_mut(|s| s.weights.as_mut_ptr())
+}
+
+/// Halves of a spread as `[left, top, width, height]`; returns how many.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_spread(
+    width: f64,
+    height: f64,
+    overlap_ratio: f64,
+    min_overlap: f64,
+) -> usize {
+    let slices = scene::spread_slices(width, height, overlap_ratio, min_overlap);
+    STATE.with_borrow_mut(|s| {
+        put(
+            s,
+            slices
+                .iter()
+                .flat_map(|c| [c.left, c.top, c.width, c.height]),
+        );
+    });
+    slices.len()
+}
+
+/// Writes the view of a crop: `[x, y, drawn width, drawn height, sx, sy]`.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_view(crop_width: f64, crop_height: f64, side: f64, stretch: bool) {
+    let (view, width, height) = scene::view(crop_width, crop_height, 0.0, 0.0, side, stretch);
+    STATE.with_borrow_mut(|s| put(s, [view.x, view.y, width, height, view.sx, view.sy]));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn view(x: f64, y: f64, left: f64, top: f64, side: f64, sx: f64, sy: f64) -> View {
+    View {
+        x,
+        y,
+        left,
+        top,
+        side,
+        sx,
+        sy,
+    }
+}
+
+/// Boxes from the prepared detection output, 38 numbers each: box, score,
+/// effect flag, 32 weights. Returns the count, or -1 for invalid output.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn scene_proposals(
+    channels: usize,
+    anchors: usize,
+    x: f64,
+    y: f64,
+    left: f64,
+    top: f64,
+    side: f64,
+    sx: f64,
+    sy: f64,
+    page_width: f64,
+    page_height: f64,
+) -> i32 {
+    STATE.with_borrow_mut(|s| {
+        let view = view(x, y, left, top, side, sx, sy);
+        match scene::proposals(
+            &s.model_output,
+            channels,
+            anchors,
+            &view,
+            page_width,
+            page_height,
+        ) {
+            Ok(found) => {
+                put(
+                    s,
+                    found.iter().flat_map(|p| {
+                        edges(p.source)
+                            .into_iter()
+                            .chain([p.score, flag(p.sfx)])
+                            .chain(p.weights.iter().map(|&w| f64::from(w)))
+                    }),
+                );
+                found.len() as i32
+            }
+            Err(_) => -1,
+        }
+    })
+}
+
+/// Indices of the prepared boxes (four numbers each) clear of the seam of
+/// a spread half; returns how many.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_clear_of_seam(slice_left: f64, slice_width: f64, page_width: f64) -> usize {
+    STATE.with_borrow_mut(|s| {
+        let slice = Slice {
+            left: slice_left,
+            top: 0.0,
+            width: slice_width,
+            height: 0.0,
+        };
+        let kept: Vec<f64> = s
+            .input
+            .chunks_exact(4)
+            .enumerate()
+            .filter(|(_, b)| scene::clear_of_seam(rect(b), slice, page_width))
+            .map(|(i, _)| i as f64)
+            .collect();
+        let count = kept.len();
+        put(s, kept);
+        count
+    })
+}
+
+/// Joins the prepared boxes from all scans (nine numbers each: box, score,
+/// inverse, stretch, prototype, cell span). Writes four numbers per kept
+/// box: the box its data comes from, score, inverse, corroborated.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_join() -> usize {
+    STATE.with_borrow_mut(|s| {
+        let found: Vec<Found> = s
+            .input
+            .chunks_exact(9)
+            .map(|v| Found {
+                source: rect(v),
+                score: v[4],
+                inverse: v[5] != 0.0,
+                stretch: v[6] != 0.0,
+                prototype: v[7] as usize,
+                cell_span: v[8],
+            })
+            .collect();
+        let joined = scene::join_scans(&found);
+        put(
+            s,
+            joined.iter().flat_map(|j| {
+                [
+                    j.from as f64,
+                    j.score,
+                    flag(j.inverse),
+                    flag(j.corroborated),
+                ]
+            }),
+        );
+        joined.len()
+    })
+}
+
+/// Writes the crop `[left, top, width, height]` for a closer look at an effect.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_zoom_crop(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    page_width: f64,
+    page_height: f64,
+) {
+    let crop = scene::zoom_crop(Rect::new(left, top, right, bottom), page_width, page_height);
+    STATE.with_borrow_mut(|s| put(s, crop));
+}
+
+/// Index of the prepared box (box, score, effect flag) that confirms the
+/// effect at the given box, or -1.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_zoom_match(left: f64, top: f64, right: f64, bottom: f64) -> i32 {
+    STATE.with_borrow(|s| {
+        let found: Vec<Proposal> = s
+            .input
+            .chunks_exact(6)
+            .map(|v| Proposal {
+                source: rect(v),
+                score: v[4],
+                sfx: v[5] != 0.0,
+                weights: [0.0; PROTOTYPES],
+            })
+            .collect();
+        scene::zoom_match(&found, Rect::new(left, top, right, bottom)).map_or(-1, |i| i as i32)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_overlap(
+    al: f64,
+    at: f64,
+    ar: f64,
+    ab: f64,
+    bl: f64,
+    bt: f64,
+    br: f64,
+    bb: f64,
+) -> f64 {
+    scene::overlap(Rect::new(al, at, ar, ab), Rect::new(bl, bt, br, bb))
+}
+
+/// Share of the first box covered by the second.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_coverage(
+    al: f64,
+    at: f64,
+    ar: f64,
+    ab: f64,
+    bl: f64,
+    bt: f64,
+    br: f64,
+    bb: f64,
+) -> f64 {
+    scene::coverage(Rect::new(al, at, ar, ab), Rect::new(bl, bt, br, bb))
+}
+
+/// The mask of a box from the prepared prototypes and weights, read
+/// through the view the prototypes came from. Returns the mask at
+/// prototype resolution (RGBA, alpha only) and writes `[width, height,
+/// left, top, page width, page height]` of where it lands, then the box it
+/// may grow in and the box it may start in. Null when the box has no mask.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn scene_mask(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    page_width: f64,
+    page_height: f64,
+    x: f64,
+    y: f64,
+    origin_left: f64,
+    origin_top: f64,
+    side: f64,
+    sx: f64,
+    sy: f64,
+) -> *const u8 {
+    STATE.with_borrow_mut(|s| {
+        s.limit = None;
+        let (width, height) = s.prototype_size;
+        let source = Rect::new(left, top, right, bottom);
+        let view = view(x, y, origin_left, origin_top, side, sx, sy);
+        let window = scene::prototype_window(source, &view, width, height);
+        let [x0, y0, x1, y1] = window;
+        // The old code threw here; a box off the prototype grid has no mask.
+        if x1 <= x0 || y1 <= y0 {
+            return std::ptr::null();
+        }
+        let (w, h) = (x1 - x0, y1 - y0);
+        let samples = scene::mix_prototypes(&s.prototype, width, height, &s.weights, window);
+        let mut active = vec![0u8; w * h];
+        super::cleanup_ops::prune_weak_prototype_components(&samples, &mut active, w, h);
+        if active.iter().filter(|&&a| a != 0).count() < 3 {
+            return std::ptr::null();
+        }
+        let (seed, limit) = scene::directional_bounds(source, page_width, page_height, 3.0);
+        if limit.right - limit.left <= 0.0 || limit.bottom - limit.top <= 0.0 {
+            return std::ptr::null();
+        }
+        s.mask.clear();
+        s.mask.extend(
+            active
+                .iter()
+                .flat_map(|&a| [0, 0, 0, if a != 0 { 255 } else { 0 }]),
+        );
+        let placed = scene::window_on_page(window, &view, width, height);
+        put(
+            s,
+            [w as f64, h as f64]
+                .into_iter()
+                .chain(placed)
+                .chain(edges(limit))
+                .chain(edges(seed)),
+        );
+        s.limit = Some((limit, seed));
+        s.mask.as_ptr()
+    })
+}
+
+/// Room for the mask drawn at page scale over the box from `scene_mask`.
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_scene_seed() -> *mut u8 {
+    STATE.with_borrow_mut(|s| {
+        let len = s.limit.map_or(0, |(limit, _)| {
+            ((limit.right - limit.left) * (limit.bottom - limit.top)) as usize * 4
+        });
+        s.seed.clear();
+        s.seed.resize(len, 0);
+        s.seed.as_mut_ptr()
+    })
+}
+
+/// Keeps the drawn mask inside its start box, and grows it by `grow` px
+/// into `scene_expanded`. Returns the kept mask, or null when fewer than
+/// four pixels are left.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_seed(grow: usize) -> *const u8 {
+    STATE.with_borrow_mut(|s| {
+        let Some((limit, seed)) = s.limit else {
+            return std::ptr::null();
+        };
+        let (cells, count) = scene::seed_cells(&mut s.seed, limit, seed);
+        if count < 4 {
+            return std::ptr::null();
+        }
+        let (bw, bh) = (
+            (limit.right - limit.left) as usize,
+            (limit.bottom - limit.top) as usize,
+        );
+        s.expanded.clear();
+        s.expanded.resize(bw * bh * 4, 0);
+        super::cleanup_ops::dilate_scene_seed(&cells, &mut s.expanded, bw, bh, grow);
+        s.seed.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_expanded() -> *const u8 {
+    STATE.with_borrow(|s| s.expanded.as_ptr())
+}

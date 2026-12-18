@@ -635,27 +635,6 @@ test('continueBackgroundBands repairs vertical speedlines without touching unmas
   }
 });
 
-test('directionalMaskBounds prevents lateral spill outside text direction', () => {
-  const { app } = loadFrontend();
-  const vertical = { left: 100, top: 200, right: 140, bottom: 400 };
-  const vBounds = app.directionalMaskBounds(vertical, 800, 900, 3);
-  assert.equal(vBounds.seedBounds.left, 100);
-  assert.equal(vBounds.seedBounds.right, 140);
-  assert(vBounds.seedBounds.top < 200);
-  assert(vBounds.seedBounds.bottom > 400);
-  assert.equal(vBounds.finalBounds.left, 97);
-  assert.equal(vBounds.finalBounds.right, 143);
-
-  const horizontal = { left: 100, top: 200, right: 320, bottom: 240 };
-  const hBounds = app.directionalMaskBounds(horizontal, 800, 900, 3);
-  assert.equal(hBounds.seedBounds.top, 200);
-  assert.equal(hBounds.seedBounds.bottom, 240);
-  assert(hBounds.seedBounds.left < 100);
-  assert(hBounds.seedBounds.right > 320);
-  assert.equal(hBounds.finalBounds.top, 197);
-  assert.equal(hBounds.finalBounds.bottom, 243);
-});
-
 test('spreadSlices splits wide double-page spreads with seam overlap and keeps single pages intact', () => {
   const { app } = loadFrontend();
   assert.deepEqual(
@@ -739,26 +718,6 @@ test('includeIsolatedTextMarks catches isolated underline and punctuation while 
   res.drawMask(probe.getContext());
   assert.equal(probe.data[(45 * width + 40) * 4 + 3], 255);
   assert.equal(probe.data[(5 * width + 7) * 4 + 3], 0);
-});
-
-test('pruneWeakPrototypeComponents retains strong SFX components and drops weak ghost blobs', () => {
-  const { app } = loadFrontend();
-  const w = 12, h = 12;
-  const samples = new Float32Array(w * h).fill(-2);
-  // Strong primary SFX glyphs (logits 4.8..7.1)
-  for (let y = 1; y <= 3; y++) for (let x = 1; x <= 3; x++) samples[y * w + x] = 6.8;
-  for (let y = 1; y <= 3; y++) for (let x = 7; x <= 9; x++) samples[y * w + x] = 4.9;
-  // Weak ghost limb blob far below peak (maxLogit 1.55, mean 0.66)
-  for (let y = 8; y <= 10; y++) {
-    for (let x = 8; x <= 9; x++) {
-      samples[y * w + x] = (x === 8 && y === 8) ? 1.55 : 0.4;
-    }
-  }
-  const active = app.pruneWeakPrototypeComponents(samples, w, h);
-  assert.equal(active[2 * w + 2], 1);
-  assert.equal(active[2 * w + 8], 1);
-  assert.equal(active[8 * w + 8], 0);
-  assert.equal(active[10 * w + 9], 0);
 });
 
 test('includeIsolatedTextMarks skips debris fields and does not chain dot-to-dot', () => {

@@ -6,6 +6,7 @@
 
 pub mod cleanup;
 pub mod highres;
+pub mod scene;
 
 /// The image types this crate takes and returns.
 pub use image;

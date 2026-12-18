@@ -1362,22 +1362,8 @@ test('Vietnamese dialogue layout uses ellipse contour wrapping when balloon boun
   assert(result.positions[0].lines.length >= 2);
 });
 
-test('Rust/WASM exports cleanup review, band repair, prototype pruning, and dilation kernels', async () => {
+test('Rust/WASM exports cleanup review and band repair kernels', async () => {
   const wasm = await core();
-  // prune_weak_prototype_components + dilate_scene_seed
-  const outPtr = wasm.prepare_model_output(5);
-  new Float32Array(wasm.memory.buffer, outPtr, 5).set([5, 5, -1, 0.4, 0.4]);
-  const prunedPtr = wasm.prune_weak_prototype_components(5, 1);
-  assert(prunedPtr > 0);
-  assert.deepEqual(Array.from(new Uint8Array(wasm.memory.buffer, prunedPtr, 5)), [1, 1, 0, 0, 0]);
-
-  const seedPtr = wasm.prepare_image_mask(9);
-  new Uint8Array(wasm.memory.buffer, seedPtr, 9).set([0, 0, 0, 0, 1, 0, 0, 0, 0]);
-  const dilPtr = wasm.dilate_scene_seed(3, 3, 1);
-  assert(dilPtr > 0);
-  const dilated = new Uint8Array(wasm.memory.buffer, dilPtr, 36);
-  for (let i = 0; i < 9; i++) assert.equal(dilated[i * 4 + 3], 255);
-
   // seam_error + continue_background_bands
   const w = 40, h = 40, area = w * h, len = area * 4;
   const rgbaPtr = wasm.prepare_rgba(area * 2);

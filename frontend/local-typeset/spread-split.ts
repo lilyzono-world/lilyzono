@@ -1,3 +1,6 @@
+import { wasmF64 } from '../types/wasm.js';
+import { requireEditorCore } from './wasm.js';
+
 export interface SpreadSlice {
   left: number;
   top: number;
@@ -15,15 +18,13 @@ export function spreadSlices(
   overlapRatio = 0.04,
   minOverlap = 16,
 ): SpreadSlice[] {
-  if (width <= height * 1.25 || width < 480) {
-    return [{ left: 0, top: 0, width, height }];
-  }
-  const mid = Math.round(width / 2);
-  const pad = Math.min(Math.floor(width * 0.08), Math.max(minOverlap, Math.round(width * overlapRatio)));
-  const leftWidth = Math.min(width, mid + pad);
-  const rightLeft = Math.max(0, mid - pad);
-  return [
-    { left: 0, top: 0, width: leftWidth, height },
-    { left: rightLeft, top: 0, width: width - rightLeft, height },
-  ];
+  const core = requireEditorCore();
+  const count = core.scene_spread(width, height, overlapRatio, minOverlap);
+  const values = wasmF64(core, core.scene_output(), count * 4);
+  return Array.from({ length: count }, (_, i) => ({
+    left: values[i * 4],
+    top: values[i * 4 + 1],
+    width: values[i * 4 + 2],
+    height: values[i * 4 + 3],
+  }));
 }
