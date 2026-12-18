@@ -3,17 +3,15 @@ import { inferenceWeights } from '../local-typeset/inference-weights.js';
 import { editorCore } from '../local-typeset/wasm.js';
 import { relativeBox, letteringRooms } from '../local-typeset/geometry.js';
 import { requireOffscreen2d } from '../types/dom.js';
-import { asPixelBox, type DetectedLayoutEntry } from '../types/domain.js';
-import { wasmF32, wasmU8 } from '../types/wasm.js';
+import type { DetectedLayoutEntry } from '../types/domain.js';
 import { visionThreads } from './vision-runtime.js';
 import { inferenceGpuDevice, isNvidia } from './gpu-device.js';
 import { completeLetterKeylines } from '../local-typeset/letter-keylines.js';
 import { useHighResMaskMatmul } from './highres-mask-matmul.js';
-import { loadHighResPage, prepareHighResInput } from './highres-input.js';
+import { HIGHRES_MASK_SIDE, HIGHRES_SIDE, loadHighResPage, prepareHighResInput } from './highres-input.js';
+import { finishHighResLayout, planHighResLayout, projectHighResMask } from './highres-layout.js';
 import { readSelectedMasks } from './highres-readback.js';
 import { disableEngine, engineHighResMasks, engineHighResPage, engineReady } from './native-engine.js';
-import { fillOutlinedCounters, protectConnectedArtwork, restrictEffectMask, trimDetachedEffectInk, trimLargeEffectIslands } from './highres-artwork.js';
-import { HIGHRES_SIDE, HIGHRES_MASK_SIDE, selectedQueries, corroboratedLettering, clipInstanceMask, combineInstanceMasks, projectMask, suppressDetections, mergeEffects, disjointMasks, growMask, intersection, maskAt, type HighResDetection } from './highres-processing.js';
 
 export const HIGHRES_MODEL_URL = 'https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/resolve/a5818861f184f496c2e45063c9542ffb7abccd37/model.onnx';
 type HighResRequest = { image: Blob; rtl: boolean; cpu?: boolean };
@@ -95,21 +93,9 @@ async function detectPage(data: HighResRequest): Promise<void> {
       if (output.masks.size !== 300 * HIGHRES_MASK_SIDE ** 2) throw Error('Đầu ra Layout HighRes không đúng kích thước.');
     }
     const inferenceMs = performance.now() - ready;
-    if (logits.length !== 1500 || boxes.length !== 1200) throw Error('Đầu ra Layout HighRes không đúng kích thước.');
-    const square = Math.max(width, height);
-    const strong = selectedQueries(logits);
-    const recovered = corroboratedLettering(logits, boxes, width, height, new Set(strong.map(d => d.query)));
-    const supportByQuery = new Map(recovered.map(d => [d.query, d.support]));
-    const recoveredQueries = new Set(supportByQuery.keys());
-    const strengthened = new Set<number>();
-    let detections = [...strong, ...recovered].map(d => {
-      const [x, y, w, h] = boxes.subarray(d.query * 4, d.query * 4 + 4);
-      const box = asPixelBox({ left: Math.max(0, (x - w / 2) * square), top: Math.max(0, (y - h / 2) * square),
-        right: Math.min(width, (x + w / 2) * square), bottom: Math.min(height, (y + h / 2) * square) });
-      return { ...d, box, mask: { box: asPixelBox({ left: 0, top: 0, right: 0, bottom: 0 }), pixels: new Uint8Array() } } as HighResDetection;
-    }).filter(d => d.box.right > d.box.left && d.box.bottom > d.box.top);
-    detections = suppressDetections(detections);
-    const maskQueries = [...new Set(detections.flatMap(d => [d.query, ...(supportByQuery.get(d.query) ?? [])]))];
+    // Selection, mask fitting and reading order run in the core
+    // (crates/pipeline/src/highres/layout.rs); only the needed masks cross.
+    const maskQueries = planHighResLayout(core, logits, boxes, width, height);
     let selectedMasks: Map<number, Float32Array> | undefined, cpuMasks: Float32Array | undefined;
     if (nativeRun) selectedMasks = await engineHighResMasks(nativeRun.id, maskQueries, HIGHRES_MASK_SIDE);
     else if (output) {
@@ -120,112 +106,34 @@ async function detectPage(data: HighResRequest): Promise<void> {
       for (const tensor of Object.values(output)) tensor.dispose();
       output = undefined;
     }
-    const logitsFor = (query: number) => {
+    progress('Đang chiếu và chỉnh mask HighRes theo nét ảnh gốc…');
+    for (const query of maskQueries) {
       const values = selectedMasks?.get(query) ??
         cpuMasks?.subarray(query * HIGHRES_MASK_SIDE ** 2, (query + 1) * HIGHRES_MASK_SIDE ** 2);
       if (!values) throw Error('Không đọc được mask HighRes.');
-      return values;
-    };
-    progress('Đang chiếu và chỉnh mask HighRes theo nét ảnh gốc…');
-    for (const d of detections) {
-      d.mask = projectMask(logitsFor(d.query), width, height);
-      const support = supportByQuery.get(d.query);
-      if (support?.length) {
-        const { box } = d.mask;
-        const pad = Math.ceil(Math.min(box.right - box.left, box.bottom - box.top) * 0.42);
-        const allowed = asPixelBox({ left: box.left - pad, top: box.top - pad, right: box.right + pad, bottom: box.bottom + pad });
-        for (const query of support) {
-          d.mask = combineInstanceMasks(d.mask, clipInstanceMask(projectMask(logitsFor(query), width, height), allowed));
-        }
-        d.box = d.mask.box;
-      }
-      if (d.label >= 2 || !d.mask.pixels.length) continue;
-      const b = d.mask.box;
-      wasmU8(core, core.highres_mask_input(d.mask.pixels.length), d.mask.pixels.length).set(d.mask.pixels);
-      const ptr = core.highres_fit_mask(width, height, b.left, b.top, b.right - b.left, b.bottom - b.top, d.box.left, d.box.top, d.box.right, d.box.bottom);
-      if (!ptr) throw Error('Không chỉnh được mask HighRes.');
-      const [x, y, w, h, left, top, right, bottom] = wasmF32(core, ptr, 8).slice();
-      const fitted = { box: asPixelBox({ left: x, top: y, right: x + w, bottom: y + h }), pixels: wasmU8(core, core.highres_mask_output(), w * h).slice() };
-      d.mask = d.label === 1 || recoveredQueries.has(d.query) ? restrictEffectMask(fitted, d.mask, width, height) : fitted;
-      d.box = asPixelBox({ left, top, right, bottom });
+      projectHighResMask(core, query, values);
     }
-    const primary = detections.filter(d => d.label < 2 && !recoveredQueries.has(d.query));
-    detections = detections.filter(d => {
-      if (!recoveredQueries.has(d.query)) return true;
-      const { box, pixels } = d.mask;
-      const stride = box.right - box.left;
-      let ink = 0, uncovered = 0, uncoveredDark = 0, dark = 0;
-      const overlaps = new Map<HighResDetection, number>();
-      for (let i = 0; i < pixels.length; i++) {
-        if (!pixels[i]) continue;
-        const x = box.left + i % stride, y = box.top + Math.floor(i / stride);
-        const isDark = rgba[(y * width + x) * 4] < 100;
-        ink++;
-        if (isDark) dark++;
-        const owner = primary.find(p => maskAt(p.mask, x, y));
-        if (owner) overlaps.set(owner, (overlaps.get(owner) ?? 0) + 1);
-        else {
-          uncovered++;
-          if (isDark) uncoveredDark++;
-        }
-      }
-      if (ink < 180 || dark < ink * 0.24) return false;
-      const owner = [...overlaps].find(([, count]) => count >= ink * 0.48)?.[0];
-      if (owner && d.label === 1 && uncoveredDark >= 40) {
-        owner.mask = combineInstanceMasks(owner.mask, d.mask);
-        owner.box = asPixelBox({ left: Math.min(owner.box.left, d.box.left), top: Math.min(owner.box.top, d.box.top),
-          right: Math.max(owner.box.right, d.box.right), bottom: Math.max(owner.box.bottom, d.box.bottom) });
-        strengthened.add(owner.query);
-        return false;
-      }
-      return uncovered >= ink * 0.45;
-    });
-    detections = mergeEffects(detections); disjointMasks(detections);
-    const balloons = detections.filter(d => d.label === 2), panels = detections.filter(d => d.label === 3);
-    const texts = detections.filter(d => d.label < 2);
-    const holder = (d: HighResDetection, candidates: HighResDetection[]): HighResDetection | undefined => {
-      const count = d.mask.pixels.reduce((sum, p) => sum + (p ? 1 : 0), 0);
-      return candidates.map(c => {
-        let covered = 0;
-        for (let y = d.mask.box.top; y < d.mask.box.bottom; y++) for (let x = d.mask.box.left; x < d.mask.box.right; x++)
-          if (maskAt(d.mask, x, y) && maskAt(c.mask, x, y)) covered++;
-        return { candidate: c, share: count ? covered / count : intersection(d.box, c.box) / Math.max(1, (d.box.right - d.box.left) * (d.box.bottom - d.box.top)) };
-      }).filter(c => c.share > 0.5).sort((a, b) => b.share - a.share)[0]?.candidate;
-    };
-    // Preserve Lilyzono's RTL/LTR ordering without changing model identities.
-    texts.sort((a, b) => {
-      const overlap = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
-      return overlap > Math.min(a.box.bottom - a.box.top, b.box.bottom - b.box.top) * 0.5
-        ? (data.rtl ? b.box.right - a.box.right : a.box.left - b.box.left) : a.box.top - b.box.top;
-    });
+    const { texts, balloons } = finishHighResLayout(core, data.rtl);
     // HighRes labels dialogue 0; without the flag no room would open into its balloon
     // and Vietnamese text would be squeezed into the original vertical column.
-    const rooms = await letteringRooms(texts.map(d => ({ ...d.box, dialogue: d.label === 0 })), balloons.map(d => d.box));
+    const rooms = await letteringRooms(texts.map(d => ({ ...d.box, dialogue: d.label === 0 })), balloons);
     const entries: DetectedLayoutEntry[] = [];
     for (const [index, d] of texts.entries()) {
-      const balloon = holder(d, balloons), panel = holder(d, panels);
       const source = relativeBox(d.box, width, height);
       const entry: DetectedLayoutEntry = {
         kind: d.label === 0 ? 'dialogue' : 'free_text', ja: '', source, room: relativeBox(rooms[index], width, height),
         label: d.label, score: d.score, layoutModel: 'koharu-highres', layoutSource: { ...source },
-        ...(balloon ? { balloon: relativeBox(balloon.box, width, height) } : {}),
-        ...(panel ? { panel: relativeBox(panel.box, width, height) } : {}),
+        ...(d.balloon ? { balloon: relativeBox(d.balloon, width, height) } : {}),
+        ...(d.panel ? { panel: relativeBox(d.panel, width, height) } : {}),
       };
       entries.push(entry);
-      if (d.label === 1) trimDetachedEffectInk(d.mask, d.box);
-      const assisted = recoveredQueries.has(d.query) || strengthened.has(d.query);
-      const grown = growMask(d.mask, d.box, width, height, d.label === 1 || assisted ? 4 : undefined), b = grown.box;
-      if (d.label === 1) trimLargeEffectIslands(grown, width, height);
-      protectConnectedArtwork(grown, rgba, width, height, d.label === 1 || strengthened.has(d.query) ? d.mask : undefined);
-      if (d.label === 1 && (d.box.right - d.box.left) * (d.box.bottom - d.box.top) >= width * height * 0.30) {
-        fillOutlinedCounters(grown, rgba, width);
-      }
-      if (!grown.pixels.some(v => v)) continue;
+      if (!d.mask) continue;
+      const b = d.mask.box;
       const mask = new OffscreenCanvas(Math.max(1, b.right - b.left), Math.max(1, b.bottom - b.top));
       const m = requireOffscreen2d(mask), pixels = m.createImageData(mask.width, mask.height);
-      for (let i = 0; i < grown.pixels.length; i++) { pixels.data[i * 4] = pixels.data[i * 4 + 1] = pixels.data[i * 4 + 2] = 255; pixels.data[i * 4 + 3] = grown.pixels[i]; }
+      for (let i = 0; i < d.mask.pixels.length; i++) { pixels.data[i * 4] = pixels.data[i * 4 + 1] = pixels.data[i * 4 + 2] = 255; pixels.data[i * 4 + 3] = d.mask.pixels[i]; }
       m.putImageData(pixels, 0, 0);
-      if (assisted) {
+      if (d.assisted) {
         const patched = completeLetterKeylines(ctx, d.box, b, target => target.drawImage(mask, b.left, b.top));
         const patch = new OffscreenCanvas(patched.box.right - patched.box.left, patched.box.bottom - patched.box.top);
         const target = requireOffscreen2d(patch);

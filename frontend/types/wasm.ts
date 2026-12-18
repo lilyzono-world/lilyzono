@@ -16,9 +16,14 @@ export interface EditorCoreExports {
   readonly memory: WebAssembly.Memory;
   highres_page_input(len: number): WasmPtr;
   highres_input_band?(width: number, height: number, side: number, first: number, count: number): WasmPtr;
-  highres_mask_input(len: number): WasmPtr;
-  highres_fit_mask(w: number, h: number, x: number, y: number, mw: number, mh: number, l: number, t: number, r: number, b: number): WasmPtr;
-  highres_mask_output(): WasmPtr;
+  highres_layout_input(): WasmPtr;
+  highres_layout_plan(width: number, height: number): number;
+  highres_layout_queries(): WasmPtr;
+  highres_layout_mask_input(): WasmPtr;
+  highres_layout_project(query: number): WasmBool;
+  highres_layout_finish(rtl: boolean): number;
+  highres_layout_meta(): WasmPtr;
+  highres_layout_masks(): WasmPtr;
   highres_release(): void;
 
   // JSON & script parsing

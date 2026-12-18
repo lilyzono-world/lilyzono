@@ -1,6 +1,6 @@
 //! HighRes preprocessing over the existing RGB page, in bounded bands. No model
 //! weights or browser objects cross this interface. CPU arithmetic intentionally
-//! matches highres-input.ts: f64 sums, one f32 intermediate, nearest-even pixels.
+//! matches the original highres-input.ts: f64 sums, one f32 intermediate, nearest-even pixels.
 
 const MAX_SIDE: usize = 1920;
 const MAX_SOURCE_SIDE: usize = 65_536;
@@ -61,7 +61,7 @@ const GREEN: [f32; 256] = channel(0.456, 0.224);
 const BLUE: [f32; 256] = channel(0.406, 0.225);
 
 #[derive(Default)]
-pub(crate) struct Resizer {
+pub struct Resizer {
     geometry: (usize, usize, usize),
     columns: Axis,
     rows: Axis,
@@ -72,7 +72,7 @@ pub(crate) struct Resizer {
 impl Resizer {
     /// Return consecutive R, G, B planes for rows [first, first + count).
     /// The pointer is borrowed until the next call into WASM.
-    pub(crate) fn run(
+    pub fn run(
         &mut self,
         rgb: &[u8],
         width: usize,
@@ -143,10 +143,9 @@ impl Resizer {
 }
 
 /// The whole 3 x side x side tensor, built band by band. The app's native
-/// engine compiles this file too (crates/engine) and calls this; Studio's
-/// WASM build streams bands instead to keep its memory flat.
-#[allow(dead_code)]
-pub(crate) fn tensor(rgb: &[u8], width: usize, height: usize, side: usize) -> Option<Vec<f32>> {
+/// engine calls this; Studio's WASM build streams bands instead to keep its
+/// memory flat.
+pub fn tensor(rgb: &[u8], width: usize, height: usize, side: usize) -> Option<Vec<f32>> {
     let mut resizer = Resizer::default();
     let area = side * side;
     let mut out = vec![0.0; 3 * area];

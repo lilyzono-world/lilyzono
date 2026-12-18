@@ -11,7 +11,7 @@ export { balanceMangaVi } from '../local-typeset/manga-vi.js';
 export { loadLetteringFont } from './fonts.js';
 export { typeset, type TypesetOptions, type TypesetResult } from './typeset.js';
 export { preferredGpuAdapter, isNvidia } from '../translation/gpu-device.js';
-export { HIGHRES_SIDE, HIGHRES_THRESHOLDS } from '../translation/highres-processing.js';
+export { HIGHRES_SIDE } from '../translation/highres-input.js';
 
 export interface Options {
   cpuOnly?: boolean;

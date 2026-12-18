@@ -7,8 +7,6 @@
 )]
 
 mod highres;
-mod highres_input;
-mod highres_morphology;
 mod ocr;
 mod paint;
 mod project;

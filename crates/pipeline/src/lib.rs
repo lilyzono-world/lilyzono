@@ -1,0 +1,7 @@
+//! Lilyzono's page processing in one place. Studio's WebAssembly core
+//! (crates/wasm-editor) wraps it for the browser, and the Windows app's
+//! engine (crates/engine) calls it natively, so a page comes out the same
+//! either way. Nothing here touches the browser, the file system or a model
+//! runtime: callers pass pixels and model outputs in, and get results back.
+
+pub mod highres;

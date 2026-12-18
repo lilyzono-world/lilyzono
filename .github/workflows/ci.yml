@@ -58,9 +58,11 @@ jobs:
         with:
           workspaces: |
             .
+            crates/pipeline
             crates/wasm-editor
             crates/engine
       - run: cargo fmt --check
+      - run: cargo fmt --check --manifest-path crates/pipeline/Cargo.toml
       - run: cargo fmt --check --manifest-path crates/wasm-editor/Cargo.toml
       - run: cargo fmt --check --manifest-path desktop/Cargo.toml
       - run: cargo fmt --check --manifest-path native/Cargo.toml
@@ -68,6 +70,8 @@ jobs:
       - run: cargo test --locked --bin lilyzono-web
       - run: cargo test --locked -p lilyzono-psd
       - run: cargo test --locked -p lilyzono-script
+      - run: cargo test --locked --manifest-path crates/pipeline/Cargo.toml
+      - run: cargo clippy --locked --manifest-path crates/pipeline/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path crates/wasm-editor/Cargo.toml
       - run: cargo clippy --locked --bin lilyzono-web -- -D warnings
       - run: cargo clippy --locked -p lilyzono-script -- -D warnings

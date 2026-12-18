@@ -32,6 +32,7 @@ Run what your change touches:
 npm run typecheck
 npm run build && npm test                  # tests read the built site and WASM
 npm run test:e2e-browser                   # UI changes; also test:scene-browser, test:typeset-browser
+cargo test --locked --manifest-path crates/pipeline/Cargo.toml
 cargo test --locked --manifest-path crates/wasm-editor/Cargo.toml
 cargo test --locked --bin lilyzono-web && cargo test --locked -p lilyzono-script
 cargo test --locked --release --manifest-path native/Cargo.toml -j 2

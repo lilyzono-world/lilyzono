@@ -1,0 +1,10 @@
+[package]
+name = "lilyzono-pipeline"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Lilyzono's page processing, shared by Studio's WebAssembly core and the Windows app's native engine"
+
+[dependencies]
+image = { version = "0.25", default-features = false }

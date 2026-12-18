@@ -15,7 +15,8 @@
 | [server/src](../../server/src/) | HTTP server Rust, chế độ desktop và công cụ CLI |
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
-| [crates/wasm-editor](../../crates/wasm-editor/) | Xử lý ảnh, OCR/layout và dàn chữ trong WebAssembly |
+| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho web (qua WASM) và app Windows (chạy thẳng): hiện là đầu vào và hậu xử lý HighRes. Phần xử lý còn viết bằng TS sẽ chuyển dần vào đây |
+| [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio: bọc `crates/pipeline` cho trình duyệt, cùng phần xử lý ảnh, OCR và dàn chữ chưa chuyển sang `crates/pipeline` |
 | [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
 | [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |

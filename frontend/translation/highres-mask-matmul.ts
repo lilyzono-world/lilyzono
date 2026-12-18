@@ -1,5 +1,5 @@
 import { onnxFields, type ProtoField } from '../local-typeset/onnx-fields.js';
-import { HIGHRES_MASK_SIDE } from './highres-processing.js';
+import { HIGHRES_MASK_SIDE } from './highres-input.js';
 
 const NAME = '/segmentation_head/Einsum';
 const SPATIAL = '/segmentation_head/spatial_features_proj/Conv_output_0';

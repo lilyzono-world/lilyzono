@@ -147,10 +147,18 @@ dependencies = [
  "crc32fast",
  "hypher",
  "image",
+ "lilyzono-pipeline",
  "lilyzono-psd",
  "lilyzono-script",
  "serde_json",
  "zip",
+]
+
+[[package]]
+name = "lilyzono-pipeline"
+version = "0.1.0"
+dependencies = [
+ "image",
 ]
 
 [[package]]

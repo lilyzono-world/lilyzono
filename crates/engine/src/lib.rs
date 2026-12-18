@@ -22,14 +22,11 @@
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
 
 pub mod files;
-pub mod packs;
-// Shared with Studio's WASM core so both paths feed the model identical input.
-#[path = "../../wasm-editor/highres_input.rs"]
-mod highres_input;
 mod highres_ov;
 pub mod lama_dml;
 mod lama_shape;
 mod onnx_edit;
+pub mod packs;
 
 use ort::{
     environment::Environment,
@@ -641,7 +638,7 @@ impl Engine {
         height: usize,
         device: Device,
     ) -> Result<(u64, Vec<f32>, &'static str), String> {
-        let input = highres_input::tensor(rgb, width, height, HIGHRES_SIDE)
+        let input = lilyzono_pipeline::highres::input::tensor(rgb, width, height, HIGHRES_SIDE)
             .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
         self.highres(&input, device)
     }

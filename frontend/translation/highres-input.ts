@@ -1,5 +1,8 @@
-import { HIGHRES_SIDE } from './highres-processing.js';
 import { type EditorCoreExports, wasmF32, wasmU8 } from '../types/wasm.js';
+
+/** The model's input side, and the side of each query's mask logits. */
+export const HIGHRES_SIDE = 1920;
+export const HIGHRES_MASK_SIDE = 480;
 
 const even = (n: number): number => n - Math.floor(n) === 0.5 ? 2 * Math.round(n / 2) : Math.round(n);
 /** Koharu's top-left white letterbox, area downscale / linear upscale, ImageNet RGB. */
@@ -54,7 +57,7 @@ export function highResInput(rgba: Uint8ClampedArray, width: number, height: num
   return result;
 }
 
-/** Copies the page into the core as RGB, where highres_fit_mask reads it.
+/** Copies the page into the core as RGB, where the layout's mask fitting reads it.
  * Returns a view into WASM memory, valid until the next core call. */
 export function loadHighResPage(
   core: EditorCoreExports, rgba: Uint8ClampedArray, width: number, height: number, side = HIGHRES_SIDE,
@@ -74,7 +77,7 @@ export function loadHighResPage(
 }
 
 /** The layout worker owns the core for one page at a time. Preserve RGB for
- * highres_fit_mask; no intermediate full-size RGB array on the JS heap. */
+ * the layout's mask fitting; no intermediate full-size RGB array on the JS heap. */
 export function prepareHighResInput(
   core: EditorCoreExports, rgba: Uint8ClampedArray, width: number, height: number, side = HIGHRES_SIDE,
 ): { tensor: Float32Array; engine: 'rust' | 'typescript' } {

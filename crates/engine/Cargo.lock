@@ -287,11 +287,19 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "image",
+ "lilyzono-pipeline",
  "ort",
  "serde_json",
  "sha2",
  "ureq",
  "windows-sys",
+]
+
+[[package]]
+name = "lilyzono-pipeline"
+version = "0.1.0"
+dependencies = [
+ "image",
 ]
 
 [[package]]
