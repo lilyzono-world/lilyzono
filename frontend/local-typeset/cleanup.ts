@@ -50,10 +50,12 @@ import { includeIsolatedTextMarks } from './caption-mask.js';
 import { cleanupBoundaries, maskForGroup } from './cleanup-boundaries.js';
 import {
   computeAdaptiveMaskDilation,
+  dilateAlphaBuffer,
+  erodeAlphaBuffer,
   guardMaskAgainstBorders,
   isSmoothBoundaryForTelea,
   teleaInpaintRegion,
-} from './cleanup-pro.js';
+} from './mask-ops.js';
 import { completeWhiteEffectTail } from './scene-strokes.js';
 import { traceMask } from './cleanup-mask.js';
 import {
@@ -70,7 +72,6 @@ import { inferenceWeights } from './inference-weights.js';
 import { allowLamaWindows, MODEL_URL } from './lama-shape.js';
 import { disableEngine, engineLama, engineReady } from '../translation/native-engine.js';
 import { completeLetterKeylines } from './letter-keylines.js';
-import { dilateAlphaBuffer, erodeAlphaBuffer } from './mask-editor.js';
 import { restoreParallelLines } from './line-continuation.js';
 import { isNonTextLineRegion } from './line-filter.js';
 import { maskedPatch } from './masked-patch.js';
@@ -546,8 +547,6 @@ function windowEdgeScore(
   }
   return score;
 }
-
-export { dilateAlphaBuffer, erodeAlphaBuffer };
 
 /**
  * Softens 1-bit mask edges by averaging alpha values across a small box neighborhood so
@@ -1157,6 +1156,7 @@ export async function cleanPage(
   progress: ProgressCallback,
   wasmPaths: typeof env.wasm.wasmPaths,
 ): Promise<CleanupResult> {
+  await editorCore();
   const bitmap = await createImageBitmap(image);
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const context = requireOffscreen2d(canvas, { alpha: false, willReadFrequently: true });

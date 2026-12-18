@@ -1,14 +1,19 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const api = runInNewContext(bundleFrontend(`
-  export { extractMaskRegions, splitOversizedMaskBoxes, dilateAlphaBuffer } from './local-typeset/cleanup.js';
-  export { isSmoothBoundaryForTelea, teleaInpaintRegion } from './local-typeset/cleanup-pro.js';
+  export { extractMaskRegions, splitOversizedMaskBoxes } from './local-typeset/cleanup.js';
+  export { dilateAlphaBuffer, isSmoothBoundaryForTelea, teleaInpaintRegion } from './local-typeset/mask-ops.js';
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { wideContextRedrawWindows } from './local-typeset/redraw-windows.js';
   export { normalizeMaskAlpha } from './core/mask.js';
 `, ['onnxruntime-web']) + '\nfrontend', { require: () => ({}) });
+const wasm = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
+api.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(wasm), { canvas: { measure: () => 0 } }).exports);
 
 test('mask selection uses every nonzero alpha, ignores RGB and clips to page edges', () => {
   const mask = new Uint8ClampedArray(80 * 20 * 4);

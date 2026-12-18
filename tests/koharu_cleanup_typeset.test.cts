@@ -9,8 +9,6 @@ const wasmBytes = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.
 
 const koharuBundle = bundleFrontend(`
   export {
-    dilateAlphaBuffer,
-    erodeAlphaBuffer,
     fillBoxesOnMaskCanvas,
     fillRectOnMaskCanvas,
     readPageMask,
@@ -285,25 +283,6 @@ function createHarness({ userAgent = '', coarsePhoneViewport = false } = {}) {
   return { mod, nodes, storage, makeEl };
 }
 
-test('dilateAlphaBuffer expands foreground mask pixels monotonically without leaking', () => {
-  const { mod } = createHarness();
-  const w = 9;
-  const h = 9;
-  const src = new Uint8ClampedArray(w * h * 4);
-  src[(4 * w + 4) * 4 + 3] = 255;
-
-  const dilated1 = mod.dilateAlphaBuffer(src, w, h, 1);
-  assert.equal(dilated1[(4 * w + 4) * 4 + 3], 255);
-  assert.equal(dilated1[(3 * w + 4) * 4 + 3], 255);
-  assert.equal(dilated1[(4 * w + 3) * 4 + 3], 255);
-  assert.equal(dilated1[3], 0);
-
-  const dilated2 = mod.dilateAlphaBuffer(src, w, h, 2);
-  assert.equal(dilated2[(2 * w + 4) * 4 + 3], 255);
-  assert.equal(dilated2[(6 * w + 4) * 4 + 3], 255);
-  assert.equal(dilated2[3], 0);
-});
-
 test('extractMaskRegions groups adjacent active mask cells into padded pixel boxes', () => {
   const { mod } = createHarness();
   const w = 80;
@@ -357,8 +336,9 @@ test('saving during PNG encoding reads the latest mask and stale callbacks canno
   assert.equal(await mod.readPageMask(file), undefined);
 });
 
-test('setupMaskEditor supports visible toggle, dilate, undo, and clear on active mask canvas', () => {
+test('setupMaskEditor supports visible toggle, dilate, undo, and clear on active mask canvas', async () => {
   const { mod, makeEl } = createHarness();
+  mod.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), { canvas: { measure: () => 0 } }).exports);
   const image = makeEl('', 'img');
   image.naturalWidth = 64;
   image.naturalHeight = 64;
@@ -381,7 +361,7 @@ test('setupMaskEditor supports visible toggle, dilate, undo, and clear on active
   frame.dispatchEvent({ type: 'pointermove', button: 0, isPrimary: true, pointerId: 1, clientX: 28, clientY: 24, preventDefault() {}, stopPropagation() {} });
   frame.dispatchEvent({ type: 'pointerup', button: 0, isPrimary: true, pointerId: 1, clientX: 28, clientY: 24, preventDefault() {}, stopPropagation() {} });
   assert.equal(ctrl.hasMask, true);
-  assert.equal(ctrl.dilate(2), true);
+  assert.equal(await ctrl.dilate(2), true);
   assert.equal(ctrl.hasMask, true);
   assert.equal(ctrl.canUndo, true);
   assert.ok(changes >= 1);
@@ -501,22 +481,6 @@ test('createDialogueInspector applies Koharu 1-click presets, uppercase/letterSp
   assert.equal(inspector.entries[1].style.uppercase, true);
   assert.equal(inspector.entries[1].style.letterSpacing, 1.5);
   assert.ok(changes >= 3);
-});
-
-test('erodeAlphaBuffer shrinks foreground mask without underflowing boundaries', () => {
-  const { mod } = createHarness();
-  const w = 9;
-  const h = 9;
-  const src = new Uint8ClampedArray(w * h * 4);
-  for (let y = 3; y <= 5; y++) {
-    for (let x = 3; x <= 5; x++) {
-      src[(y * w + x) * 4 + 3] = 255;
-    }
-  }
-  const eroded = mod.erodeAlphaBuffer(src, w, h, 1);
-  assert.equal(eroded[(4 * w + 4) * 4 + 3], 255);
-  assert.equal(eroded[(3 * w + 4) * 4 + 3], 0);
-  assert.equal(eroded[(4 * w + 3) * 4 + 3], 0);
 });
 
 test('featherMaskAlpha preserves solid core and softens boundary pixels', () => {

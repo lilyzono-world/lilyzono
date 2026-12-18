@@ -4,6 +4,7 @@
 //! either way. Nothing here touches the browser, the file system or a model
 //! runtime: callers pass pixels and model outputs in, and get results back.
 
+pub mod cleanup;
 pub mod highres;
 
 /// The image types this crate takes and returns.

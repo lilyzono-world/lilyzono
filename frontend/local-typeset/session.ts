@@ -109,8 +109,8 @@ export interface PageEditorHandle {
   autoDetectMask(): Promise<void>;
   fillMaskFromBoxes(): boolean;
   setMaskOpacity(opacity: number): void;
-  dilateMask(radius?: number): boolean;
-  erodeMask(radius?: number): boolean;
+  dilateMask(radius?: number): Promise<boolean>;
+  erodeMask(radius?: number): Promise<boolean>;
   undoMask(): boolean;
   redoMask(): boolean;
   undoPaint(): boolean;
@@ -1133,13 +1133,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       setMaskOpacity(opacity) {
         mask.setOpacity(opacity);
       },
-      dilateMask(radius = 2) {
-        const ok = mask.dilate(radius);
+      async dilateMask(radius = 2) {
+        const ok = await mask.dilate(radius);
         if (ok) trackFeatureUse('mask_dilate');
         return ok;
       },
-      erodeMask(radius = 2) {
-        const ok = mask.erode(radius);
+      async erodeMask(radius = 2) {
+        const ok = await mask.erode(radius);
         if (ok) trackFeatureUse('mask_erode');
         return ok;
       },

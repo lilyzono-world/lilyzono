@@ -73,6 +73,14 @@ export interface EditorCoreExports {
   image_tensor(width: number, left: number, top: number, right: number, bottom: number): WasmPtr;
   prepare_image_mask(pixels: number): WasmPtr;
   masked_image_tensor(): WasmPtr;
+  mask_dilate(width: number, height: number, radius: number): WasmPtr;
+  mask_erode(width: number, height: number, radius: number): WasmPtr;
+  mask_guard_borders(width: number, height: number): WasmPtr;
+  mask_halo_dilation(width: number, height: number, base: number, extra: number): WasmPtr;
+  telea_smooth_boundary(width: number, height: number, maxGrad: number): WasmBool;
+  telea_fill(width: number, height: number, radius: number): WasmPtr;
+  vertical_bands(width: number, height: number, maxSide: number): number;
+  vertical_bands_ptr(): WasmPtr;
   paper_fill(width: number, height: number, tolerance: number): WasmPtr;
   separate_flat_ink(width: number, height: number): WasmPtr;
   screentone_fill(width: number, height: number): WasmPtr;
