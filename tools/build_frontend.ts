@@ -283,7 +283,7 @@ const precacheUrls = [
   './assets/analytics.js',
   './assets/guide-train.svg',
   './assets/ComicNeue-Bold.ttf',
-  './assets/PatrickHand-Regular.ttf',
+  './assets/ShantellSans-SemiBold.ttf',
   `./${brandUrl('assets/icon.png')}`,
   `./${brandUrl('assets/icon-192.png')}`,
   `./${brandUrl('assets/icon-512.png')}`,

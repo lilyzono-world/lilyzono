@@ -30,6 +30,9 @@ pub fn postscript(family: &str) -> &str {
     if family == "000 ObelixPro TB" {
         return "000ObelixProTB";
     }
+    if family == "Shantell Sans" {
+        return "ShantellSans-SemiBold";
+    }
     if family == "Patrick Hand" {
         return "PatrickHand-Regular";
     }

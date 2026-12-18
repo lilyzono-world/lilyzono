@@ -78,7 +78,7 @@ export async function printableEntries(
         // No font binaries are bundled. Canvas falls back to Arial / sans-serif
         // if the preferred alternative is not installed either.
         style.font = language === 'en' ? 'Comic Neue' :
-          role === 'sfx' ? 'Bangers' : role === 'square' ? 'Be Vietnam Pro' : 'Patrick Hand';
+          role === 'sfx' ? 'Bangers' : role === 'square' ? 'Be Vietnam Pro' : 'Shantell Sans';
       }
     }
     const text = entry.translation ?? '';

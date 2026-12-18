@@ -8,6 +8,8 @@
 
 - Dialogue sizes on a page are more even: a short line in a large balloon can now be at most 10% larger than the page's typical dialogue size, down from 22%. On a reconstruction of chapter 10 page 7 (same boxes, oval balloons) the sizes outside the smallest balloon went from 19–35 px to 19–31 px.
 
+- Vietnamese dialogue falls back to Shantell Sans SemiBold instead of Patrick Hand when WildWords is not installed. Its heavier strokes stay readable on a phone screen; it is wider, so text in narrow balloons is a little smaller. The bundled file is subset to Latin and Vietnamese (207 KB). Patrick Hand stays in the font list, loaded from Google Fonts like Pangolin.
+
 ## [v0.7.1](https://github.com/lilyzono-world/lilyzono/tree/v0.7.1) — Faster on machines without a graphics card
 
 - On a machine where no GPU works with the engine, the cleanup settings offer a CPU speed-up pack (about 80 MB). It is used after the app restarts.

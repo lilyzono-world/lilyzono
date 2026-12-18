@@ -61,8 +61,8 @@ window.renderDone = (async()=>{
    const layer=psd.children.find(layer=>layer.name==='Thoại Lilyzono')?.children?.[0];
    const info=layer?.text;
    const family=info?.style.font.name;
-   if(family==='PatrickHand-Regular'){
-    if(![...document.fonts].some(face=>face.family.replace(/\x22/g,'')==='Patrick Hand'&&face.status==='loaded'))throw new Error('Patrick Hand did not load');
+   if(family==='ShantellSans-SemiBold'){
+    if(![...document.fonts].some(face=>face.family.replace(/\x22/g,'')==='Shantell Sans'&&face.status==='loaded'))throw new Error('Shantell Sans did not load');
     assertText(info.text,fixture.text.toLocaleUpperCase('vi'));
    }else if(family==='000WildWords2TB-Roman'){
     assertText(info.text,fixture.text);
@@ -96,7 +96,7 @@ function assertText(actual,expected){
 (async () => {
   const server = createServer((request, response) => {
     const name = request.url.split('?')[0];
-    const assets = { '/assets/koharu-page.wasm': 'application/wasm', '/assets/PatrickHand-Regular.ttf': 'font/ttf' };
+    const assets = { '/assets/koharu-page.wasm': 'application/wasm', '/assets/ShantellSans-SemiBold.ttf': 'font/ttf' };
     const body = name === '/bundle.js' ? bundle : assets[name] ? readFileSync(path.join(root, 'dist', 'site', name)) : html;
     response.setHeader('Content-Type', name === '/bundle.js' ? 'text/javascript' : assets[name] || 'text/html; charset=utf-8');
     response.end(body);

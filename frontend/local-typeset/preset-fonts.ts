@@ -10,9 +10,10 @@ const STORE = 'gai-bang';
 const MAX_FONT_BYTES = 8 * 1024 * 1024;
 export const MANGA_DIALOGUE_FONT = '000 WildWords2 TB';
 export const MANGA_DIALOGUE_LEADING = 1.28;
-export const VIETNAMESE_HANDWRITING_FONT = 'Patrick Hand';
+export const VIETNAMESE_HANDWRITING_FONT = 'Shantell Sans';
 export const BUILTIN_VI_FONTS = [
   VIETNAMESE_HANDWRITING_FONT,
+  'Patrick Hand',
   'Pangolin',
   'Be Vietnam Pro',
   'Lora',
@@ -25,7 +26,7 @@ let database: Promise<IDBDatabase> | undefined;
 let prepared: Promise<FontDefinition[]> | undefined;
 let extraFontsRequested = false;
 const EXTRA_FONTS_URL =
-  'https://fonts.googleapis.com/css2?family=Bangers&family=JetBrains+Mono:wght@500&family=Lora:ital,wght@0,400;0,700;1,400;1,700&family=Pangolin&display=swap';
+  'https://fonts.googleapis.com/css2?family=Bangers&family=JetBrains+Mono:wght@500&family=Lora:ital,wght@0,400;0,700;1,400;1,700&family=Pangolin&family=Patrick+Hand&display=swap';
 
 export function ensureExtraFontsLoaded(): void {
   if (extraFontsRequested || typeof document === 'undefined' || !document.head) return;
@@ -138,7 +139,7 @@ export function prepareVietnameseHandwriting(): Promise<string | null> {
     return Promise.resolve(null);
   }
   const family = VIETNAMESE_HANDWRITING_FONT;
-  vietnameseHandwriting ??= new FontFace(family, 'url(/assets/PatrickHand-Regular.ttf)')
+  vietnameseHandwriting ??= new FontFace(family, 'url(/assets/ShantellSans-SemiBold.ttf)')
     .load()
     .then(face => {
       document.fonts.add(face);

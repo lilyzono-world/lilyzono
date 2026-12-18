@@ -20,6 +20,6 @@ Models are downloaded at run time from pinned revisions and are never stored in 
 
 ## Fonts and assets
 
-The website bundles Comic Neue ([OFL](site/licenses/comic-neue.txt)) and Patrick Hand ([OFL](site/assets/PatrickHand-OFL.txt)). Other font names identify local typefaces only; no proprietary fonts are distributed and users are responsible for their own font licenses. Test and sample pages are original, code-drawn illustrations.
+The website bundles Comic Neue ([OFL](site/licenses/comic-neue.txt)) and Shantell Sans SemiBold, subset to Latin and Vietnamese ([OFL](site/licenses/shantell-sans.txt)). Other font names identify local typefaces only; no proprietary fonts are distributed and users are responsible for their own font licenses. Test and sample pages are original, code-drawn illustrations.
 
 The Lilyzono name and icon are the project's brand assets, not a grant of trademark rights. NVIDIA is a trademark of NVIDIA Corporation; this independent project is not sponsored, approved or maintained by NVIDIA.

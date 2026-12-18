@@ -106,7 +106,7 @@ test('manual, edited, styled and English dialogue keep their casing and override
 test('a missing preset uses a fallback; imported font bytes stay local and retain automatic balancing', async () => {
   const { api, faces, fills } = browser({ installed: false });
   await api.typeset(original, [dialogue]);
-  assert.match(fills.at(-1).font, /"Patrick Hand", Arial, sans-serif/);
+  assert.match(fills.at(-1).font, /"Shantell Sans", Arial, sans-serif/);
   const face = await api.loadLetteringFont(new Blob(['sample']));
   assert.ok(faces.has(face));
   assert.equal(face.source.byteLength, 6);

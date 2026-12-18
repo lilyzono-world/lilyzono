@@ -252,10 +252,11 @@ test('custom font upload registers any TTF/WOFF2, lists built-in Vietnamese font
 
   const available = Array.from(app.listAvailableFonts(), x => [x.family, x.category]);
   assert.deepEqual(available[0], ['My Comic Font', 'custom']);
+  assert.ok(available.some(([f, c]) => f === 'Shantell Sans' && c === 'builtin'));
   assert.ok(available.some(([f, c]) => f === 'Patrick Hand' && c === 'builtin'));
   assert.equal(app.vietnameseFallbackFont('sfx'), 'Bangers');
   assert.equal(app.vietnameseFallbackFont('square'), 'Be Vietnam Pro');
-  assert.equal(app.vietnameseFallbackFont('normal'), 'Patrick Hand');
+  assert.equal(app.vietnameseFallbackFont('normal'), 'Shantell Sans');
 
   await app.removeCustomFont('My Comic Font');
   assert.equal(addedFaces.has('My Comic Font'), false);
