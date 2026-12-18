@@ -6,6 +6,7 @@ import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../local-ty
 import { createTypesetSession, download } from '../local-typeset/session.js';
 import { createRawChapterArchive } from './archive.js';
 import { createLiveTabCache, liveTabFrameForStudio, type LiveTabCachedFrame } from './live-tab-cache.js';
+import { loadedReaderCore, readerCore } from './reader-wasm.js';
 import { cancelJapaneseWorker, readJapaneseLayout, WorkerCancelledError } from '../translation/japanese-page.js';
 import { maybeById } from '../types/dom.js';
 import {
@@ -204,7 +205,15 @@ export function setupLiveTabTranslator(deps: LiveTabTranslatorDeps): LiveTabTran
   }
 
   let savedCropRegion: LiveTabCropRegion | null = null;
-  try { savedCropRegion = readSavedLiveCrop(window.localStorage); } catch {}
+  if (loadedReaderCore()) {
+    try { savedCropRegion = readSavedLiveCrop(window.localStorage); } catch {}
+  } else {
+    void readerCore().then(() => {
+      if (!savedCropRegion) {
+        try { savedCropRegion = readSavedLiveCrop(window.localStorage); } catch {}
+      }
+    }).catch(() => {});
+  }
 
   let activeStream: MediaStream | null = null;
   let videoEl: HTMLVideoElement | null = null;
@@ -1058,6 +1067,11 @@ export function setupLiveTabTranslator(deps: LiveTabTranslatorDeps): LiveTabTran
       if (requestId === shareRequestSeq && livePanel) livePanel.hidden = true;
       return;
     }
+    if (requestId !== shareRequestSeq) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    await readerCore();
     if (requestId !== shareRequestSeq) {
       stream.getTracks().forEach(track => track.stop());
       return;

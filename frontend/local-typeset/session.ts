@@ -2,6 +2,7 @@ import { trackFeatureUse, trackUsage } from '../analytics.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { encodeLiveTabImage, filterLiveTabRegions } from '../raw/live-tab-helpers.js';
+import { readerCore } from '../raw/reader-wasm.js';
 import { createRawChapterArchive } from '../raw/archive.js';
 import {
   cleanJapanesePage,
@@ -2106,6 +2107,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       });
       if (cleanupStrategy !== 'safe' && (!provider || ['translate_google', 'translate_bergamot'].includes(translationFeature)) && !apiKeyConfig && !page.recognized && !prefetchedRegions) {
         const detected = await detectLayout(image, readingOrder !== 'ltr', false, progress, undefined, sfxMode, effectiveSourceLang, { cpuOnly: cleanupStrategy === 'medium' });
+        if (liveTab) await readerCore();
         const layout = liveTab ? filterLiveTabRegions(detected, sfxMode) : detected;
         signal?.throwIfAborted();
         if (gen !== sessionGeneration) return;

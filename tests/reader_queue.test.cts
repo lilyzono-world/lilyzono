@@ -1,9 +1,13 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const code = bundleFrontend(`
+  export { setReaderCore } from './raw/reader-wasm.js';
   export * from './raw/reader-queue.js';
   export * from './raw/reader-queue-state.js';
   export * from './raw/reader-queue-cost.js';
@@ -33,6 +37,7 @@ function fixture() {
   const i18n = { getUiLanguage: () => language, onUiLanguageChange: fn => { languageChanged = fn; } };
   const window = { confirm: msg => { prompts.push(msg); return true; } };
   const ctx = {
+    TextEncoder, TextDecoder,
     window, navigator: {}, localStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
     require(key) {
       if (key === './history.js') return history;
@@ -43,6 +48,7 @@ function fixture() {
   };
   runInNewContext(code, ctx);
   const lib = ctx.frontend;
+  lib.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const opts = {
     currentId: () => rows[0].id, busy: () => false, settings: () => settings,
     run: async id => { calls.push(id); }, pause() {},

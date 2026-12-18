@@ -65,7 +65,7 @@ import {
 import { getTitleMonogram } from './library-presentation.js';
 import { setupChapterScan } from './chapter-scan.js';
 import { renderQrSvg } from './qr-encode.js';
-import { readerCore } from './reader-wasm.js';
+import { loadedReaderCore, readerCore } from './reader-wasm.js';
 import { createChapterReader } from './reader.js';
 import { readerText, sourceFingerprint, type ReaderScope } from './smart-reader.js';
 
@@ -1428,6 +1428,7 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
     if (!file) return;
     try {
       const rawText = typeof file.text === 'function' ? await file.text() : await new Response(file).text();
+      await readerCore();
       const parsed = parseBackupPayload(rawText);
       const result = await importBackupPayload(parsed);
       await refreshHistory();
@@ -1503,28 +1504,37 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
       setSyncDialogStatus(error instanceof Error ? error.message : String(error), true);
     });
   });
-  syncQrBtn?.addEventListener('click', async () => {
+  syncQrBtn?.addEventListener('click', () => {
     if (!syncQrWrap) return;
     if (!syncQrWrap.hidden) {
       syncQrWrap.hidden = true;
       return;
     }
-    if (!syncTextarea?.value.trim()) {
-      await generateAndCopySyncCode(false).catch(() => {});
-    }
-    await readerCore();
-    const code = syncTextarea?.value.trim() ?? '';
-    const svg = renderQrSvg(code);
-    if (!svg) {
-      setSyncDialogStatus(
-        t('dyn.sync.qrTooLarge', 'Mã quá dài để nén vào 1 QR Code — hãy dùng Sao chép mã hoặc Sao lưu .json.'),
-        true,
-      );
+    const showQr = (): void => {
+      const code = syncTextarea?.value.trim() ?? '';
+      const svg = renderQrSvg(code);
+      if (!svg) {
+        setSyncDialogStatus(
+          t('dyn.sync.qrTooLarge', 'Mã quá dài để nén vào 1 QR Code — hãy dùng Sao chép mã hoặc Sao lưu .json.'),
+          true,
+        );
+        return;
+      }
+      syncQrWrap.replaceChildren?.(svg);
+      syncQrWrap.hidden = false;
+      trackFeatureUse('sync_code_qr');
+    };
+    if (syncTextarea?.value.trim() && loadedReaderCore()) {
+      showQr();
       return;
     }
-    syncQrWrap.replaceChildren?.(svg);
-    syncQrWrap.hidden = false;
-    trackFeatureUse('sync_code_qr');
+    void (async () => {
+      if (!syncTextarea?.value.trim()) {
+        await generateAndCopySyncCode(false).catch(() => {});
+      }
+      if (!loadedReaderCore()) await readerCore();
+      showQr();
+    })();
   });
   syncGenerateBtn?.addEventListener('click', () => {
     void generateAndCopySyncCode(true).catch(error => {

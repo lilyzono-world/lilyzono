@@ -249,7 +249,7 @@ test('toolbar, chapter identity, series override, split mode and history work ac
     altWheelZoom: noop, attachTouchZoom: noop, nextPageSide: () => 'right', t: noop, tf: noop, readerText: (vi, en) => en,
     trackVisibleAppScreen: noop, setStatus: noop, trackFeatureUse: noop, trackEvent: noop, createFeatureRun: () => noop,
     nextReaderPage: (scope, current, ahead, total, done) => done.has(0) ? undefined : 0,
-    thinkingProgress: () => noop, LIGHT_CLEANUP: {}, cleanupLayoutDetector: noop, processingMode: value => value, defaultCleanupStrategy: () => 'medium', localTranslationFeature: noop, pageCrop: noop,
+    thinkingProgress: () => noop, LIGHT_CLEANUP: {}, cleanupLayoutDetector: noop, processingMode: value => value, defaultCleanupStrategy: () => 'medium', localTranslationFeature: noop, pageCrop: noop, loadedReaderCore: () => true, readerCore: async () => ({}),
   };
   const module = { exports: {} };
   const source = readFileSync(join(__dirname, '../frontend/raw/reader.ts'), 'utf8');

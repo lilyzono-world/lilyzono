@@ -36,6 +36,7 @@ import {
   updateFollowedChapter,
 } from './official-library.js';
 import { resolveLocalTitleSuggestions, type TitleSuggestion } from './official-search-intel.js';
+import { loadedReaderCore, readerCore } from './reader-wasm.js';
 import { isPlainSeriesClick, seriesHash, seriesText, setupSeriesPage } from './series-page.js';
 
 export interface OfficialDirectoryUiDeps {
@@ -62,6 +63,7 @@ type SearchFilters = Pick<OfficialSearchOptions, 'countryOfOrigin' | 'genre' | '
 export function setupOfficialDirectoryUi(
   deps: OfficialDirectoryUiDeps,
 ): OfficialDirectoryUiHandle {
+  void readerCore().catch(() => {});
   const officialForm = maybeById<HTMLFormElement>('official-search-form');
   const officialAdvanced = maybeById<HTMLDetailsElement>('official-advanced');
   const officialInput = maybeById<HTMLInputElement>('official-search-input');
@@ -1128,7 +1130,9 @@ export function setupOfficialDirectoryUi(
       return;
     }
     const scope = category;
-    const instant = !scope || scope === 'Manga' ? resolveLocalTitleSuggestions(val, 4).suggestions : [];
+    const instant = (!scope || scope === 'Manga') && loadedReaderCore()
+      ? resolveLocalTitleSuggestions(val, 4).suggestions
+      : [];
     if (instant.length) renderAutocomplete(instant);
 
     suggestTimer = setTimeout(() => {

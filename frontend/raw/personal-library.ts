@@ -8,6 +8,7 @@ import {
   chapterNumber, cleanLabel, collectPersonal, LABEL_LENGTH, loadLabels, natural, nextNumber, PERSONAL_KEY,
   searchKey, seriesKey, validId, type PersonalChapter, type PersonalGroup, type PersonalLabel,
 } from './personal-collection.js';
+import { loadedReaderCore, readerCore } from './reader-wasm.js';
 
 const ui = (en: string, vi: string): string => getUiLanguage() === 'en' ? en : vi;
 const statusText = (value: ReadingStatus): string => ({
@@ -518,13 +519,20 @@ function createLibrary(panel: HTMLElement) {
 export function setupPersonalLibrary(): void {
   if (installed || typeof document === 'undefined' || !document.getElementById || !document.createElement) return;
   installed = true;
-  labels = loadLabels();
+  let labelsLoaded = Boolean(loadedReaderCore());
+  if (labelsLoaded) labels = loadLabels();
   const panel = maybeById('home-panel-library');
   if (panel?.append) view = createLibrary(panel);
   review = addReviewFields();
   let revision = 0;
   async function refresh(supplied?: ChapterHistoryRecord[]): Promise<void> {
     const current = ++revision;
+    if (!loadedReaderCore()) await readerCore();
+    if (current !== revision) return;
+    if (!labelsLoaded) {
+      labelsLoaded = true;
+      labels = loadLabels();
+    }
     const next = supplied ?? await history.readingHistory().catch(() => undefined);
     if (current !== revision || !next) return;
     // Navigation should not wait for image storage or publication of any artwork.
@@ -544,12 +552,21 @@ export function setupPersonalLibrary(): void {
   history.onChapterCacheChange?.(change => { if (change.kind === 'cached') void refresh(); });
   globalThis.window?.addEventListener?.('storage', event => {
     if (event.key !== PERSONAL_KEY && event.key !== null) return;
+    if (!loadedReaderCore()) return;
+    labelsLoaded = true;
     labels = loadLabels();
     storageError = false;
     rebuild();
   });
   globalThis.window?.addEventListener?.('pageshow', event => { if (event.persisted) void refresh(); });
   onUiLanguageChange(renderLibrary);
-  rebuild();
+  if (loadedReaderCore()) rebuild();
+  else void readerCore().then(() => {
+    if (!labelsLoaded) {
+      labelsLoaded = true;
+      labels = loadLabels();
+    }
+    rebuild();
+  }).catch(() => {});
   void refresh();
 }

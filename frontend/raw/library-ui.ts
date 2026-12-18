@@ -13,6 +13,7 @@ import {
   collectLibrarySeries, inLibraryShelf, LIBRARY_SHELVES, matchesLibrarySearch, readLibraryCache,
   type LibraryCacheIndex, type LibrarySeries, type LibraryShelf, type LocalLibrarySeries, type OfficialLibrarySeries,
 } from './library-collection.js';
+import { loadedReaderCore, readerCore } from './reader-wasm.js';
 import {
   HISTORY_UPDATED_EVENT, isReadingStatus, LIBRARY_CHANGED_EVENT, loadLocalShelves, LOCAL_SHELVES_KEY,
   notifyLibraryChanged, READING_STATUSES, updateLocalShelf, type LibraryChange, type LocalShelfEntry,
@@ -260,7 +261,7 @@ export function setupFollowedLibraryUi(deps: FollowedLibraryUiDeps): FollowedLib
       homeLibraryBadge.textContent = String(latestCount);
       homeLibraryBadge.hidden = latestCount === 0;
     }
-    if (!libraryGrid) return;
+    if (!libraryGrid || !loadedReaderCore()) return;
     const all = collectLibrarySeries(rows, follows, loadLocalShelves(), cache);
     renderSummary(all, follows.length);
     // The inputs already show their new values. Don't detach them in a `change` handler;
@@ -308,6 +309,7 @@ export function setupFollowedLibraryUi(deps: FollowedLibraryUiDeps): FollowedLib
   async function refreshHistory(provided?: ReadonlyArray<history.ChapterHistoryRecord>): Promise<void> {
     if (!libraryGrid && !insightsMetrics) return;
     const revision = ++historyRevision;
+    await readerCore().catch(() => undefined);
     // Home's event deliberately excludes cache signatures; only IndexedDB can verify the stored variant.
     const nextRows = await history.readingHistory().catch(() => provided ?? []);
     if (revision !== historyRevision) return;
@@ -599,7 +601,8 @@ export function setupFollowedLibraryUi(deps: FollowedLibraryUiDeps): FollowedLib
   });
   setupReadingActivity(updateReadingMetrics);
   onUiLanguageChange(render);
-  render();
+  if (loadedReaderCore()) render();
+  else void readerCore().then(() => render()).catch(() => {});
   void refreshHistory();
   void refreshStorage();
 

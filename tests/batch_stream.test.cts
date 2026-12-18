@@ -8,11 +8,13 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const bundle = bundleFrontend(`
   export * from './editor/batch-export.js';
   export { setEditorCore } from './local-typeset/wasm.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
   export { createRawChapterArchive, readChapterArchive } from './raw/archive.js';
   export { saveOriginalCbz } from './raw/reader-files.js';
   export { downloadReaderPages } from './raw/smart-reader-export.js';
 `);
 const wasm = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const nop = () => {};
 function fixture(BlobClass = Blob) {
   const file = {
@@ -40,6 +42,7 @@ function fixture(BlobClass = Blob) {
     createImageBitmap: async () => ({ width: 2, height: 3, close: nop }),
   });
   app.setEditorCore(new WebAssembly.Instance(wasm, { canvas: { measure: () => 0 } }).exports);
+  app.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const controller = new AbortController();
   const save = (rows, format, progress = nop) => app.saveStudioBatchExport(rows, format, progress, controller.signal);
   return { app, file, picks, save, controller, window };

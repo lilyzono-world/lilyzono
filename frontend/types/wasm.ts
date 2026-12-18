@@ -413,3 +413,6 @@ export const wasmF64 = (core: WasmMemoryHost, ptr: number, len: number): Float64
 
 export const wasmU32 = (core: WasmMemoryHost, ptr: number, len: number): Uint32Array<ArrayBuffer> =>
   new Uint32Array(wasmMemory(core), ptr, len);
+
+export const wasmI32 = (core: WasmMemoryHost, ptr: number, len: number): Int32Array<ArrayBuffer> =>
+  new Int32Array(wasmMemory(core), ptr, len);

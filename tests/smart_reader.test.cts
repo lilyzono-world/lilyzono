@@ -5,6 +5,7 @@ const { join } = require('node:path');
 const { before, test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { build } = require('esbuild');
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 // Keep OCR, IndexedDB and unrelated discovery UI offline; exercise the real Reader,
 // local file catalog, Google provider, guide composition, and page fingerprinting.
@@ -88,6 +89,7 @@ before(async () => {
       export { originalFiles, cbzName, saveOriginalCbz } from './raw/reader-files.js';
       export { createChapterReader } from './raw/reader.js';
       export { pageCrop } from './raw/reader-fit.js';
+      export { setReaderCore } from './raw/reader-wasm.js';
       export { getActiveSeries } from './translation/series-memory.js';
       export { saveSeriesMemory, emptySeriesMemory } from './translation/memory-store.js';
       export { inferReaderLayout, sourceFingerprint, verifiedReaderVariant } from './raw/smart-reader.js';
@@ -193,6 +195,7 @@ function harness(stores = { history: new Map(), pages: new Map(), sources: new M
   get('raw-local-model').value = 'index-translate-9b';
   get('raw-target').value = 'vi';
   runInNewContext(code, context);
+  context.frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { app: context.frontend, context, doc, get, stores, fetches, storage,
     resetTimers(delay) { for (const [id, timer] of timers) if (timer.delay === delay) { timers.delete(id); timer.fn(); } },
     indices: () => context.processed.map(job => job.index),

@@ -1,5 +1,6 @@
-import { chapterId, readChapterHistory, type ChapterHistoryRecord } from './history.js';
-import { RAW_MAX_PAGES } from './images.js';
+import { readChapterHistory, type ChapterHistoryRecord } from './history.js';
+import { ReaderJsonOp } from '../types/wasm-reader.js';
+import { loadedReaderCore, readerCore, readerJson, requireReaderCore } from './reader-wasm.js';
 import { approveTranslation, QUEUE_LIMIT, type Pricing, type QueueSettings } from './reader-queue-cost.js';
 
 export const QUEUE_KEY = 'lilyzono.reader.queue.v1';
@@ -18,29 +19,15 @@ export interface QueueJob {
   state: 'waiting' | 'running' | 'paused' | 'failed' | 'complete';
 }
 
-const validId = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 2048;
-const validTotal = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= RAW_MAX_PAGES;
 export function queueable(row?: ChapterHistoryRecord): row is ChapterHistoryRecord & { total: number } {
-  return !!row && validId(row.id) && validTotal(row.total) && typeof row.title === 'string' &&
-    typeof row.manga === 'string' && typeof row.chapter === 'string' && row.id === chapterId(row.manga, row.chapter);
+  if (!row) return false;
+  return readerJson(requireReaderCore(), ReaderJsonOp.QUEUE_IS_QUEUEABLE, row);
 }
 
 /** Never restore consent or a running task. Keep only a reference and bounded counters. */
 export function restoreQueue(raw: string | null): QueueJob[] {
-  if (!raw || raw.length > 160_000) return [];
-  try {
-    const rows: unknown = JSON.parse(raw);
-    if (!Array.isArray(rows)) return [];
-    const result: QueueJob[] = [];
-    for (const row of rows.slice(0, QUEUE_LIMIT)) {
-      if (!validId(row?.id) || !validTotal(row.total) || result.some(job => job.id === row.id)) continue;
-      const state = row.state === 'running' ? 'paused' : row.state;
-      if (!['waiting', 'paused', 'failed', 'complete'].includes(state)) continue;
-      const done = state === 'complete' ? row.total : Number.isInteger(row.done) ? Math.min(row.total, Math.max(0, row.done)) : 0;
-      result.push({ id: row.id, total: row.total, done, state });
-    }
-    return result;
-  } catch { return []; }
+  if (!raw) return [];
+  return readerJson(requireReaderCore(), ReaderJsonOp.QUEUE_RESTORE, raw) as QueueJob[];
 }
 
 type Message = [vi: string, en: string];
@@ -60,7 +47,16 @@ export class ReaderQueue {
 
   constructor(private opts: ReaderQueueOptions, private render: () => void) {
     this.snapshot = this.read();
-    this.jobs = restoreQueue(this.snapshot);
+    if (loadedReaderCore()) {
+      this.jobs = restoreQueue(this.snapshot);
+    } else if (this.snapshot) {
+      void readerCore().then(() => {
+        if (!this.jobs.length && this.snapshot === this.read()) {
+          this.jobs = restoreQueue(this.snapshot);
+          this.render();
+        }
+      }).catch(() => {});
+    }
   }
 
   private read(): string | null {
@@ -73,7 +69,7 @@ export class ReaderQueue {
 
   // Do not overwrite a newer queue, even if its storage event is still pending.
   sync(): boolean {
-    if (this.temporary) return true;
+    if (this.temporary || !loadedReaderCore()) return true;
     const raw = this.read();
     if (this.temporary || raw === this.snapshot) return true;
     this.snapshot = raw;

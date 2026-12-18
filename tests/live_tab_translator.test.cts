@@ -1,9 +1,13 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const bundleCode = bundleFrontend(`
+  export { setReaderCore } from './raw/reader-wasm.js';
   export {
     bindLiveTabKeys,
     createLivePageChangeTracker,
@@ -34,7 +38,7 @@ const bundleCode = bundleFrontend(`
 `);
 
 function createEnv(overrides = {}) {
-  return runInNewContext(`${bundleCode}\nfrontend;`, {
+  const mod = runInNewContext(`${bundleCode}\nfrontend;`, {
     URL,
     TextEncoder,
     TextDecoder,
@@ -62,6 +66,8 @@ function createEnv(overrides = {}) {
     },
     ...overrides,
   });
+  mod.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+  return mod;
 }
 
 test('computeLumaGridFromRgba & computeFrameDiffScore quantify frame motion accurately', () => {

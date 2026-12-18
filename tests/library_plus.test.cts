@@ -1,9 +1,13 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const bundle = bundleFrontend(`
+  export { setReaderCore } from './raw/reader-wasm.js';
   export { getUiLanguage, setUiLanguage } from './i18n.js';
   export { setupFollowedLibraryUi } from './raw/library-ui.js';
   export { buildBackupPayload, decodeSyncCode, encodeSyncCode, importBackupPayload, parseBackupPayload } from './raw/backup.js';
@@ -108,6 +112,7 @@ function load({ dom = fakeDom(), indexedDB, storage = new Map(), overrides = {} 
     fetch() { assert.fail('The personal library must not fetch on setup or filtering.'); },
   });
   vm.runInContext(bundle, context);
+  context.frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { app: context.frontend, storage, dom, CustomEvent };
 }
 
