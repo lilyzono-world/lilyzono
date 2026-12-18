@@ -15,6 +15,19 @@ export function setupAppShell(): void {
   if (!isDesktopShell()) return;
   setupScopeSwitch();
   labelToolShortcuts();
+  mirrorDocumentTitle();
+}
+
+/** The app window shows the open chapter and page, e.g. "Chuyến tàu cuối / Trang 03". */
+function mirrorDocumentTitle(): void {
+  const source = maybeById('desk-document-title');
+  if (!source) return;
+  const sync = (): void => {
+    const name = source.textContent?.trim() ?? '';
+    document.title = name ? `${name} · Lilyzono` : 'Lilyzono';
+  };
+  sync();
+  new MutationObserver(sync).observe(source, { childList: true, characterData: true, subtree: true });
 }
 
 /** Replaces the "Tất cả" toggle with an explicit "Trang này | Tất cả trang" choice. */
