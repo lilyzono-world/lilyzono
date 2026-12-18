@@ -129,7 +129,7 @@ pub(crate) fn fill(
             return false;
         }
         if max_error > 4.0 || total > ring.len() as f64 * 4.5 {
-            crate::telea::inpaint(width, height, rgba, mask, 5);
+            lilyzono_pipeline::cleanup::telea::inpaint_opencv(width, height, rgba, mask, 5);
             return true;
         }
         plane
@@ -296,7 +296,13 @@ pub(crate) fn separate_flat_ink(
                     }
                 }
             }
-            crate::telea::inpaint(bw, bh, &mut local_rgba, &local_mask, 5);
+            lilyzono_pipeline::cleanup::telea::inpaint_opencv(
+                bw,
+                bh,
+                &mut local_rgba,
+                &local_mask,
+                5,
+            );
             for &at in &component {
                 let lx = (at % width) - bx0;
                 let ly = (at / width) - by0;

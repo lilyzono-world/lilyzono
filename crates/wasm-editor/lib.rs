@@ -256,6 +256,5 @@ mod paper;
 mod printed_ink;
 mod scene_ink;
 mod screentone;
-mod telea;
 mod tone;
 mod translation;
