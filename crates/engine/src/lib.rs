@@ -25,6 +25,7 @@ pub mod files;
 // Shared with Studio's WASM core so both paths feed the model identical input.
 #[path = "../../wasm-editor/highres_input.rs"]
 mod highres_input;
+pub mod lama_dml;
 mod lama_shape;
 
 use ort::{
@@ -35,6 +36,7 @@ use ort::{
 };
 use serde_json::{Value, json};
 use std::{
+    borrow::Cow,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
     thread,
@@ -48,6 +50,8 @@ const HIGHRES_LABELS: usize = 1500;
 const HIGHRES_BOXES: usize = 1200;
 /// Largest LaMa window Studio sends, with room to spare.
 const LAMA_MAX_SIDE: usize = 2048;
+/// Four per Fourier unit in the pinned LaMa Manga graph.
+const LAMA_DFT_MATMULS: usize = 144;
 /// Pages Studio may open the engine from.
 pub const ALLOWED_ORIGINS: [&str; 1] = ["https://lilyzono.pages.dev"];
 
@@ -307,24 +311,37 @@ impl Engine {
             {
                 return Model::new(session, "cuda");
             }
-            // DirectML runs HighRes only with graph fusion off (it reports
-            // E_OUTOFMEMORY otherwise). LaMa's 5-D MatMuls fail on DirectML,
-            // so without CUDA Studio keeps LaMa on WebGPU.
-            if matches!(kind, Kind::HighRes) {
-                let dml = base()?
+            // DirectML needs two changes measured on an RTX 4060: HighRes runs
+            // only with graph fusion off (E_OUTOFMEMORY otherwise, 4.1 s), and
+            // LaMa only after its 5-D DFT MatMuls are rewritten (88 ms).
+            let dml_bytes = match kind {
+                Kind::HighRes => Some(Cow::Borrowed(&bytes[..])),
+                Kind::Lama => lama_dml::rewrite_dft_matmuls(&bytes)
+                    .ok()
+                    .filter(|(_, count)| *count == LAMA_DFT_MATMULS)
+                    .map(|(rewritten, _)| Cow::Owned(rewritten)),
+            };
+            if let Some(dml_bytes) = dml_bytes {
+                let mut builder = base()?
                     .with_memory_pattern(false)
-                    .map_err(|e| e.to_string())?
-                    .with_config_entry("ep.dml.disable_graph_fusion", "1")
-                    .map_err(|e| e.to_string())?
-                    .with_execution_providers([ep::DirectML::default()
-                        .with_performance_preference(
-                            ep::directml::PerformancePreference::HighPerformance,
-                        )
-                        .with_device_filter(ep::directml::DeviceFilter::Gpu)
-                        .build()
-                        .error_on_failure()]);
+                    .map_err(|e| e.to_string())?;
+                builder = match kind {
+                    Kind::HighRes => builder
+                        .with_config_entry("ep.dml.disable_graph_fusion", "1")
+                        .map_err(|e| e.to_string())?,
+                    Kind::Lama => builder
+                        .with_dimension_override("batch", 1)
+                        .map_err(|e| e.to_string())?,
+                };
+                let dml = builder.with_execution_providers([ep::DirectML::default()
+                    .with_performance_preference(
+                        ep::directml::PerformancePreference::HighPerformance,
+                    )
+                    .with_device_filter(ep::directml::DeviceFilter::Gpu)
+                    .build()
+                    .error_on_failure()]);
                 if let Ok(mut builder) = dml
-                    && let Ok(session) = builder.commit_from_memory(&bytes)
+                    && let Ok(session) = builder.commit_from_memory(&dml_bytes)
                 {
                     return Model::new(session, "directml");
                 }
