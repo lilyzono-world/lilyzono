@@ -53,6 +53,7 @@ import {
   type StructuredApiExtraction,
   type StructuredMemoryUpdate,
 } from './pronoun-memory.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { beginSeriesTranslation } from './memory-store.js';
 
 export {
@@ -836,6 +837,7 @@ export async function translateWithApiKey(
   const source = numbered(entries);
   const keys = Object.keys(source);
   if (!keys.length) return { entries: entries.map(entry => ({ ...entry, translation: '' })) };
+  await editorCore();
 
   const context = beginSeriesTranslation(options.instructions ?? '', options.language, options.series);
   const guide = context.guide.trim();
@@ -1285,6 +1287,7 @@ export async function translatePageWithVisionApi(options: {
   if (config.sendImage === false) {
     throw new VisionUnsupportedError('Vision API cần ảnh, nhưng tùy chọn gửi ảnh đã tắt.');
   }
+  await editorCore();
   const context = beginSeriesTranslation(options.instructions ?? '', options.language, options.series);
   const hasRegions = options.detectedRegions.length > 0;
   const encoded = options.visionImage

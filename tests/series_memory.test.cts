@@ -3,8 +3,10 @@ const { webcrypto } = require('node:crypto');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const bundle = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { setupSeriesMemory, seriesGuide, setActiveSeries, getActiveSeries, translateWithSeriesAi } from './translation/series-memory.js';
   export { beginSeriesTranslation, emptySeriesMemory, getSeriesMemory, saveSeriesMemory, resetSeriesMemory, listSeriesNames } from './translation/memory-store.js';
   export { translateWithApiKey, translatePageWithVisionApi, createChapterMemory } from './translation/api-key.js';
@@ -23,8 +25,8 @@ function storage() {
 }
 
 function load(overrides = {}) {
-  return runInNewContext(`${bundle}\nfrontend;`, {
-    Blob, Buffer, Response, URL, TextEncoder, AbortSignal, AbortController, setTimeout, clearTimeout,
+  const mod = runInNewContext(`${bundle}\nfrontend;`, {
+    Blob, Buffer, Response, URL, TextEncoder, TextDecoder, AbortSignal, AbortController, setTimeout, clearTimeout,
     fetch: () => { assert.fail('Unexpected network request'); },
     localStorage: storage(),
     require(name) {
@@ -33,6 +35,8 @@ function load(overrides = {}) {
     },
     ...overrides,
   });
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+  return mod;
 }
 
 function save(app, series, language, values = {}, persistent = false) {

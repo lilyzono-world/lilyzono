@@ -2,8 +2,10 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const bundle = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export {
     analyzeChapterPronounsWithApiKey,
     translatePageWithVisionApi,
@@ -80,6 +82,7 @@ function loadMod(overrides = {}) {
     },
   };
   const mod = runInNewContext(`${bundle}\nfrontend;`, context);
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   return { mod, getBitmapClosed: () => bitmapClosed, drawnLabels };
 }
 
