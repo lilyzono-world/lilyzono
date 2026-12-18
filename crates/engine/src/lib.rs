@@ -180,6 +180,23 @@ fn param<'q>(query: &'q str, key: &str) -> Option<&'q str> {
         .map(|(_, v)| v)
 }
 
+/// cuDNN loads its sub-libraries (cudnn_graph64_9.dll and others) by bare
+/// name, which Windows does not look for next to cudnn64_9.dll. Adding the
+/// runtime's folder to the DLL search path covers those loads too;
+/// AddDllDirectory would not, since cuDNN passes no search flags.
+#[cfg(windows)]
+fn search_beside(runtime: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    if let Some(dir) = runtime.parent() {
+        let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: a NUL-terminated UTF-16 path that outlives the call.
+        unsafe { windows_sys::Win32::System::LibraryLoader::SetDllDirectoryW(wide.as_ptr()) };
+    }
+}
+
+#[cfg(not(windows))]
+fn search_beside(_: &Path) {}
+
 /// ONNX Runtime's default uses every core. On an i7-13650HX (6 P-cores,
 /// 8 E-cores, 20 threads) 8 threads ran LaMa in 2.3 s against 4.9 s and
 /// HighRes in 29.5 s against 34.5 s; the slow E-cores hold back each step.
@@ -361,6 +378,7 @@ impl Engine {
                 self.runtime.display()
             ));
         }
+        search_beside(&self.runtime);
         let created = ort::init_from(&self.runtime)
             .map_err(|e| e.to_string())?
             .with_name("lilyzono")
