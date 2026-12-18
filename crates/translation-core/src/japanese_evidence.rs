@@ -1,4 +1,4 @@
-use crate::unicode::{
+use lilyzono_unicode::{
     is_decimal_digit, is_han, is_hiragana, is_katakana, is_punct, is_symbol, js_is_whitespace, nfkc,
 };
 use serde::{Deserialize, Serialize};

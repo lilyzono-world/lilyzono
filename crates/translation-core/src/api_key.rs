@@ -7,9 +7,9 @@ use crate::{
         ChapterPronounMemory, NormalizedBoxInput, SpeakerPair, StructuredMemoryUpdate,
         TurnLineInput, extract_structured_memory, format_chapter_memory_prompt,
     },
-    unicode::{
-        js_collapse_ws, js_is_whitespace, js_round, js_trim, js_utf16_len, nfc, utf16_slice,
-    },
+};
+use lilyzono_unicode::{
+    js_collapse_ws, js_is_whitespace, js_round, js_trim, js_utf16_len, nfc, utf16_slice,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

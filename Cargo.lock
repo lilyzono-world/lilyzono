@@ -1547,6 +1547,7 @@ version = "0.1.0"
 dependencies = [
  "hypher",
  "image",
+ "lilyzono-unicode",
  "regex",
  "serde",
  "serde_json",
@@ -1592,9 +1593,14 @@ dependencies = [
 name = "lilyzono-translation"
 version = "0.1.0"
 dependencies = [
+ "lilyzono-unicode",
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "lilyzono-unicode"
+version = "0.1.0"
 
 [[package]]
 name = "lilyzono-web"

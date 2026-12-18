@@ -1,4 +1,4 @@
-use crate::unicode::{js_is_whitespace, js_round, js_trim, js_utf16_len, utf16_slice};
+use lilyzono_unicode::{js_is_whitespace, js_round, js_trim, js_utf16_len, utf16_slice};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashMap;

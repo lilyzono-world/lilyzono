@@ -1,4 +1,4 @@
-use crate::unicode::{is_letter, is_upper_letter, js_trim};
+use lilyzono_unicode::{is_letter, is_upper_letter, js_trim};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
