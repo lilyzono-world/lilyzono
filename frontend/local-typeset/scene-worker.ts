@@ -9,6 +9,7 @@ import { pixelBox } from './geometry.js';
 import { whiteDialogueInkMask } from './paper-sample.js';
 import { isolatedSceneInk } from './automatic-mask.js';
 import { koharuLayout } from '../translation/koharu-layout.js';
+import { editorCore } from './wasm.js';
 
 export interface SceneStageInput {
   image: Blob;
@@ -42,6 +43,7 @@ async function cropRaster(canvas: OffscreenCanvas, left = 0, top = 0): Promise<B
 
 /** Detection writes masks only. It never destroys original pixels or runs inpainting. */
 export async function detectSceneBlocks(input: SceneStageInput, progress: ProgressCallback, wasmPaths: typeof env.wasm.wasmPaths): Promise<ImageBlock[]> {
+  await editorCore();
   const { image, entries, scene, ids } = input;
   const selected = writableEntries(scene, entries, ids);
   if (!selected.length) return [];

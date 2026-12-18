@@ -7,17 +7,24 @@
 //! so a page cleans up the same as before.
 
 pub mod alpha;
+pub mod automatic_mask;
 pub mod balloon;
 pub mod borders;
 pub mod enclosed_paper;
 pub mod glyph_groups;
 pub mod glyph_protection;
+pub mod line_continuation;
 pub mod ops;
 pub mod outlined;
 pub mod panel;
 pub mod paper;
+pub mod paper_sample;
 pub mod printed_ink;
+pub mod redraw_windows;
+pub mod review;
 pub mod scene_ink;
+pub mod scene_recovery;
+pub mod scene_regions;
 pub mod screentone;
 pub mod telea;
 pub mod tiles;

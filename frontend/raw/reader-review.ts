@@ -1,4 +1,5 @@
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import type { QualityReport } from '../local-typeset/quality-check.js';
 import { readJapaneseLayout } from '../translation/japanese-page.js';
 import type { PageState, SfxMode, TargetLanguage } from '../types/domain.js';
@@ -333,6 +334,7 @@ export function setupReaderReview(opts: ReaderReviewOptions): void {
     qualityNotice = undefined;
     renderQuality();
     try {
+      await editorCore();
       const pages = await opts.translated();
       if (review !== active) return;
       if (hidden() || opts.busy() || !samePage(active.page, opts.current())) return resetQuality(changed);

@@ -11,6 +11,7 @@ import { setupDeskMenus } from './editor/desk-menus.js';
 import { setupSharedTranslationSettings } from './editor/shared-settings.js';
 import { setupPresetFonts } from './local-typeset/preset-fonts.js';
 import { setupQualityTools } from './local-typeset/quality.js';
+import { editorCore } from './local-typeset/wasm.js';
 import { setupBubbleTranslation } from './raw/bubble-translate.js';
 import { setupRawDownload, type ReaderExtensions } from './raw/catalog.js';
 import { onNewScan, personalNeighbor, personalSeries, setupPersonalLibrary } from './raw/personal-library.js';
@@ -24,6 +25,7 @@ import { setupSeriesMemory } from './translation/series-memory.js';
 import { byId, maybeById } from './types/dom.js';
 
 function bootstrap(): void {
+  void editorCore().catch(() => {});
   setupUiLanguageToggle();
   setupAppMode();
   setupAppShell();

@@ -26,8 +26,10 @@ import {
   sceneRegionMask,
   zoomSceneEffect,
 } from './scene-regions.js';
+import { wasmU8 } from '../types/wasm.js';
+import { CleanupJsonOp } from '../types/wasm-cleanup.js';
 import { completeVerifiedEffect, completeWhiteEffectTail } from './scene-strokes.js';
-import { editorCore } from './wasm.js';
+import { editorCore, pageJson, requireEditorCore } from './wasm.js';
 import { whiteInkView } from './white-ink.js';
 
 export interface ExistingSceneEntry {
@@ -59,14 +61,10 @@ export function overlapsExistingText(
   existing: ReadonlyArray<ExistingSceneEntry>,
   rejected: Set<number>,
 ): boolean {
-  return existing.some(region => {
-    const covered = sceneCoverage(source, region.source);
-    const containsEffect =
-      region.kind === 'free_text' && covered >= 0.23 && sceneCoverage(region.source, source) >= 0.67;
-    // A loose crop can read an existing effect while its mask includes a
-    // second object. Let the tight crop handle that effect on its own.
-    if (containsEffect && sceneOverlap(region.source, source) < 0.42) return true;
-    return !rejected.has(region.index) && (covered >= 0.88 || containsEffect);
+  return pageJson(requireEditorCore(), CleanupJsonOp.OVERLAPS_EXISTING_TEXT, {
+    source,
+    existing,
+    rejected: [...rejected],
   });
 }
 
@@ -77,14 +75,12 @@ export function fragmentOfUnverifiedCaption(
   existing: ReadonlyArray<ExistingSceneEntry>,
   rejected: Set<number>,
 ): boolean {
-  return existing.some(
-    region =>
-      (!candidate.sfx || region.preserveCaption) &&
-      rejected.has(region.index) &&
-      region.kind === 'free_text' &&
-      sceneCoverage(candidate.source, region.source) >= 0.95 &&
-      sceneCoverage(region.source, candidate.source) < 0.60,
-  );
+  return pageJson(requireEditorCore(), CleanupJsonOp.FRAGMENT_OF_UNVERIFIED_CAPTION, {
+    source: candidate.source,
+    sfx: candidate.sfx,
+    existing,
+    rejected: [...rejected],
+  });
 }
 
 export function recoveredEntryIndex(
@@ -93,7 +89,12 @@ export function recoveredEntryIndex(
 ): number | undefined {
   // Recognizing a fragment does not resolve the rest of a longer caption.
   // Keep the original entry eligible for independent OCR and mask review.
-  return nearest && sceneCoverage(nearest.source, source) >= 0.95 ? nearest.index : undefined;
+  return (
+    pageJson(requireEditorCore(), CleanupJsonOp.RECOVERED_ENTRY_INDEX, {
+      source,
+      nearest: nearest ? { index: nearest.index, source: nearest.source } : null,
+    }) ?? undefined
+  );
 }
 
 function agreesWithGlyphs(
@@ -125,14 +126,11 @@ function agreesWithGlyphs(
     size,
   );
   const second = mask.getImageData(0, 0, size, size).data;
-  let own = 0, other = 0, shared = 0;
-  for (let i = 3; i < first.length; i += 4) {
-    const a = first[i] >= 128, b = second[i] >= 128;
-    if (a) own++;
-    if (b) other++;
-    if (a && b) shared++;
-  }
-  return shared >= 22 && shared >= 0.27 * Math.max(own, other);
+  const core = requireEditorCore();
+  const pixels = size * size;
+  wasmU8(core, core.cleanup_prepare_rgba(pixels), first.length).set(first);
+  wasmU8(core, core.cleanup_prepare_alt_rgba(pixels), second.length).set(second);
+  return Boolean(core.cleanup_masks_agree(pixels));
 }
 
 export function sceneVerifier(

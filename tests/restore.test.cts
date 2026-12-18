@@ -11,7 +11,7 @@ const api = runInNewContext(bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
   export { wideContextRedrawWindows } from './local-typeset/redraw-windows.js';
   export { normalizeMaskAlpha } from './core/mask.js';
-`, ['onnxruntime-web']) + '\nfrontend', { require: () => ({}) });
+`, ['onnxruntime-web']) + '\nfrontend', { require: () => ({}), TextEncoder, TextDecoder });
 const wasm = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
 api.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(wasm), { canvas: { measure: () => 0 } }).exports);
 
