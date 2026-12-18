@@ -243,6 +243,7 @@ mod balloon;
 mod cleanup_boundaries;
 mod cleanup_ops;
 mod cleanup_panel;
+mod cleanup_plan;
 mod cleanup_review;
 mod detection;
 mod enclosed_paper;

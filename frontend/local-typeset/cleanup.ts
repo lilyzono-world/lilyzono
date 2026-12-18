@@ -35,7 +35,6 @@ import {
   type GlyphMaskRegion,
   type GlyphSegmentation,
   glyphMaskRegion,
-  glyphRim,
   glyphsInBox,
   horizontalGlyphLines,
   isolatedSceneInk,
@@ -48,6 +47,39 @@ import {
 import { restoreBackgroundBands } from './background-bands.js';
 import { includeIsolatedTextMarks } from './caption-mask.js';
 import { cleanupBoundaries, maskForGroup } from './cleanup-boundaries.js';
+import {
+  fitsLiveBalloon,
+  flatPaperTolerance,
+  hasGuardedAlpha,
+  inkBoundsFits,
+  isolatedDialogueRegion,
+  koharuSourcePad,
+  lineworkRecoveryFits,
+  marginFillEdges,
+  matchRecoveredScene,
+  needsContextualWindow,
+  outlineRedrawFits,
+  paperFillMargin,
+  printedPadding,
+  redrawPanelCut,
+  remainingGlyphParams,
+  remainingPaperTolerance,
+  residualSeamOk,
+  screentoneSampleBox,
+  seamReviewCandidate,
+  seamReviewImproved,
+  seamReviewWindowFits,
+  seamSampleBox,
+  selectSeamReviews,
+  separateInkFits,
+  sortedUniqueSkipped,
+  teleaSampleBox,
+  unclippedExtraIndices,
+  whiteCompleteBox,
+  whiteReadingBox,
+  whiteSearchBox,
+  windowInferenceMargin,
+} from './cleanup-plan.js';
 import {
   computeAdaptiveMaskDilation,
   dilateAlphaBuffer,
@@ -94,7 +126,6 @@ import {
   wideContextRedrawWindows,
 } from './redraw-windows.js';
 import { captionInk, recoverSceneRegions, sceneVerifier } from './scene-recovery.js';
-import { sceneOverlap } from './scene-regions.js';
 import { completeSceneStrokes } from './scene-strokes.js';
 import { whiteInkView, whiteLetterMask } from './white-ink.js';
 
@@ -124,9 +155,9 @@ interface QueuedModelRegion {
 }
 
 function inkBounds({ box, drawMask }: { box: PixelBox; drawMask: DrawMask }): PixelBox | null {
+  if (!inkBoundsFits(box)) return box;
   const { left, top, right, bottom } = box;
   const width = right - left, height = bottom - top;
-  if (width <= 0 || height <= 0 || width * height > 4_000_000) return box;
   const mask = requireOffscreen2d(new OffscreenCanvas(width, height), { willReadFrequently: true });
   mask.translate(-left, -top);
   drawMask(mask);
@@ -140,8 +171,7 @@ async function fillSeparateInk(
   capture?: CleanupCapture,
 ): Promise<void> {
   const { box, drawMask, rectangular } = region;
-  const { left, top, right, bottom } = box;
-  if (rectangular || (right - left) * (bottom - top) > 512 * 512) return;
+  if (!separateInkFits(box, Boolean(rectangular))) return;
   const { x, y, pixels } = sampleAround(context, box);
   const { width, height } = pixels;
   const core = await uploadPixels(pixels.data);
@@ -171,15 +201,10 @@ async function paperFill(
   tolerance: number,
   paperKind?: PaperKind,
 ): Promise<DrawMask | null> {
-  const { left, top, right, bottom } = box;
-  const w = right - left, h = bottom - top;
-  if (w <= 0 || h <= 0 || w * h > 1_200_000 || Math.max(w, h) > 4096) return null;
   const enclosed = paperKind === 'enclosed' || paperKind === 'dark';
   // Joined balloons can extend a second text column beyond the detection.
-  let margin = enclosed ? Math.min(256, Math.ceil(Math.max(w, h) * 1.5)) : 4;
-  while (enclosed && margin > 12 && (w + 2 * margin) * (h + 2 * margin) > 1_600_000) {
-    margin = Math.max(12, Math.floor(margin * 0.75));
-  }
+  const margin = paperFillMargin(box, enclosed);
+  if (margin === null) return null;
   const { x, y, pixels: sample, bounds } = sampleAround(context, box, margin);
   const { width, height } = sample;
   const core = await uploadPixels(sample.data);
@@ -214,28 +239,12 @@ async function screentoneFill(
   drawMask: DrawMask,
   panel?: PixelBox | null,
 ): Promise<DrawMask | null> {
-  const { left, top, right, bottom } = box;
-  if (right - left > SIZE || bottom - top > SIZE) return null;
-  const margin = 20;
-  let x = Math.max(0, left - margin);
-  let y = Math.max(0, top - margin);
-  let endX = Math.min(context.canvas.width, right + margin);
-  let endY = Math.min(context.canvas.height, bottom + margin);
-  if (panel) {
-    const insetLeft = panel.left + 2;
-    const insetTop = panel.top + 2;
-    const insetRight = panel.right - 2;
-    const insetBottom = panel.bottom - 2;
-    const useInset =
-      insetLeft <= left && insetTop <= top && insetRight >= right && insetBottom >= bottom;
-    x = Math.max(x, useInset ? insetLeft : panel.left);
-    y = Math.max(y, useInset ? insetTop : panel.top);
-    endX = Math.min(endX, useInset ? insetRight : panel.right);
-    endY = Math.min(endY, useInset ? insetBottom : panel.bottom);
-  }
-  const width = endX - x;
-  const height = endY - y;
-  if (width < 20 || height < 20 || width * height > 512 * 512) return null;
+  const sampleBox = screentoneSampleBox(box, panel, context.canvas.width, context.canvas.height);
+  if (!sampleBox) return null;
+  const x = sampleBox.left;
+  const y = sampleBox.top;
+  const width = sampleBox.right - x;
+  const height = sampleBox.bottom - y;
 
   const sample = context.getImageData(x, y, width, height);
   const maskCanvas = new OffscreenCanvas(width, height);
@@ -258,17 +267,12 @@ async function marginFill(
   context: OffscreenCanvasRenderingContext2D,
   source: PixelBox,
 ): Promise<DrawMask | null> {
-  const { width, height } = context.canvas;
-  const boxW = source.right - source.left;
-  const boxH = source.bottom - source.top;
-  const distances = [source.left, width - source.right, source.top, height - source.bottom];
-  if (Math.min(...distances) > 12 || boxW * boxH > 1_200_000 || Math.max(boxW, boxH) > 4096) {
-    return null;
-  }
+  const edgeMask = marginFillEdges(source, context.canvas.width, context.canvas.height);
+  if (!edgeMask) return null;
   const { x, y, pixels, bounds } = sampleAround(context, source, 12);
   const core = await uploadPixels(pixels.data);
-  for (const [edge, distance] of distances.entries()) {
-    if (distance > 12) continue;
+  for (let edge = 0; edge < 4; edge++) {
+    if (!(edgeMask & (1 << edge))) continue;
     const address = core.white_margin_fill(pixels.width, pixels.height, ...bounds, edge);
     if (!address) continue;
     pixels.data.set(wasmU8(core, address, pixels.data.length));
@@ -431,9 +435,7 @@ async function redraw(
   cut.fillStyle = '#fff';
   cut.fillRect(0, 0, width, height);
   if (panel) {
-    const x = Math.max(left, panel.left), y = Math.max(top, panel.top);
-    const w = Math.min(box.right, panel.right) - x, h = Math.min(box.bottom, panel.bottom) - y;
-    cut.drawImage(canvas, x, y, w, h, (x - left) * sx, (y - top) * sy, w * sx, h * sy);
+    cut.drawImage(canvas, ...redrawPanelCut(box, panel, sx, sy));
   } else {
     cut.drawImage(canvas, left, top, nativeWidth, nativeHeight, 0, 0, width, height);
   }
@@ -502,8 +504,7 @@ async function needsOutlineRedraw(
   context: OffscreenCanvasRenderingContext2D,
   box: PixelBox,
 ): Promise<boolean> {
-  const limit = Math.min(SIZE / 2, Math.max(SIZE / 4, context.canvas.width * 0.15));
-  if (box.right - box.left > limit || box.bottom - box.top > limit) return false;
+  if (!outlineRedrawFits(box, context.canvas.width)) return false;
   const { pixels, bounds } = sampleAround(context, box);
   const core = await uploadPixels(pixels.data);
   return Boolean(core.scene_outline(pixels.width, pixels.height, ...bounds));
@@ -518,12 +519,7 @@ function windowEdgeScore(
 ): number {
   let score = 0;
   for (const { box, drawMask } of regions) {
-    const sample = asPixelBox({
-      left: Math.max(0, box.left - 3),
-      top: Math.max(0, box.top - 3),
-      right: Math.min(context.canvas.width, box.right + 3),
-      bottom: Math.min(context.canvas.height, box.bottom + 3),
-    });
+    const sample = seamSampleBox(box, context.canvas.width, context.canvas.height);
     const mask = rasterMask(sample, target => {
       target.beginPath();
       target.rect(box.left, box.top, box.right - box.left, box.bottom - box.top);
@@ -605,17 +601,13 @@ function teleaFill(
   box: PixelBox,
   drawMask: DrawMask,
 ): DrawMask | null {
+  const sample = teleaSampleBox(box, context.canvas.width, context.canvas.height);
+  if (!sample) return null;
+  const { left, top } = sample;
+  const w = sample.right - left;
+  const h = sample.bottom - top;
   const cw = box.right - box.left;
   const ch = box.bottom - box.top;
-  if (cw <= 0 || ch <= 0 || Math.min(cw, ch) > 210 || cw * ch > 45_000) return null;
-  const pad = 4;
-  const left = Math.max(0, box.left - pad);
-  const top = Math.max(0, box.top - pad);
-  const right = Math.min(context.canvas.width, box.right + pad);
-  const bottom = Math.min(context.canvas.height, box.bottom + pad);
-  const w = right - left;
-  const h = bottom - top;
-  if (w < 6 || h < 6 || Math.min(w, h) > 220) return null;
 
   const maskCanvas = new OffscreenCanvas(w, h);
   const maskCtx = requireOffscreen2d(maskCanvas, { willReadFrequently: true });
@@ -715,7 +707,7 @@ export async function inpaintMask(
   if (protectBorders) {
     const pagePixels = workCtx.getImageData(0, 0, width, height).data;
     const guarded = guardMaskAgainstBorders(pagePixels, maskPixels, width, height);
-    if (guarded.some((v, idx) => (idx & 3) === 3 && v >= 16)) {
+    if (hasGuardedAlpha(guarded)) {
       rawMaskData.data.set(guarded);
       maskCtx.putImageData(rawMaskData, 0, 0);
       maskPixels = rawMaskData.data;
@@ -786,7 +778,7 @@ export async function inpaintMask(
   let fastFilled = 0;
   let screentoneFilled = 0;
   let teleaFilled = 0;
-  const flatTolerance = keepScreentone ? 14 : 24;
+  const flatTolerance = flatPaperTolerance(keepScreentone);
   progress(`Đang kiểm tra nền phẳng, lưới chấm & dải màu cho ${pieces.length} vùng Mask…`);
   for (const piece of pieces) {
     let paint = await paperFill(workCtx, piece.box, piece.binaryMask, flatTolerance);
@@ -854,8 +846,8 @@ export async function inpaintMask(
     }
     for (const [i, win] of windows.entries()) {
       progress(`${usedGpu ? 'LaMa GPU' : 'LaMa'} · đang vá vùng Mask ${i + 1}/${windows.length}…`);
-      const wideLettering = artworkRegions?.some(region => win.regions.some(piece => overlaps(region, piece.box)));
-      const paint = await redraw(workCanvas, win, lamaPieces, model, tile, progress, wideLettering ? 10 : 0);
+      const margin = windowInferenceMargin(win.regions.map(piece => piece.box), artworkRegions);
+      const paint = await redraw(workCanvas, win, lamaPieces, model, tile, progress, margin);
       for (const { box, drawMask } of win.regions) {
         maskedPatch(box, drawMask, paint)(layerCtx);
       }
@@ -893,7 +885,7 @@ export async function inpaintMask(
     if (recoverLinework) {
       const drawMask: DrawMask = target => target.drawImage(maskCanvas, 0, 0);
       for (const { box } of lamaPieces) {
-        if (Math.max(box.right - box.left, box.bottom - box.top) >= 56) {
+        if (lineworkRecoveryFits(box)) {
           restoreParallelLines(workCtx, layerCtx, box, drawMask);
         }
       }
@@ -1073,15 +1065,13 @@ export async function cleanPage(
     if (mask) {
       const raw = requireOffscreen2d(mask).getImageData(0, 0, mask.width, mask.height);
       const extras = splitOversizedMaskBoxes(extractMaskRegions(raw.data, mask.width, mask.height, 16));
-      let addedExtra = 0;
-      for (const box of extras) {
-        if (addedExtra >= 24) break;
-        if (box.right - box.left < 12 || box.bottom - box.top < 12) continue;
-        const norm = relativeBox(box, mask.width, mask.height);
-        if (!entries.some(entry => overlaps(entry.source, norm))) {
-          entries.push({ kind: 'free_text', source: norm });
-          addedExtra++;
-        }
+      for (const extraIndex of unclippedExtraIndices(
+        extras,
+        entries.map(entry => entry.source),
+        mask.width,
+        mask.height,
+      )) {
+        entries.push({ kind: 'free_text', source: relativeBox(extras[extraIndex], mask.width, mask.height) });
       }
     }
   }
@@ -1175,16 +1165,13 @@ export async function cleanPage(
     for (const { index, ...region } of scene) {
       let targetIndex = index;
       if (targetIndex === undefined) {
-        let bestOverlap = 0.72;
+        const candidates: Array<{ index: number; box: PixelBox }> = [];
         for (const candidateIndex of rejected) {
           const entry = entries[candidateIndex];
           if (entry.polygon || entry.kind !== 'free_text' || preserveCaptions.has(candidateIndex)) continue;
-          const overlap = sceneOverlap(pixelBox(entry.source, canvas.width, canvas.height), region.source);
-          if (overlap >= bestOverlap) {
-            bestOverlap = overlap;
-            targetIndex = candidateIndex;
-          }
+          candidates.push({ index: candidateIndex, box: pixelBox(entry.source, canvas.width, canvas.height) });
         }
+        targetIndex = matchRecoveredScene(region.source, candidates);
       }
       if (targetIndex === undefined) {
         const source = relativeBox(region.source, canvas.width, canvas.height);
@@ -1205,37 +1192,13 @@ export async function cleanPage(
       if (entry.kind === 'free_text') {
         progress(`Đang kiểm tra chữ trắng vùng ${index + 1}/${entries.length}…`);
         inverseCanvas ??= whiteInkView(canvas);
-        const sw = source.right - source.left;
-        const sh = source.bottom - source.top;
-        const padX =
-          sh > sw * 1.25
-            ? Math.min(16, Math.ceil(sw * 0.25))
-            : sw > sh * 1.25
-              ? Math.min(48, Math.max(12, Math.ceil(sw * 0.15)))
-              : Math.min(32, Math.max(12, Math.ceil(Math.max(sw, sh) * 0.35)));
-        const padY =
-          sh > sw * 1.25
-            ? Math.min(48, Math.max(12, Math.ceil(sh * 0.15)))
-            : sw > sh * 1.25
-              ? Math.min(16, Math.ceil(sh * 0.25))
-              : padX;
-        const wider = asPixelBox({
-          left: Math.max(0, source.left - padX),
-          top: Math.max(0, source.top - padY),
-          right: Math.min(canvas.width, source.right + padX),
-          bottom: Math.min(canvas.height, source.bottom + padY),
-        });
+        const wider = whiteSearchBox(source, canvas.width, canvas.height);
         const whiteMask = whiteLetterMask(inverseCanvas, wider);
         const whiteBounds = whiteMask && inkBounds({ box: wider, drawMask: whiteMask });
         const whiteReads: OcrEvidenceRead[] = [];
         if (whiteBounds && japanesePage) {
+          const readingBox = whiteReadingBox(whiteBounds, canvas.width, canvas.height);
           for (const margin of [0, 3, 7, 12, 16, 20]) {
-            const readingBox = {
-              left: Math.max(0, whiteBounds.left - 12),
-              top: Math.max(0, whiteBounds.top - 12),
-              right: Math.min(canvas.width, whiteBounds.right + 12),
-              bottom: Math.min(canvas.height, whiteBounds.bottom + 12),
-            };
             whiteReads.push(await readSceneText(inverseCanvas, readingBox, progress, margin));
             if (confirmedWhiteJapanese(whiteReads)) break;
           }
@@ -1244,14 +1207,7 @@ export async function cleanPage(
           rejected.delete(index);
           // A detector can cut the start of a line. Read the tight mask,
           // then include isolated letter components just beyond that crop along its lettering axis.
-          const padCompleteY = sh > sw * 1.25 ? Math.min(24, Math.ceil(sh * 0.15)) : 0;
-          const padCompleteX = sh > sw * 1.25 ? 0 : Math.min(20, Math.ceil(sw * 0.30));
-          const completeBox = asPixelBox({
-            left: Math.max(0, wider.left - padCompleteX),
-            top: Math.max(0, wider.top - padCompleteY),
-            right: Math.min(canvas.width, wider.right + padCompleteX),
-            bottom: Math.min(canvas.height, wider.bottom + padCompleteY),
-          });
+          const completeBox = whiteCompleteBox(source, wider, canvas.width, canvas.height);
           const completeMask = whiteLetterMask(inverseCanvas, completeBox, whiteMask);
           const selected = completeMask || whiteMask!;
           verifiedMasks.set(index, {
@@ -1376,13 +1332,8 @@ export async function cleanPage(
     const { width, height } = canvas;
     const source = pixelBox(entry.source, width, height);
     const balloon = pixelBox(entry.balloon, width, height);
-    const region = asPixelBox({
-      left: Math.min(source.left, balloon.left),
-      top: Math.min(source.top, balloon.top),
-      right: Math.max(source.right, balloon.right),
-      bottom: Math.max(source.bottom, balloon.bottom),
-    });
-    if ((region.right - region.left + 8) * (region.bottom - region.top + 8) > 160_000) return false;
+    const region = isolatedDialogueRegion(source, balloon);
+    if (!region) return false;
     const { x, y, pixels } = sampleAround(context, region);
     const localSource = asPixelBox({
       left: source.left - x, top: source.top - y, right: source.right - x, bottom: source.bottom - y,
@@ -1434,9 +1385,7 @@ export async function cleanPage(
   for (const [index, entry] of entries.entries()) {
     if (rejected.has(index)) continue;
     if (strategy === 'koharu' && !entry.polygon && entry.kind) {
-      const spanW = Math.round((entry.source.right - entry.source.left) * canvas.width);
-      const spanH = Math.round((entry.source.bottom - entry.source.top) * canvas.height);
-      const pad = Math.min(12, Math.max(4, Math.round(Math.max(spanW, spanH) * 0.04)));
+      const pad = koharuSourcePad(entry.source, canvas.width, canvas.height);
       const box = pixelBox(entry.source, canvas.width, canvas.height, pad);
       if (entry.kind === 'dialogue') {
         const drawRect = rectangularMask(box);
@@ -1465,7 +1414,7 @@ export async function cleanPage(
         if (tightenedBox) {
           const clipped = maskForGroup(groups, index, tightenedBox, regionMask);
           if (inkBounds({ box: tightenedBox, drawMask: clipped })) {
-            const paper = await paperFill(context, tightenedBox, clipped, keepScreentone ? 14 : 24);
+            const paper = await paperFill(context, tightenedBox, clipped, flatPaperTolerance(keepScreentone));
             if (paper) applyPaper(index, tightenedBox, regionMask, paper);
             else queue(index, tightenedBox, regionMask);
             continue;
@@ -1505,9 +1454,7 @@ export async function cleanPage(
       // Require the entire padded text rectangle and sample ring to be inside
       // the detected balloon. The normal boundary mask still protects neighbors.
       const balloon = entry.balloon && pixelBox(entry.balloon, canvas.width, canvas.height);
-      if (liveTab && strategy === 'safe' && balloon &&
-          box.left >= balloon.left + 2 && box.top >= balloon.top + 2 &&
-          box.right <= balloon.right - 2 && box.bottom <= balloon.bottom - 2) {
+      if (liveTab && strategy === 'safe' && balloon && fitsLiveBalloon(box, balloon)) {
         const color = flatLiveBalloonColor(context, box);
         if (color) {
           applyPaper(index, box, drawMask, target => {
@@ -1546,7 +1493,7 @@ export async function cleanPage(
     }
     // Automatic SFX cleanup can finish an outline inside its detection, but
     // should not extend the glyph search into adjacent object or motion lines.
-    const padding = entry.kind === 'dialogue' ? 0 : automatic ? 2 : 24;
+    const padding = printedPadding(entry.kind === 'dialogue', automatic);
     const printedBox = pixelBox(entry.source, canvas.width, canvas.height, padding);
     const printed = await isolatedSceneInk(context, printedBox, entry.kind);
     if (printed) {
@@ -1704,19 +1651,19 @@ export async function cleanPage(
   }
   for (const [index, { source, polygon, kind }] of remaining) {
     const tight = groups[index].source;
-    const scale = Math.min(segmentation?.sx ?? 1, segmentation?.sy ?? 1);
-    const span = Math.min(tight.right - tight.left, tight.bottom - tight.top);
-    const rim = glyphRim(span * scale);
-    const padding = discover && kind === 'free_text' ? Math.ceil((rim + 1) / scale) : 6;
-    const box = pixelBox(
-      source,
-      canvas.width,
-      canvas.height,
-      polygon ? 0 : segmentation ? padding : 2,
+    const { padding, rim } = remainingGlyphParams(
+      tight,
+      segmentation?.sx ?? 1,
+      segmentation?.sy ?? 1,
+      discover,
+      kind === 'free_text',
+      Boolean(polygon),
+      Boolean(segmentation),
     );
+    const box = pixelBox(source, canvas.width, canvas.height, padding);
     const { left, top, right, bottom } = box;
     if (right <= left || bottom <= top) continue;
-    const glyphs = !polygon && kind ? glyphsInBox(segmentation, box, kind, discover ? rim : 4) : null;
+    const glyphs = !polygon && kind ? glyphsInBox(segmentation, box, kind, rim) : null;
     if (!polygon && !glyphs) {
       skipped.push(index);
       continue;
@@ -1730,7 +1677,7 @@ export async function cleanPage(
     progress(`Đang kiểm tra nền vùng ${index + 1}/${entries.length}…`);
     // Even light screentone can surround outlined scene lettering. Only skip
     // inference here when the ring around the expanded glyphs fits smooth paper.
-    const tolerance = kind === 'free_text' ? 4 : keepScreentone ? 14 : 26;
+    const tolerance = remainingPaperTolerance(kind === 'free_text', keepScreentone);
     const paint = await paperFill(context, box, drawMask, tolerance);
     if (paint) applyPaper(index, box, drawMask, paint);
     else queue(index, box, drawMask);
@@ -1833,10 +1780,12 @@ export async function cleanPage(
         model = session!;
       }
       if (fixedWindows) windows = redrawWindows(ink, canvas.width, canvas.height, true);
-      windows = windows.map(window => window.regions.some(piece => {
-        const region = ink.find(item => item.index === piece.index);
-        return region?.outlined && Math.max(region.box.right - region.box.left, region.box.bottom - region.box.top) >= 160;
-      }) ? contextualRedrawWindow(window, canvas.width, canvas.height) : window);
+      windows = windows.map(window => {
+        const matched = window.regions
+          .map(piece => ink.find(item => item.index === piece.index))
+          .filter((item): item is QueuedModelRegion => Boolean(item));
+        return needsContextualWindow(matched) ? contextualRedrawWindow(window, canvas.width, canvas.height) : window;
+      });
       const canvasPatch = new OffscreenCanvas(canvas.width, canvas.height);
       const target = requireOffscreen2d(canvasPatch, { willReadFrequently: !!budget });
       const uncertain: Array<{ wider: RedrawWindow; score: number }> = [];
@@ -1848,18 +1797,19 @@ export async function cleanPage(
           apply(target); capture?.record(region.index!, region.box, apply);
         }
         const wider = budget && !fixedWindows &&
-          Math.max(window.box.right - window.box.left, window.box.bottom - window.box.top) <= SIZE &&
+          seamReviewWindowFits(window.box) &&
           fullRedrawWindow(window, canvas.width, canvas.height);
         if (wider) {
           const score = windowEdgeScore(context, target, window);
-          if (score >= 6) uncertain.push({ wider, score });
+          if (seamReviewCandidate(score)) uncertain.push({ wider, score });
         }
       }
       // First-pass inference must not consume the separate seam-review budget.
       // Still bound the extra work to three candidates, and retain the first
       // reconstruction unless visible neighboring artwork supports the new one.
       const seamBudget = cleanupBudget(budget ? Date.now() : undefined);
-      for (const { wider, score } of uncertain.sort((a, b) => b.score - a.score).slice(0, 3)) {
+      for (const rankIndex of selectSeamReviews(uncertain.map(item => item.score))) {
+        const { wider, score } = uncertain[rankIndex];
         if (!seamBudget?.allows(seamBudget.redrawTime(pixelsIn(wider.box)))) continue;
         progress('Đang kiểm tra đường nối với vùng ngữ cảnh rộng hơn…');
         try {
@@ -1872,7 +1822,7 @@ export async function cleanPage(
           const edits = wider.regions.map(({ box, drawMask }) => maskedPatch(box, drawMask, paint));
           for (const apply of edits) apply(alternative);
           const alternativeScore = windowEdgeScore(context, alternative, wider);
-          if (alternativeScore < score * 0.88) {
+          if (seamReviewImproved(alternativeScore, score)) {
             for (const apply of edits) apply(target);
             progress('Đã cải thiện đường nối ở vùng phục hồi.');
           }
@@ -1942,7 +1892,7 @@ export async function cleanPage(
         const next = requireOffscreen2d(new OffscreenCanvas(box.right - box.left, box.bottom - box.top));
         next.translate(-box.left, -box.top);
         next.drawImage(output.canvas, 0, 0);
-        const tolerance = item.kind === 'free_text' ? 4 : keepScreentone ? 14 : 26;
+        const tolerance = remainingPaperTolerance(item.kind === 'free_text', keepScreentone);
         let paint = await paperFill(output, box, drawMask, tolerance);
         if (!paint && (session || (allowLamaGpu && lamaGpuWorker))) {
           const [window] = fixedWindows
@@ -1958,8 +1908,10 @@ export async function cleanPage(
         const after = next.getImageData(0, 0, mask.width, mask.height).data;
         if (
           residualImproved(before, after, item.seeds, item.confirmed) &&
-          seamError(before, after, mask.data, mask.width, mask.height) <=
-            seamError(before, before, mask.data, mask.width, mask.height) + 1.5
+          residualSeamOk(
+            seamError(before, after, mask.data, mask.width, mask.height),
+            seamError(before, before, mask.data, mask.width, mask.height),
+          )
         ) {
           edit(patches);
           capture?.record(item.index, box, edit);
@@ -1976,7 +1928,7 @@ export async function cleanPage(
   return {
     ...(capture ? { blocks: await capture.finish(layer) } : {}),
     overlay: await layer.convertToBlob({ type: 'image/png' }),
-    skipped: [...new Set(skipped)].sort((a, b) => a - b),
+    skipped: sortedUniqueSkipped(skipped),
     added,
     rejected: [...rejected],
   };

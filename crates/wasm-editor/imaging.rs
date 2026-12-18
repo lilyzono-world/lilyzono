@@ -14,6 +14,10 @@ pub(crate) fn with_rgba<T>(read: impl FnOnce(&[u8]) -> T) -> T {
     TILE.with_borrow(|tile| read(&tile.rgba))
 }
 
+pub(crate) fn with_mask<T>(read: impl FnOnce(&[u8]) -> T) -> T {
+    TILE.with_borrow(|tile| read(&tile.mask))
+}
+
 pub(crate) fn with_page_and_mask<T>(read: impl FnOnce(&[u8], &[u8]) -> T) -> T {
     TILE.with_borrow(|tile| read(&tile.rgba, &tile.mask))
 }

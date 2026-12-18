@@ -292,6 +292,168 @@ export interface EditorCoreExports {
     boxB: number,
     hasInterior: boolean | number,
   ): number;
+  prepare_plan_input(len: number): WasmPtr;
+  plan_output(): WasmPtr;
+  plan_ink_bounds_fits(left: number, top: number, right: number, bottom: number): WasmBool;
+  plan_separate_ink_fits(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    rectangular: boolean | number,
+  ): WasmBool;
+  plan_paper_fill_margin(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    enclosed: boolean | number,
+  ): number;
+  plan_screentone_sample_box(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    hasPanel: boolean | number,
+    pl: number,
+    pt: number,
+    pr: number,
+    pb: number,
+    pageW: number,
+    pageH: number,
+  ): WasmBool;
+  plan_margin_fill_edges(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+    pageH: number,
+  ): number;
+  plan_redraw_panel_cut(
+    bl: number,
+    bt: number,
+    br: number,
+    bb: number,
+    pl: number,
+    pt: number,
+    pr: number,
+    pb: number,
+    sx: number,
+    sy: number,
+  ): WasmPtr;
+  plan_outline_redraw_fits(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+  ): WasmBool;
+  plan_seam_sample_box(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+    pageH: number,
+  ): WasmPtr;
+  plan_telea_sample_box(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+    pageH: number,
+  ): WasmBool;
+  plan_has_guarded_alpha(area: number): WasmBool;
+  plan_flat_paper_tolerance(keepScreentone: boolean | number): number;
+  plan_remaining_paper_tolerance(isFreeText: boolean | number, keepScreentone: boolean | number): number;
+  plan_window_inference_margin(winCount: number, artworkCount: number): number;
+  plan_linework_recovery_fits(left: number, top: number, right: number, bottom: number): WasmBool;
+  plan_unclipped_extras(extrasCount: number, existingCount: number, pageW: number, pageH: number): number;
+  plan_match_recovered_scene(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    candidateCount: number,
+  ): number;
+  plan_white_search_box(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+    pageH: number,
+  ): WasmPtr;
+  plan_white_reading_box(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+    pageH: number,
+  ): WasmPtr;
+  plan_white_complete_box(
+    sl: number,
+    st: number,
+    sr: number,
+    sb: number,
+    wl: number,
+    wt: number,
+    wr: number,
+    wb: number,
+    pageW: number,
+    pageH: number,
+  ): WasmPtr;
+  plan_isolated_dialogue_region(
+    sl: number,
+    st: number,
+    sr: number,
+    sb: number,
+    bl: number,
+    bt: number,
+    br: number,
+    bb: number,
+  ): WasmBool;
+  plan_koharu_source_pad(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+    pageH: number,
+  ): number;
+  plan_fits_live_balloon(
+    xl: number,
+    xt: number,
+    xr: number,
+    xb: number,
+    bl: number,
+    bt: number,
+    br: number,
+    bb: number,
+  ): WasmBool;
+  plan_printed_padding(isDialogue: boolean | number, automatic: boolean | number): number;
+  plan_remaining_glyph_params(
+    tl: number,
+    tt: number,
+    tr: number,
+    tb: number,
+    sx: number,
+    sy: number,
+    discover: boolean | number,
+    isFreeText: boolean | number,
+    isPolygon: boolean | number,
+    hasSegmentation: boolean | number,
+  ): WasmPtr;
+  plan_needs_contextual_window(itemCount: number): WasmBool;
+  plan_seam_review_window_fits(left: number, top: number, right: number, bottom: number): WasmBool;
+  plan_seam_review_candidate(score: number): WasmBool;
+  plan_select_seam_reviews(count: number): number;
+  plan_seam_review_improved(altScore: number, score: number): WasmBool;
+  plan_residual_seam_ok(afterSeam: number, beforeSeam: number): WasmBool;
+  plan_sorted_unique_skipped(count: number): number;
 
   // Detection, glyphs, layout & OCR
   effect_is_line(

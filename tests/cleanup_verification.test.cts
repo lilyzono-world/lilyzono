@@ -8,7 +8,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const wasmModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
 const evidenceContext = { TextEncoder, TextDecoder };
-runInNewContext(bundleFrontend("export { setEditorCore } from './local-typeset/wasm.js'; export * from './translation/japanese-evidence.js'; export * from './local-typeset/geometry.js';"), evidenceContext);
+runInNewContext(bundleFrontend("export { setEditorCore } from './local-typeset/wasm.js'; export * from './translation/japanese-evidence.js'; export * from './local-typeset/geometry.js'; export * from './local-typeset/cleanup-plan.js';"), evidenceContext);
 const evidence = evidenceContext.frontend;
 evidence.setEditorCore(new WebAssembly.Instance(wasmModule, { canvas: { measure: () => 0 } }).exports);
 const source = readFileSync(join(__dirname, '../frontend/local-typeset/cleanup.ts'), 'utf8');
@@ -65,6 +65,7 @@ async function verify(cases, code = compiled) {
     '../types/dom.js': { requireOffscreen2d: canvas => canvas.getContext('2d') },
     '../types/domain.js': { asPixelBox: b => b },
     './geometry.js': evidence,
+    './cleanup-plan.js': evidence,
     './imaging.js': { editorCore: async () => ({}) },
     './redraw-windows.js': { MODEL_SIDE: 512 },
     '../translation/manga-ocr.js': {
