@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 /// Default byte budget for `dist/site/assets/koharu-page.wasm`:
-/// `ceil(2_816_095 * 1.15)` measured after Unicode table deduplication.
-const DEFAULT_KOHARU_MAX_BYTES: u64 = 3_238_510;
+/// `ceil(2_857_794 * 1.15)` measured after Wave 2 integration.
+const DEFAULT_KOHARU_MAX_BYTES: u64 = 3_286_464;
 
 /// Default byte budget for `dist/site/assets/reader-core.wasm`:
 /// `ceil(383_118 * 1.15)` measured at baseline.
