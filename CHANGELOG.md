@@ -1,7 +1,9 @@
 # Release history
 
-## Unreleased
+## [v0.8.0](https://github.com/lilyzono-world/lilyzono/tree/v0.8.0) — Updates install themselves
 
+- Update in the app's update notice now downloads the new version, checks it against the SHA-256 published with the release and installs it next to `Lilyzono.exe`, then offers a restart. Projects, settings and downloaded models are kept. If the app folder is not writable (for example under Program Files) or a step fails, the app keeps the current version and the notice offers the download page. This works from v0.8.0 on; v0.7.x still opens the download page for this update.
+- Feedback in the Studio header opens the repository's GitHub Issues and is shown in the app too.
 - Vietnamese lettering after HighRes detection uses the whole speech balloon again. The detector labels dialogue 0, but room assignment only opened a balloon for label 1, so every line was fitted into the narrow box of the original vertical Japanese column: one or two words per line at 4 to 10 px on real pages. Text now spreads across the balloon at a readable size.
 
 - A line whose share of a double balloon is too awkward to fill (for example the lower half of the box around an upper-right lobe) is now lettered in its own room instead of being dropped. Before, the original text was erased and the balloon stayed empty.
