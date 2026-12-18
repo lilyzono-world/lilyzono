@@ -2,6 +2,7 @@ import { trackFeatureUse, trackUsage } from '../analytics.js';
 import { addPagePaint } from '../local-typeset/lettering.js';
 import { blobToJpegPage, buildPdfFromJpegs } from '../local-typeset/pdf-export.js';
 import { download } from '../local-typeset/session.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import type { PageState, ProgressCallback } from '../types/domain.js';
 import { createRawChapterArchive, streamRawChapterArchive } from './archive.js';
 import { readerText } from './smart-reader.js';
@@ -45,6 +46,7 @@ export async function downloadReaderPages(
       throw error;
     }
   } else {
+    if (kind === 'pdf') await editorCore();
     download(kind === 'pdf' ? buildPdfFromJpegs(jpegs) : await createRawChapterArchive(files), `${label}.${kind}`);
   }
   trackFeatureUse(kind === 'pdf' ? 'export_pdf' : 'reader_export_cbz');

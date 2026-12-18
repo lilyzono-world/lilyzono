@@ -1545,7 +1545,13 @@ dependencies = [
 name = "lilyzono-pipeline"
 version = "0.1.0"
 dependencies = [
+ "hypher",
  "image",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
+ "zip 4.6.1",
 ]
 
 [[package]]

@@ -1,18 +1,5 @@
-use std::{
-    cell::RefCell,
-    io::{Cursor, Read},
-};
-use zip::ZipArchive;
-
-#[derive(Default)]
-struct ProjectArchive {
-    input: Vec<u8>,
-    archive: Option<ZipArchive<Cursor<Vec<u8>>>>,
-    output: Vec<u8>,
-}
-
-const MAX_ENTRY: u64 = 64 * 1024 * 1024;
-const MAX_TOTAL: u64 = 512 * 1024 * 1024;
+use lilyzono_pipeline::project_archive::ProjectArchive;
+use std::cell::RefCell;
 
 thread_local! { static PROJECT: RefCell<ProjectArchive> = RefCell::default(); }
 
@@ -23,85 +10,22 @@ pub extern "C" fn project_reset() {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn project_input(length: usize) -> *mut u8 {
-    PROJECT.with_borrow_mut(|project| {
-        project.input.resize(length, 0);
-        project.input.as_mut_ptr()
-    })
+    PROJECT.with_borrow_mut(|project| project.prepare_input(length))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn project_open() -> bool {
-    PROJECT.with_borrow_mut(|project| {
-        let Ok(mut archive) = ZipArchive::new(Cursor::new(std::mem::take(&mut project.input)))
-        else {
-            return false;
-        };
-        if archive.len() > 1000 {
-            return false;
-        }
-        let mut remaining = MAX_TOTAL;
-        for index in 0..archive.len() {
-            let Ok(file) = archive.by_index_raw(index) else {
-                return false;
-            };
-            let Some(left) = remaining.checked_sub(file.size()) else {
-                return false;
-            };
-            remaining = left;
-        }
-        project.archive = Some(archive);
-        true
-    })
+    PROJECT.with_borrow_mut(ProjectArchive::open)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn project_list() -> usize {
-    PROJECT.with_borrow_mut(|project| {
-        project.output.clear();
-        let Some(archive) = &project.archive else {
-            return 0;
-        };
-        for name in archive.file_names() {
-            if !project.output.is_empty() {
-                project.output.push(b'\n');
-            }
-            project.output.extend_from_slice(name.as_bytes());
-        }
-        project.output.len()
-    })
+    PROJECT.with_borrow_mut(ProjectArchive::list)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn project_entry() -> usize {
-    PROJECT.with_borrow_mut(|project| {
-        project.output.clear();
-        let Some(archive) = &mut project.archive else {
-            return 0;
-        };
-        let Ok(name) = std::str::from_utf8(&project.input) else {
-            return 0;
-        };
-        let Ok(file) = archive.by_name(name) else {
-            return 0;
-        };
-        let limit = if name == "project.json" {
-            4 * 1024 * 1024
-        } else {
-            MAX_ENTRY
-        };
-        if file.size() > limit
-            || file
-                .take(limit + 1)
-                .read_to_end(&mut project.output)
-                .is_err()
-        {
-            return 0;
-        }
-        if project.output.len() as u64 > limit {
-            return 0;
-        }
-        project.output.len()
-    })
+    PROJECT.with_borrow_mut(ProjectArchive::entry)
 }
 
 #[unsafe(no_mangle)]
@@ -112,7 +36,7 @@ pub extern "C" fn project_output() -> *const u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use std::io::{Cursor, Write};
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
     #[test]

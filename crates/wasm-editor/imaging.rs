@@ -14,6 +14,10 @@ pub(crate) fn with_rgba<T>(read: impl FnOnce(&[u8]) -> T) -> T {
     TILE.with_borrow(|tile| read(&tile.rgba))
 }
 
+pub(crate) fn with_mask<T>(read: impl FnOnce(&[u8]) -> T) -> T {
+    TILE.with_borrow(|tile| read(&tile.mask))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn cleanup_balloon(
     w: usize,

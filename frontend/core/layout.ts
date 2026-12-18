@@ -14,7 +14,7 @@ export async function layout(input: LayoutInput, measure: Measure): Promise<Layo
 
 export function fitLayout(core: EditorCoreExports, input: LayoutInput, measure: Measure): LayoutResult {
   const res = pageJson(core, PageJsonOp.LAYOUT,
-    input.language === 'vi' ? { ...input, entries: withCompoundGaps(input.entries) } : input, measure);
+    input.language === 'vi' ? { ...input, entries: withCompoundGaps(input.entries, core) } : input, measure);
   for (const [layerIndex, pos] of res.positions.entries()) {
     const region = input.entries[pos.index];
     const st = region.style;

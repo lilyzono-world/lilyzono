@@ -521,8 +521,10 @@ test('splitOversizedMaskBoxes subdivides wide masks into overlapping tiles <= ma
   assert.equal(boxes[boxes.length - 1].right, 900);
 });
 
-test('measureTextWithSpacing and layOutVerticalColumns compute consistent cross-browser spacing & vertical columns', () => {
+test('measureTextWithSpacing and layOutVerticalColumns compute consistent cross-browser spacing & vertical columns', async () => {
   const { mod } = createHarness();
+  const { instance } = await WebAssembly.instantiate(wasmBytes, { canvas: { measure: () => 0 } });
+  mod.setEditorCore(instance.exports);
   const fakeCtx = {
     letterSpacing: '99px',
     measureText: text => ({ width: [...text].length * 10 }),
@@ -592,8 +594,10 @@ test('restorePageMask + writeProject/readProject round-trips pages/0/mask.png in
   assert.deepEqual(new Uint8Array(await reopened[0].mask.arrayBuffer()), maskBytes);
 });
 
-test('computeArcGlyphPlacements arches up/down smoothly and keeps straight zero flat', () => {
+test('computeArcGlyphPlacements arches up/down smoothly and keeps straight zero flat', async () => {
   const { mod } = createHarness();
+  const { instance } = await WebAssembly.instantiate(wasmBytes, { canvas: { measure: () => 0 } });
+  mod.setEditorCore(instance.exports);
   const flat = mod.computeArcGlyphPlacements([20, 20, 20], 0, 0);
   assert.equal(flat.length, 3);
   assert.equal(flat[1].dy, 0);
@@ -701,8 +705,10 @@ test('mask-editor supports redo/canRedo, fillRectOnMaskCanvas, and mask-rect dra
   assert.ok(changes >= 3);
 });
 
-test('computeRegionContrast distinguishes dark screentone vs white paper', () => {
+test('computeRegionContrast distinguishes dark screentone vs white paper', async () => {
   const { mod } = createHarness();
+  const { instance } = await WebAssembly.instantiate(wasmBytes, { canvas: { measure: () => 0 } });
+  mod.setEditorCore(instance.exports);
   const w = 16;
   const h = 16;
   const box = { left: 0.25, top: 0.25, right: 0.75, bottom: 0.75 };

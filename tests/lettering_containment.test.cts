@@ -163,8 +163,10 @@ test('unplaceable long tokens are reported instead of truncated or drawn outside
 });
 
 test('raster contour rows never bridge an exterior gap between separate interior components', () => {
-  const context = {};
-  runInNewContext(bundleFrontend("export { contourRows } from './local-typeset/lettering-contour.js';"), context);
+  const context = { TextEncoder, TextDecoder };
+  runInNewContext(bundleFrontend("export { setEditorCore } from './local-typeset/wasm.js'; export { contourRows } from './local-typeset/lettering-contour.js';"), context);
+  const wasm = new WebAssembly.Instance(new WebAssembly.Module(bytes), { canvas: { measure: () => 0 } }).exports;
+  context.frontend.setEditorCore(wasm);
   const width = 12, height = 3, mask = new Uint8Array(width * height * 4);
   for (const [row, left, right] of [[0, 1, 5], [0, 7, 10], [1, 2, 11]]) {
     for (let x = left; x < right; x++) mask[(row * width + x) * 4 + 3] = 255;
@@ -175,7 +177,12 @@ test('raster contour rows never bridge an exterior gap between separate interior
 
 
 test('Vietnamese manga keeps each connected balloon share inside its measured bands', async () => {
-  const { balanceMangaVi } = runInNewContext(bundleFrontend(`export { balanceMangaVi } from './local-typeset/manga-vi.js'`) + ';frontend');
+  let activeMeasure = () => 0;
+  const { setEditorCore, balanceMangaVi } = runInNewContext(bundleFrontend(`export { setEditorCore } from './local-typeset/wasm.js'; export { balanceMangaVi } from './local-typeset/manga-vi.js'`) + ';frontend', { TextEncoder, TextDecoder });
+  const wasm = new WebAssembly.Instance(new WebAssembly.Module(bytes), {
+    canvas: { measure: (ptr, len) => activeMeasure(decoder.decode(new Uint8Array(wasm.memory.buffer, ptr, len))) },
+  }).exports;
+  setEditorCore(wasm);
   const balloon = box(.1, .1, .5, .5);
   const lines = ['HỰ... SAO NGƯỜI MÌNH LẠI NÓNG BỪNG LÊN THẾ NÀY...', 'NGƯỜI NẶNG HƠN LÚC NÃY... ĐI LẠI KHÓ KHĂN QUÁ...'];
   const rooms = [box(.1, .1, .3, .5), box(.3, .1, .5, .5)];
@@ -187,7 +194,9 @@ test('Vietnamese manga keeps each connected balloon share inside its measured ba
     assert.equal(p.rowWidths.length, p.lines.length);
     const width = s => measure(s, p.size);
     const text = lines[p.index];
+    activeMeasure = width;
     p.lines = balanceMangaVi(text, p.lines, width, p.box.width, p.rowWidths);
+    activeMeasure = () => 0;
     assert.equal(p.lines.join(' '), text);
     assertEllipse(p, box(100, 100, 500, 500));
     for (const band of lineBoxes(p)) {
@@ -197,7 +206,8 @@ test('Vietnamese manga keeps each connected balloon share inside its measured ba
 });
 
 test('Vietnamese dialogue keeps two-syllable words on one line when the balloon allows it', async () => {
-  const { compoundGaps } = runInNewContext(bundleFrontend(`export { compoundGaps } from './local-typeset/vi-compounds.js'`) + ';frontend');
+  const { setEditorCore, compoundGaps } = runInNewContext(bundleFrontend(`export { setEditorCore } from './local-typeset/wasm.js'; export { compoundGaps } from './local-typeset/vi-compounds.js'`) + ';frontend', { TextEncoder, TextDecoder });
+  setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(bytes), { canvas: { measure: () => 0 } }).exports);
   assert.deepEqual([...compoundGaps('CẢM GIÁC CÓ GÌ ĐÓ KHÔNG ỔN...!')], [0, 5]);
   assert.deepEqual([...compoundGaps('ĐÓ, LÀ "CẢM GIÁC"')], [2]);
   const text = 'NẾU CẬU MUỐN CHIẾN ĐẤU THÌ CỨ VIỆC, TÔI KHÔNG NGẠI ĐÂU.';

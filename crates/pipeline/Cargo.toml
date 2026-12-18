@@ -7,4 +7,10 @@ publish = false
 description = "Lilyzono's page processing, shared by Studio's WebAssembly core and the Windows app's native engine"
 
 [dependencies]
+hypher = { version = "0.1.8", default-features = false, features = ["english"] }
 image = { version = "0.25", default-features = false }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-segmentation = "1"
+zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }

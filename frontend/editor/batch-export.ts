@@ -1,6 +1,7 @@
 import { renderPage } from '../local-typeset/lettering.js';
 import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../local-typeset/pdf-export.js';
 import { writePsd } from '../local-typeset/psd.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { createRawChapterArchive, streamNestedArchive, streamRawChapterArchive, type ChapterArchiveEntry } from '../raw/archive.js';
 import type { PageState, PsdExportLayer } from '../types/domain.js';
 import type { BatchChapter } from './batch-queue.js';
@@ -72,6 +73,7 @@ async function* batchEntries(
   for (const { name, pages } of completed) {
     signal?.throwIfAborted();
     if (format === 'pdf') {
+      await editorCore();
       const pdf: PdfJpegPage[] = [];
       for (const page of pages) {
         pdf.push(await blobToJpegPage(page.output!));
