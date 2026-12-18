@@ -584,3 +584,113 @@ pub extern "C" fn cleanup_white_paper_covered(pixels: usize) -> bool {
         lilyzono_pipeline::cleanup::review::white_paper_covered(&b.rgba, &b.alt_rgba, &b.bytes_in)
     })
 }
+
+pub(crate) fn with_mask<T>(read: impl FnOnce(&[u8]) -> T) -> T {
+    BUFFERS.with_borrow(|b| read(&b.mask))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cleanup_feather_mask_alpha(
+    width: usize,
+    height: usize,
+    radius: f64,
+) -> *const u8 {
+    BUFFERS.with_borrow_mut(|b| {
+        let Some(len) = width.checked_mul(height).and_then(|p| p.checked_mul(4)) else {
+            return std::ptr::null();
+        };
+        if b.mask.len() < len {
+            return std::ptr::null();
+        }
+        b.extra_mask = lilyzono_pipeline::cleanup::planner::feather_mask_alpha(
+            &b.mask[..len],
+            width,
+            height,
+            radius,
+        );
+        b.extra_mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cleanup_extract_mask_regions(
+    width: usize,
+    height: usize,
+    cell_size: f64,
+) -> usize {
+    BUFFERS.with_borrow_mut(|b| {
+        let Some(len) = width.checked_mul(height).and_then(|p| p.checked_mul(4)) else {
+            return 0;
+        };
+        if b.mask.len() < len {
+            return 0;
+        }
+        let boxes = lilyzono_pipeline::cleanup::planner::extract_mask_regions(
+            &b.mask[..len],
+            width,
+            height,
+            cell_size,
+        );
+        b.u32_out.clear();
+        for item in &boxes {
+            b.u32_out.extend_from_slice(item);
+        }
+        boxes.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cleanup_colorize_detected_mask(pixels: usize) -> *const u8 {
+    BUFFERS.with_borrow_mut(|b| {
+        let Some(len) = pixels.checked_mul(4) else {
+            return std::ptr::null();
+        };
+        if b.mask.len() < len {
+            return std::ptr::null();
+        }
+        lilyzono_pipeline::cleanup::planner::colorize_detected_mask(&mut b.mask[..len]);
+        b.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cleanup_has_mask_alpha(pixels: usize, threshold: u8) -> bool {
+    BUFFERS.with_borrow(|b| {
+        let Some(len) = pixels.checked_mul(4) else {
+            return false;
+        };
+        if b.mask.len() < len {
+            return false;
+        }
+        lilyzono_pipeline::cleanup::planner::has_mask_alpha(&b.mask[..len], threshold)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wasm_mask_exports_roundtrip() {
+        let (w, h) = (9usize, 9usize);
+        let pixels = w * h;
+        let ptr = cleanup_prepare_mask(pixels);
+        assert!(!ptr.is_null());
+        unsafe {
+            let slice = std::slice::from_raw_parts_mut(ptr, pixels * 4);
+            slice.fill(0);
+            for y in 2..=6 {
+                for x in 2..=6 {
+                    slice[(y * w + x) * 4 + 3] = 255;
+                }
+            }
+        }
+        assert!(cleanup_has_mask_alpha(pixels, 16));
+        let feathered = cleanup_feather_mask_alpha(w, h, 1.0);
+        assert!(!feathered.is_null());
+        let count = cleanup_extract_mask_regions(w, h, 16.0);
+        assert_eq!(count, 1);
+        let colored = cleanup_colorize_detected_mask(pixels);
+        assert!(!colored.is_null());
+    }
+}

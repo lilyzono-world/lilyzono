@@ -14,6 +14,7 @@ import { visionThreads } from '../translation/vision-runtime.js';
 import { preferParallelCpu, preferredGpuAdapter } from '../translation/gpu-device.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import {
+  asNormalizedBox,
   asPixelBox,
   type CleanupRegionInput,
   type CleanupResult,
@@ -28,14 +29,14 @@ import {
   type RedrawWindow,
 } from '../types/domain.js';
 import type { LamaGpuWorkerRequest, LamaGpuWorkerResponse } from '../types/worker.js';
-import { wasmF32, wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { CleanupJsonOp } from '../types/wasm-cleanup.js';
+import { wasmClampedCopy, wasmF32, wasmU32, wasmU8, wasmU8Copy } from '../types/wasm.js';
 import {
   detectedGlyphBlocks,
   type GlyphBlockProposal,
   type GlyphMaskRegion,
   type GlyphSegmentation,
   glyphMaskRegion,
-  glyphRim,
   glyphsInBox,
   horizontalGlyphLines,
   isolatedSceneInk,
@@ -78,14 +79,10 @@ import { maskedPatch } from './masked-patch.js';
 import { flatLiveBalloonColor, sampleAround, whiteDialogueInkMask } from './paper-sample.js';
 import {
   MODEL_SIDE as SIZE,
-  compactRedrawWindows,
-  contextualRedrawWindow,
-  fullRedrawWindow,
   overlaps,
   redrawInputSize,
-  redrawWindows,
-  wideContextRedrawWindows,
 } from './redraw-windows.js';
+import { pageJson, requireEditorCore } from './wasm.js';
 import { captionInk, recoverSceneRegions, sceneVerifier } from './scene-recovery.js';
 import { sceneOverlap } from './scene-regions.js';
 import { completeSceneStrokes } from './scene-strokes.js';
@@ -177,16 +174,10 @@ async function paperFill(
   tolerance: number,
   paperKind?: PaperKind,
 ): Promise<DrawMask | null> {
-  const { left, top, right, bottom } = box;
-  const w = right - left, h = bottom - top;
-  if (w <= 0 || h <= 0 || w * h > 1_200_000 || Math.max(w, h) > 4096) return null;
   const enclosed = paperKind === 'enclosed' || paperKind === 'dark';
-  // Joined balloons can extend a second text column beyond the detection.
-  let margin = enclosed ? Math.min(256, Math.ceil(Math.max(w, h) * 1.5)) : 4;
-  while (enclosed && margin > 12 && (w + 2 * margin) * (h + 2 * margin) > 1_600_000) {
-    margin = Math.max(12, Math.floor(margin * 0.75));
-  }
-  const { x, y, pixels: sample, bounds } = sampleAround(context, box, margin);
+  const plan = pageJson(requireEditorCore(), CleanupJsonOp.PAPER_FILL_MARGIN, { box, enclosed });
+  if (!plan) return null;
+  const { x, y, pixels: sample, bounds } = sampleAround(context, box, plan.margin);
   const { width, height } = sample;
   const core = await uploadPixels(sample.data);
   const mask = new OffscreenCanvas(width, height);
@@ -220,28 +211,16 @@ async function screentoneFill(
   drawMask: DrawMask,
   panel?: PixelBox | null,
 ): Promise<DrawMask | null> {
-  const { left, top, right, bottom } = box;
-  if (right - left > SIZE || bottom - top > SIZE) return null;
-  const margin = 20;
-  let x = Math.max(0, left - margin);
-  let y = Math.max(0, top - margin);
-  let endX = Math.min(context.canvas.width, right + margin);
-  let endY = Math.min(context.canvas.height, bottom + margin);
-  if (panel) {
-    const insetLeft = panel.left + 2;
-    const insetTop = panel.top + 2;
-    const insetRight = panel.right - 2;
-    const insetBottom = panel.bottom - 2;
-    const useInset =
-      insetLeft <= left && insetTop <= top && insetRight >= right && insetBottom >= bottom;
-    x = Math.max(x, useInset ? insetLeft : panel.left);
-    y = Math.max(y, useInset ? insetTop : panel.top);
-    endX = Math.min(endX, useInset ? insetRight : panel.right);
-    endY = Math.min(endY, useInset ? insetBottom : panel.bottom);
-  }
-  const width = endX - x;
-  const height = endY - y;
-  if (width < 20 || height < 20 || width * height > 512 * 512) return null;
+  const sampleBox = pageJson(requireEditorCore(), CleanupJsonOp.SCREENTONE_SAMPLE_BOX, {
+    box,
+    panel,
+    width: context.canvas.width,
+    height: context.canvas.height,
+  });
+  if (!sampleBox) return null;
+  const { left: x, top: y } = sampleBox;
+  const width = sampleBox.right - x;
+  const height = sampleBox.bottom - y;
 
   const sample = context.getImageData(x, y, width, height);
   const maskCanvas = new OffscreenCanvas(width, height);
@@ -264,17 +243,15 @@ async function marginFill(
   context: OffscreenCanvasRenderingContext2D,
   source: PixelBox,
 ): Promise<DrawMask | null> {
-  const { width, height } = context.canvas;
-  const boxW = source.right - source.left;
-  const boxH = source.bottom - source.top;
-  const distances = [source.left, width - source.right, source.top, height - source.bottom];
-  if (Math.min(...distances) > 12 || boxW * boxH > 1_200_000 || Math.max(boxW, boxH) > 4096) {
-    return null;
-  }
+  const edges = pageJson(requireEditorCore(), CleanupJsonOp.MARGIN_FILL_EDGES, {
+    source,
+    width: context.canvas.width,
+    height: context.canvas.height,
+  });
+  if (!edges.length) return null;
   const { x, y, pixels, bounds } = sampleAround(context, source, 12);
   const core = await uploadPixels(pixels.data);
-  for (const [edge, distance] of distances.entries()) {
-    if (distance > 12) continue;
+  for (const edge of edges) {
     const address = core.white_margin_fill(pixels.width, pixels.height, ...bounds, edge);
     if (!address) continue;
     pixels.data.set(wasmU8(core, address, pixels.data.length));
@@ -508,8 +485,6 @@ async function needsOutlineRedraw(
   context: OffscreenCanvasRenderingContext2D,
   box: PixelBox,
 ): Promise<boolean> {
-  const limit = Math.min(SIZE / 2, Math.max(SIZE / 4, context.canvas.width * 0.15));
-  if (box.right - box.left > limit || box.bottom - box.top > limit) return false;
   const { pixels, bounds } = sampleAround(context, box);
   const core = await uploadPixels(pixels.data);
   return Boolean(core.scene_outline(pixels.width, pixels.height, ...bounds));
@@ -522,14 +497,16 @@ function windowEdgeScore(
   painted: OffscreenCanvasRenderingContext2D,
   { regions }: RedrawWindow,
 ): number {
+  const core = requireEditorCore();
   let score = 0;
   for (const { box, drawMask } of regions) {
-    const sample = asPixelBox({
-      left: Math.max(0, box.left - 3),
-      top: Math.max(0, box.top - 3),
-      right: Math.min(context.canvas.width, box.right + 3),
-      bottom: Math.min(context.canvas.height, box.bottom + 3),
-    });
+    const sample = asPixelBox(
+      pageJson(core, CleanupJsonOp.PLAN_SEAM_REVIEW, {
+        sampleBox: box,
+        width: context.canvas.width,
+        height: context.canvas.height,
+      }) as PixelBox,
+    );
     const mask = rasterMask(sample, target => {
       target.beginPath();
       target.rect(box.left, box.top, box.right - box.left, box.bottom - box.top);
@@ -558,48 +535,16 @@ export function featherMaskAlpha(
   height: number,
   radius = 1,
 ): Uint8ClampedArray {
-  const r = Math.max(1, Math.min(4, Math.round(radius)));
   if (width <= 0 || height <= 0 || rgba.length < width * height * 4) return rgba.slice();
-  const out = new Uint8ClampedArray(rgba.length);
-  out.set(rgba);
-  const kernelCount = (2 * r + 1) * (2 * r + 1);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const idx = (y * width + x) * 4 + 3;
-      const center = rgba[idx];
-      if (center === 255) {
-        let allSolid = true;
-        for (let ky = Math.max(0, y - r); ky <= Math.min(height - 1, y + r) && allSolid; ky++) {
-          for (let kx = Math.max(0, x - r); kx <= Math.min(width - 1, x + r); kx++) {
-            if (rgba[(ky * width + kx) * 4 + 3] < 255) {
-              allSolid = false;
-              break;
-            }
-          }
-        }
-        if (allSolid) continue;
-      }
-      if (center === 0) {
-        let anyNear = false;
-        for (let ky = Math.max(0, y - r); ky <= Math.min(height - 1, y + r) && !anyNear; ky++) {
-          for (let kx = Math.max(0, x - r); kx <= Math.min(width - 1, x + r); kx++) {
-            if (rgba[(ky * width + kx) * 4 + 3] > 0) anyNear = true;
-          }
-        }
-        if (!anyNear) continue;
-      }
-      let sum = 0;
-      for (let ky = y - r; ky <= y + r; ky++) {
-        const sy = ky < 0 ? 0 : ky >= height ? height - 1 : ky;
-        const rowOff = sy * width;
-        for (let kx = x - r; kx <= x + r; kx++) {
-          const sx = kx < 0 ? 0 : kx >= width ? width - 1 : kx;
-          sum += rgba[(rowOff + sx) * 4 + 3];
-        }
-      }
-      out[idx] = Math.min(255, Math.max(0, Math.round(sum / kernelCount)));
-    }
-  }
+  const core = requireEditorCore();
+  const pixels = width * height;
+  const len = pixels * 4;
+  wasmU8(core, core.cleanup_prepare_mask(pixels), len).set(rgba.subarray(0, len));
+  const outPtr = core.cleanup_feather_mask_alpha(width, height, radius);
+  if (!outPtr) return rgba.slice();
+  if (rgba.length === len) return wasmClampedCopy(core, outPtr, len);
+  const out = rgba.slice();
+  out.set(wasmU8(core, outPtr, len));
   return out;
 }
 
@@ -612,46 +557,11 @@ export function splitOversizedMaskBoxes(
   maxSpan = 420,
   overlap = 48,
 ): PixelBox[] {
-  const limit = Math.max(128, Math.round(maxSpan));
-  const ov = Math.max(0, Math.min(Math.floor(limit / 3), Math.round(overlap)));
-  const stride = Math.max(64, limit - ov);
-  const result: PixelBox[] = [];
-  for (const box of boxes) {
-    const w = box.right - box.left;
-    const h = box.bottom - box.top;
-    if (w <= limit && h <= limit) {
-      result.push(box);
-      continue;
-    }
-    const xs: Array<[number, number]> = [];
-    if (w <= limit) {
-      xs.push([box.left, box.right]);
-    } else {
-      for (let x = box.left; x < box.right; x += stride) {
-        const right = Math.min(box.right, x + limit);
-        const left = right === box.right ? Math.max(box.left, right - limit) : x;
-        xs.push([left, right]);
-        if (right >= box.right) break;
-      }
-    }
-    const ys: Array<[number, number]> = [];
-    if (h <= limit) {
-      ys.push([box.top, box.bottom]);
-    } else {
-      for (let y = box.top; y < box.bottom; y += stride) {
-        const bottom = Math.min(box.bottom, y + limit);
-        const top = bottom === box.bottom ? Math.max(box.top, bottom - limit) : y;
-        ys.push([top, bottom]);
-        if (bottom >= box.bottom) break;
-      }
-    }
-    for (const [top, bottom] of ys) {
-      for (const [left, right] of xs) {
-        result.push(asPixelBox({ left, top, right, bottom }));
-      }
-    }
-  }
-  return result;
+  return pageJson(requireEditorCore(), CleanupJsonOp.SPLIT_OVERSIZED_MASK_BOXES, {
+    boxes,
+    maxSpan,
+    overlap,
+  }).map(asPixelBox);
 }
 
 export function extractMaskRegions(
@@ -661,71 +571,22 @@ export function extractMaskRegions(
   cellSize = 16,
 ): PixelBox[] {
   if (width <= 0 || height <= 0 || maskData.length < width * height * 4) return [];
-  const step = Math.max(4, Math.min(64, Math.round(cellSize)));
-  const cols = Math.ceil(width / step);
-  const rows = Math.ceil(height / step);
-  const active = new Uint8Array(cols * rows);
-  const cellMinX = new Int32Array(cols * rows).fill(width);
-  const cellMinY = new Int32Array(cols * rows).fill(height);
-  const cellMaxX = new Int32Array(cols * rows).fill(-1);
-  const cellMaxY = new Int32Array(cols * rows).fill(-1);
-
-  for (let y = 0; y < height; y++) {
-    const cr = Math.floor(y / step);
-    const rowOff = y * width;
-    for (let x = 0; x < width; x++) {
-      if (maskData[(rowOff + x) * 4 + 3] === 0) continue;
-      const cell = cr * cols + Math.floor(x / step);
-      active[cell] = 1;
-      if (x < cellMinX[cell]) cellMinX[cell] = x;
-      if (y < cellMinY[cell]) cellMinY[cell] = y;
-      if (x > cellMaxX[cell]) cellMaxX[cell] = x;
-      if (y > cellMaxY[cell]) cellMaxY[cell] = y;
-    }
-  }
-
-  const visited = new Uint8Array(cols * rows);
+  const core = requireEditorCore();
+  const pixels = width * height;
+  const len = pixels * 4;
+  wasmU8(core, core.cleanup_prepare_mask(pixels), len).set(maskData.subarray(0, len));
+  const count = core.cleanup_extract_mask_regions(width, height, cellSize);
+  const raw = wasmU32(core, core.cleanup_u32_ptr(), count * 4);
   const boxes: PixelBox[] = [];
-  const queueArr: number[] = [];
-
-  for (let idx = 0; idx < active.length; idx++) {
-    if (!active[idx] || visited[idx]) continue;
-    visited[idx] = 1;
-    queueArr.length = 0;
-    queueArr.push(idx);
-    let minX = width, minY = height, maxX = -1, maxY = -1;
-    for (let q = 0; q < queueArr.length; q++) {
-      const cur = queueArr[q];
-      if (cellMinX[cur] < minX) minX = cellMinX[cur];
-      if (cellMinY[cur] < minY) minY = cellMinY[cur];
-      if (cellMaxX[cur] > maxX) maxX = cellMaxX[cur];
-      if (cellMaxY[cur] > maxY) maxY = cellMaxY[cur];
-      const cr = Math.floor(cur / cols);
-      const cc = cur % cols;
-      for (let dr = -1; dr <= 1; dr++) {
-        const nr = cr + dr;
-        if (nr < 0 || nr >= rows) continue;
-        for (let dc = -1; dc <= 1; dc++) {
-          const nc = cc + dc;
-          if (nc < 0 || nc >= cols) continue;
-          const nIdx = nr * cols + nc;
-          if (active[nIdx] && !visited[nIdx]) {
-            visited[nIdx] = 1;
-            queueArr.push(nIdx);
-          }
-        }
-      }
-    }
-    if (maxX >= minX && maxY >= minY) {
-      boxes.push(
-        asPixelBox({
-          left: Math.max(0, minX - 2),
-          top: Math.max(0, minY - 2),
-          right: Math.min(width, maxX + 3),
-          bottom: Math.min(height, maxY + 3),
-        }),
-      );
-    }
+  for (let i = 0; i < count; i++) {
+    boxes.push(
+      asPixelBox({
+        left: raw[i * 4],
+        top: raw[i * 4 + 1],
+        right: raw[i * 4 + 2],
+        bottom: raw[i * 4 + 3],
+      }),
+    );
   }
   return boxes;
 }
@@ -779,19 +640,11 @@ export async function detectMask(
     const dilated = adaptive
       ? computeAdaptiveMaskDilation(context.getImageData(0, 0, canvas.width, canvas.height).data, latest.data, canvas.width, canvas.height, dilationPx, 3)
       : dilateAlphaBuffer(latest.data, canvas.width, canvas.height, dilationPx);
-    for (let i = 0; i < dilated.length; i += 4) {
-      if (dilated[i + 3] >= 16) {
-        imgData.data[i] = 239;
-        imgData.data[i + 1] = 68;
-        imgData.data[i + 2] = 68;
-        imgData.data[i + 3] = 255;
-      } else {
-        imgData.data[i] = 0;
-        imgData.data[i + 1] = 0;
-        imgData.data[i + 2] = 0;
-        imgData.data[i + 3] = 0;
-      }
-    }
+    const core = requireEditorCore();
+    const pixels = canvas.width * canvas.height;
+    wasmU8(core, core.cleanup_prepare_mask(pixels), pixels * 4).set(dilated.subarray(0, pixels * 4));
+    const coloredPtr = core.cleanup_colorize_detected_mask(pixels);
+    if (coloredPtr) imgData.data.set(wasmU8(core, coloredPtr, pixels * 4));
     maskCtx.putImageData(imgData, 0, 0);
     return { mask: await maskCanvas.convertToBlob({ type: 'image/png' }) };
   } finally {
@@ -805,17 +658,17 @@ function teleaFill(
   box: PixelBox,
   drawMask: DrawMask,
 ): DrawMask | null {
+  const sample = pageJson(requireEditorCore(), CleanupJsonOp.TELEA_SAMPLE_BOX, {
+    box,
+    width: context.canvas.width,
+    height: context.canvas.height,
+  });
+  if (!sample) return null;
   const cw = box.right - box.left;
   const ch = box.bottom - box.top;
-  if (cw <= 0 || ch <= 0 || Math.min(cw, ch) > 210 || cw * ch > 45_000) return null;
-  const pad = 4;
-  const left = Math.max(0, box.left - pad);
-  const top = Math.max(0, box.top - pad);
-  const right = Math.min(context.canvas.width, box.right + pad);
-  const bottom = Math.min(context.canvas.height, box.bottom + pad);
-  const w = right - left;
-  const h = bottom - top;
-  if (w < 6 || h < 6 || Math.min(w, h) > 220) return null;
+  const { left, top } = sample;
+  const w = sample.right - left;
+  const h = sample.bottom - top;
 
   const maskCanvas = new OffscreenCanvas(w, h);
   const maskCtx = requireOffscreen2d(maskCanvas, { willReadFrequently: true });
@@ -910,19 +763,26 @@ export async function inpaintMask(
     maskBmp.close();
   }
 
+  const core = requireEditorCore();
   const rawMaskData = maskCtx.getImageData(0, 0, width, height);
   let maskPixels = rawMaskData.data;
   if (protectBorders) {
     const pagePixels = workCtx.getImageData(0, 0, width, height).data;
     const guarded = guardMaskAgainstBorders(pagePixels, maskPixels, width, height);
-    if (guarded.some((v, idx) => (idx & 3) === 3 && v >= 16)) {
+    const pixels = width * height;
+    wasmU8(core, core.cleanup_prepare_mask(pixels), pixels * 4).set(guarded.subarray(0, pixels * 4));
+    if (core.cleanup_has_mask_alpha(pixels, 16)) {
       rawMaskData.data.set(guarded);
       maskCtx.putImageData(rawMaskData, 0, 0);
       maskPixels = rawMaskData.data;
     }
   }
   const rawBoxes = extractMaskRegions(maskPixels, width, height);
-  const boxes = splitOversizedMaskBoxes(rawBoxes);
+  const initialPlan = pageJson(core, CleanupJsonOp.PLAN_INPAINT_INITIAL, {
+    boxes: rawBoxes,
+    keepScreentone,
+  });
+  const boxes = initialPlan.boxes.map(asPixelBox);
   if (!boxes.length) {
     try {
       return {
@@ -986,7 +846,7 @@ export async function inpaintMask(
   let fastFilled = 0;
   let screentoneFilled = 0;
   let teleaFilled = 0;
-  const flatTolerance = keepScreentone ? 14 : 24;
+  const flatTolerance = initialPlan.flatTolerance;
   progress(`Đang kiểm tra nền phẳng, lưới chấm & dải màu cho ${pieces.length} vùng Mask…`);
   for (const piece of pieces) {
     let paint = await paperFill(workCtx, piece.box, piece.binaryMask, flatTolerance);
@@ -1026,34 +886,34 @@ export async function inpaintMask(
     // A large block can span both regular tone and drawn edges. The whole
     // region rejects the lattice fit in that case, but smaller neighborhoods
     // with enough visible tone can still restore their original pattern.
-    const step = 48;
-    let probes = 0;
+    const pixels = width * height;
+    wasmU8(core, core.cleanup_prepare_mask(pixels), pixels * 4).set(maskPixels.subarray(0, pixels * 4));
+    const tiles = pageJson(core, CleanupJsonOp.LOCAL_SCREENTONE_TILES, {
+      width,
+      height,
+      pieces: lamaPieces.map(p => p.box),
+      artworkRegions,
+    });
     const drawAll: DrawMask = target => target.drawImage(maskCanvas, 0, 0);
-    for (const piece of lamaPieces) {
-      const b = piece.box;
-      if (Math.max(b.right - b.left, b.bottom - b.top) < 144 || !artworkRegions.some(region => overlaps(region, b))) continue;
-      for (let top = b.top; top < b.bottom; top += step) {
-        for (let left = b.left; left < b.right; left += step) {
-          const right = Math.min(b.right, left + step), bottom = Math.min(b.bottom, top + step);
-          let covered = 0;
-          for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
-            if (maskPixels[(y * width + x) * 4 + 3] >= 128) covered++;
-          }
-          if (covered < 16) continue;
-          if (++probes > 48) return;
-          const box = asPixelBox({ left, top, right, bottom });
-          const paint = await screentoneFill(workCtx, box, drawAll);
-          if (paint) maskedPatch(box, piece.drawMask, paint)(layerCtx);
-        }
-      }
+    for (const { pieceIndex, box: tileBox } of tiles) {
+      const box = asPixelBox(tileBox);
+      const paint = await screentoneFill(workCtx, box, drawAll);
+      if (paint) maskedPatch(box, lamaPieces[pieceIndex].drawMask, paint)(layerCtx);
     }
   };
+  let lineworkIndices: number[] = [];
   const renderMask = async (): Promise<void> => {
     if (!lamaPieces.length) return;
-    const windows = fixedWindows
-      ? redrawWindows(lamaPieces, width, height, true)
-      : wideContextRedrawWindows(lamaPieces, width, height);
-    if (!windows.length) return;
+    const windowPlan = pageJson(core, CleanupJsonOp.PLAN_INPAINT_WINDOWS, {
+      pieces: lamaPieces.map(p => ({ box: p.box })),
+      artworkRegions,
+      width,
+      height,
+      fixedWindows,
+      recoverLinework,
+    });
+    lineworkIndices = windowPlan.lineworkIndices;
+    if (!windowPlan.windows.length) return;
     lamaEngine = await engineReady('lama') ? { cpu: cpuOnly } : undefined;
     usedGpu = !lamaEngine && !cpuOnly && await canUseLamaGpu();
     let model: InferenceSession | null = null;
@@ -1068,10 +928,17 @@ export async function inpaintMask(
       }
       model = session!;
     }
-    for (const [i, win] of windows.entries()) {
-      progress(`${usedGpu ? 'LaMa GPU' : 'LaMa'} · đang vá vùng Mask ${i + 1}/${windows.length}…`);
-      const wideLettering = artworkRegions?.some(region => win.regions.some(piece => overlaps(region, piece.box)));
-      const paint = await redraw(workCanvas, win, lamaPieces, model, tile, progress, wideLettering ? 10 : 0);
+    for (const [i, winPlan] of windowPlan.windows.entries()) {
+      progress(`${usedGpu ? 'LaMa GPU' : 'LaMa'} · đang vá vùng Mask ${i + 1}/${windowPlan.windows.length}…`);
+      const win: RedrawWindow = {
+        box: asPixelBox(winPlan.box),
+        regions: winPlan.regions.map(piece => ({
+          box: asPixelBox(piece.box),
+          drawMask: lamaPieces[piece.regionIndex].drawMask,
+          index: lamaPieces[piece.regionIndex].index,
+        })),
+      };
+      const paint = await redraw(workCanvas, win, lamaPieces, model, tile, progress, winPlan.inferenceMargin);
       for (const { box, drawMask } of win.regions) {
         maskedPatch(box, drawMask, paint)(layerCtx);
       }
@@ -1108,10 +975,8 @@ export async function inpaintMask(
     await restoreLocalScreentone();
     if (recoverLinework) {
       const drawMask: DrawMask = target => target.drawImage(maskCanvas, 0, 0);
-      for (const { box } of lamaPieces) {
-        if (Math.max(box.right - box.left, box.bottom - box.top) >= 56) {
-          restoreParallelLines(workCtx, layerCtx, box, drawMask);
-        }
+      for (const pieceIdx of lineworkIndices) {
+        restoreParallelLines(workCtx, layerCtx, lamaPieces[pieceIdx].box, drawMask);
       }
     }
     return {
@@ -1288,16 +1153,15 @@ export async function cleanPage(
     const mask = await getKoharuMask();
     if (mask) {
       const raw = requireOffscreen2d(mask).getImageData(0, 0, mask.width, mask.height);
-      const extras = splitOversizedMaskBoxes(extractMaskRegions(raw.data, mask.width, mask.height, 16));
-      let addedExtra = 0;
-      for (const box of extras) {
-        if (addedExtra >= 24) break;
-        if (box.right - box.left < 12 || box.bottom - box.top < 12) continue;
-        const norm = relativeBox(box, mask.width, mask.height);
-        if (!entries.some(entry => overlaps(entry.source, norm))) {
-          entries.push({ kind: 'free_text', source: norm });
-          addedExtra++;
-        }
+      const regions = extractMaskRegions(raw.data, mask.width, mask.height, 16);
+      const extraSources = pageJson(requireEditorCore(), CleanupJsonOp.PLAN_KOHARU_EXTRA_ENTRIES, {
+        boxes: regions,
+        existingSources: entries.map(e => e.source),
+        width: mask.width,
+        height: mask.height,
+      });
+      for (const source of extraSources) {
+        entries.push({ kind: 'free_text', source: asNormalizedBox(source) });
       }
     }
   }
@@ -1555,7 +1419,7 @@ export async function cleanPage(
     return confirmedJapanese(await readJapanese({ source, kind, ...options }), kind, options);
   };
   const budget = cleanupBudget(automatic ? Date.now() : undefined);
-  await editorCore();
+  const core = await editorCore();
   if (budget && canvas.width * canvas.height <= 8_000_000) {
     original = requireOffscreen2d(new OffscreenCanvas(canvas.width, canvas.height), {
       willReadFrequently: true,
@@ -1649,11 +1513,19 @@ export async function cleanPage(
   // It can miss small furigana even when the balloon's paper is easy to fill.
   for (const [index, entry] of entries.entries()) {
     if (rejected.has(index)) continue;
+    const entryPlan = pageJson(core, CleanupJsonOp.PLAN_ENTRY_CLEANUP, {
+      source: entry.source,
+      balloon: entry.balloon ?? null,
+      isDialogue: entry.kind === 'dialogue',
+      isSafeStrategy: strategy === 'safe',
+      liveTab,
+      keepScreentone,
+      automatic,
+      width: canvas.width,
+      height: canvas.height,
+    });
     if (strategy === 'koharu' && !entry.polygon && entry.kind) {
-      const spanW = Math.round((entry.source.right - entry.source.left) * canvas.width);
-      const spanH = Math.round((entry.source.bottom - entry.source.top) * canvas.height);
-      const pad = Math.min(12, Math.max(4, Math.round(Math.max(spanW, spanH) * 0.04)));
-      const box = pixelBox(entry.source, canvas.width, canvas.height, pad);
+      const box = asPixelBox(entryPlan.koharuBox);
       if (entry.kind === 'dialogue') {
         const drawRect = rectangularMask(box);
         const flat = await paperFill(context, box, drawRect, 14, 'balloon');
@@ -1681,7 +1553,12 @@ export async function cleanPage(
         if (tightenedBox) {
           const clipped = maskForGroup(groups, index, tightenedBox, regionMask);
           if (inkBounds({ box: tightenedBox, drawMask: clipped })) {
-            const paper = await paperFill(context, tightenedBox, clipped, keepScreentone ? 14 : 24);
+            const paper = await paperFill(
+              context,
+              tightenedBox,
+              clipped,
+              entryPlan.koharuPaperTolerance,
+            );
             if (paper) applyPaper(index, tightenedBox, regionMask, paper);
             else queue(index, tightenedBox, regionMask);
             continue;
@@ -1692,18 +1569,17 @@ export async function cleanPage(
       continue;
     }
     if (entry.kind === 'free_text' && !entry.polygon && index < detectedCount) {
-      let tight = pixelBox(entry.source, canvas.width, canvas.height);
+      const others = [];
       for (let j = 0; j < detectedCount; j++) {
-        if (j === index || rejected.has(j)) continue;
-        const other = groups[j].source;
-        if (!overlaps(tight, other)) continue;
-        if (other.top <= tight.top && other.bottom < tight.bottom - 12 && other.bottom > tight.top) {
-          tight = asPixelBox({ ...tight, top: other.bottom + 1 });
-        } else if (other.bottom >= tight.bottom && other.top > tight.top + 12 && other.top < tight.bottom) {
-          tight = asPixelBox({ ...tight, bottom: other.top - 1 });
-        }
+        if (j !== index && !rejected.has(j)) others.push({ index: j, source: groups[j].source });
       }
-      if (tight.right > tight.left && tight.bottom > tight.top) {
+      const tightRaw = pageJson(core, CleanupJsonOp.TIGHTEN_FREE_TEXT_BOX, {
+        index,
+        tight: entryPlan.freeTextTight,
+        others,
+      });
+      if (tightRaw) {
+        const tight = asPixelBox(tightRaw);
         const plain = await plainFreeText(index, tight);
         if (plain) {
           applyPaper(index, tight, rectangularMask(tight), plain);
@@ -1725,14 +1601,11 @@ export async function cleanPage(
       continue;
     }
     if (entry.kind === 'dialogue') {
-      const box = pixelBox(entry.source, canvas.width, canvas.height, 4);
+      const box = asPixelBox(entryPlan.dialogueBox);
       const drawMask = rectangularMask(box);
       // Require the entire padded text rectangle and sample ring to be inside
       // the detected balloon. The normal boundary mask still protects neighbors.
-      const balloon = entry.balloon && pixelBox(entry.balloon, canvas.width, canvas.height);
-      if (liveTab && strategy === 'safe' && balloon &&
-          box.left >= balloon.left + 2 && box.top >= balloon.top + 2 &&
-          box.right <= balloon.right - 2 && box.bottom <= balloon.bottom - 2) {
+      if (entryPlan.liveBalloonEligible) {
         const color = flatLiveBalloonColor(context, box);
         if (color) {
           applyPaper(index, box, drawMask, target => {
@@ -1754,8 +1627,8 @@ export async function cleanPage(
       if (fillIsolatedDialogue(index, entry)) continue;
     }
     if (entry.kind === 'free_text') {
-      const box = pixelBox(entry.source, canvas.width, canvas.height, 6);
-      const tight = pixelBox(entry.source, canvas.width, canvas.height);
+      const box = asPixelBox(entryPlan.freeTextBox);
+      const tight = asPixelBox(entryPlan.freeTextTight);
       const plain = await plainFreeText(index, tight);
       if (plain) {
         applyPaper(index, tight, rectangularMask(tight), plain);
@@ -1771,17 +1644,18 @@ export async function cleanPage(
     }
     // Automatic SFX cleanup can finish an outline inside its detection, but
     // should not extend the glyph search into adjacent object or motion lines.
-    const padding = entry.kind === 'dialogue' ? 0 : automatic ? 2 : 24;
-    const printedBox = pixelBox(entry.source, canvas.width, canvas.height, padding);
+    const printedBox = asPixelBox(entryPlan.printedBox);
     const printed = await isolatedSceneInk(context, printedBox, entry.kind);
     if (printed) {
       queue(index, printedBox, printed);
       continue;
     }
-    const contour = pixelBox(entry.source, canvas.width, canvas.height, 2);
-    if (await needsOutlineRedraw(context, contour)) {
+    if (
+      entryPlan.outlineSizeEligible &&
+      (await needsOutlineRedraw(context, asPixelBox(entryPlan.contourBox)))
+    ) {
       // Include the antialiased edge where the reconstructed stroke joins the original.
-      const box = pixelBox(entry.source, canvas.width, canvas.height, 3);
+      const box = asPixelBox(entryPlan.outlineRedrawBox);
       const drawMask = rectangularMask(box);
       const paint = entry.kind === 'dialogue' && (await paperFill(context, box, drawMask, 14, 'isolated'));
       if (paint) applyPaper(index, box, drawMask, paint);
@@ -1794,7 +1668,7 @@ export async function cleanPage(
     }
     if (entry.kind === 'free_text') {
       progress(`Đang tách nét chữ cảnh vùng ${index + 1}/${entries.length}…`);
-      const box = pixelBox(entry.source, canvas.width, canvas.height);
+      const box = asPixelBox(entryPlan.freeTextTight);
       const rect = rectangularMask(box);
       const flat = await paperFill(context, box, rect, 4, 'isolated');
       if (flat) {
@@ -1812,7 +1686,7 @@ export async function cleanPage(
       }
       continue;
     }
-    const box = pixelBox(entry.source, canvas.width, canvas.height, 4);
+    const box = asPixelBox(entryPlan.dialogueBox);
     const drawMask = rectangularMask(box);
     progress(`Đang kiểm tra nền vùng ${index + 1}/${entries.length}…`);
     const paint = await paperFill(context, box, drawMask, 14, 'balloon');
@@ -1822,7 +1696,7 @@ export async function cleanPage(
     }
     // Near a rounded edge the paper sample around the whole rectangle may
     // include artwork. A tight ink mask lets us inspect only the glyph edges.
-    const tightBox = pixelBox(entry.source, canvas.width, canvas.height);
+    const tightBox = asPixelBox(entryPlan.freeTextTight);
     const outlined = await isolatedSceneInk(context, tightBox, 'outlined');
     if (outlined) {
       queue(index, tightBox, outlined, { outlined: true });
@@ -1929,19 +1803,23 @@ export async function cleanPage(
   }
   for (const [index, { source, polygon, kind }] of remaining) {
     const tight = groups[index].source;
-    const scale = Math.min(segmentation?.sx ?? 1, segmentation?.sy ?? 1);
-    const span = Math.min(tight.right - tight.left, tight.bottom - tight.top);
-    const rim = glyphRim(span * scale);
-    const padding = discover && kind === 'free_text' ? Math.ceil((rim + 1) / scale) : 6;
-    const box = pixelBox(
+    const remPlan = pageJson(core, CleanupJsonOp.PLAN_REMAINING_REGION, {
       source,
-      canvas.width,
-      canvas.height,
-      polygon ? 0 : segmentation ? padding : 2,
-    );
+      tight,
+      sx: segmentation?.sx ?? 1,
+      sy: segmentation?.sy ?? 1,
+      hasSegmentation: Boolean(segmentation),
+      discover,
+      isFreeText: kind === 'free_text',
+      isPolygon: Boolean(polygon),
+      keepScreentone,
+      width: canvas.width,
+      height: canvas.height,
+    });
+    const box = asPixelBox(remPlan.box);
     const { left, top, right, bottom } = box;
     if (right <= left || bottom <= top) continue;
-    const glyphs = !polygon && kind ? glyphsInBox(segmentation, box, kind, discover ? rim : 4) : null;
+    const glyphs = !polygon && kind ? glyphsInBox(segmentation, box, kind, remPlan.glyphRim) : null;
     if (!polygon && !glyphs) {
       skipped.push(index);
       continue;
@@ -1955,8 +1833,7 @@ export async function cleanPage(
     progress(`Đang kiểm tra nền vùng ${index + 1}/${entries.length}…`);
     // Even light screentone can surround outlined scene lettering. Only skip
     // inference here when the ring around the expanded glyphs fits smooth paper.
-    const tolerance = kind === 'free_text' ? 4 : keepScreentone ? 14 : 26;
-    const paint = await paperFill(context, box, drawMask, tolerance);
+    const paint = await paperFill(context, box, drawMask, remPlan.tolerance);
     if (paint) applyPaper(index, box, drawMask, paint);
     else queue(index, box, drawMask);
   }
@@ -2044,8 +1921,13 @@ export async function cleanPage(
     });
     let usedGpu = false;
     const render = async (): Promise<void> => {
-      let windows = wideContextRedrawWindows(ink, canvas.width, canvas.height);
-      if (!windows.length) return;
+      const windowPlans = pageJson(core, CleanupJsonOp.PLAN_MODEL_REDRAW_WINDOWS, {
+        regions: ink.map(r => ({ box: r.box, panel: r.panel ?? null, outlined: Boolean(r.outlined) })),
+        width: canvas.width,
+        height: canvas.height,
+        fixedWindows,
+      });
+      if (!windowPlans.length) return;
       usedGpu = await canUseLamaGpu();
       let model: InferenceSession | null = null;
       if (usedGpu) {
@@ -2057,14 +1939,24 @@ export async function cleanPage(
         }
         model = session!;
       }
-      if (fixedWindows) windows = redrawWindows(ink, canvas.width, canvas.height, true);
-      windows = windows.map(window => window.regions.some(piece => {
-        const region = ink.find(item => item.index === piece.index);
-        return region?.outlined && Math.max(region.box.right - region.box.left, region.box.bottom - region.box.top) >= 160;
-      }) ? contextualRedrawWindow(window, canvas.width, canvas.height) : window);
+      const windows: RedrawWindow[] = windowPlans.map(plan => ({
+        box: asPixelBox(plan.box),
+        panel: plan.panelIndex !== null ? ink[plan.panelIndex].panel : undefined,
+        regions: plan.regions.map(piece => ({
+          box: asPixelBox(piece.box),
+          drawMask: ink[piece.regionIndex].drawMask,
+          index: ink[piece.regionIndex].index,
+        })),
+      }));
       const canvasPatch = new OffscreenCanvas(canvas.width, canvas.height);
       const target = requireOffscreen2d(canvasPatch, { willReadFrequently: !!budget });
-      const uncertain: Array<{ wider: RedrawWindow; score: number }> = [];
+      const seamInputs: Array<{
+        windowIndex: number;
+        box: PixelBox;
+        panel?: PixelBox | null;
+        regions: PixelBox[];
+        score: number;
+      }> = [];
       for (const [index, window] of windows.entries()) {
         progress(`${usedGpu ? 'LaMa GPU' : 'LaMa'} · phục hồi cụm chữ ${index + 1}/${windows.length}…`);
         const paint = await timedRedraw(canvas, window, ink, model);
@@ -2072,19 +1964,37 @@ export async function cleanPage(
           const apply = maskedPatch(region.box, region.drawMask, paint);
           apply(target); capture?.record(region.index!, region.box, apply);
         }
-        const wider = budget && !fixedWindows &&
-          Math.max(window.box.right - window.box.left, window.box.bottom - window.box.top) <= SIZE &&
-          fullRedrawWindow(window, canvas.width, canvas.height);
-        if (wider) {
+        if (budget && !fixedWindows) {
           const score = windowEdgeScore(context, target, window);
-          if (score >= 6) uncertain.push({ wider, score });
+          seamInputs.push({
+            windowIndex: index,
+            box: window.box,
+            panel: window.panel ?? null,
+            regions: window.regions.map(r => r.box),
+            score,
+          });
         }
       }
       // First-pass inference must not consume the separate seam-review budget.
       // Still bound the extra work to three candidates, and retain the first
       // reconstruction unless visible neighboring artwork supports the new one.
       const seamBudget = cleanupBudget(budget ? Date.now() : undefined);
-      for (const { wider, score } of uncertain.sort((a, b) => b.score - a.score).slice(0, 3)) {
+      const seamCandidates = seamInputs.length
+        ? (pageJson(core, CleanupJsonOp.PLAN_SEAM_REVIEW, {
+            windows: seamInputs,
+            hasBudget: Boolean(budget),
+            fixedWindows,
+            width: canvas.width,
+            height: canvas.height,
+          }) as Array<{ windowIndex: number; widerBox: PixelBox; score: number }>)
+        : [];
+      for (const { windowIndex, widerBox, score } of seamCandidates) {
+        const origWin = windows[windowIndex];
+        const wider: RedrawWindow = {
+          box: asPixelBox(widerBox),
+          panel: origWin.panel,
+          regions: origWin.regions,
+        };
         if (!seamBudget?.allows(seamBudget.redrawTime(pixelsIn(wider.box)))) continue;
         progress('Đang kiểm tra đường nối với vùng ngữ cảnh rộng hơn…');
         try {
@@ -2097,7 +2007,11 @@ export async function cleanPage(
           const edits = wider.regions.map(({ box, drawMask }) => maskedPatch(box, drawMask, paint));
           for (const apply of edits) apply(alternative);
           const alternativeScore = windowEdgeScore(context, alternative, wider);
-          if (alternativeScore < score * 0.88) {
+          const decision = pageJson(core, CleanupJsonOp.PLAN_SEAM_REVIEW, {
+            alternativeScore,
+            score,
+          }) as { accept: boolean };
+          if (decision.accept) {
             for (const apply of edits) apply(target);
             progress('Đã cải thiện đường nối ở vùng phục hồi.');
           }
@@ -2140,14 +2054,14 @@ export async function cleanPage(
       });
       output.drawImage(original.canvas, 0, 0);
       output.drawImage(layer, 0, 0);
-      const protectedGroups = new Set(
-        modelRegions
-          .filter(region => region.outlined && entries[region.index].outlinedEffect)
-          .map(region => region.index),
-      );
-      for (const index of verifiedMasks.keys()) protectedGroups.add(index);
-      for (const index of rejected) protectedGroups.add(index);
-      const modelGroups = new Set(modelRegions.map(region => region.index));
+      const residualGroups = pageJson(core, CleanupJsonOp.PLAN_RESIDUAL_PASS, {
+        entriesOutlinedEffect: entries.map(e => Boolean(e.outlinedEffect)),
+        modelRegions: modelRegions.map(r => ({ index: r.index, outlined: Boolean(r.outlined) })),
+        verifiedIndices: [...verifiedMasks.keys()],
+        rejectedIndices: [...rejected],
+      }) as { protectedGroups: number[]; modelGroups: number[] };
+      const protectedGroups = new Set(residualGroups.protectedGroups);
+      const modelGroups = new Set(residualGroups.modelGroups);
       const residuals = await reviewResiduals({
         original,
         output,
@@ -2167,12 +2081,35 @@ export async function cleanPage(
         const next = requireOffscreen2d(new OffscreenCanvas(box.right - box.left, box.bottom - box.top));
         next.translate(-box.left, -box.top);
         next.drawImage(output.canvas, 0, 0);
-        const tolerance = item.kind === 'free_text' ? 4 : keepScreentone ? 14 : 26;
-        let paint = await paperFill(output, box, drawMask, tolerance);
-        if (!paint && (session || (allowLamaGpu && lamaGpuWorker))) {
-          const [window] = fixedWindows
-            ? redrawWindows([item], canvas.width, canvas.height)
-            : compactRedrawWindows([item], canvas.width, canvas.height);
+        const canRedraw = Boolean(session || (allowLamaGpu && lamaGpuWorker));
+        const itemPlan = pageJson(core, CleanupJsonOp.PLAN_RESIDUAL_PASS, {
+          box,
+          panel: item.panel ?? null,
+          isFreeText: item.kind === 'free_text',
+          keepScreentone,
+          fixedWindows,
+          needsWindow: canRedraw,
+          width: canvas.width,
+          height: canvas.height,
+        }) as {
+          tolerance: number;
+          window: {
+            box: PixelBox;
+            panelIndex: number | null;
+            regions: Array<{ regionIndex: number; box: PixelBox }>;
+          } | null;
+        };
+        let paint = await paperFill(output, box, drawMask, itemPlan.tolerance);
+        if (!paint && canRedraw && itemPlan.window) {
+          const window: RedrawWindow = {
+            box: asPixelBox(itemPlan.window.box),
+            panel: itemPlan.window.panelIndex !== null ? item.panel : undefined,
+            regions: itemPlan.window.regions.map(p => ({
+              box: asPixelBox(p.box),
+              drawMask: item.drawMask,
+              index: item.index,
+            })),
+          };
           if (!budget.allows(budget.redrawTime(pixelsIn(window.box)))) continue;
           paint = await timedRedraw(output.canvas, window, [item], session ?? null);
         }
@@ -2181,11 +2118,17 @@ export async function cleanPage(
         edit(next);
         const mask = rasterMask(box, drawMask);
         const after = next.getImageData(0, 0, mask.width, mask.height).data;
-        if (
-          residualImproved(before, after, item.seeds, item.confirmed) &&
-          seamError(before, after, mask.data, mask.width, mask.height) <=
-            seamError(before, before, mask.data, mask.width, mask.height) + 1.5
-        ) {
+        const improved = residualImproved(before, after, item.seeds, item.confirmed);
+        const accept = improved
+          ? (
+              pageJson(core, CleanupJsonOp.PLAN_RESIDUAL_PASS, {
+                improved,
+                beforeSeam: seamError(before, before, mask.data, mask.width, mask.height),
+                afterSeam: seamError(before, after, mask.data, mask.width, mask.height),
+              }) as { accept: boolean }
+            ).accept
+          : false;
+        if (accept) {
           edit(patches);
           capture?.record(item.index, box, edit);
           edit(output);
@@ -2201,7 +2144,7 @@ export async function cleanPage(
   return {
     ...(capture ? { blocks: await capture.finish(layer) } : {}),
     overlay: await layer.convertToBlob({ type: 'image/png' }),
-    skipped: [...new Set(skipped)].sort((a, b) => a - b),
+    skipped: pageJson(core, CleanupJsonOp.FINALIZE_CLEANUP_SKIPPED, { skipped }),
     added,
     rejected: [...rejected],
   };
