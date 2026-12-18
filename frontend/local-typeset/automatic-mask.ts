@@ -1,16 +1,16 @@
 import { requireOffscreen2d } from '../types/dom.js';
 import {
   asPixelBox,
-  type BoxBoundsTuple,
   type DialogueKind,
   type DrawMask,
   type PixelBox,
   type ProgressCallback,
 } from '../types/domain.js';
-import { type EditorCoreExports, wasmClampedCopy, wasmF32, wasmU32, wasmU8 } from '../types/wasm.js';
+import { type EditorCoreExports, wasmClampedCopy, wasmF32, wasmF64, wasmU32, wasmU8 } from '../types/wasm.js';
 import { planVerticalUnetTiles } from './mask-ops.js';
 import { predictGlyphs } from './glyph-inference.js';
 import { editorCore, tensors, uploadPixels } from './imaging.js';
+import { requireEditorCore } from './wasm.js';
 
 const SIDE = 1024;
 const AREA = SIDE * SIDE;
@@ -48,7 +48,38 @@ export interface GlyphBlockProposal {
   score: number;
 }
 
-export const glyphRim = (span: number): number => Math.min(6, Math.max(3, Math.round(span / 14)));
+// Reading the glyph mask happens in lilyzono_pipeline::cleanup::glyphs; this
+// file runs the model, moves masks across the WASM boundary and draws them.
+
+/** Halo in px kept around glyphs `span` px across. */
+export const glyphRim = (span: number): number => requireEditorCore().glyph_rim(span);
+
+const output = (core: EditorCoreExports, count: number): Float64Array => wasmF64(core, core.glyph_output(), count);
+
+const boxesOut = (core: EditorCoreExports, count: number, at = 0): PixelBox[] => {
+  const values = output(core, at + count * 4);
+  return Array.from({ length: count }, (_, i) => {
+    const k = at + i * 4;
+    return asPixelBox({ left: values[k], top: values[k + 1], right: values[k + 2], bottom: values[k + 3] });
+  });
+};
+
+const boxesIn = (core: EditorCoreExports, boxes: ReadonlyArray<PixelBox>): void => {
+  const input = wasmF64(core, core.prepare_glyph_boxes(boxes.length), boxes.length * 4);
+  boxes.forEach((box, i) => input.set([box.left, box.top, box.right, box.bottom], i * 4));
+};
+
+// The core keeps the last glyph mask it was given; masks are not changed
+// after segmentation, so the same array is copied in only once.
+let residentMask: { core: EditorCoreExports; rgba: Uint8ClampedArray } | undefined;
+
+function useGlyphMask(core: EditorCoreExports, rgba: Uint8ClampedArray, width: number, height: number): void {
+  if (residentMask?.core === core && residentMask.rgba === rgba) return;
+  const length = width * height * 4;
+  if (rgba.length < length) throw new Error('Kích thước mặt nạ chữ không khớp.');
+  wasmU8(core, core.prepare_glyph_mask(width, height), length).set(rgba.subarray(0, length));
+  residentMask = { core, rgba };
+}
 
 export async function isolatedSceneInk(
   context: OffscreenCanvasRenderingContext2D,
@@ -88,8 +119,8 @@ export async function segmentGlyphs(
     const outW = Math.max(1, Math.round(image.width * scale));
     const outH = Math.max(1, Math.round(image.height * scale));
     const outArea = outW * outH;
-    const mergedRgba = new Uint8ClampedArray(outArea * 4);
-    const mergedSeeds = new Uint8ClampedArray(outArea * 4);
+    const core = requireEditorCore();
+    core.glyph_merge_begin(outW, outH);
     const fullCanvas = new OffscreenCanvas(outW, outH);
     const fullCtx = requireOffscreen2d(fullCanvas, { willReadFrequently: true });
     fullCtx.drawImage(image, 0, 0, outW, outH);
@@ -138,34 +169,15 @@ export async function segmentGlyphs(
             const grown = tPixels.complete_outlined_glyphs(tW, tH);
             rgba.set(wasmU8(tPixels, grown, rgba.length));
           }
-          const outTop = Math.floor((tile.top / image.height) * outH);
-          const outBottom = Math.min(outH, Math.ceil(((tile.top + tile.height) / image.height) * outH));
-          for (let oy = outTop; oy < outBottom; oy++) {
-            const sy = Math.min(tH - 1, Math.max(0, Math.floor(((oy - outTop) / Math.max(1, outBottom - outTop)) * tH)));
-            for (let ox = 0; ox < outW; ox++) {
-              const sx = Math.min(tW - 1, Math.max(0, Math.floor((ox / outW) * tW)));
-              const srcIdx4 = (sy * tW + sx) * 4;
-              const dst4 = (oy * outW + ox) * 4;
-              const srcA = rgba[srcIdx4 + 3];
-              if (srcA > mergedRgba[dst4 + 3]) {
-                mergedRgba[dst4] = rgba[srcIdx4];
-                mergedRgba[dst4 + 1] = rgba[srcIdx4 + 1];
-                mergedRgba[dst4 + 2] = rgba[srcIdx4 + 2];
-                mergedRgba[dst4 + 3] = srcA;
-              }
-              const seedA = tileSeeds[srcIdx4 + 3];
-              if (seedA > mergedSeeds[dst4 + 3]) {
-                mergedSeeds[dst4] = tileSeeds[srcIdx4];
-                mergedSeeds[dst4 + 1] = tileSeeds[srcIdx4 + 1];
-                mergedSeeds[dst4 + 2] = tileSeeds[srcIdx4 + 2];
-                mergedSeeds[dst4 + 3] = seedA;
-              }
-            }
-          }
+          wasmU8(tPixels, tPixels.prepare_glyph_band(tW, tH), rgba.length).set(rgba);
+          wasmU8(tPixels, tPixels.glyph_band_seeds(), rgba.length).set(tileSeeds);
+          tPixels.glyph_merge_band(tile.top, tile.height, image.height);
         } finally {
           seg.dispose();
         }
       }
+      const mergedRgba = wasmClampedCopy(core, core.glyph_merged(), outArea * 4);
+      const mergedSeeds = wasmClampedCopy(core, core.glyph_merged_seeds(), outArea * 4);
       const canvas = new OffscreenCanvas(outW, outH);
       requireOffscreen2d(canvas).putImageData(new ImageData(mergedRgba, outW, outH), 0, 0);
       return {
@@ -238,39 +250,6 @@ export async function segmentGlyphs(
   }
 }
 
-function splitGlyphColumns(
-  rgba: Uint8ClampedArray,
-  stride: number,
-  left: number,
-  top: number,
-  right: number,
-  bottom: number,
-): BoxBoundsTuple[] {
-  const width = right - left;
-  const height = bottom - top;
-  if (width < 65 || width < height * 0.65) return [];
-  const shoulder = Math.max(24, Math.ceil(width * 0.22));
-  let start = -1;
-  let gap: [number, number] | [] = [];
-  for (let x = left + shoulder; x <= right - shoulder; x++) {
-    let ink = 0;
-    for (let y = top; y < bottom && ink <= 2; y++) {
-      if (rgba[(y * stride + x) * 4 + 3] >= 128) ink++;
-    }
-    if (ink <= 2 && x < right - shoulder) {
-      if (start < 0) start = x;
-    } else if (start >= 0) {
-      if (x - start >= 8 && (!gap.length || x - start > gap[1] - gap[0])) gap = [start, x];
-      start = -1;
-    }
-  }
-  if (!gap.length) return [];
-  return [
-    [left, top, gap[0], bottom],
-    [gap[1], top, right, bottom],
-  ];
-}
-
 export async function unclaimedGlyphs(
   segmentation: GlyphSegmentation,
   groups: ReadonlyArray<{ source: PixelBox }>,
@@ -299,23 +278,12 @@ export async function unclaimedGlyphs(
   const boxes = wasmU32(core, address + 4, count * 4).slice();
   const mask: GlyphSegmentation = { ...segmentation, rgba, canvas: uncovered };
   const candidate = (
-    [left, top, right, bottom]: BoxBoundsTuple | Uint32Array,
+    [left, top, right, bottom]: Uint32Array | number[],
     split = false,
   ): UnclaimedGlyphCandidate | null => {
-    const source = asPixelBox({
-      left: Math.floor(left / sx),
-      top: Math.floor(top / sy),
-      right: Math.min(imageWidth, Math.ceil(right / sx)),
-      bottom: Math.min(imageHeight, Math.ceil(bottom / sy)),
-    });
-    const rim = glyphRim(Math.min(right - left, bottom - top));
-    const padding = rim + 1;
-    const box = asPixelBox({
-      left: split ? source.left : Math.max(0, Math.floor((left - padding) / sx)),
-      top: Math.max(0, Math.floor((top - padding) / sy)),
-      right: split ? source.right : Math.min(imageWidth, Math.ceil((right + padding) / sx)),
-      bottom: Math.min(imageHeight, Math.ceil((bottom + padding) / sy)),
-    });
+    core.glyph_candidate(left, top, right, bottom, split, sx, sy, imageWidth, imageHeight);
+    const [source, box] = boxesOut(core, 2);
+    const rim = output(core, 9)[8];
     const drawMask = glyphsInBox(mask, box, 'free_text', rim);
     return drawMask && { source, box, drawMask, parts: [] };
   };
@@ -324,19 +292,19 @@ export async function unclaimedGlyphs(
     const bounds = boxes.subarray(i, i + 4);
     const group = candidate(bounds);
     if (!group) continue;
-    group.parts = splitGlyphColumns(rgba, width, bounds[0], bounds[1], bounds[2], bounds[3])
-      .map(part => candidate(part, true))
+    useGlyphMask(core, rgba, width, height);
+    group.parts = boxesOut(core, core.glyph_columns(bounds[0], bounds[1], bounds[2], bounds[3]))
+      .map(({ left, top, right, bottom }) => candidate([left, top, right, bottom], true))
       .filter((part): part is UnclaimedGlyphCandidate => Boolean(part));
     found.push(group);
   }
   return found;
 }
 
-const area = (box: PixelBox): number => (box.right - box.left) * (box.bottom - box.top);
-const sharedArea = (a: PixelBox, b: PixelBox): number =>
-  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
-  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-
+/**
+ * Japanese text blocks the glyph model proposes that no `claimed` box covers,
+ * best first and without near duplicates.
+ */
 export function detectedGlyphBlocks(
   segmentation: GlyphSegmentation,
   claimed: ReadonlyArray<PixelBox>,
@@ -346,49 +314,26 @@ export function detectedGlyphBlocks(
 ): GlyphBlockProposal[] {
   const { blocks, sx, sy } = segmentation;
   if (!blocks || blocks.length % 7) return [];
-  const proposals: GlyphBlockProposal[] = [];
-  // The pinned detector's block head returns xywh, objectness, English and Japanese.
-  for (let i = 0; i < blocks.length; i += 7) {
-    const x = blocks[i], y = blocks[i + 1], w = blocks[i + 2], h = blocks[i + 3];
-    const japanese = blocks[i + 6], english = blocks[i + 5];
-    const score = blocks[i + 4] * japanese;
-    if (score < 0.30 || japanese <= english || w < 9 || h < 9) continue;
-    const source = asPixelBox({
-      left: Math.max(0, Math.floor((x - w / 2) / sx)),
-      top: Math.max(0, Math.floor((y - h / 2) / sy)),
-      right: Math.min(imageWidth, Math.ceil((x + w / 2) / sx)),
-      bottom: Math.min(imageHeight, Math.ceil((y + h / 2) / sy)),
-    });
-    if (source.right <= source.left || source.bottom <= source.top || area(source) > 0.16 * imageWidth * imageHeight) {
-      continue;
-    }
-    if (claimed.some(box => sharedArea(box, source) >= 0.65 * Math.min(area(source), area(box)))) continue;
-    proposals.push({ source, score });
-  }
-  proposals.sort((a, b) => b.score - a.score);
-  const unique: GlyphBlockProposal[] = [];
-  for (const candidate of proposals) {
-    if (
-      unique.some(
-        ({ source }) => sharedArea(source, candidate.source) >= 0.52 * Math.min(area(source), area(candidate.source)),
-      )
-    ) {
-      continue;
-    }
-    unique.push(candidate);
-    if (unique.length === limit) break;
-  }
-  return unique;
+  const core = requireEditorCore();
+  wasmF32(core, core.prepare_glyph_blocks(blocks.length / 7), blocks.length).set(blocks);
+  boxesIn(core, claimed);
+  const count = core.glyph_block_proposals(sx, sy, imageWidth, imageHeight, limit);
+  if (count < 0) throw new Error('Model chữ trả về khối văn bản không hợp lệ.');
+  const values = output(core, count * 5);
+  return Array.from({ length: count }, (_, i) => ({
+    source: asPixelBox({ left: values[i * 5], top: values[i * 5 + 1], right: values[i * 5 + 2], bottom: values[i * 5 + 3] }),
+    score: values[i * 5 + 4],
+  }));
 }
 
+/** The first block overlapping `box` by at least 60 % of their union. */
 export function matchingGlyphBlock(
   blocks: ReadonlyArray<GlyphBlockProposal>,
   box: PixelBox,
 ): GlyphBlockProposal | undefined {
-  return blocks.find(({ source }) => {
-    const shared = sharedArea(source, box);
-    return shared >= 0.60 * (area(source) + area(box) - shared);
-  });
+  const core = requireEditorCore();
+  boxesIn(core, blocks.map(({ source }) => source));
+  return blocks[core.glyph_matching_block(box.left, box.top, box.right, box.bottom)];
 }
 
 export function glyphMaskRegion(
@@ -398,54 +343,21 @@ export function glyphMaskRegion(
   height: number,
   rim = 4,
 ): GlyphMaskRegion | null {
-  const { sx, sy } = segmentation;
-  const scale = Math.min(sx, sy);
-  const padding = Math.ceil((rim + 1) / scale);
-  const box = asPixelBox({
-    left: Math.max(0, source.left - padding),
-    top: Math.max(0, source.top - padding),
-    right: Math.min(width, source.right + padding),
-    bottom: Math.min(height, source.bottom + padding),
-  });
+  const core = requireEditorCore();
+  core.glyph_region_box(source.left, source.top, source.right, source.bottom, segmentation.sx, segmentation.sy, width, height, rim);
+  const [box] = boxesOut(core, 1);
   const drawMask = glyphsInBox({ ...segmentation, rgba: segmentation.seeds }, box, 'free_text', rim);
   return drawMask && { source, box, drawMask };
 }
 
+/** The two to four lines of a wide caption, each as wide as `source`; none otherwise. */
 export function horizontalGlyphLines(
   { canvas, rgba, sx, sy }: GlyphSegmentation,
   source: PixelBox,
 ): PixelBox[] {
-  const { left, top, right, bottom } = source;
-  if (right - left < Math.max(110, 1.15 * (bottom - top))) return [];
-  const x0 = Math.floor(left * sx), x1 = Math.min(canvas.width, Math.ceil(right * sx));
-  const y0 = Math.floor(top * sy), y1 = Math.min(canvas.height, Math.ceil(bottom * sy));
-  const minimumInk = Math.max(2, Math.round((x1 - x0) * 0.018));
-  const minimumGap = Math.max(3, Math.round((y1 - y0) * 0.045));
-  const minimumHeight = Math.max(7, Math.round((y1 - y0) * 0.12));
-  const lines: Array<[number, number]> = [];
-  let start = y0, last = y0 - minimumGap;
-  for (let y = y0; y < y1; y++) {
-    let ink = 0;
-    for (let x = x0; x < x1 && ink < minimumInk; x++) {
-      if (rgba[(y * canvas.width + x) * 4 + 3] >= 128) ink++;
-    }
-    if (ink < minimumInk) continue;
-    if (y - last >= minimumGap) {
-      if (last - start + 1 >= minimumHeight) lines.push([start, last + 1]);
-      start = y;
-    }
-    last = y;
-  }
-  if (last - start + 1 >= minimumHeight) lines.push([start, last + 1]);
-  if (lines.length < 2 || lines.length > 4) return [];
-  return lines.map(([first, end]) =>
-    asPixelBox({
-      left,
-      right,
-      top: Math.max(top, Math.floor((first - 1) / sy)),
-      bottom: Math.min(bottom, Math.ceil((end + 1) / sy)),
-    }),
-  );
+  const core = requireEditorCore();
+  useGlyphMask(core, rgba, canvas.width, canvas.height);
+  return boxesOut(core, core.glyph_lines(source.left, source.top, source.right, source.bottom, sx, sy));
 }
 
 // Inspect up to four regions at the source scale in one model call.
@@ -454,17 +366,16 @@ export async function segmentGlyphCrops(
   boxes: ReadonlyArray<PixelBox>,
   progress: ProgressCallback,
 ): Promise<Array<(kind: DialogueKind) => DrawMask | null>> {
-  const slot = SIDE / 2;
   const atlas = new OffscreenCanvas(SIDE, SIDE);
   const context = requireOffscreen2d(atlas);
   context.fillStyle = '#727272';
   context.fillRect(0, 0, SIDE, SIDE);
-  const slots = boxes.map(({ left, top, right, bottom }, index) => {
-    const width = right - left, height = bottom - top;
-    const x = (index % 2) * slot + Math.floor((slot - width) / 2);
-    const y = Math.floor(index / 2) * slot + Math.floor((slot - height) / 2);
-    context.drawImage(image, left, top, width, height, x, y, width, height);
-    return asPixelBox({ left: x, top: y, right: x + width, bottom: y + height });
+  const core = requireEditorCore();
+  boxesIn(core, boxes);
+  const slots = boxesOut(core, core.glyph_atlas_slots());
+  boxes.forEach(({ left, top, right, bottom }, index) => {
+    const { left: x, top: y } = slots[index];
+    context.drawImage(image, left, top, right - left, bottom - top, x, y, right - left, bottom - top);
   });
   const segmentation = await segmentGlyphs(atlas, progress);
   return slots.map((slotBox, index) => kind => {
@@ -485,39 +396,9 @@ export async function refineCaptionMask(
   progress: ProgressCallback,
 ): Promise<GlyphMaskRegion> {
   const { box, source } = region;
-  const { left, top, right, bottom } = box;
-  const w = right - left, h = bottom - top;
-  if (
-    Math.max(image.width, image.height) <= SIDE ||
-    Math.max(w, h) > 1600 ||
-    Math.max(w / image.width, h / image.height) < 0.28
-  ) {
-    return region;
-  }
-  const slot = SIDE / 2;
-  const steps = (start: number, span: number): number[] => {
-    if (span <= slot) return [start];
-    const count = Math.min(4, Math.ceil(span / slot));
-    return Array.from({ length: count }, (_, i) =>
-      i === count - 1 ? start + span - slot : start + Math.round((i * (span - slot)) / (count - 1)),
-    );
-  };
-  let xs = steps(left, w);
-  let ys = steps(top, h);
-  if (xs.length * ys.length > 4) {
-    if (xs.length >= 2) xs = [left, right - slot];
-    if (ys.length >= 2 && xs.length * ys.length > 4) ys = [top, bottom - slot];
-  }
-  const crops = xs.flatMap(x =>
-    ys.map(y =>
-      asPixelBox({
-        left: x,
-        top: y,
-        right: Math.min(right, x + slot),
-        bottom: Math.min(bottom, y + slot),
-      }),
-    ),
-  );
+  const core = requireEditorCore();
+  const crops = boxesOut(core, core.glyph_caption_crops(box.left, box.top, box.right, box.bottom, image.width, image.height));
+  if (!crops.length) return region;
   progress('Đang rà lại chữ đè trên nền ở độ phân giải gốc…');
   const draws = (await segmentGlyphCrops(image, crops, progress))
     .map(make => make('free_text'))
@@ -579,18 +460,10 @@ export function glyphsInBox(
   if (!segmentation) return null;
   const { canvas, rgba, sx, sy } = segmentation;
   const { left, top, right, bottom } = box;
-  const x0 = Math.floor(left * sx);
-  const y0 = Math.floor(top * sy);
-  const x1 = Math.min(canvas.width, Math.ceil(right * sx));
-  const y1 = Math.min(canvas.height, Math.ceil(bottom * sy));
-  let ink = 0;
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      if (rgba[(y * canvas.width + x) * 4 + 3]) ink++;
-    }
-  }
-  const boxArea = (x1 - x0) * (y1 - y0);
-  if (ink < Math.max(4, boxArea * 0.015) || (kind === 'free_text' && ink > 0.8 * boxArea)) return null;
+  const core = requireEditorCore();
+  useGlyphMask(core, rgba, canvas.width, canvas.height);
+  if (!core.glyph_window(left, top, right, bottom, sx, sy, kind === 'free_text')) return null;
+  const [x0, y0, x1, y1] = output(core, 4);
   const protectedMask =
     kind === 'free_text' ? sceneMask(segmentation, x0, y0, x1 - x0, y1 - y0, 2, haloRim) : null;
   const x = left * sx - (protectedMask ? x0 : 0);
@@ -640,46 +513,20 @@ export async function tightenMaskAtPageScale(
   maskCtx.translate(-px, -py);
   drawMask(maskCtx);
   const maskImage = maskCtx.getImageData(0, 0, w, h);
-  for (let i = 3; i < maskImage.data.length; i += 4) {
-    maskImage.data[i] = maskImage.data[i] >= 128 ? 255 : 0;
-  }
-
-  let data = maskImage.data;
-  if (tightenArtwork && w >= 6 && h >= 6) {
-    const pixels = context.getImageData(px, py, w, h).data;
-    const core = await uploadPixels(pixels);
-    const maskAddr = core.prepare_image_mask(w * h);
-    wasmU8(core, maskAddr, data.length).set(data);
-    const outPtr = core.tighten_mask_on_page(w, h, coreRadius);
-    if (outPtr) data = wasmClampedCopy(core, outPtr, data.length);
-  }
-
-  let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (data[(y * w + x) * 4 + 3] < 128) continue;
-      x0 = Math.min(x0, x);
-      y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x);
-      y1 = Math.max(y1, y);
-    }
-  }
-  if (x1 < 0) return null;
-
-  const tw = x1 - x0 + 1, th = y1 - y0 + 1;
+  const tighten = tightenArtwork && w >= 6 && h >= 6;
+  const core = tighten ? await uploadPixels(context.getImageData(px, py, w, h).data) : requireEditorCore();
+  wasmU8(core, core.prepare_image_mask(w * h), maskImage.data.length).set(maskImage.data);
+  const trimmed = core.trim_mask(w, h, coreRadius, tighten);
+  if (!trimmed) return null;
+  const [x0, y0, x1, y1] = wasmF64(core, core.trim_bounds_ptr(), 4);
+  const tw = x1 - x0, th = y1 - y0;
   const tightCanvas = new OffscreenCanvas(tw, th);
-  const tightCtx = requireOffscreen2d(tightCanvas);
-  const tightImage = tightCtx.createImageData(tw, th);
-  for (let row = 0; row < th; row++) {
-    const srcStart = ((y0 + row) * w + x0) * 4;
-    tightImage.data.set(data.subarray(srcStart, srcStart + tw * 4), row * tw * 4);
-  }
-  tightCtx.putImageData(tightImage, 0, 0);
+  requireOffscreen2d(tightCanvas).putImageData(new ImageData(wasmClampedCopy(core, trimmed, tw * th * 4), tw, th), 0, 0);
   const tightBox = asPixelBox({
     left: px + x0,
     top: py + y0,
-    right: px + x1 + 1,
-    bottom: py + y1 + 1,
+    right: px + x1,
+    bottom: py + y1,
   });
   return {
     box: tightBox,

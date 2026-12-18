@@ -1064,3 +1064,48 @@ pub extern "C" fn mask_feather(width: usize, height: usize, radius: f64) -> *con
         lilyzono_pipeline::cleanup::regions::feather(&t.mask, width, height, radius)
     })
 }
+
+thread_local! {
+    static TRIM_BOUNDS: RefCell<[f64; 4]> = const { RefCell::new([0.0; 4]) };
+}
+
+/// Thresholds the `prepare_image_mask` buffer at alpha 128, carves artwork
+/// lines out of its fringe when `tighten` is set (the page under it from
+/// `prepare_rgba`), and crops it to its pixels. Returns the cropped mask,
+/// whose bounds `[x0, y0, x1, y1)` are at `trim_bounds_ptr`, or null when
+/// nothing is left.
+#[unsafe(no_mangle)]
+pub extern "C" fn trim_mask(
+    width: usize,
+    height: usize,
+    core_radius: u8,
+    tighten: bool,
+) -> *const u8 {
+    use lilyzono_pipeline::cleanup::glyphs;
+    TILE.with_borrow_mut(|tile| {
+        if !tile_sized(tile, width, height, false) {
+            return std::ptr::null();
+        }
+        glyphs::threshold_alpha(&mut tile.mask);
+        if tighten && width >= 6 && height >= 6 && tile.rgba.len() == tile.mask.len() {
+            super::glyph_protection::tighten_mask_on_page(
+                width,
+                height,
+                &tile.rgba,
+                &mut tile.mask,
+                core_radius,
+            );
+        }
+        let Some(bounds) = glyphs::alpha_bounds(&tile.mask, width, height) else {
+            return std::ptr::null();
+        };
+        TRIM_BOUNDS.with_borrow_mut(|b| *b = bounds.map(|v| v as f64));
+        tile.mask = glyphs::crop(&tile.mask, width, bounds);
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn trim_bounds_ptr() -> *const f64 {
+    TRIM_BOUNDS.with_borrow(|b| b.as_ptr())
+}

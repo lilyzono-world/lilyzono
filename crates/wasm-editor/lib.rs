@@ -246,6 +246,7 @@ mod detection;
 mod enclosed_paper;
 mod font_profile;
 mod glyph_groups;
+mod glyph_mask;
 mod glyph_protection;
 mod imaging;
 mod lettering;
