@@ -193,4 +193,55 @@ async function waitFor(fn, label, timeoutMs = 15000, intervalMs = 100) {
   }
 }
 
-module.exports = { assert, spawn, existsSync, mkdtempSync, readFileSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, waitFor };
+/**
+ * Starts headless Chromium with a DevTools port in a profile under `profileDir`.
+ * GitHub's runners sometimes take more than 15 s to bring Chromium up, which
+ * failed CI at random, so this waits longer and tries once more in a fresh
+ * profile before giving up.
+ */
+async function launchBrowser(profileDir, args = []) {
+  const executable = findBrowserExecutable();
+  assert.ok(executable, 'No Chromium/Edge binary found; set CHROME_PATH to run browser tests.');
+  for (let attempt = 1; ; attempt++) {
+    const profile = path.join(profileDir, `profile-${attempt}`);
+    const proc = spawn(executable, [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--disable-component-update',
+      '--disable-dev-shm-usage',
+      '--password-store=basic',
+      '--use-mock-keychain',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      // Chromium refuses its sandbox as root, as in containers.
+      ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+      ...args,
+      'about:blank',
+    ], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    proc.stderr.on('data', chunk => { stderr += String(chunk); });
+    const exited = new Promise(resolve => proc.once('exit', resolve));
+    // Chromium prints the port on stderr and also writes it to DevToolsActivePort.
+    const port = await waitFor(async () => {
+      if (proc.exitCode !== null) return -1;
+      const printed = /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(stderr);
+      if (printed) return Number(printed[1]);
+      try {
+        return Number(readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || 0;
+      } catch {
+        return 0;
+      }
+    }, 'Chromium to start', 45000, 100).catch(() => 0);
+    if (port > 0) return { proc, port };
+    proc.kill('SIGKILL');
+    await exited;
+    const reason = `Chromium did not start (attempt ${attempt}, exit ${proc.exitCode}): ${stderr.slice(-2000)}`;
+    if (attempt === 2) throw new Error(reason);
+    console.warn(reason);
+  }
+}
+
+module.exports = { assert, spawn, existsSync, mkdtempSync, readFileSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, waitFor, launchBrowser };

@@ -1,4 +1,4 @@
-const { assert, spawn, existsSync, mkdtempSync, readFileSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, waitFor } = require('./helpers/browser-support.cts');
+const { assert, spawn, existsSync, mkdtempSync, readFileSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, waitFor, launchBrowser } = require('./helpers/browser-support.cts');
 const { createHash } = require('node:crypto');
 
 (async () => {
@@ -36,37 +36,8 @@ const { createHash } = require('node:crypto');
     }
 
     // 2. Launch real headless Chromium and attach CDP WebSocket
-    chromeProc = spawn(
-      browserBin,
-      [
-        '--headless=new',
-        '--disable-gpu',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-background-networking',
-        '--remote-debugging-port=0',
-        `--user-data-dir=${profileDir}`,
-        'about:blank',
-      ],
-      { stdio: ['ignore', 'ignore', 'pipe'] },
-    );
-
-    const debugPort = await new Promise((resolve, reject) => {
-      let stderr = '';
-      const timer = setTimeout(() => reject(new Error(`Timed out starting Chromium: ${stderr}`)), 15000);
-      chromeProc.stderr.on('data', chunk => {
-        stderr += String(chunk);
-        const match = /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(stderr);
-        if (match) {
-          clearTimeout(timer);
-          resolve(Number(match[1]));
-        }
-      });
-      chromeProc.once('exit', code => {
-        clearTimeout(timer);
-        reject(new Error(`Chromium exited prematurely (${code}): ${stderr}`));
-      });
-    });
+    let debugPort;
+    ({ proc: chromeProc, port: debugPort } = await launchBrowser(profileDir));
 
     const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
     const pageTarget = targets.find(t => t.type === 'page' && t.webSocketDebuggerUrl) || targets[0];

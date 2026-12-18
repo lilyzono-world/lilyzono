@@ -1,4 +1,4 @@
-const { assert, spawn, mkdtempSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient } = require('./helpers/browser-support.cts');
+const { assert, spawn, mkdtempSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, launchBrowser } = require('./helpers/browser-support.cts');
 const { buildSync } = require('esbuild');
 const { randomUUID } = require('node:crypto');
 
@@ -10,12 +10,8 @@ const { randomUUID } = require('node:crypto');
   const profileDir = mkdtempSync(path.join(tmpdir(), 'lilyzono-scene-'));
   let chrome, cdp;
   try {
-    chrome = spawn(findBrowserExecutable(), ['--headless=new', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    const port = await new Promise((resolve, reject) => {
-      let output = '';
-      const timer = setTimeout(() => reject(new Error('Chromium startup timeout')), 15000);
-      chrome.stderr.on('data', data => { output += data; const match = /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(output); if (match) { clearTimeout(timer); resolve(Number(match[1])); } });
-    });
+    let port;
+    ({ proc: chrome, port } = await launchBrowser(profileDir));
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page');
     cdp = new CdpClient(target.webSocketDebuggerUrl); await cdp.connect();
     await cdp.send('Page.enable'); await cdp.send('Runtime.enable');
