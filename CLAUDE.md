@@ -1,6 +1,6 @@
 # Lilyzono
 
-Một repo (MIT) cho cả Studio web (lilyzono.pages.dev), app Windows, backend Native và engine dùng chung. Quy tắc đóng góp và bất biến kỹ thuật: `CONTRIBUTING.md`. Bản đồ thư mục: `docs/architecture/repository-layout.md`.
+Một repo (MIT) cho cả Studio web (lilyzono.pages.dev), app Windows, backend Native và engine dùng chung. Quy tắc lâu dài (Rust làm lõi, TS chỉ hiển thị; cách chuyển code sang Rust): `AGENTS.md`. Quy tắc đóng góp và bất biến kỹ thuật: `CONTRIBUTING.md`. Bản đồ thư mục: `docs/architecture/repository-layout.md`.
 
 ## Sửa ở đâu
 - `frontend/`: Studio + trình đọc (TS). `frontend/core/`: API engine công khai (detect/restore/typeset) cho `demo/`.
@@ -15,10 +15,7 @@ Một repo (MIT) cho cả Studio web (lilyzono.pages.dev), app Windows, backend 
 npm run typecheck
 npm run build                      # build:editor (WASM) + build:web → dist/site; cần trước npm test
 npm test                           # node --test tests/*.test.cts; một file: node --test tests/<tên>.test.cts
-cargo test --locked --manifest-path crates/pipeline/Cargo.toml
-cargo test --locked --manifest-path crates/wasm-editor/Cargo.toml
-cargo test --locked --bin lilyzono-web
-cargo test --locked --manifest-path desktop/Cargo.toml --release   # chỉ khi đổi desktop/
+cargo test --locked -p <crate>     # một crate; cả workspace: cargo test --locked --workspace
 ```
 
 ## Lưu ý
