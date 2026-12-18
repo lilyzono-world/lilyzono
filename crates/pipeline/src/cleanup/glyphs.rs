@@ -330,7 +330,7 @@ pub fn block_proposals(
         return Err(InvalidBlocks);
     }
     let mut proposals = Vec::new();
-    for row in blocks.chunks_exact(7) {
+    for row in blocks.as_chunks::<7>().0 {
         let v = |i: usize| f64::from(row[i]);
         let (x, y, w, h) = (v(0), v(1), v(2), v(3));
         let (objectness, english, japanese) = (v(4), v(5), v(6));
