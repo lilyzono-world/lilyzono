@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- Text removal has two modes, With NVIDIA and Without NVIDIA. Both use HighRes detection and LaMa cleanup; the first runs on the NVIDIA card, the second on the CPU. The light mode with the older detector ("Lilyzono Medium") is gone: saved settings and chapters that chose it now use Without NVIDIA. The default follows the graphics card the browser or app reports, so phones and machines without NVIDIA start in Without NVIDIA.
+
 ## [v0.8.0](https://github.com/lilyzono-world/lilyzono/tree/v0.8.0) — Updates install themselves
 
 - Update in the app's update notice now downloads the new version, checks it against the SHA-256 published with the release and installs it next to `Lilyzono.exe`, then offers a restart. Projects, settings and downloaded models are kept. If the app folder is not writable (for example under Program Files) or a step fails, the app keeps the current version and the notice offers the download page. This works from v0.8.0 on; v0.7.x still opens the download page for this update.

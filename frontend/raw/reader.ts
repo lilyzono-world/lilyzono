@@ -5,7 +5,7 @@ import { trackVisibleAppScreen } from '../app-mode.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { altWheelZoom, attachTouchZoom, zoomAround } from '../editor/page-zoom.js';
 import { localTranslationFeature } from '../editor/shared-settings.js';
-import { cleanupLayoutDetector, LIGHT_CLEANUP } from '../local-typeset/cleanup-version.js';
+import { cleanupLayoutDetector, defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
 import { googleProvider } from '../local-typeset/providers.js';
 import { createTypesetSession, getPageEditor } from '../local-typeset/session.js';
 import { setStatus } from '../status.js';
@@ -1993,7 +1993,7 @@ export function createChapterReader(requestTranslation?: (scope: ReaderScope) =>
     retry.hidden = true;
     if (!showingTranslation && (scope !== 'follow' || displayTranslation)) showVersion(true);
 
-    const cleanupStrategy = options.cleanupStrategy ?? LIGHT_CLEANUP.strategy;
+    const cleanupStrategy = processingMode(options.cleanupStrategy) ?? defaultCleanupStrategy();
     const detector = cleanupLayoutDetector(cleanupStrategy);
     const cpuOnly = cleanupStrategy === 'medium';
     const sfxMode: SfxMode = options.sfxMode === 'remove' ? 'remove' : 'keep';

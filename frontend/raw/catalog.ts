@@ -19,7 +19,7 @@ import {
 import { editorState as state } from '../editor/state.js';
 import { updateWorkbenchFiles } from '../editor/workbench.js';
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
-import { CLEANUP_REVISION, LIGHT_CLEANUP } from '../local-typeset/cleanup-version.js';
+import { CLEANUP_REVISION, CPU_MODE, defaultCleanupStrategy, LIGHT_CLEANUP, NVIDIA_MODE, processingMode } from '../local-typeset/cleanup-version.js';
 import { WorkerCancelledError } from '../translation/japanese-page.js';
 import { seriesGuide, setActiveSeries } from '../translation/series-memory.js';
 import { byId, maybeById } from '../types/dom.js';
@@ -191,20 +191,18 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
   })();
 
   let busy = false;
-  // Reader jobs can span an entire chapter. Keep their lightweight default and
-  // saved model independent of the single-page Studio preference.
+  // Reader jobs keep their saved mode independent of the single-page Studio preference.
   const cleanupKey = 'lilyzono.reader.cleanup.strategy';
   const cleanupModels: [CleanupStrategy, string][] = [
-    ['koharu', 'Lilyzono x NVIDIA'],
-    ['medium', 'Lilyzono High'],
-    ['safe', 'Lilyzono Medium'],
+    [NVIDIA_MODE, 'Có NVIDIA'],
+    [CPU_MODE, 'Không có NVIDIA'],
   ];
   const cleanupPickers = ['raw-cleanup-strategy', 'chapter-reader-cleanup-strategy', 'scan-cleanup-strategy']
     .map(id => maybeById<HTMLSelectElement>(id)).filter(el => el !== null);
-  const cleanupChoice = (value?: string | null) => cleanupModels.find(([key]) => key === value)?.[0];
-  let cleanupStrategy: CleanupStrategy = LIGHT_CLEANUP.strategy;
+  const cleanupChoice = (value?: string | null) => processingMode(value);
+  let cleanupStrategy: CleanupStrategy = defaultCleanupStrategy();
   try {
-    cleanupStrategy = cleanupChoice(globalThis.localStorage?.getItem(cleanupKey)) ?? LIGHT_CLEANUP.strategy;
+    cleanupStrategy = cleanupChoice(globalThis.localStorage?.getItem(cleanupKey)) ?? cleanupStrategy;
   } catch {}
   for (const picker of cleanupPickers) {
     picker.replaceChildren(...cleanupModels.map(([key, label]) => new Option(label, key)));

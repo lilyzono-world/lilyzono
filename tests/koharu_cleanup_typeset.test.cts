@@ -134,7 +134,7 @@ function createMockCanvasContext(canvas) {
   };
 }
 
-function createHarness({ userAgent = '', coarsePhoneViewport = false } = {}) {
+function createHarness({ userAgent = '', coarsePhoneViewport = false, gpu = '' } = {}) {
   const nodes = new Map();
   const storage = new Map();
   const docHandlers = {};
@@ -224,6 +224,13 @@ function createHarness({ userAgent = '', coarsePhoneViewport = false } = {}) {
         return [];
       },
       getContext(kind) {
+        if (kind === 'webgl') {
+          return gpu ? {
+            RENDERER: 0x1f01,
+            getExtension: name => name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null,
+            getParameter: key => key === 0x9246 ? gpu : 'WebKit WebGL',
+          } : null;
+        }
         if (kind !== '2d') return null;
         if (!ctx2d) ctx2d = createMockCanvasContext(node);
         return ctx2d;
@@ -391,28 +398,30 @@ test('setupMaskEditor supports visible toggle, dilate, undo, and clear on active
   assert.equal(ctrl.hasMask, false);
 });
 
-test('cleanup defaults to Extra High on desktop and Light on phones, preserving saved choices', () => {
-  const { mod, makeEl, storage } = createHarness();
-  assert.equal(mod.readCleanupStrategyFromDom(), 'koharu');
+test('only two cleanup modes: NVIDIA when the GPU is NVIDIA, otherwise CPU; the retired light mode maps to CPU', () => {
+  const nvidia = createHarness({ gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)' });
+  assert.equal(nvidia.mod.readCleanupStrategyFromDom(), 'koharu');
+  nvidia.storage.set('lilyzono.cleanup.strategy', 'medium');
+  assert.equal(nvidia.mod.readCleanupStrategyFromDom(), 'medium');
+
+  const { mod, makeEl, storage } = createHarness({ gpu: 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)' });
+  assert.equal(mod.readCleanupStrategyFromDom(), 'medium');
   storage.set('lilyzono.cleanup.strategy', 'safe');
-  assert.equal(mod.readCleanupStrategyFromDom(), 'safe');
+  assert.equal(mod.readCleanupStrategyFromDom(), 'medium');
+  storage.set('lilyzono.cleanup.strategy', 'koharu');
+  assert.equal(mod.readCleanupStrategyFromDom(), 'koharu');
   storage.clear();
 
   const select = makeEl('cleanup-strategy', 'select');
   select.value = 'safe';
-  assert.equal(mod.readCleanupStrategyFromDom(), 'safe');
-  select.value = 'medium';
   assert.equal(mod.readCleanupStrategyFromDom(), 'medium');
   select.value = 'koharu';
   assert.equal(mod.readCleanupStrategyFromDom(), 'koharu');
   select.value = 'invalid';
-  assert.equal(mod.readCleanupStrategyFromDom(), 'koharu');
+  assert.equal(mod.readCleanupStrategyFromDom(), 'medium');
 
   const phone = createHarness({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
-  assert.equal(phone.mod.readCleanupStrategyFromDom(), 'safe');
-  phone.storage.set('lilyzono.cleanup.strategy', 'medium');
   assert.equal(phone.mod.readCleanupStrategyFromDom(), 'medium');
-  assert.equal(createHarness({ coarsePhoneViewport: true }).mod.readCleanupStrategyFromDom(), 'safe');
 });
 
 test('reader defaults use the four Studio roles without replacing saved fonts or mutating dialogue', () => {

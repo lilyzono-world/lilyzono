@@ -1838,7 +1838,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         sourceLang,
         readingOrder = 'rtl',
         keepScreentone = true,
-        cleanupStrategy = LIGHT_CLEANUP.strategy,
+        cleanupStrategy = defaultCleanupStrategy(),
         sfxMode = 'remove',
         pageIndex,
         reportFeature = trackFeatureUse,
@@ -2045,7 +2045,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
                 ? 'translate_jvr'
                 : 'translate_index',
         keepScreentone = true,
-        cleanupStrategy = LIGHT_CLEANUP.strategy,
+        cleanupStrategy = defaultCleanupStrategy(),
         readingOrder = 'rtl',
         sfxMode = 'remove',
         liveTab = false,
