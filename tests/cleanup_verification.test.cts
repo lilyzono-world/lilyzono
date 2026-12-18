@@ -106,6 +106,10 @@ async function verify(cases, code = compiled) {
     './scene-strokes.js': {
       completeWhiteEffectTail: (_context, value) => { calls.tailMasks.push(value.drawMask.label); return value; },
     },
+    './mask-ops.js': {
+      // The test canvas returns fully selected masks, so the ink fills the box.
+      maskInkBounds: (_data, width, height, left, top) => box(left, top, left + width, top + height),
+    },
     './white-ink.js': {
       whiteInkView: image => Object.assign(new Canvas(image.width, image.height), { inverse: true }),
       whiteLetterMask: (_image, bounds) => row(bounds).whiteMask ? mask('white') : null,
