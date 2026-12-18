@@ -113,6 +113,11 @@ pub fn normalize_vi_nfc(text: &str) -> String {
     let mut i = 0;
     while i < chars.len() {
         let ch = chars[i];
+        if matches!(ch, 'B' | 'b') && chars.get(i + 1) == Some(&'\u{0323}') {
+            out.push(if ch == 'B' { 'Ḅ' } else { 'ḅ' });
+            i += 2;
+            continue;
+        }
         if let Some((plain, mut diac, mut tone)) = decompose_vi(ch) {
             let mut j = i + 1;
             while j < chars.len() {

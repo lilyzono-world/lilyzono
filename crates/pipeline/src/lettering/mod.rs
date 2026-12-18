@@ -7,6 +7,7 @@ pub mod font_profile;
 pub mod geometry;
 pub mod layout;
 pub mod manga_vi;
+pub mod render;
 pub mod sfx_room;
 pub mod style;
 pub mod vi_compounds;

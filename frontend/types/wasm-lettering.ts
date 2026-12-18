@@ -1,5 +1,11 @@
-import type { DialogueEntry, NormalizedBox, PixelBox } from './domain.js';
-import type { BalloonContour, LayoutResult } from './wasm.js';
+import type {
+  DialogueEntry,
+  NormalizedBox,
+  PixelBox,
+  PsdTextSpec,
+  TargetLanguage,
+} from './domain.js';
+import type { BalloonContour, LayoutLayerSpec, LayoutPosition, LayoutResult } from './wasm.js';
 
 export interface SfxProbePlan {
   index: number;
@@ -32,6 +38,43 @@ export interface SfxResolvedRoom {
   pixel: PixelBox | null;
 }
 
+export interface ArcGlyphPlacement {
+  dx: number;
+  dy: number;
+  angle: number;
+}
+
+export interface VerticalPaintPlan {
+  drawSize: number;
+  cx: number;
+  cy: number;
+  topY: number;
+  bottomY: number;
+  rotateDeg: number;
+  shadowBlur: number;
+  shadowOffsetY: number;
+  glyphs: Array<{ glyph: string; x: number; y: number; rot90: boolean }>;
+}
+
+export interface CanvasLineMetric {
+  width: number;
+  spacedWidth: number;
+  actualBoundingBoxLeft: number;
+  actualBoundingBoxRight: number;
+  actualBoundingBoxAscent: number;
+  actualBoundingBoxDescent: number;
+}
+
+export interface LayerBoundsPlan {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+  textSpec: PsdTextSpec | null;
+}
+
 export interface LetteringCoreExports {}
 
 export const LetteringJsonOp = {
@@ -42,6 +85,13 @@ export const LetteringJsonOp = {
   PLAN_SFX_PROBES: 74,
   RESOLVE_SFX_ROOMS: 75,
   ELONGATED_STRIP_CHUNKS: 76,
+  REGION_CONTRAST: 77,
+  VERTICAL_COLUMNS: 78,
+  ARC_GLYPH_PLACEMENTS: 79,
+  VERTICAL_PAINT_PLAN: 80,
+  PLAN_LAYER_BOUNDS: 81,
+  PREPARE_STYLED_ENTRIES: 82,
+  FINALIZE_PRINTABLE_ENTRIES: 83,
 } as const;
 
 export type LetteringJsonOpCode = (typeof LetteringJsonOp)[keyof typeof LetteringJsonOp];
@@ -90,5 +140,54 @@ export interface LetteringJsonContract {
   76: {
     req: { box: PixelBox };
     res: PixelBox[];
+  };
+  77: {
+    req: { width: number; height: number; box: NormalizedBox };
+    res: { dark: boolean; luma: number };
+  };
+  78: {
+    req: { text: string; maxCharsPerCol: number };
+    res: string[][];
+  };
+  79: {
+    req: { widths: readonly number[]; spacing: number; curve: number };
+    res: ArcGlyphPlacement[];
+  };
+  80: {
+    req: LayoutPosition;
+    res: VerticalPaintPlan | null;
+  };
+  81: {
+    req: {
+      position: LayoutPosition;
+      layer: LayoutLayerSpec;
+      pageWidth: number;
+      pageHeight: number;
+      lineMetrics: CanvasLineMetric[];
+    };
+    res: LayerBoundsPlan;
+  };
+  82: {
+    req: {
+      entries: readonly DialogueEntry[];
+      width: number;
+      height: number;
+      family: string;
+      defaultFont: string;
+      automaticVi: boolean;
+    };
+    res: {
+      display: boolean[];
+      needsDisplayFont: boolean;
+      automaticViFlags: boolean[];
+    };
+  };
+  83: {
+    req: {
+      entries: readonly DialogueEntry[];
+      cleanupSkipped: readonly number[];
+      language: TargetLanguage;
+    };
+    res: DialogueEntry[];
   };
 }
