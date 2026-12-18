@@ -149,7 +149,7 @@ impl OpenDocument {
             }
             if let Some(mask) = layer.user_mask() {
                 let mask = mask?;
-                for (i, pixel) in image.data.chunks_exact_mut(4).enumerate() {
+                for (i, pixel) in image.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                     let x =
                         image.left as i64 + (i % image.width as usize) as i64 - mask.left as i64;
                     let y = image.top as i64 + (i / image.width as usize) as i64 - mask.top as i64;
