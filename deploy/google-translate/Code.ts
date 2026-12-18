@@ -1,13 +1,27 @@
+// The parts of the Apps Script runtime this backend uses.
+interface TextOutput {
+  setMimeType(type: unknown): TextOutput;
+}
+declare const PropertiesService: { getScriptProperties(): { getProperty(name: string): string | null } };
+declare const LanguageApp: {
+  translate(text: string, source: string, target: string, options: { contentType: 'html' }): string;
+};
+declare const ContentService: { createTextOutput(text: string): TextOutput; MimeType: { JSON: unknown } };
+
+interface PostEvent {
+  postData?: { contents: string; length: number };
+}
+
 const MAX_SEGMENTS = 20;
 const MAX_SEGMENT_LENGTH = 1500;
 const MAX_PAGE_SEGMENTS = 96;
 const MAX_PAGE_LENGTH = 4500;
 
-function doPost(event) {
+function doPost(event?: PostEvent): TextOutput {
   const post = event?.postData;
   if (!post || post.length > 200000) return reply_({ error: 'invalid_request' });
 
-  let payload;
+  let payload: { token?: unknown; target?: unknown; segments?: unknown; page?: unknown } | null;
   try {
     payload = JSON.parse(post.contents);
   } catch {
@@ -19,7 +33,7 @@ function doPost(event) {
     return reply_({ error: 'unauthorized' });
   }
 
-  const { target, segments } = payload;
+  const { target, segments } = payload as { target: string; segments: unknown };
   if (payload.page !== undefined) {
     const page = payload.page;
     if (target !== 'en' || !validSegments_(page, MAX_PAGE_SEGMENTS)
@@ -37,7 +51,7 @@ function doPost(event) {
   }
 
   try {
-    const results = new Map();
+    const results = new Map<string, string>();
     return reply_({ translations: segments.map((text) => {
       if (!results.has(text)) {
         results.set(text, LanguageApp.translate(text, 'ja', target, { contentType: 'html' }));
@@ -49,15 +63,15 @@ function doPost(event) {
   }
 }
 
-function validSegments_(segments, maxSegments) {
+function validSegments_(segments: unknown, maxSegments: number): segments is string[] {
   return Array.isArray(segments) && segments.length > 0 && segments.length <= maxSegments
     && segments.every(text => typeof text === 'string' && text.length > 0 && [...text].length <= MAX_SEGMENT_LENGTH);
 }
 
-function translatePage_(page) {
+function translatePage_(page: string[]): string[] {
   const source = page.map((text, index) => `<p id="lilyzono-${index}">${escapeHtml_(text)}</p>`).join('');
   const translated = LanguageApp.translate(source, 'ja', 'en', { contentType: 'html' });
-  const entries = new Map();
+  const entries = new Map<number, string>();
   for (const match of translated.matchAll(/<p\b[^>]*\bid\s*=\s*["']lilyzono-(\d+)["'][^>]*>([\s\S]*?)<\/p>/gi)) {
     const index = Number(match[1]);
     if (index >= page.length || entries.has(index)) throw new Error('Invalid translation index');
@@ -66,16 +80,16 @@ function translatePage_(page) {
     entries.set(index, text);
   }
   if (entries.size !== page.length) throw new Error('Missing translation');
-  return page.map((_, index) => entries.get(index));
+  return page.map((_, index) => entries.get(index) as string);
 }
 
-function escapeHtml_(text) {
+function escapeHtml_(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function unescapeHtml_(text) {
-  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-  return text.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (entity, value) => {
+function unescapeHtml_(text: string): string {
+  const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  return text.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (entity: string, value: string) => {
     if (value[0] !== '#') return named[value.toLowerCase()];
     const numeric = value.slice(1);
     const code = /^x/i.test(numeric) ? parseInt(numeric.slice(1), 16) : Number(numeric);
@@ -83,7 +97,7 @@ function unescapeHtml_(text) {
   });
 }
 
-function sameToken_(expected, supplied) {
+function sameToken_(expected: string, supplied: string): boolean {
   if (expected.length !== supplied.length) return false;
   let difference = 0;
   for (let index = 0; index < expected.length; index++) {
@@ -92,6 +106,6 @@ function sameToken_(expected, supplied) {
   return difference === 0;
 }
 
-function reply_(body) {
+function reply_(body: unknown): TextOutput {
   return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(ContentService.MimeType.JSON);
 }

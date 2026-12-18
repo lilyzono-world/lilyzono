@@ -4,7 +4,7 @@ This repository holds the web Studio, the Windows app, the native backend and th
 
 ## Set up
 
-- Node.js 22.18+ (tools run TypeScript directly); CI uses Node.js 22.
+- Node.js 22.18+ (tools run TypeScript directly, and building the Windows app needs it on `PATH`); CI uses Node.js 22.
 - Stable Rust with edition 2024 and the `wasm32-unknown-unknown` target.
 - A C/C++ toolchain for the server and libclang for [native](native/README.md). On Windows with a GNU host, MinGW (`gcc.exe`, `dlltool.exe`) must be on `PATH`.
 - Chrome, Chromium or Edge for browser tests (`npm ci` does not install one; set `CHROME_PATH` if it is not in the default location).
@@ -22,6 +22,7 @@ On PowerShell, call `npm.cmd` if the shell picks the PowerShell shim; no executi
 
 - Hand-written website files (HTML pages, CSS, icons, fonts, license texts, `_headers`, `_redirects`) live in [site/](site/). `npm run build:web` copies them to `dist/site/` and adds hashed bundles, workers, the service worker and vendor runtimes. **Never commit `dist/`**; edit sources in [frontend/](frontend/) and [site/](site/).
 - The public engine API is [frontend/core/](frontend/core/); keep it working when you change shared modules in `frontend/local-typeset/` or `frontend/translation/` (`tests/typeset.test.cts` and `tests/restore.test.cts` cover it). Try it with `npm run build:demo && npm run start:demo`.
+- The repository has no JavaScript sources: write TypeScript or Rust. Scripts that no bundler handles (the Apps Script backend, the maintenance access page, the Windows app's pages) are TypeScript files whose types are removed by [tools/strip_types.ts](tools/strip_types.ts).
 - [desktop/](desktop/) is the Windows app; [docs/](docs/) is developer documentation, not the website.
 
 ## Check your change

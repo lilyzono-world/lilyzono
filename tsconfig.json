@@ -12,6 +12,7 @@
     "checkJs": false,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "allowImportingTsExtensions": true,
     "useDefineForClassFields": true
   },
   "include": [
@@ -19,7 +20,8 @@
     "frontend/**/*.d.ts",
     "functions/**/*.ts",
     "functions/**/*.d.ts",
-    "deploy/maintenance/**/*.ts",
-    "demo/**/*.ts"
+    "deploy/maintenance/gate.ts",
+    "demo/**/*.ts",
+    "tests/helpers/*.page.ts"
   ]
 }

@@ -27,7 +27,7 @@
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
 | [site](../../site/) | Tệp tĩnh viết tay của website (HTML, CSS, icon, font, giấy phép, `_headers`) |
 | `dist/` | Đầu ra build, không commit: `dist/site` (website triển khai), `dist/demo`, `dist/downloads` |
-| [desktop](../../desktop/) | App Windows (Rust, tao + wry WebView2) |
+| [desktop](../../desktop/) | App Windows (Rust, tao + wry WebView2); `desktop/pages/` là script TypeScript của màn hình mở app và thông báo cập nhật |
 | [demo](../../demo/) | Trang demo engine độc lập |
 | [tools](../../tools/) | Build, đóng gói và chuẩn bị phát hành |
 | [tests](../../tests/) | Unit test, browser test, helper và fixture |
@@ -63,6 +63,8 @@ Tên `raw` được giữ lại để hạn chế thay đổi ngoài việc sắ
 | [crates/wasm-editor](../../crates/wasm-editor/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/koharu-page.wasm` |
 | [crates/wasm-reader](../../crates/wasm-reader/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/reader-core.wasm` |
 | [frontend/core](../../frontend/core/) + [demo](../../demo/) + [build_demo.ts](../../tools/build_demo.ts) | `dist/demo/` |
+| [Code.ts](../../deploy/google-translate/Code.ts) + [build_script.ts](../../tools/build_script.ts) (`npm run build:apps-script`) | `dist/google-translate/Code.gs`, dán vào Google Apps Script |
+| [desktop/pages](../../desktop/pages/) + [desktop/build.rs](../../desktop/build.rs) | Script nhúng trong `Lilyzono.exe` (cần Node.js khi build) |
 | [package_native.py](../../tools/package_native.py) | `dist/downloads/Lilyzono-Native-Windows.zip` |
 
 Native không còn được phát hành riêng cho người dùng web; nó sẽ thành thành phần cài tuỳ chọn trong app Windows. Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và service worker dùng hash của tài nguyên.

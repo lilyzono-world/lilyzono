@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
+const { stripTypes } = require('../tools/strip_types.ts');
 
-const source = readFileSync(resolve(__dirname, '../deploy/google-translate/Code.gs'), 'utf8');
+const source = stripTypes(resolve(__dirname, '../deploy/google-translate/Code.ts'));
 
 function loadScript(translate) {
   const doPost = runInNewContext(`${source}\ndoPost`, {

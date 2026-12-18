@@ -61,6 +61,10 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
           components: clippy, rustfmt
+      # desktop/build.rs runs Node.js.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
       - uses: Swatinem/rust-cache@v2
       # One Cargo workspace (root Cargo.toml); native/ has its own job.
       - run: cargo fmt --all --check

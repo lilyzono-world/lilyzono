@@ -43,7 +43,7 @@ function page(
   return new Response(request.method === 'HEAD' ? null : html, { status, headers });
 }
 
-function accessForm(request: Request, invalid = false): Response {
+function accessForm(request: Request, accessScript: string, invalid = false): Response {
   const nonce = crypto.randomUUID();
   return page(
     request,
@@ -56,13 +56,7 @@ function accessForm(request: Request, invalid = false): Response {
     <button type="submit">Mở Lilyzono</button>
   </form>
   <script nonce="${nonce}">
-    const key = location.hash.slice(1);
-    if (key) history.replaceState(null, '', location.pathname);
-    if (/^[a-f0-9]{64}$/.test(key)) {
-      document.getElementById('access-key').value = key;
-      document.querySelector('form').requestSubmit();
-    }
-  </script>`,
+${accessScript}</script>`,
     {
       ...pageHeaders,
       'Content-Security-Policy': `${policy}; script-src 'nonce-${nonce}'`,
@@ -79,9 +73,11 @@ function accessCookie(key: string): string {
   return `${cookieName}=${key}; Path=/; Max-Age=${cookieMaxAge}; Secure; HttpOnly; SameSite=Lax`;
 }
 
+/** `accessScript` is access.ts without its types, placed in the access page. */
 export function maintenance(
   keyHash: string,
   originalRoutes: MaintenanceRoutes,
+  accessScript: string,
 ): (context: MaintenanceContext) => Promise<Response> {
   if (!keyPattern.test(keyHash)) throw new Error('Invalid maintenance access key hash');
   const expected = Uint8Array.from((keyHash.match(/../g) ?? []).map(byte => Number.parseInt(byte, 16)));
@@ -99,7 +95,7 @@ export function maintenance(
   return async ({ request, next, env }: MaintenanceContext): Promise<Response> => {
     const url = new URL(request.url);
     if (url.pathname === accessPath) {
-      if (request.method === 'GET' || request.method === 'HEAD') return accessForm(request);
+      if (request.method === 'GET' || request.method === 'HEAD') return accessForm(request, accessScript);
       const mediaType = request.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
       if (
         request.method === 'POST' &&
@@ -119,7 +115,7 @@ export function maintenance(
             },
           });
         }
-        return accessForm(request, true);
+        return accessForm(request, accessScript, true);
       }
     }
 

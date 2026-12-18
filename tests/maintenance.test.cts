@@ -1,6 +1,9 @@
 const { createHash } = require('node:crypto');
 const assert = require('node:assert/strict');
+const { resolve } = require('node:path');
 const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const { stripTypes } = require('../tools/strip_types.ts');
 
 const origin = 'https://lilyzono.pages.dev';
 const accessPath = '/__lilyzono_maintenance/access';
@@ -9,11 +12,12 @@ const hash = createHash('sha256').update(key).digest('hex');
 const persistentCookie = `__Host-lilyzono-maintenance=${key}; Path=/; Max-Age=34560000; Secure; HttpOnly; SameSite=Lax`;
 const notice = 'Lilyzono đang bảo trì. Vui lòng quay lại sau.';
 const routes = { include: ['/api/translate/*', '/app.js'], exclude: ['/api/health'] };
+const accessScript = stripTypes(resolve(__dirname, '../deploy/maintenance/access.ts'));
 const unexpected = () => assert.fail('Request reached the wrong handler');
 
 async function send(path, init, { next = unexpected, asset = unexpected } = {}) {
   const { maintenance } = await import('../deploy/maintenance/gate.ts');
-  return maintenance(hash, routes)({ request: new Request(origin + path, init), next, env: { ASSETS: { fetch: asset } } });
+  return maintenance(hash, routes, accessScript)({ request: new Request(origin + path, init), next, env: { ASSETS: { fetch: asset } } });
 }
 
 function enroll(accessKey, requestOrigin = origin) {
@@ -78,4 +82,22 @@ test('an enrolled browser reaches the original app without caching its response'
 
   const forged = await send('/', { headers: { Cookie: cookie.replace(key, 'b'.repeat(64)) } });
   assert.equal(forged.status, 503);
+});
+
+test('the access page takes the key out of the address and sends it only when it is well formed', async () => {
+  const html = await (await send(accessPath)).text();
+  const script = /<script nonce="[^"]+">([\s\S]*)<\/script>/.exec(html)[1];
+  const open = (hashText) => {
+    const input = { value: '' };
+    const calls = [];
+    runInNewContext(script, {
+      location: { hash: hashText, pathname: accessPath },
+      history: { replaceState: (_state, _title, url) => calls.push(url) },
+      document: { getElementById: () => input, querySelector: () => ({ requestSubmit: () => calls.push('submit') }) },
+    });
+    return { value: input.value, calls };
+  };
+  assert.deepEqual(open(`#${key}`), { value: key, calls: [accessPath, 'submit'] });
+  assert.deepEqual(open('#wrong'), { value: '', calls: [accessPath] });
+  assert.deepEqual(open(''), { value: '', calls: [] });
 });

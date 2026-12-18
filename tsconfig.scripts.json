@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "erasableSyntaxOnly": true
+  },
+  "include": [
+    "deploy/google-translate/**/*.ts",
+    "deploy/maintenance/access.ts",
+    "desktop/pages/**/*.ts"
+  ]
+}

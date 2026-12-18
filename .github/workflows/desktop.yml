@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    paths: ['desktop/**', 'tools/build_desktop.ts', 'tools/rust_release.ts', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'tools/build_desktop.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'tools/build_desktop.ts', 'tools/rust_release.ts', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'tools/build_desktop.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -16,11 +16,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: rustup update stable --no-self-update
-      - run: cargo +stable test --locked -p lilyzono-desktop --release
+      # desktop/build.rs removes the types of the app's page scripts with Node.js.
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable test --locked -p lilyzono-desktop --release
       - name: Build and verify Windows release paths
         run: node tools/build_desktop.ts
         env:

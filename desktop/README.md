@@ -18,7 +18,7 @@ Extract the entire ZIP and launch **Lilyzono.exe**. You need Windows 10/11 x64, 
 
 ## Build from source
 
-Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. The release script needs Node.js 22.18+ (no npm install). From the repository root:
+Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. The build needs Node.js 22.18+ on `PATH` (no npm install): `build.rs` removes the types of the page scripts in `desktop/pages/`, and the release script runs on it. From the repository root:
 
 ```powershell
 cargo test --locked --release -p lilyzono-desktop

@@ -23,6 +23,11 @@ button.primary:hover{filter:brightness(1.08)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 "#;
 
+// The pages' scripts: desktop/pages/*.ts, with the types removed by build.rs.
+const PAGE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/page.js"));
+const SPLASH_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/splash.js"));
+const UPDATE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/update.js"));
+
 const CSP: &str =
     "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 
@@ -31,12 +36,7 @@ fn page(lang_texts: &str, body: &str, script: &str) -> String {
         r#"<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="{CSP}"><style>{STYLE}{lang_texts}</style></head>
 <body>{body}<script>
-const vi=(navigator.language||"").toLowerCase().startsWith("vi");
-document.documentElement.lang=vi?"vi":"en";
-for(const el of document.querySelectorAll("[data-vi]"))el.textContent=vi?el.dataset.vi:el.dataset.en;
-const send=word=>window.ipc&&window.ipc.postMessage(word);
-document.addEventListener("contextmenu",e=>e.preventDefault());
-{script}</script></body></html>"#
+{PAGE_SCRIPT}{script}</script></body></html>"#
     )
 }
 
@@ -59,20 +59,11 @@ background:linear-gradient(90deg,var(--a1),var(--a2));animation:slide 1.3s ease-
 @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
 @keyframes breathe{50%{transform:scale(1.05)}}"#;
     let body = format!(
-        r#"<button class="close" title="Close" onclick="send('quit')">✕</button>
+        r#"<button class="close" title="Close" data-send="quit">✕</button>
 <main><img alt="" src="{icon}"><h1>Lilyzono Studio</h1><span class="v">v{version}</span>
 <div class="bar"><i></i></div><p id="status" role="status" aria-live="polite"></p></main>"#
     );
-    let script = r#"
-const status=document.getElementById("status");
-const say=(v,e)=>status.textContent=vi?v:e;
-const update=()=>navigator.onLine
- ?say("Đang mở Studio…","Opening Studio…")
- :say("Chưa có mạng. Studio cần internet, ứng dụng sẽ tự thử lại.","You're offline. Studio needs the internet; the app keeps trying.");
-update();addEventListener("online",update);addEventListener("offline",update);
-setTimeout(()=>navigator.onLine&&say("Mạng hơi chậm, vẫn đang tải…","Slow connection, still loading…"),8000);
-document.addEventListener("keydown",e=>e.key==="Escape"&&send("quit"));"#;
-    page(style, &body, script)
+    page(style, &body, SPLASH_SCRIPT)
 }
 
 /// The update notice. With `auto`, Update downloads and installs the new
@@ -125,40 +116,20 @@ body{animation:rise .22s ease-out}@keyframes rise{from{opacity:0;transform:trans
     let sub_vi = sub_vi.replace("{current}", &current.to_string());
     let sub_en = sub_en.replace("{current}", &current.to_string());
     let body = format!(
-        r#"<button class="close" id="close" title="Later" onclick="send('later')">✕</button>
+        r#"<button class="close" id="close" title="Later" data-send="later">✕</button>
 <header><span class="dot"></span><h1 data-vi="Có bản Lilyzono mới: v{latest}" data-en="Lilyzono v{latest} is available"></h1></header>
 <div id="offer-text"><p class="sub" data-vi="{sub_vi}" data-en="{sub_en}"></p>
 {notes}</div>
-<div id="work" hidden><p id="status" role="status" aria-live="polite"></p><div class="bar" id="bar"><i id="fill"></i></div><p id="error"></p></div>
-<footer id="offer"><button class="skip" onclick="send('skip')" data-vi="Bỏ qua bản này" data-en="Skip this version"></button>
-<button onclick="send('later')" data-vi="Để sau" data-en="Later"></button>
-<button class="primary" id="get" onclick="send('download')" data-vi="{get_vi}" data-en="{get_en}"></button></footer>
-<footer id="ready" hidden><span class="spacer"></span><button onclick="send('later')" data-vi="Để sau" data-en="Later"></button>
-<button class="primary" id="restart" onclick="send('restart')" data-vi="Khởi động lại" data-en="Restart now"></button></footer>
-<footer id="failed" hidden><span class="spacer"></span><button onclick="send('page')" data-vi="Mở trang tải" data-en="Open download page"></button>
-<button class="primary" id="retry" onclick="send('retry')" data-vi="Thử lại" data-en="Try again"></button></footer>"#
+<div id="work" data-latest="v{latest}" hidden><p id="status" role="status" aria-live="polite"></p><div class="bar" id="bar"><i id="fill"></i></div><p id="error"></p></div>
+<footer id="offer"><button class="skip" data-send="skip" data-vi="Bỏ qua bản này" data-en="Skip this version"></button>
+<button data-send="later" data-vi="Để sau" data-en="Later"></button>
+<button class="primary" id="get" data-send="download" data-vi="{get_vi}" data-en="{get_en}"></button></footer>
+<footer id="ready" hidden><span class="spacer"></span><button data-send="later" data-vi="Để sau" data-en="Later"></button>
+<button class="primary" id="restart" data-send="restart" data-vi="Khởi động lại" data-en="Restart now"></button></footer>
+<footer id="failed" hidden><span class="spacer"></span><button data-send="page" data-vi="Mở trang tải" data-en="Open download page"></button>
+<button class="primary" id="retry" data-send="retry" data-vi="Thử lại" data-en="Try again"></button></footer>"#
     );
-    let script = format!(
-        r#"document.getElementById("get").focus();
-document.addEventListener("keydown",e=>e.key==="Escape"&&!document.getElementById("close").hidden&&send("later"));
-const $=id=>document.getElementById(id);
-const latest="v{latest}";
-window.setState=(name,percent,error)=>{{
- const busy=name==="downloading"||name==="installing";
- $("offer-text").hidden=name!=="offer";$("work").hidden=name==="offer";
- $("offer").hidden=name!=="offer";$("ready").hidden=name!=="ready";$("failed").hidden=name!=="failed";
- $("close").hidden=busy;$("bar").hidden=!busy;
- $("fill").style.width=(name==="installing"?100:Math.max(0,Math.min(100,percent|0)))+"%";
- $("error").textContent=name==="failed"?String(error||""):"";
- $("status").textContent=
-  name==="downloading"?(vi?"Đang tải "+latest+"… ":"Downloading "+latest+"… ")+(percent|0)+"%":
-  name==="installing"?(vi?"Đang cài "+latest+"…":"Installing "+latest+"…"):
-  name==="ready"?(vi?"Đã cài xong "+latest+". Khởi động lại app để dùng bản mới.":"Installed "+latest+". Restart the app to use it."):
-  name==="failed"?(vi?"Không cập nhật được. App vẫn dùng bản cũ.":"The update did not complete. The app keeps the current version."):"";
- const focus={{ready:"restart",failed:"retry"}}[name];if(focus)$(focus).focus();
-}};"#
-    );
-    page(style, &body, &script)
+    page(style, &body, UPDATE_SCRIPT)
 }
 
 pub fn escape(text: &str) -> String {

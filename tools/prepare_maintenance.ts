@@ -1,6 +1,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { stripTypes } from './strip_types.ts';
 
 // Builds a maintenance deployment from the current build: the site in dist/site,
 // the Pages Functions and a gate middleware that answers 503 without the access key.
@@ -25,11 +26,12 @@ copyFileSync(join(repo, 'wrangler.toml'), join(folder, 'wrangler.toml'));
 const gateFolder = join(folder, 'deploy', 'maintenance');
 const routesFile = join(folder, 'dist', 'site', '_routes.json');
 const originalRoutes = JSON.parse(readFileSync(routesFile, 'utf8')) as { include: string[]; exclude: string[] };
+const accessScript = stripTypes(join(repo, 'deploy', 'maintenance', 'access.ts'));
 mkdirSync(gateFolder, { recursive: true });
 copyFileSync(join(repo, 'deploy', 'maintenance', 'gate.ts'), join(gateFolder, 'gate.ts'));
 writeFileSync(
   join(folder, 'functions', '_middleware.ts'),
-  `import { maintenance } from '../deploy/maintenance/gate.ts';\nexport const onRequest = maintenance('${keyHash}', ${JSON.stringify(originalRoutes)});\n`,
+  `import { maintenance } from '../deploy/maintenance/gate.ts';\nexport const onRequest = maintenance('${keyHash}', ${JSON.stringify(originalRoutes)}, ${JSON.stringify(accessScript)});\n`,
   { flag: 'wx' },
 );
 writeFileSync(routesFile, `${JSON.stringify({ version: 1, include: ['/*'], exclude: [] }, null, 2)}\n`);
