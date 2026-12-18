@@ -1,0 +1,6 @@
+# Historical 14-character mock Gemini strings in stubbed API tests.
+# Match only these exact commit/file/rule/line fingerprints, not future edits.
+3c5f5a9c9a3ef5f4f46ce8a33070f88e52c1169f:tests/translation_services.test.cts:generic-api-key:267
+c602a067a49b83b1926f302d7dd5d23d32601df0:tests/pronoun_memory.test.cjs:generic-api-key:230
+c602a067a49b83b1926f302d7dd5d23d32601df0:tests/pronoun_memory.test.cjs:generic-api-key:323
+c602a067a49b83b1926f302d7dd5d23d32601df0:tests/analytics.test.cjs:generic-api-key:2542

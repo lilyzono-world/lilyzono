@@ -49,6 +49,12 @@ Clippy runs in CI with `-D warnings` for every crate in the root workspace.
 
 Technical invariants: keep detector coordinates in the original page's reference frame, mask edits confined to the selection, and the CPU path functional without WebGPU. Use full line bands (not just baseline width) when changing lettering. Build WASM before the website: HTML, workers and the service worker embed asset hashes.
 
+## Secret scanning
+
+Before pushing, review `git diff --cached` privately. With Gitleaks 8.30.0 installed, run `gitleaks git --staged --redact=100 --ignore-gitleaks-allow .` before committing, and `gitleaks git --log-opts="--all" --redact=100 --ignore-gitleaks-allow .` for local history. CI scans full history on pushes and pull requests, and Windows release publication requires a successful scan. This is a post-push check, not GitHub Push Protection. Repository admins should enable Secret Scanning and Push Protection in GitHub's code security settings.
+
+If a real credential was exposed, revoke or rotate it immediately and contact the maintainers privately. Never post a secret in an issue or a scan report. Removing it from a later commit does not remove it from history.
+
 ## Releases and deployment
 
 - Every push to `main` builds the website and deploys `dist/site/` with [functions/](functions/) to Cloudflare Pages ([deploy-web.yml](.github/workflows/deploy-web.yml)).

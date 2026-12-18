@@ -18,13 +18,15 @@ Extract the entire ZIP and launch **Lilyzono.exe**. You need Windows 10/11 x64, 
 
 ## Build from source
 
-Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. From the repository root:
+Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. The release script needs Node.js 22.18+ (no npm install). From the repository root:
 
 ```powershell
 cargo test --locked --release -p lilyzono-desktop
-cargo build --locked --release -p lilyzono-desktop      # target/release/Lilyzono.exe
-.\desktop\target\release\Lilyzono.exe
+node tools/build_desktop.ts      # target/release/Lilyzono.exe
+.\target\release\Lilyzono.exe
 ```
+
+For distribution, use the build script instead of a plain `cargo build`. It remaps local Rust paths and rejects binaries that still contain the builder’s home, Cargo, rustup or checkout path. `npm run build:editor` runs the same checks on WASM.
 
 The Windows release workflow uses MSVC and links Microsoft's WebView2 loader statically. GNU builds are for development and require MinGW binutils plus the matching x64 `WebView2Loader.dll` beside the executable. A desktop tag pins the native host and its dependencies, **not** the online Studio revision.
 

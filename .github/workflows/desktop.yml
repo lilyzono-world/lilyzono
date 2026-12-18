@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    paths: ['desktop/**', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'tools/build_desktop.ts', 'tools/rust_release.ts', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'tools/build_desktop.ts', 'tools/rust_release.ts', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,13 @@ jobs:
           persist-credentials: false
       - run: rustup update stable --no-self-update
       - run: cargo +stable test --locked -p lilyzono-desktop --release
-      - run: cargo +stable build --locked -p lilyzono-desktop --release
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build and verify Windows release paths
+        run: node tools/build_desktop.ts
+        env:
+          RUSTUP_TOOLCHAIN: stable
       # The engine (crates/engine) loads onnxruntime.dll from beside Lilyzono.exe.
       # The DirectML build also has the CPU provider. Both packages are pinned by hash.
       - name: Fetch ONNX Runtime and DirectML
@@ -67,9 +73,12 @@ jobs:
           name: Lilyzono-Windows-x64
           path: Lilyzono-Windows-x64.zip*
           if-no-files-found: error
+  scan-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/gitleaks.yml
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: windows
+    needs: [windows, scan-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -23,7 +23,41 @@ target/
 
 # Build output: website (dist/site), engine demo (dist/demo), release packages
 /dist/
+
+# Local credentials and authentication settings
 .env*
+.dev.vars*
+.npmrc
+.pypirc
+.netrc
+_netrc
+.aws/
+.ssh/
+credentials.json
+credentials-*.json
+client_secret*.json
+service-account*.json
+serviceAccount*.json
+secrets.json
+secrets.toml
+secrets.yaml
+secrets.yml
+
+# Private keys, certificates and signing stores
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.cer
+
 *.onnx
 !crates/engine/tests/fixtures/*.onnx
 *.gguf
