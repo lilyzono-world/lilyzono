@@ -32,14 +32,11 @@ Run what your change touches:
 npm run typecheck
 npm run build && npm test                  # tests read the built site and WASM
 npm run test:e2e-browser                   # UI changes; also test:scene-browser, test:typeset-browser
-cargo test --locked --manifest-path crates/pipeline/Cargo.toml
-cargo test --locked --manifest-path crates/wasm-editor/Cargo.toml
-cargo test --locked --bin lilyzono-web && cargo test --locked -p lilyzono-script
+cargo test --locked --workspace           # every crate in the root workspace, or -p <crate>
 cargo test --locked --release --manifest-path native/Cargo.toml -j 2
-cargo test --locked --release --manifest-path desktop/Cargo.toml   # Windows only
 ```
 
-Clippy runs in CI with `-D warnings` for the server, script and WASM crates.
+Clippy runs in CI with `-D warnings` for every crate in the root workspace.
 
 ## Rules
 
@@ -55,7 +52,7 @@ Technical invariants: keep detector coordinates in the original page's reference
 ## Releases and deployment
 
 - Every push to `main` builds the website and deploys `dist/site/` with [functions/](functions/) to Cloudflare Pages ([deploy-web.yml](.github/workflows/deploy-web.yml)).
-- Versions follow [Semantic Versioning](https://semver.org/). `package.json`, `desktop/Cargo.toml` and the changelog carry the same version. Pushing a `vX.Y.Z` tag builds the Windows app and publishes a GitHub Release with its SHA-256 checksum.
+- Versions follow [Semantic Versioning](https://semver.org/). `package.json`, `desktop/Cargo.toml` (with the root `Cargo.lock`) and the changelog carry the same version. Pushing a `vX.Y.Z` tag builds the Windows app and publishes a GitHub Release with its SHA-256 checksum.
 - The Native backend is not offered as a separate download. It is being moved into the Windows app as an optional component; [tools/package_native.py](tools/package_native.py) builds its archive into `dist/downloads/`.
 - The Docker image serves a prebuilt `dist/site/`; run `npm run build` before `docker build`.
 

@@ -63,12 +63,9 @@ Native không còn được phát hành riêng cho người dùng web; nó sẽ 
 
 ## Ranh giới Cargo
 
-- Package gốc giữ nguyên binary `lilyzono-web`, thư viện `lilyzono_core`, lockfile và profile.
-- Các crate PSD/script được tham chiếu bằng dependency đường dẫn.
-- Crate WASM giữ lockfile và profile tối ưu kích thước riêng; hai dependency thư mục anh em vẫn được dùng.
-- Native giữ workspace, lockfile và profile tối ưu tốc độ riêng.
-
-Lần sắp xếp này không thay đổi ranh giới package hoặc phiên bản dependency.
+- `Cargo.toml` ở gốc vừa là package `lilyzono-web` (binary máy chủ, thư viện `lilyzono_core`) vừa là workspace gồm mọi crate trong `crates/` và `desktop/`. Một `Cargo.lock`, một thư mục `target/`; `cargo test --workspace` chạy hết, `-p <crate>` chạy một crate.
+- Profile chỉ đặt ở gốc: `release` cho máy chủ và app, `wasm` (kế thừa `release`, tối ưu kích thước) cho lõi WASM của Studio.
+- Native giữ workspace, lockfile và profile tối ưu tốc độ riêng vì build LibTorch.
 
 ## Kiểm thử và dữ liệu cục bộ
 

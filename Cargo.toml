@@ -31,8 +31,22 @@ name = "lilyzono_core"
 path = "server/src/redraw.rs"
 crate-type = ["cdylib"]
 
+[workspace]
+# Every Rust crate but native/, which builds LibTorch with its own settings.
+members = [".", "crates/*", "desktop"]
+resolver = "3"
+
 [profile.release]
-opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[profile.release.package.lilyzono-web]
+opt-level = "s"
+
+# Studio's WebAssembly core (tools/build_wasm_editor.ts): small over fast.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+panic = "abort"

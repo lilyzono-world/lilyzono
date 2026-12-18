@@ -27,7 +27,7 @@ npm run build        # engine WASM + website vào dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
-`cargo run --release -- desktop` chạy bản build qua máy chủ Rust trên máy. App Windows dựng bằng `cargo build --release --manifest-path desktop/Cargo.toml`.
+`cargo run --release -- desktop` chạy bản build qua máy chủ Rust trên máy. App Windows dựng bằng `cargo build --release -p lilyzono-desktop`.
 
 Xem [bản đồ thư mục](docs/architecture/repository-layout.md) và [hướng dẫn đóng góp](CONTRIBUTING.md).
 

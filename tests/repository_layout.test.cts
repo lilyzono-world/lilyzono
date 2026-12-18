@@ -18,6 +18,9 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
     'crates/psd/Cargo.toml',
     'crates/script-core/Cargo.toml',
     'crates/wasm-editor/Cargo.toml',
+    'crates/pipeline/Cargo.toml',
+    'crates/engine/Cargo.toml',
+    'desktop/Cargo.toml',
     'native/Cargo.toml',
   ]) {
     for (const match of read(manifest).matchAll(/\bpath\s*=\s*"([^"]+)"/g)) {
@@ -29,9 +32,13 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
     }
   }
   assertFile('Cargo.lock');
-  assertFile('crates/wasm-editor/Cargo.lock');
   assertFile('native/Cargo.lock');
+  // One workspace at the root; native/ keeps its own.
+  assert.match(read('Cargo.toml'), /^\[workspace\]$/m);
   assert.match(read('native/Cargo.toml'), /^\[workspace\]$/m);
+  for (const crate of ['crates/engine', 'crates/pipeline', 'crates/wasm-editor', 'desktop']) {
+    assert.ok(!existsSync(resolve(root, crate, 'Cargo.lock')), `${crate} must use the workspace lockfile`);
+  }
 });
 
 test('frontend build entries and TypeScript include roots exist', () => {
@@ -52,7 +59,7 @@ test('frontend build entries and TypeScript include roots exist', () => {
 
 test('CI and WASM build reference real crate manifests', () => {
   const paths = [...read('.github/workflows/ci.yml').matchAll(/--manifest-path\s+(\S+\/Cargo\.toml)/g)];
-  assert.ok(paths.length >= 2, 'Expected Native and WASM manifest references in CI');
+  assert.ok(paths.length >= 1, 'Expected the Native manifest reference in CI');
   for (const [, manifest] of paths) assertFile(manifest);
   const build = read('tools/build_wasm_editor.ts');
   const editor = build.match(/editor:\s*\['([^']+)',\s*'lilyzono_page',\s*'([^']+)'\]/);

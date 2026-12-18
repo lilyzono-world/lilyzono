@@ -483,7 +483,7 @@ pub extern "C" fn glyph_mask(width: usize, height: usize, stride: usize) -> *con
             return std::ptr::null();
         }
         let samples = &tile.tensor[..height * stride];
-        let logits = samples.iter().any(|&p| p < 0.0 || p > 1.0);
+        let logits = samples.iter().any(|&p| !(0.0..=1.0).contains(&p));
         let cutoff = |probability: f32| {
             if logits {
                 (probability / (1.0 - probability)).ln()

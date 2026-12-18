@@ -8,9 +8,19 @@ metadata = json.loads(subprocess.check_output([
     'cargo', 'metadata', '--format-version', '1', '--locked', '--manifest-path', str(root / 'Cargo.toml'),
     '--filter-platform', 'x86_64-pc-windows-msvc',
 ]))
+# The workspace also holds the server and Studio's WASM core; keep only what
+# the app links: its normal dependencies, followed from the app's own package.
+nodes = {node['id']: node for node in metadata['resolve']['nodes']}
+app = next(p['id'] for p in metadata['packages'] if p['name'] == 'lilyzono-desktop')
+shipped, pending = set(), [app]
+while pending:
+    for dep in nodes[pending.pop()]['deps']:
+        if any(kind['kind'] is None for kind in dep['dep_kinds']) and dep['pkg'] not in shipped:
+            shipped.add(dep['pkg'])
+            pending.append(dep['pkg'])
 licenses = {}
 for package in metadata['packages']:
-    if not package['source']:
+    if not package['source'] or package['id'] not in shipped:
         continue
     folder = Path(package['manifest_path']).parent
     label = f"{package['name']} {package['version']} ({package['license']})"

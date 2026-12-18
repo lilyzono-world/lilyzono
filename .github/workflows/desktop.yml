@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    paths: ['desktop/**', 'crates/engine/**', 'crates/pipeline/**', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'crates/engine/**', 'crates/pipeline/**', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -17,8 +17,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup update stable --no-self-update
-      - run: cargo +stable test --locked --manifest-path desktop/Cargo.toml --release
-      - run: cargo +stable build --locked --manifest-path desktop/Cargo.toml --release
+      - run: cargo +stable test --locked -p lilyzono-desktop --release
+      - run: cargo +stable build --locked -p lilyzono-desktop --release
       # The engine (crates/engine) loads onnxruntime.dll from beside Lilyzono.exe.
       # The DirectML build also has the CPU provider. Both packages are pinned by hash.
       - name: Fetch ONNX Runtime and DirectML
@@ -50,16 +50,16 @@ jobs:
         shell: pwsh
         run: |
           $env:LILYZONO_TEST_ORT = (Resolve-Path engine-runtime/onnxruntime.dll).Path
-          cargo +stable test --locked --manifest-path crates/engine/Cargo.toml --release
+          cargo +stable test --locked -p lilyzono-engine --release
       - name: Package Windows x64
         shell: pwsh
         run: |
-          $version = (cargo metadata --locked --format-version 1 --no-deps --manifest-path desktop/Cargo.toml | ConvertFrom-Json).packages[0].version
+          $version = ((cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json).packages | Where-Object name -eq 'lilyzono-desktop').version
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and "v$version" -ne $env:GITHUB_REF_NAME) { throw 'Desktop version must match tag' }
           $file = 'Lilyzono-Windows-x64.zip'
           python desktop/notices.py
           if ($LASTEXITCODE) { throw 'Could not collect dependency notices' }
-          Compress-Archive -Path desktop/target/release/Lilyzono.exe, engine-runtime/onnxruntime.dll, engine-runtime/DirectML.dll, engine-runtime/licenses, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
+          Compress-Archive -Path target/release/Lilyzono.exe, engine-runtime/onnxruntime.dll, engine-runtime/DirectML.dll, engine-runtime/licenses, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $file" | Set-Content "$file.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v7

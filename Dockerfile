@@ -2,8 +2,9 @@ FROM rust:1.96-slim-bookworm AS web-build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY server/src ./server/src
-COPY crates/psd ./crates/psd
-COPY crates/script-core ./crates/script-core
+# Every workspace member must be present for Cargo to read the workspace.
+COPY crates ./crates
+COPY desktop ./desktop
 COPY site/_headers ./site/_headers
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \

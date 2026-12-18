@@ -1,4 +1,5 @@
 #![allow(
+    unknown_lints,
     clippy::chunks_exact_to_as_chunks,
     clippy::too_many_arguments,
     clippy::manual_is_multiple_of,

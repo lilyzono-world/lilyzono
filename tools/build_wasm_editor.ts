@@ -17,7 +17,8 @@ const [crate, binary, destination] = selected;
 execFileSync(process.env.CARGO || (existsSync(installed) ? installed : executable), [
   'build',
   '--locked',
-  '--release',
+  '--profile',
+  'wasm',
   '--manifest-path',
   `${crate}/Cargo.toml`,
   '--target',
@@ -26,4 +27,4 @@ execFileSync(process.env.CARGO || (existsSync(installed) ? installed : executabl
   target,
 ], { cwd: root, stdio: 'inherit' });
 mkdirSync(dirname(join(root, destination)), { recursive: true });
-copyFileSync(join(target, `wasm32-unknown-unknown/release/${binary}.wasm`), join(root, destination));
+copyFileSync(join(target, `wasm32-unknown-unknown/wasm/${binary}.wasm`), join(root, destination));

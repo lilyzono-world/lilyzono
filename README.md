@@ -27,7 +27,7 @@ npm run build        # WASM engine + website into dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
-`cargo run --release -- desktop` serves the same build through the local Rust server. The Windows app is built with `cargo build --release --manifest-path desktop/Cargo.toml`.
+`cargo run --release -- desktop` serves the same build through the local Rust server. The Windows app is built with `cargo build --release -p lilyzono-desktop`.
 
 ## Repository layout
 

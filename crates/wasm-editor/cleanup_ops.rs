@@ -1473,7 +1473,7 @@ mod tests {
             confirmed_mask(&mut image, &evidence, None, &mut seeds, w, h),
             10
         );
-        assert_eq!(image[0 * 4 + 3], 200);
+        assert_eq!(image[3], 200);
 
         // 12 seeds in row 4, columns 2..14 -> retained radius 3, distant cleared
         evidence[4 * w + 12] = 1;
@@ -1484,7 +1484,7 @@ mod tests {
             confirmed_mask(&mut image, &evidence, Some(&support), &mut seeds, w, h),
             11
         );
-        assert_eq!(image[0 * 4 + 3], 200);
+        assert_eq!(image[3], 200);
 
         // With full support -> 12 seeds confirmed
         assert_eq!(

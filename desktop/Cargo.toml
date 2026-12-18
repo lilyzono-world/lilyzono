@@ -25,7 +25,3 @@ windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System
 
 [target.'cfg(all(windows, target_env = "msvc"))'.build-dependencies]
 tauri-winres = "0.3"
-
-[profile.release]
-strip = "symbols"
-codegen-units = 1

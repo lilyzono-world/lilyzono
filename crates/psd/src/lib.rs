@@ -17,7 +17,12 @@ pub enum Align {
     End,
     #[default]
     Center,
-    #[serde(alias = "justifyLeft", alias = "justifyCenter", alias = "justifyRight", alias = "justifyAll")]
+    #[serde(
+        alias = "justifyLeft",
+        alias = "justifyCenter",
+        alias = "justifyRight",
+        alias = "justifyAll"
+    )]
     Justify,
 }
 
@@ -67,8 +72,12 @@ pub struct Layer {
     pub type_data: Vec<u8>,
 }
 
-fn visible() -> bool { true }
-fn opaque() -> u8 { 255 }
+fn visible() -> bool {
+    true
+}
+fn opaque() -> u8 {
+    255
+}
 
 pub struct Document {
     width: u32,
@@ -82,14 +91,26 @@ impl Document {
         if width == 0 || height == 0 || width > 30_000 || height > 30_000 {
             return Err("Kích thước ảnh vượt giới hạn PSD.".into());
         }
-        Ok(Self { width, height, builder: PsdBuilder::new(width, height).resolution(72.0), texts: 0 })
+        Ok(Self {
+            width,
+            height,
+            builder: PsdBuilder::new(width, height).resolution(72.0),
+            texts: 0,
+        })
     }
 
     pub fn layer(&mut self, layer: Layer, rgba: Vec<u8>) -> Result<(), String> {
         if rgba.len() as u64 != 4 * u64::from(layer.width) * u64::from(layer.height) {
             return Err("Dữ liệu ảnh của lớp PSD không hợp lệ.".into());
         }
-        let mut spec = LayerSpec::new(layer.name, layer.left, layer.top, layer.width, layer.height, PixelData::Rgba8(rgba));
+        let mut spec = LayerSpec::new(
+            layer.name,
+            layer.left,
+            layer.top,
+            layer.width,
+            layer.height,
+            PixelData::Rgba8(rgba),
+        );
         spec.visible = layer.visible;
         spec.opacity = layer.opacity;
         spec.blend_mode = blend(&layer.blend);
@@ -119,7 +140,10 @@ impl Document {
     }
 
     pub fn end_group(&mut self) -> Result<(), String> {
-        self.builder.end_group().map(|_| ()).map_err(|error| error.to_string())
+        self.builder
+            .end_group()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
     }
 
     pub fn finish(mut self, composite: Vec<u8>) -> Result<Vec<u8>, String> {
@@ -127,7 +151,10 @@ impl Document {
             return Err("Dữ liệu xem trước PSD không hợp lệ.".into());
         }
         self.builder.composite(PixelData::Rgba8(composite));
-        self.builder.build().and_then(|file| file.to_bytes()).map_err(|error| error.to_string())
+        self.builder
+            .build()
+            .and_then(|file| file.to_bytes())
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -137,7 +164,11 @@ fn blend(value: &str) -> BlendMode {
         "screen" => BlendMode::Screen,
         "darken" => BlendMode::Darken,
         "lighten" => BlendMode::Lighten,
-        key => key.as_bytes().try_into().map(BlendMode::from_key).unwrap_or_default(),
+        key => key
+            .as_bytes()
+            .try_into()
+            .map(BlendMode::from_key)
+            .unwrap_or_default(),
     }
 }
 
@@ -150,19 +181,32 @@ fn type_blocks(text: Text, index: i32) -> Vec<TaggedBlock> {
     let fonts = ["AdobeInvisFont".into(), text.font];
     let [r, g, b] = text.fill.map(|value| f32::from(value) / 255.0);
     let runs = [engine_data::Run {
-        length: paragraphs.encode_utf16().count(), font: 1, faux_bold: text.bold,
-        faux_italic: text.italic, size: text.size, fill: [r, g, b, 1.0],
+        length: paragraphs.encode_utf16().count(),
+        font: 1,
+        faux_bold: text.bold,
+        faux_italic: text.italic,
+        size: text.size,
+        fill: [r, g, b, 1.0],
     }];
     let engine = engine_data::encode(&engine_data::Type {
-        text: &paragraphs, runs: &runs, fonts: &fonts, align: text.align,
-        rtl: false, leading: text.leading, vertical: false,
+        text: &paragraphs,
+        runs: &runs,
+        fonts: &fonts,
+        align: text.align,
+        rtl: false,
+        leading: text.leading,
+        vertical: false,
         shape: engine_data::Shape::Box(width, height),
     });
-    let bounds = |class| Value::Descriptor(
-        Descriptor::new(class)
-            .with("Left", unit(b"#Pnt", 0.0)).with("Top ", unit(b"#Pnt", 0.0))
-            .with("Rght", unit(b"#Pnt", width)).with("Btom", unit(b"#Pnt", height)),
-    );
+    let bounds = |class| {
+        Value::Descriptor(
+            Descriptor::new(class)
+                .with("Left", unit(b"#Pnt", 0.0))
+                .with("Top ", unit(b"#Pnt", 0.0))
+                .with("Rght", unit(b"#Pnt", width))
+                .with("Btom", unit(b"#Pnt", height)),
+        )
+    };
     let descriptor = Descriptor::new("TxLr")
         .with("Txt ", Value::Text(UnicodeString::new_nul(&contents)))
         .with("textGridding", enumeration("textGridding", "None"))
@@ -194,7 +238,12 @@ fn type_blocks(text: Text, index: i32) -> Vec<TaggedBlock> {
     blocks
 }
 
-fn stroke_block(Stroke { width, color: [r, g, b] }: Stroke) -> TaggedBlock {
+fn stroke_block(
+    Stroke {
+        width,
+        color: [r, g, b],
+    }: Stroke,
+) -> TaggedBlock {
     let rgb = Descriptor::new("RGBC")
         .with("Rd  ", Value::Double(r.into()))
         .with("Grn ", Value::Double(g.into()))
@@ -219,7 +268,10 @@ fn stroke_block(Stroke { width, color: [r, g, b] }: Stroke) -> TaggedBlock {
 }
 
 fn enumeration(kind: &str, value: &str) -> Value {
-    Value::Enumerated { type_id: Id::new(kind), value: Id::new(value) }
+    Value::Enumerated {
+        type_id: Id::new(kind),
+        value: Id::new(value),
+    }
 }
 
 fn unit(unit: &[u8; 4], value: f64) -> Value {
@@ -227,7 +279,7 @@ fn unit(unit: &[u8; 4], value: f64) -> Value {
 }
 
 fn block(key: [u8; 4], mut body: Vec<u8>) -> TaggedBlock {
-    if body.len() % 2 != 0 {
+    if !body.len().is_multiple_of(2) {
         body.push(0);
     }
     TaggedBlock::new(key, body)

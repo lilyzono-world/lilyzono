@@ -21,8 +21,8 @@ Extract the entire ZIP and launch **Lilyzono.exe**. You need Windows 10/11 x64, 
 Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. From the repository root:
 
 ```powershell
-cargo test --locked --release --manifest-path desktop/Cargo.toml
-cargo build --locked --release --manifest-path desktop/Cargo.toml
+cargo test --locked --release -p lilyzono-desktop
+cargo build --locked --release -p lilyzono-desktop      # target/release/Lilyzono.exe
 .\desktop\target\release\Lilyzono.exe
 ```
 
@@ -30,4 +30,4 @@ The Windows release workflow uses MSVC and links Microsoft's WebView2 loader sta
 
 ## Publish an update
 
-Increment `desktop/Cargo.toml` and regenerate its lockfile, update `CHANGELOG.md`, test and commit. Create a new annotated `vMAJOR.MINOR.PATCH` tag matching the desktop version. Push the commit and the tag together. The Windows workflow checks the version and tests the host before publishing a ZIP and checksum to GitHub Releases. Do not move existing tags.
+Increment `desktop/Cargo.toml` and update the root `Cargo.lock` (`cargo update -p lilyzono-desktop`), update `CHANGELOG.md`, test and commit. Create a new annotated `vMAJOR.MINOR.PATCH` tag matching the desktop version. Push the commit and the tag together. The Windows workflow checks the version and tests the host before publishing a ZIP and checksum to GitHub Releases. Do not move existing tags.
