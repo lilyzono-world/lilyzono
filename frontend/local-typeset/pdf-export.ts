@@ -1,24 +1,16 @@
+import { wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { editorCore, requireEditorCore } from './wasm.js';
+
 export interface PdfJpegPage {
   jpeg: Uint8Array;
   width: number;
   height: number;
 }
 
-const ASCII = new TextEncoder();
-
-function concatUint8Arrays(chunks: ReadonlyArray<Uint8Array>): Uint8Array {
-  const total = chunks.reduce((sum, item) => sum + item.byteLength, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const item of chunks) {
-    out.set(item, offset);
-    offset += item.byteLength;
-  }
-  return out;
-}
-
 /** Converts any raster image Blob into a JPEG byte buffer + natural dimensions for PDF embedding. */
 export async function blobToJpegPage(blob: Blob, quality = 0.92): Promise<PdfJpegPage> {
+  // Ensure the WASM core is ready before callers pass the collected pages to sync buildPdfFromJpegs.
+  await editorCore();
   const bitmap = await createImageBitmap(blob);
   try {
     const width = Math.max(1, bitmap.width);
@@ -63,79 +55,30 @@ export async function blobToJpegPage(blob: Blob, quality = 0.92): Promise<PdfJpe
   }
 }
 
-/** Builds a valid PDF 1.4 Blob containing one full-bleed DCTDecode JPEG image per page. */
+/** Builds a valid PDF 1.4 Blob containing one full-bleed DCTDecode JPEG image per page via Rust/WASM. */
 export function buildPdfFromJpegs(pages: ReadonlyArray<PdfJpegPage>): Blob {
   if (!pages.length) {
     throw new Error('Chưa có trang nào để xuất PDF.');
   }
-
-  const objects: Uint8Array[] = [];
-  const pushTextObj = (body: string): number => {
-    objects.push(ASCII.encode(`${objects.length + 1} 0 obj\n${body}\nendobj\n`));
-    return objects.length;
-  };
-  const pushBinaryObj = (header: string, payload: Uint8Array, footer: string): number => {
-    const headBytes = ASCII.encode(`${objects.length + 1} 0 obj\n${header}`);
-    const tailBytes = ASCII.encode(`${footer}\nendobj\n`);
-    objects.push(concatUint8Arrays([headBytes, payload, tailBytes]));
-    return objects.length;
-  };
-
-  // Reserve 1 (Catalog) and 2 (Pages root)
-  objects.push(new Uint8Array(0));
-  objects.push(new Uint8Array(0));
-
-  const pageObjIds: number[] = [];
-  for (let i = 0; i < pages.length; i++) {
-    const page = pages[i];
-    const pxW = Math.max(1, Math.round(page.width));
-    const pxH = Math.max(1, Math.round(page.height));
-    const wPt = 595.28;
-    const hPt = Math.max(72, Math.round(((wPt * pxH) / pxW) * 100) / 100);
-    const imgName = `Im${i + 1}`;
-
-    const imgId = pushBinaryObj(
-      `<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.byteLength} >>\nstream\n`,
-      page.jpeg,
-      '\nendstream',
-    );
-    const streamCmd = `q ${wPt.toFixed(2)} 0 0 ${hPt.toFixed(2)} 0 0 cm /${imgName} Do Q`;
-    const contentId = pushTextObj(
-      `<< /Length ${streamCmd.length} >>\nstream\n${streamCmd}\nendstream`,
-    );
-    const pageId = pushTextObj(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wPt.toFixed(2)} ${hPt.toFixed(2)}] /Resources << /XObject << /${imgName} ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>`,
-    );
-    pageObjIds.push(pageId);
+  const core = requireEditorCore();
+  core.pdf_reset();
+  try {
+    for (const page of pages) {
+      const ptr = core.pdf_input(page.jpeg.byteLength);
+      if (page.jpeg.byteLength > 0) {
+        wasmU8(core, ptr, page.jpeg.byteLength).set(page.jpeg);
+      }
+      if (!core.pdf_add_page(page.width, page.height)) {
+        throw new Error('Không thêm được trang vào PDF.');
+      }
+    }
+    const len = core.pdf_finish();
+    if (!len) {
+      throw new Error('Chưa có trang nào để xuất PDF.');
+    }
+    const bytes = wasmU8Copy(core, core.pdf_output(), len);
+    return new Blob([bytes], { type: 'application/pdf' });
+  } finally {
+    core.pdf_reset();
   }
-
-  objects[0] = ASCII.encode('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-  objects[1] = ASCII.encode(
-    `2 0 obj\n<< /Type /Pages /Count ${pageObjIds.length} /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] >>\nendobj\n`,
-  );
-
-  const header = new Uint8Array([
-    0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, // %PDF-1.4\n
-    0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a,                   // %binary comment\n
-  ]);
-
-  const offsets: number[] = [];
-  let cursor = header.byteLength;
-  for (const obj of objects) {
-    offsets.push(cursor);
-    cursor += obj.byteLength;
-  }
-
-  const xrefStart = cursor;
-  const xrefLines = [
-    `xref\n0 ${objects.length + 1}\n`,
-    '0000000000 65535 f \n',
-    ...offsets.map(off => `${String(off).padStart(10, '0')} 00000 n \n`),
-  ];
-  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
-
-  const bodyBytes = objects.map(item => new Uint8Array(item));
-  return new Blob([header, ...bodyBytes, ASCII.encode(xrefLines.join('')), ASCII.encode(trailer)], {
-    type: 'application/pdf',
-  });
 }

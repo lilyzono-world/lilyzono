@@ -260,6 +260,7 @@ mod lettering_style;
 mod line_ocr;
 mod outlined;
 mod paper;
+mod pdf;
 mod printed_ink;
 mod redraw_windows;
 mod scene_ink;

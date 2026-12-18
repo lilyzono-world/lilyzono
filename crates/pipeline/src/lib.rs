@@ -10,6 +10,7 @@ pub mod evidence;
 pub mod highres;
 pub mod lettering;
 pub mod ocr;
+pub mod pdf;
 pub mod scene;
 pub mod studio;
 

@@ -1,10 +1,16 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { deflateSync } = require('node:zlib');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const pageWasm = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
+const pageModule = new WebAssembly.Module(pageWasm);
+
 const pdfBundle = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
   export { isPdfFile, readPdfImageArchive } from './local-typeset/pdf-import.js';
   export { readImageArchive } from './local-typeset/project.js';
@@ -19,7 +25,6 @@ function loadPdfTools(extra = {}) {
     Blob,
     File,
     Response,
-    DecompressionStream,
     TextEncoder,
     TextDecoder,
     ImageData: class ImageData {
@@ -47,6 +52,7 @@ function loadPdfTools(extra = {}) {
     ...extra,
   };
   const mod = runInNewContext(`${pdfBundle}\nfrontend;`, ctx);
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   return { mod, getLastImageData: () => lastImageData };
 }
 
@@ -180,6 +186,24 @@ test('readPdfImageArchive rejects encrypted PDFs, invalid files, image-less PDFs
   await assert.rejects(
     mod.readPdfImageArchive(new File([await twoPagePdf.arrayBuffer()], 'two.pdf', { type: 'application/pdf' }), 1),
     /vượt quá giới hạn/,
+  );
+
+  // Corrupt FlateDecode stream maps to actionable Vietnamese inflate error across WASM boundary.
+  const corruptFlate = enc.encode(
+    '%PDF-1.4\n1 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length 5 >>\nstream\n12345\nendstream\nendobj\n%%EOF\n',
+  );
+  await assert.rejects(
+    mod.readPdfImageArchive(new File([corruptFlate], 'corrupt.pdf', { type: 'application/pdf' }), 10),
+    /Không giải nén được dữ liệu ảnh FlateDecode/,
+  );
+
+  // Unknown filter only maps to no-extractable-images error across WASM boundary.
+  const unknownFilter = enc.encode(
+    '%PDF-1.4\n1 0 obj\n<< /Type /XObject /Subtype /Image /Width 400 /Height 600 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /JPXDecode /Length 4 >>\nstream\n1234\nendstream\nendobj\n%%EOF\n',
+  );
+  await assert.rejects(
+    mod.readPdfImageArchive(new File([unknownFilter], 'jpx.pdf', { type: 'application/pdf' }), 10),
+    /không chứa ảnh trang truyện/,
   );
 });
 

@@ -8,12 +8,13 @@ import type {
   TargetLanguage,
   TextAlign,
 } from './domain.js';
+import type { PdfWasmExports } from './wasm-pdf.js';
 import type { TranslationJsonContract, TranslationJsonOpCode } from './wasm-translation.js';
 
 export type WasmPtr = number;
 export type WasmBool = number;
 
-export interface EditorCoreExports {
+export interface EditorCoreExports extends PdfWasmExports {
   readonly memory: WebAssembly.Memory;
   highres_page_input(pixels: number): WasmPtr;
   highres_page_rgb(): WasmPtr;
