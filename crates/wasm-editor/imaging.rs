@@ -746,7 +746,7 @@ pub extern "C" fn seam_error(width: usize, height: usize) -> f64 {
             return 0.0;
         }
         let (original, painted) = tile.rgba.split_at(len);
-        super::cleanup_ops::seam_error(original, painted, &tile.mask, width, height)
+        lilyzono_pipeline::cleanup::review::seam_error(original, painted, &tile.mask, width, height)
     })
 }
 
@@ -791,7 +791,7 @@ pub extern "C" fn retained_ink(width: usize, height: usize, skipped: bool) -> us
             .iter()
             .map(|px| u8::from(px[3] >= 128))
             .collect();
-        super::cleanup_ops::retained_ink(
+        lilyzono_pipeline::cleanup::review::retained_ink(
             original,
             current,
             &previous_alpha,
@@ -839,7 +839,7 @@ pub extern "C" fn confirmed_mask(width: usize, height: usize, has_support: bool)
         let evidence = tile.mask[..area].to_vec();
         if has_support {
             let (image, support) = tile.rgba.split_at_mut(len);
-            super::cleanup_ops::confirmed_mask(
+            lilyzono_pipeline::cleanup::review::confirmed_mask(
                 image,
                 &evidence,
                 Some(&support[..len]),
@@ -848,7 +848,7 @@ pub extern "C" fn confirmed_mask(width: usize, height: usize, has_support: bool)
                 height,
             )
         } else {
-            super::cleanup_ops::confirmed_mask(
+            lilyzono_pipeline::cleanup::review::confirmed_mask(
                 &mut tile.rgba[..len],
                 &evidence,
                 None,
@@ -857,6 +857,65 @@ pub extern "C" fn confirmed_mask(width: usize, height: usize, has_support: bool)
                 height,
             )
         }
+    })
+}
+
+/// Checks whether a residual repair moved enough confirmed seeds away from ink.
+/// `prepare_rgba(area * 2)` holds `[before, after]` and `prepare_mask_bytes(area)`
+/// holds `seeds`.
+#[unsafe(no_mangle)]
+pub extern "C" fn residual_improved(area: usize, confirmed: f64) -> bool {
+    TILE.with_borrow(|tile| {
+        let Some(len) = area.checked_mul(4) else {
+            return false;
+        };
+        let Some(double_len) = len.checked_mul(2) else {
+            return false;
+        };
+        if tile.rgba.len() != double_len || tile.mask.len() < area {
+            return false;
+        }
+        let (before, after) = tile.rgba.split_at(len);
+        lilyzono_pipeline::cleanup::review::residual_improved(
+            before,
+            after,
+            &tile.mask[..area],
+            confirmed,
+        )
+    })
+}
+
+/// Checks whether a white-paper patch covers enough dark retained ink.
+/// `prepare_rgba(area * 2)` holds `[before, raster]` and `prepare_mask_bytes(area)`
+/// holds `evidence`.
+#[unsafe(no_mangle)]
+pub extern "C" fn review_white_paper_covered(area: usize) -> bool {
+    TILE.with_borrow(|tile| {
+        let Some(len) = area.checked_mul(4) else {
+            return false;
+        };
+        let Some(double_len) = len.checked_mul(2) else {
+            return false;
+        };
+        if tile.rgba.len() != double_len || tile.mask.len() < area {
+            return false;
+        }
+        let (before, raster) = tile.rgba.split_at(len);
+        lilyzono_pipeline::cleanup::review::white_paper_covered(before, raster, &tile.mask[..area])
+    })
+}
+
+/// True when any pixel in `prepare_rgba(area)` has alpha >= 128.
+#[unsafe(no_mangle)]
+pub extern "C" fn has_painted_alpha(area: usize) -> bool {
+    TILE.with_borrow(|tile| {
+        let Some(len) = area.checked_mul(4) else {
+            return false;
+        };
+        if tile.rgba.len() != len {
+            return false;
+        }
+        lilyzono_pipeline::cleanup::review::has_painted_alpha(&tile.rgba)
     })
 }
 

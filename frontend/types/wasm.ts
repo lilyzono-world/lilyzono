@@ -230,6 +230,23 @@ export interface EditorCoreExports {
   retained_ink(width: number, height: number, skipped: boolean | number): number;
   white_ink_threshold(pixels: number): WasmPtr;
   confirmed_mask(width: number, height: number, has_support: boolean | number): number;
+  residual_improved(area: number, confirmed: number): WasmBool;
+  review_white_paper_covered(area: number): WasmBool;
+  has_painted_alpha(area: number): WasmBool;
+  review_budget_allows(startedAt: number, now: number, milliseconds: number): WasmBool;
+  review_budget_redraw_time(area: number, perPixel: number): number;
+  review_budget_record(perPixel: number, area: number, ms: number): number;
+  review_crop_box(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+    pageH: number,
+  ): WasmBool;
+  prepare_review_counts(len: number): WasmPtr;
+  review_select_residuals(): number;
+  review_output(): WasmPtr;
 
   // Detection, glyphs, layout & OCR
   effect_is_line(

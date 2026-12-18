@@ -12,6 +12,7 @@ pub mod alpha;
 pub mod borders;
 pub mod glyphs;
 pub mod regions;
+pub mod review;
 pub mod telea;
 pub mod tiles;
 pub mod windows;

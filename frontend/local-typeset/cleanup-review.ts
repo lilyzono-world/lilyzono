@@ -9,29 +9,23 @@ import {
   type PixelBox,
   type ProgressCallback,
 } from '../types/domain.js';
-import { wasmU8, wasmU8Copy } from '../types/wasm.js';
+import { wasmF64, wasmU32, wasmU8, wasmU8Copy } from '../types/wasm.js';
 import { isolatedSceneInk, segmentGlyphCrops } from './automatic-mask.js';
 import { maskForGroup } from './cleanup-boundaries.js';
-import { CLEANUP_REVIEW_LIMIT } from './cleanup-limit.js';
 import { estimateGlyphTime } from './glyph-inference.js';
 import { editorCore, uploadPixels } from './imaging.js';
 import { sampleAround } from './paper-sample.js';
 import { requireEditorCore } from './wasm.js';
 
-const MAX_CROP = 384;
-const MAX_CROPS = 4;
-const gray = (rgba: Uint8ClampedArray, i: number): number =>
-  (rgba[i * 4] * 2 + rgba[i * 4 + 1] * 5 + rgba[i * 4 + 2]) / 8;
-
 export function cleanupBudget(startedAt?: number): CleanupBudget | null {
   if (!Number.isFinite(startedAt)) return null;
-  const deadline = (startedAt as number) + CLEANUP_REVIEW_LIMIT;
+  const started = startedAt as number;
   let perPixel = 0.03;
   return {
-    allows: milliseconds => Date.now() + milliseconds + 650 < deadline,
-    redrawTime: area => Math.max(650, area * perPixel * 1.35),
+    allows: milliseconds => Boolean(requireEditorCore().review_budget_allows(started, Date.now(), milliseconds)),
+    redrawTime: area => requireEditorCore().review_budget_redraw_time(area, perPixel),
     record: (area, ms) => {
-      perPixel = Math.max(0.007, perPixel * 0.55 + (0.45 * ms) / area);
+      perPixel = requireEditorCore().review_budget_record(perPixel, area, ms);
     },
   };
 }
@@ -139,13 +133,15 @@ export function residualImproved(
   seeds: Uint8Array,
   confirmed: number,
 ): boolean {
-  let changed = 0;
-  for (let i = 0; i < seeds.length; i++) {
-    if (!seeds[i]) continue;
-    const from = gray(before, i), to = gray(after, i);
-    if (from < 152 ? to >= from + 23 : to <= from - 23) changed++;
-  }
-  return changed >= 0.6 * confirmed;
+  const area = seeds.length;
+  const len = area * 4;
+  if (before.length < len || after.length < len) return false;
+  const core = requireEditorCore();
+  const rgbaPtr = core.prepare_rgba(area * 2);
+  wasmU8(core, rgbaPtr, len).set(before.subarray(0, len));
+  wasmU8(core, rgbaPtr + len, len).set(after.subarray(0, len));
+  wasmU8(core, core.prepare_mask_bytes(area), area).set(seeds);
+  return Boolean(core.residual_improved(area, confirmed));
 }
 
 // The second look can expose plain paper that the first run couldn't safely
@@ -168,14 +164,14 @@ export async function reviewWhitePaper(
   const eligible = maskForGroup(groups, index, box, target => target.drawImage(patch, x, y));
   const raster = rasterMask(box, eligible);
   const before = regionPixels(output, box);
-  let dark = 0;
-  let covered = 0;
-  for (let i = 0; i < evidence.length; i++) {
-    if (!evidence[i] || gray(before, i) >= 152) continue;
-    dark++;
-    if (raster.data[4 * i + 3] >= 128) covered++;
-  }
-  if (covered < 8 || covered < 0.65 * dark) return null;
+  const area = evidence.length;
+  const len = area * 4;
+  if (before.length < len || raster.data.length < len) return null;
+  const rgbaPtr = core.prepare_rgba(area * 2);
+  wasmU8(core, rgbaPtr, len).set(before.subarray(0, len));
+  wasmU8(core, rgbaPtr + len, len).set(raster.data.subarray(0, len));
+  wasmU8(core, core.prepare_mask_bytes(area), area).set(evidence);
+  if (!core.review_white_paper_covered(area)) return null;
   const accepted = new OffscreenCanvas(raster.width, raster.height);
   requireOffscreen2d(accepted).putImageData(raster, 0, 0);
   return target => target.drawImage(accepted, box.left, box.top);
@@ -218,7 +214,7 @@ export async function reviewResiduals({
   budget: CleanupBudget;
   progress: ProgressCallback;
 }): Promise<ResidualCandidate[]> {
-  await editorCore();
+  const core = await editorCore();
   const estimate = estimateGlyphTime();
   // Avoid cold loading for an optional second pass. Verified paper can be
   // repaired even when there is only time for the pixel-based check.
@@ -239,17 +235,17 @@ export async function reviewResiduals({
     if (!budget.allows(850)) break;
     if (!entry.kind || entry.polygon || protectedGroups.has(index)) continue;
     const { source } = groups[index];
-    const box = asPixelBox({
-      left: Math.max(0, source.left - 9),
-      top: Math.max(0, source.top - 9),
-      right: Math.min(width, source.right + 9),
-      bottom: Math.min(height, source.bottom + 9),
-    });
+    if (!core.review_crop_box(source.left, source.top, source.right, source.bottom, width, height)) continue;
+    const [left, top, right, bottom] = wasmF64(core, core.review_output(), 4);
+    const box = asPixelBox({ left, top, right, bottom });
     const w = box.right - box.left, h = box.bottom - box.top;
-    if (Math.min(w, h) < 20 || Math.max(w, h) > MAX_CROP) continue;
     const previous = regionPixels(layer, box);
     const failed = missed.has(index);
-    if (!failed && !previous.some((value, i) => i % 4 === 3 && value >= 128)) continue;
+    if (!failed) {
+      const area = previous.length / 4;
+      wasmU8(core, core.prepare_rgba(area), previous.length).set(previous);
+      if (!core.has_painted_alpha(area)) continue;
+    }
     const { map, count } = retainedInk(
       regionPixels(original, box),
       regionPixels(output, box),
@@ -290,7 +286,12 @@ export async function reviewResiduals({
       panel: groups[index].panel,
     });
   }
-  const selected = possible.sort((a, b) => b.count - a.count).slice(0, MAX_CROPS);
+  const countsPtr = core.prepare_review_counts(possible.length);
+  const countsOut = wasmU32(core, countsPtr, possible.length);
+  for (let i = 0; i < possible.length; i++) countsOut[i] = possible[i].count;
+  const kept = core.review_select_residuals();
+  const chosen = wasmF64(core, core.review_output(), kept);
+  const selected = Array.from(chosen, idx => possible[idx]);
   if (!selected.length || !canSegment()) return [];
   progress('Đang rà lại nét chữ còn sót ở độ phân giải gốc…');
   const predictions = await segmentGlyphCrops(output.canvas, selected.map(item => item.box), () => {});

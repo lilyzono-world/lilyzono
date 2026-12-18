@@ -940,104 +940,6 @@ pub(crate) fn continue_background_bands(
     }
 }
 
-#[inline]
-fn review_gray(rgba: &[u8], i: usize) -> f64 {
-    let p = i * 4;
-    (f64::from(rgba[p]) * 2.0 + f64::from(rgba[p + 1]) * 5.0 + f64::from(rgba[p + 2])) / 8.0
-}
-
-pub(crate) fn seam_error(
-    original: &[u8],
-    painted: &[u8],
-    mask: &[u8],
-    width: usize,
-    height: usize,
-) -> f64 {
-    if width < 5 || height < 5 {
-        return 0.0;
-    }
-    let mut error = 0.0f64;
-    let mut samples = 0usize;
-    let selected = |i: usize| -> bool { mask[4 * i + 3] >= 128 };
-    let w = width as isize;
-    let steps = [-1isize, 1, -w, w];
-    for y in 2..(height - 2) {
-        for x in 2..(width - 2) {
-            let i = (y * width + x) as isize;
-            if !selected(i as usize) {
-                continue;
-            }
-            for step in steps {
-                let near_i = (i + step) as usize;
-                let far_i = (i + 2 * step) as usize;
-                if selected(near_i) || selected(far_i) {
-                    continue;
-                }
-                let near = review_gray(original, near_i);
-                let far = review_gray(original, far_i);
-                if (near - far).abs() > 20.0 {
-                    continue;
-                }
-                let continued = (near + (near - far)).clamp(0.0, 255.0);
-                error += 80.0f64.min((review_gray(painted, i as usize) - continued).abs());
-                samples += 1;
-            }
-        }
-    }
-    if samples >= 24 {
-        error / samples as f64
-    } else {
-        0.0
-    }
-}
-
-pub(crate) fn retained_ink(
-    original: &[u8],
-    current: &[u8],
-    previous_alpha: &[u8],
-    out_map: &mut [u8],
-    width: usize,
-    height: usize,
-    skipped: bool,
-) -> usize {
-    out_map.fill(0);
-    if width <= 10 || height <= 10 {
-        return 0;
-    }
-    let repaired_near = |x: usize, y: usize| -> bool {
-        for row in (y.saturating_sub(7)..=(y + 7).min(height - 1)).step_by(2) {
-            for col in (x.saturating_sub(7)..=(x + 7).min(width - 1)).step_by(2) {
-                if previous_alpha[row * width + col] != 0 {
-                    return true;
-                }
-            }
-        }
-        false
-    };
-    let steps = [3usize, 5, 3 * width, 5 * width];
-    let mut count = 0usize;
-    for y in 5..(height - 5) {
-        for x in 5..(width - 5) {
-            let i = y * width + x;
-            let value = review_gray(current, i);
-            if (value > 152.0 && value < 220.0) || (value - review_gray(original, i)).abs() > 14.0 {
-                continue;
-            }
-            let direction = if value <= 152.0 { 1.0 } else { -1.0 };
-            let ridge = steps.iter().any(|&step| {
-                direction * (review_gray(current, i - step) - value) >= 28.0
-                    && direction * (review_gray(current, i + step) - value) >= 28.0
-            });
-            if !ridge || (!skipped && !repaired_near(x, y)) {
-                continue;
-            }
-            out_map[i] = 1;
-            count += 1;
-        }
-    }
-    count
-}
-
 pub(crate) fn prune_weak_prototype_components(
     samples: &[f32],
     active: &mut [u8],
@@ -1108,59 +1010,6 @@ pub(crate) fn prune_weak_prototype_components(
     }
 }
 
-fn separable_box_dilate(seed: &[u8], w: usize, h: usize, radius: usize) -> Vec<u8> {
-    if w == 0 || h == 0 {
-        return Vec::new();
-    }
-    let area = w * h;
-    let mut horiz = vec![0u8; area];
-    let h_init = radius.min(w - 1);
-    for row in 0..h {
-        let base = row * w;
-        let mut active = 0usize;
-        for col in 0..=h_init {
-            if seed[base + col] != 0 {
-                active += 1;
-            }
-        }
-        for col in 0..w {
-            horiz[base + col] = u8::from(active > 0);
-            if let Some(enter) = col.checked_add(radius + 1)
-                && enter < w
-                && seed[base + enter] != 0
-            {
-                active += 1;
-            }
-            if col >= radius && seed[base + col - radius] != 0 {
-                active -= 1;
-            }
-        }
-    }
-    let mut dilated = vec![0u8; area];
-    let v_init = radius.min(h - 1);
-    for col in 0..w {
-        let mut active = 0usize;
-        for row in 0..=v_init {
-            if horiz[row * w + col] != 0 {
-                active += 1;
-            }
-        }
-        for row in 0..h {
-            dilated[row * w + col] = u8::from(active > 0);
-            if let Some(enter) = row.checked_add(radius + 1)
-                && enter < h
-                && horiz[enter * w + col] != 0
-            {
-                active += 1;
-            }
-            if row >= radius && horiz[(row - radius) * w + col] != 0 {
-                active -= 1;
-            }
-        }
-    }
-    dilated
-}
-
 pub(crate) fn dilate_scene_seed(
     seed: &[u8],
     rgba_out: &mut [u8],
@@ -1168,7 +1017,7 @@ pub(crate) fn dilate_scene_seed(
     bh: usize,
     grow: usize,
 ) {
-    let dilated = separable_box_dilate(seed, bw, bh, grow);
+    let dilated = lilyzono_pipeline::cleanup::review::separable_box_dilate(seed, bw, bh, grow);
     for (i, &hit) in dilated.iter().enumerate() {
         rgba_out[i * 4 + 3] = if hit != 0 { 255 } else { 0 };
     }
@@ -1182,38 +1031,6 @@ pub(crate) fn white_ink_threshold(rgba: &mut [u8]) {
         px[1] = value;
         px[2] = value;
     }
-}
-
-pub(crate) fn confirmed_mask(
-    image: &mut [u8],
-    evidence: &[u8],
-    support: Option<&[u8]>,
-    out_seeds: &mut [u8],
-    width: usize,
-    height: usize,
-) -> usize {
-    let area = width * height;
-    out_seeds.fill(0);
-    let mut confirmed = 0usize;
-    for i in 0..area {
-        if evidence[i] != 0
-            && image[4 * i + 3] >= 128
-            && support.is_none_or(|s| s[4 * i + 3] >= 128)
-        {
-            out_seeds[i] = 1;
-            confirmed += 1;
-        }
-    }
-    if confirmed < 12 {
-        return confirmed;
-    }
-    let dilated = separable_box_dilate(out_seeds, width, height, 3);
-    for (i, &near) in dilated.iter().enumerate() {
-        if image[4 * i + 3] != 0 {
-            image[4 * i + 3] = if near != 0 { 255 } else { 0 };
-        }
-    }
-    confirmed
 }
 
 #[cfg(test)]
@@ -1294,8 +1111,9 @@ mod tests {
             }
         }
         assert!(
-            seam_error(&original, &original, &mask, w, h)
-                > seam_error(&original, &painted, &mask, w, h) - 999.0
+            lilyzono_pipeline::cleanup::review::seam_error(&original, &original, &mask, w, h)
+                > lilyzono_pipeline::cleanup::review::seam_error(&original, &painted, &mask, w, h)
+                    - 999.0
         );
         continue_background_bands(&original, &mut painted, &mask, w, h);
         assert_eq!(painted[(19 * w + 25) * 4], 30);
@@ -1391,7 +1209,9 @@ mod tests {
         let cur = raw.clone();
         let prev = vec![0u8; 40 * 40];
         let mut map = vec![0u8; 40 * 40];
-        let cnt = retained_ink(&raw, &cur, &prev, &mut map, 40, 40, true);
+        let cnt = lilyzono_pipeline::cleanup::review::retained_ink(
+            &raw, &cur, &prev, &mut map, 40, 40, true,
+        );
         assert!(cnt > 0);
         // Isolated mark guard smoke check (white paper + dark bar + small mark)
         let mut m_px = vec![255u8; 80 * 80 * 4];
@@ -1478,46 +1298,9 @@ mod tests {
     }
 
     #[test]
-    fn white_ink_threshold_and_confirmed_mask_work() {
+    fn white_ink_threshold_works() {
         let mut pixels = vec![240, 240, 240, 123, 241, 240, 240, 200];
         white_ink_threshold(&mut pixels);
         assert_eq!(pixels, vec![255, 255, 255, 123, 0, 0, 0, 200]);
-
-        let (w, h) = (16usize, 16usize);
-        let mut image = vec![0u8; w * h * 4];
-        let mut evidence = vec![0u8; w * h];
-        let mut seeds = vec![0u8; w * h];
-        for i in 0..w * h {
-            image[i * 4 + 3] = 200;
-        }
-        // Only 10 seeds: should reject without mutating alpha
-        for x in 2..12 {
-            evidence[4 * w + x] = 1;
-        }
-        assert_eq!(
-            confirmed_mask(&mut image, &evidence, None, &mut seeds, w, h),
-            10
-        );
-        assert_eq!(image[3], 200);
-
-        // 12 seeds in row 4, columns 2..14 -> retained radius 3, distant cleared
-        evidence[4 * w + 12] = 1;
-        evidence[4 * w + 13] = 1;
-        let mut support = vec![255u8; w * h * 4];
-        support[(4 * w + 13) * 4 + 3] = 0; // exclude 1 seed via support -> leaves 11 (< 12)
-        assert_eq!(
-            confirmed_mask(&mut image, &evidence, Some(&support), &mut seeds, w, h),
-            11
-        );
-        assert_eq!(image[3], 200);
-
-        // With full support -> 12 seeds confirmed
-        assert_eq!(
-            confirmed_mask(&mut image, &evidence, None, &mut seeds, w, h),
-            12
-        );
-        assert_eq!(image[(6 * w + 6) * 4 + 3], 255); // distance 2 from row 4
-        assert_eq!(image[(12 * w + 6) * 4 + 3], 0); // distance 8 from row 4
-        assert_eq!(image[(15 * w + 15) * 4 + 3], 0);
     }
 }
