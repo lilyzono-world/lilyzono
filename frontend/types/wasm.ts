@@ -583,6 +583,8 @@ export const PageJsonOp = {
   BERGAMOT_MODELS: 7,
   FONT_PROFILE_APPLY: 8,
   FONT_PROFILE_DEFS: 9,
+  BALANCE_MANGA_VI: 10,
+  COMPOUND_GAPS: 11,
 } as const;
 
 export type PageJsonOpCode = (typeof PageJsonOp)[keyof typeof PageJsonOp];
@@ -694,6 +696,19 @@ export interface PageJsonContract {
   9: {
     req: Record<string, never>;
     res: FontDefinition[];
+  };
+  10: {
+    req: {
+      text: string;
+      lines: string[];
+      available: number;
+      rowWidths?: number[];
+    };
+    res: string[];
+  };
+  11: {
+    req: { text: string };
+    res: number[];
   };
 }
 

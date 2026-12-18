@@ -175,7 +175,6 @@ test('raster contour rows never bridge an exterior gap between separate interior
 
 
 test('Vietnamese manga keeps each connected balloon share inside its measured bands', async () => {
-  const { balanceMangaVi } = runInNewContext(bundleFrontend(`export { balanceMangaVi } from './local-typeset/manga-vi.js'`) + ';frontend');
   const balloon = box(.1, .1, .5, .5);
   const lines = ['HỰ... SAO NGƯỜI MÌNH LẠI NÓNG BỪNG LÊN THẾ NÀY...', 'NGƯỜI NẶNG HƠN LÚC NÃY... ĐI LẠI KHÓ KHĂN QUÁ...'];
   const rooms = [box(.1, .1, .3, .5), box(.3, .1, .5, .5)];
@@ -185,9 +184,7 @@ test('Vietnamese manga keeps each connected balloon share inside its measured ba
   assert.equal(result.positions.length, 2);
   for (const p of result.positions) {
     assert.equal(p.rowWidths.length, p.lines.length);
-    const width = s => measure(s, p.size);
     const text = lines[p.index];
-    p.lines = balanceMangaVi(text, p.lines, width, p.box.width, p.rowWidths);
     assert.equal(p.lines.join(' '), text);
     assertEllipse(p, box(100, 100, 500, 500));
     for (const band of lineBoxes(p)) {
@@ -197,17 +194,12 @@ test('Vietnamese manga keeps each connected balloon share inside its measured ba
 });
 
 test('Vietnamese dialogue keeps two-syllable words on one line when the balloon allows it', async () => {
-  const { compoundGaps } = runInNewContext(bundleFrontend(`export { compoundGaps } from './local-typeset/vi-compounds.js'`) + ';frontend');
-  assert.deepEqual([...compoundGaps('CẢM GIÁC CÓ GÌ ĐÓ KHÔNG ỔN...!')], [0, 5]);
-  assert.deepEqual([...compoundGaps('ĐÓ, LÀ "CẢM GIÁC"')], [2]);
   const text = 'NẾU CẬU MUỐN CHIẾN ĐẤU THÌ CỨ VIỆC, TÔI KHÔNG NGẠI ĐÂU.';
-  const joins = [...compoundGaps(text)];
-  assert.deepEqual(joins, [3, 6]);
   const balloon = box(.30, .10, .38, .30);
   const style = { mangaVi: true, uppercase: true, leading: 1.31, align: 'center' };
   const entry = { kind: 'dialogue', ja: '戦いたいなら', translation: text, room: balloon, source: balloon, balloon, style };
   const fitted = async extra => (await layout({ width: 1000, height: 1000, language: 'vi', entries: [{ ...entry, ...extra }], psdFont: 'Arial' })).positions[0];
-  const loose = await fitted({}), kept = await fitted({ joins });
+  const loose = await fitted({ joins: [] }), kept = await fitted({});
   const together = lines => lines.some(line => line.includes('CHIẾN ĐẤU')) && lines.some(line => line.includes('CỨ VIỆC'));
   assert.ok(!together(loose.lines), JSON.stringify(loose.lines));
   assert.ok(together(kept.lines), JSON.stringify(kept.lines));

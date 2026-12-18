@@ -10,8 +10,6 @@ import {
 } from '../types/domain.js';
 import { type LayoutLayerSpec, type LayoutPosition, type LayoutResult, PageJsonOp } from '../types/wasm.js';
 import { isDisplayLettering } from './display-lettering.js';
-import { balanceMangaVi } from './manga-vi.js';
-import { withCompoundGaps } from './vi-compounds.js';
 import { pixelBox } from './geometry.js';
 import { letteringContours } from './lettering-contour.js';
 import {
@@ -506,7 +504,7 @@ async function layOutPage(
       core,
       PageJsonOp.LAYOUT,
       {
-        entries: language === 'vi' ? withCompoundGaps(regions) : regions,
+        entries: regions,
         width,
         height,
         uniform,
@@ -524,20 +522,9 @@ async function layOutPage(
         return measureTextWithSpacing(context, text, style?.letterSpacing);
       },
     );
-    for (const [layerIndex, pos] of res.positions.entries()) {
+    for (const pos of res.positions) {
       const region = regions[pos.index];
       const st = region?.style;
-      // Curved bubbles need the exact band limits from the fitter. Older cached
-      // WASM builds may not provide them: never use the rectangle in that case.
-      const rectangular = !balloonContours[pos.index] && !region.balloon && !region.polygon;
-      if (st?.mangaVi && !st.vertical && !st.curve && !st.rotate && pos.align === 'center' &&
-          (pos.rowWidths || rectangular) && (!region.shape || region.shape === 'block') && pos.lines.length > 1) {
-        context.font = textFont(pos.size, pos.font || family, st);
-        const measure = (line: string) => measureTextWithSpacing(context, line, st.letterSpacing);
-        pos.lines = balanceMangaVi(region.translation, pos.lines, measure, pos.box.width, pos.rowWidths);
-        const layer = res.layers[layerIndex];
-        if (layer) layer.text.text = pos.lines.join('\n');
-      }
       if (st?.rotate) pos.rotate = st.rotate;
       if (st?.shadow) pos.shadow = true;
       if (st?.vertical) pos.vertical = true;

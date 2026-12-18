@@ -16,6 +16,7 @@ Both get the same results because they run the same code. Nothing here touches t
 - `cleanup`: mask work around text removal. Growing and shrinking masks (`alpha`), keeping them off panel borders and growing them over glyph halos (`borders`), panel framing, balloon patch sizing, polygon bounds, and group clip planning (`boundaries`), page cleanup and mask-inpaint sizing, thresholds, and candidate selection (`plan`), filling smooth backgrounds without a model (`telea`), splitting tall pages into bands for the glyph model (`tiles`), turning a mask into the boxes LaMa redraws and feathering its edge (`regions`), planning the windows LaMa repaints (`windows`), reading the glyph model's mask: merging bands, finding glyphs in a box, splitting lines and columns, choosing proposed text blocks (`glyphs`), and quality/residual ink review (`review`).
 - `ocr`: preparing MangaOCR's crops (the views a cleanup region is read in, dark ink on white from a mask, sound effects on a white square) and cleaning the text it returns.
 - `evidence`: checking whether OCR readings across views confirm Japanese dialogue, sound effects, white lettering or numeric captions.
+- `lettering`: Vietnamese two-syllable compound gap detection and phrase balancing for manga balloons.
 
 The rest of the processing still in TypeScript (`frontend/local-typeset`, `frontend/translation`) moves here next: the rest of cleanup and lettering.
 

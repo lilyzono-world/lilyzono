@@ -32,6 +32,8 @@ pub extern "C" fn page_json(operation: u32) -> usize {
                 7 => Some(bergamot::models()),
                 8 => super::imaging::with_rgba(|rgba| super::font_profile::apply(&value, rgba)),
                 9 => Some(super::font_profile::definitions()),
+                10 => super::lettering::balance_manga_vi_json(&value),
+                11 => super::lettering::compound_gaps_json(&value),
                 _ => None,
             });
         if let Some(value) = result {

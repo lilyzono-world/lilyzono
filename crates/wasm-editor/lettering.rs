@@ -676,15 +676,16 @@ fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
             compact,
             english: english_auto,
             bounds,
-            joins: item["joins"]
-                .as_array()
-                .map(|gaps| {
-                    gaps.iter()
-                        .filter_map(|gap| gap.as_u64())
-                        .map(|gap| gap as usize)
-                        .collect()
-                })
-                .unwrap_or_default(),
+            joins: if let Some(gaps) = item["joins"].as_array() {
+                gaps.iter()
+                    .filter_map(|gap| gap.as_u64())
+                    .map(|gap| gap as usize)
+                    .collect()
+            } else if input["language"] == "vi" && item["style"]["mangaVi"] == true {
+                lilyzono_pipeline::lettering::compound_gaps(text)
+            } else {
+                Vec::new()
+            },
         };
         let mut placed = lettering.fit(frame, limit, shape);
         // Give automatic Vietnamese dialogue breathing room instead of always
@@ -851,6 +852,47 @@ fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
         } else {
             style.stroke_fill
         };
+        let entry_style = &entries[index]["style"];
+        let row_widths =
+            if entry_style["mangaVi"] == true && style.align == "center" && rows.len() > 1 {
+                lettering.bounds.as_ref().and_then(|bounds| {
+                    bounds.centered_widths(
+                        frame,
+                        rows.len(),
+                        size,
+                        style.leading,
+                        stroke.unwrap_or(0.0),
+                    )
+                })
+            } else {
+                None
+            };
+        // Vietnamese phrase balancing must stay within the same ink bands as
+        // the fitted text, including contour notches, padding and glyph overhang.
+        let rectangular = input["balloonContours"][index].is_null()
+            && entries[index]["balloon"].is_null()
+            && entries[index]["polygon"].is_null();
+        let plain_shape =
+            entries[index]["shape"].is_null() || entries[index]["shape"].as_str() == Some("block");
+        let rows = if entry_style["mangaVi"] == true
+            && entry_style["vertical"] != true
+            && !entry_style["curve"].as_f64().is_some_and(|v| v != 0.0)
+            && !entry_style["rotate"].as_f64().is_some_and(|v| v != 0.0)
+            && style.align == "center"
+            && (row_widths.is_some() || rectangular)
+            && plain_shape
+            && rows.len() > 1
+        {
+            lilyzono_pipeline::lettering::balance_manga_vi(
+                entries[index]["translation"].as_str().unwrap_or(""),
+                &rows,
+                |line| advance(line, size, index),
+                width,
+                row_widths.as_deref(),
+            )
+        } else {
+            rows
+        };
         let text_height = rows.len() as f64 * leading;
         let center = top + (height - text_height + leading) / 2.0;
         let x = match style.align {
@@ -887,8 +929,6 @@ fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
             }
             layers.push(layer);
         }
-        // Vietnamese phrase balancing must stay within the same ink bands as
-        // the fitted text, including contour notches, padding and glyph overhang.
         let mut position = json!({
             "index": index, "dialogue": dialogue, "size": size, "lines": rows, "leading": leading,
             "box": {"left": left, "top": top, "width": width, "height": height},
@@ -896,19 +936,7 @@ fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
             "visible": visible, "fill": style.fill, "strokeFill": stroke_fill,
             "bold": style.bold, "italic": style.italic
         });
-        if entries[index]["style"]["mangaVi"] == true
-            && style.align == "center"
-            && rows.len() > 1
-            && let Some(widths) = lettering.bounds.as_ref().and_then(|bounds| {
-                bounds.centered_widths(
-                    frame,
-                    rows.len(),
-                    size,
-                    style.leading,
-                    stroke.unwrap_or(0.0),
-                )
-            })
-        {
+        if let Some(widths) = row_widths {
             position["rowWidths"] = json!(widths);
         }
         positions.push(position);
@@ -922,4 +950,32 @@ fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
         })
         .collect();
     Some(json!({"positions":positions,"layers":layers,"overflow":overflow,"dialogueRooms":rooms}))
+}
+
+pub fn balance_manga_vi_json(input: &Value) -> Option<Value> {
+    let text = input["text"].as_str()?;
+    let lines: Vec<String> = input["lines"]
+        .as_array()?
+        .iter()
+        .map(|line| line.as_str().map(String::from))
+        .collect::<Option<Vec<_>>>()?;
+    let available = input["available"].as_f64().unwrap_or(f64::NAN);
+    let row_widths: Option<Vec<f64>> = match &input["rowWidths"] {
+        Value::Null => None,
+        Value::Array(arr) => Some(arr.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()),
+        _ => return Some(json!(lines)),
+    };
+    let balanced = lilyzono_pipeline::lettering::balance_manga_vi(
+        text,
+        &lines,
+        |line| advance(line, 0, 0),
+        available,
+        row_widths.as_deref(),
+    );
+    Some(json!(balanced))
+}
+
+pub fn compound_gaps_json(input: &Value) -> Option<Value> {
+    let text = input["text"].as_str()?;
+    Some(json!(lilyzono_pipeline::lettering::compound_gaps(text)))
 }
