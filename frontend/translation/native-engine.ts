@@ -16,6 +16,22 @@ export interface EngineStatus {
   state: { phase: 'idle' | 'loading' | 'downloading' | 'ready' | 'failed'; error?: string; file?: string; received?: number; total?: number };
   highres: string | null;
   lama: string | null;
+  /** The optional CUDA pack for NVIDIA cards; null in builds without it. */
+  cuda?: EngineCuda | null;
+}
+
+/**
+ * absent: not downloaded. downloading: done/total bytes. restart: downloaded,
+ * used after the app restarts. active: in use. failed: download or CUDA
+ * failed (error); the app keeps using DirectML.
+ */
+export interface EngineCuda {
+  driver: boolean;
+  state: 'absent' | 'downloading' | 'restart' | 'active' | 'failed';
+  bytes: number;
+  done?: number;
+  total?: number;
+  error?: string;
 }
 
 /** True in the app's Studio page, and in workers started from it with ?engine=1. */
@@ -55,6 +71,21 @@ export function engineStatus(): Promise<EngineStatus | undefined> {
     })
     .finally(() => { pending = undefined; });
   return pending;
+}
+
+/** Current CUDA pack state, fetched fresh (for a settings panel). */
+export async function engineCuda(): Promise<EngineCuda | undefined> {
+  if (!engineRequested()) return undefined;
+  const response = await fetch(`${ENGINE_ORIGIN}/status`, { cache: 'no-store', signal: AbortSignal.timeout(3000) }).catch(() => undefined);
+  if (!response?.ok) return undefined;
+  return ((await response.json()) as EngineStatus).cuda ?? undefined;
+}
+
+/** Starts downloading the CUDA pack (about 1.5 GB) in the app. */
+export async function engineInstallCuda(): Promise<EngineCuda> {
+  const response = await fetch(`${ENGINE_ORIGIN}/cuda/install`, { method: 'POST', cache: 'no-store' });
+  if (!response.ok) throw new Error(await response.text().catch(() => `Engine error ${response.status}`));
+  return response.json() as Promise<EngineCuda>;
 }
 
 /** True when the engine has this model loaded and has not failed in this context. */

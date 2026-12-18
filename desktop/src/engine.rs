@@ -48,8 +48,9 @@ pub fn create(home: &Path) -> Arc<Engine> {
         .and_then(|exe| exe.parent().map(|dir| dir.join("onnxruntime.dll")))
         .filter(|path| path.is_file());
     let runtime = bundled.unwrap_or(installed);
-    log(&format!("start runtime={}", runtime.display()));
-    Engine::new(runtime, models)
+    let engine = Engine::with_cuda_pack(runtime, models, lilyzono_engine::cuda_dir(home));
+    log(&format!("start runtime={}", engine.runtime().display()));
+    engine
 }
 
 pub fn serve(

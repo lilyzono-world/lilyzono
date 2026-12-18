@@ -285,6 +285,7 @@ dependencies = [
 name = "lilyzono-engine"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "image",
  "ort",
  "serde_json",

@@ -29,6 +29,21 @@ pub const LAMA: Pinned = Pinned {
     bytes: 207_482_644,
 };
 
+/// HTTP client for downloads: native TLS with the system's certificate store
+/// (SChannel on Windows). ureq defaults to rustls, which this crate does not
+/// build, so without this every request would panic.
+pub(crate) fn http() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .new_agent()
+}
+
 pub fn digest(mut reader: impl Read) -> io::Result<String> {
     let mut hash = Sha256::new();
     io::copy(&mut reader, &mut hash)?;
@@ -56,7 +71,8 @@ pub fn ensure(
     }
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let part = dir.join(format!("{}.part", file.name));
-    let response = ureq::get(file.url)
+    let response = http()
+        .get(file.url)
         .call()
         .map_err(|e| format!("{}: {e}", file.url))?;
     let total = response

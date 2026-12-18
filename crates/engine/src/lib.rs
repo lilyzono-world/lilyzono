@@ -21,6 +21,7 @@
 //! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
 
+pub mod cuda_pack;
 pub mod files;
 // Shared with Studio's WASM core so both paths feed the model identical input.
 #[path = "../../wasm-editor/highres_input.rs"]
@@ -37,6 +38,7 @@ use ort::{
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
+    fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
     thread,
@@ -131,6 +133,28 @@ pub struct Engine {
     models: Mutex<Models>,
     masks: Mutex<Option<Masks>>,
     next_id: Mutex<u64>,
+    cuda: Cuda,
+}
+
+/// The optional CUDA pack (see [`cuda_pack`]).
+#[derive(Default)]
+struct Cuda {
+    dir: Option<PathBuf>,
+    /// This process loaded ONNX Runtime from the pack.
+    active: bool,
+    install: Mutex<Install>,
+}
+
+#[derive(Default, Clone)]
+enum Install {
+    #[default]
+    Idle,
+    Running {
+        done: u64,
+        total: u64,
+    },
+    Done,
+    Failed(String),
 }
 
 pub struct Request {
@@ -211,16 +235,111 @@ impl Engine {
         highres: files::Pinned,
         lama: files::Pinned,
     ) -> Arc<Engine> {
+        Self::build(runtime, models_dir, [highres, lama], Cuda::default())
+    }
+
+    fn build(
+        runtime: PathBuf,
+        models_dir: PathBuf,
+        pins: [files::Pinned; 2],
+        cuda: Cuda,
+    ) -> Arc<Engine> {
         Arc::new(Engine {
             runtime,
             models_dir,
-            pins: [highres, lama],
+            pins,
             phase: Mutex::new(Phase::Idle),
             env: Mutex::new(None),
             models: Mutex::new(Models::default()),
             masks: Mutex::new(None),
             next_id: Mutex::new(0),
+            cuda,
         })
+    }
+
+    /// Like [`Engine::new`], with the CUDA pack kept in `cuda_dir`. When the
+    /// pack is complete, the NVIDIA driver is present and CUDA has not failed
+    /// here before, ONNX Runtime is loaded from the pack instead of `runtime`.
+    pub fn with_cuda_pack(runtime: PathBuf, models_dir: PathBuf, cuda_dir: PathBuf) -> Arc<Engine> {
+        let active = cuda_pack::driver_present()
+            && cuda_pack::installed(&cuda_dir)
+            && !cuda_dir.join(cuda_pack::FAILED).exists();
+        let runtime = if active {
+            cuda_dir.join("onnxruntime.dll")
+        } else {
+            runtime
+        };
+        let cuda = Cuda {
+            dir: Some(cuda_dir),
+            active,
+            install: Mutex::new(Install::Idle),
+        };
+        Self::build(runtime, models_dir, [files::HIGHRES, files::LAMA], cuda)
+    }
+
+    /// Path of the ONNX Runtime library this engine loads.
+    pub fn runtime(&self) -> &Path {
+        &self.runtime
+    }
+
+    /// Starts fetching the CUDA pack in the background. The app uses it from
+    /// the next start.
+    pub fn install_cuda(self: &Arc<Self>) -> Result<(), String> {
+        let Some(dir) = self.cuda.dir.clone() else {
+            return Err("CUDA is not available in this build".into());
+        };
+        if !cuda_pack::driver_present() {
+            return Err("No NVIDIA driver found".into());
+        }
+        {
+            let mut install = lock(&self.cuda.install);
+            if matches!(*install, Install::Running { .. }) {
+                return Ok(());
+            }
+            *install = Install::Running {
+                done: 0,
+                total: cuda_pack::total_bytes(),
+            };
+        }
+        let engine = Arc::clone(self);
+        thread::spawn(move || {
+            let result = cuda_pack::install_from_pypi(&dir, |done, total| {
+                *lock(&engine.cuda.install) = Install::Running { done, total };
+            });
+            *lock(&engine.cuda.install) = match result {
+                Ok(()) => Install::Done,
+                Err(error) => Install::Failed(error),
+            };
+        });
+        Ok(())
+    }
+
+    fn cuda_status(&self) -> Value {
+        let Some(dir) = &self.cuda.dir else {
+            return Value::Null;
+        };
+        let failed = fs::read_to_string(dir.join(cuda_pack::FAILED)).ok();
+        let install = lock(&self.cuda.install).clone();
+        let (state, extra) = match install {
+            Install::Running { done, total } => {
+                ("downloading", json!({"done": done, "total": total}))
+            }
+            Install::Failed(error) => ("failed", json!({"error": error})),
+            Install::Done => ("restart", json!({})),
+            Install::Idle if self.cuda.active => ("active", json!({})),
+            Install::Idle if failed.is_some() => ("failed", json!({"error": failed})),
+            Install::Idle if cuda_pack::installed(dir) => ("restart", json!({})),
+            Install::Idle => ("absent", json!({})),
+        };
+        let mut out = json!({
+            "driver": cuda_pack::driver_present(),
+            "state": state,
+            "bytes": cuda_pack::total_bytes(),
+        });
+        if let (Value::Object(out), Value::Object(extra)) = (&mut out, extra) {
+            out.extend(extra);
+        }
+        out
     }
 
     pub fn phase(&self) -> Phase {
@@ -314,10 +433,21 @@ impl Engine {
                 .with_arena_extend_strategy(ep::ArenaExtendStrategy::SameAsRequested)
                 .build()
                 .error_on_failure()]);
-            if let Ok(mut builder) = cuda
-                && let Ok(session) = builder.commit_from_memory(&bytes)
-            {
-                return Model::new(session, "cuda");
+            let cuda = cuda.map_err(|e| e.to_string()).and_then(|mut builder| {
+                builder
+                    .commit_from_memory(&bytes)
+                    .map_err(|e| e.to_string())
+            });
+            match cuda {
+                Ok(session) => return Model::new(session, "cuda"),
+                // The pack's runtime has no DirectML: note the failure so the
+                // next start goes back to the bundled runtime.
+                Err(error) if self.cuda.active => {
+                    if let Some(dir) = &self.cuda.dir {
+                        let _ = fs::write(dir.join(cuda_pack::FAILED), error);
+                    }
+                }
+                Err(_) => {}
             }
             // DirectML needs two changes measured on an RTX 4060: HighRes runs
             // only with graph fusion off (E_OUTOFMEMORY otherwise, 4.1 s), and
@@ -405,6 +535,7 @@ impl Engine {
             "state": phase,
             "highres": provider(&models.highres[0]),
             "lama": provider(&models.lama[0]),
+            "cuda": self.cuda_status(),
         })
     }
 
@@ -554,6 +685,12 @@ impl Engine {
         let result: Result<(Vec<u8>, &'static str), String> =
             match (request.method.as_str(), request.path.as_str()) {
                 ("OPTIONS", _) => Ok((Vec::new(), "text/plain")),
+                ("POST", "/cuda/install") => self.install_cuda().map(|()| {
+                    (
+                        self.cuda_status().to_string().into_bytes(),
+                        "application/json",
+                    )
+                }),
                 ("GET", "/status") => {
                     self.prepare();
                     Ok((self.status().to_string().into_bytes(), "application/json"))
@@ -647,6 +784,11 @@ impl Engine {
 enum Kind {
     HighRes,
     Lama,
+}
+
+/// Where the app keeps the optional CUDA pack.
+pub fn cuda_dir(base: &Path) -> PathBuf {
+    base.join("engine").join("cuda")
 }
 
 /// Where the app keeps the runtime and models: `<base>/engine/...`.
@@ -809,6 +951,30 @@ mod tests {
         assert_eq!((out[1], out[side]), (5.0, 2.0));
         assert!(e.highres_masks(6, &[1]).is_err());
         assert!(e.highres_masks(7, &[300]).is_err());
+    }
+
+    #[test]
+    fn cuda_pack_state_is_reported() {
+        let o = Some(ALLOWED_ORIGINS[0]);
+        let plain = engine();
+        assert_eq!(plain.status()["cuda"], Value::Null);
+        assert_eq!(
+            plain
+                .handle(request("POST", "/cuda/install", "", o, vec![]))
+                .status,
+            500
+        );
+        let dir = std::env::temp_dir().join(format!("lilyzono-cuda-state-{}", std::process::id()));
+        let e = Engine::with_cuda_pack("/nonexistent".into(), "/nonexistent".into(), dir.clone());
+        let cuda = &e.status()["cuda"];
+        assert_eq!(cuda["bytes"], cuda_pack::total_bytes());
+        if !cuda_pack::driver_present() {
+            assert_eq!(cuda["state"], "absent");
+            assert_eq!(e.runtime(), Path::new("/nonexistent"));
+            let refused = e.handle(request("POST", "/cuda/install", "", o, vec![]));
+            assert_eq!(refused.status, 500);
+            assert!(!dir.exists(), "nothing is downloaded without a driver");
+        }
     }
 
     #[test]

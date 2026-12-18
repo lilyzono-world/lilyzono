@@ -44,6 +44,21 @@ test('workers started from the app pass the flag on and use a ready engine',asyn
   assert.ok(calls.includes('POST https://lilyzono-engine.localhost/highres/page?width=2&height=3&device=cpu'));
 });
 
+test('the CUDA pack state and install go through the engine',async()=>{
+  let cuda:any={driver:true,state:'absent',bytes:2204171584};
+  const {api,calls}=context('?engine=1',{
+    '/status':()=>({body:{...ready,cuda}}),
+    '/cuda/install':()=>{cuda={...cuda,state:'downloading',done:0,total:2204171584};return {body:cuda};},
+  });
+  assert.equal((await api.engineCuda()).state,'absent');
+  assert.equal((await api.engineInstallCuda()).state,'downloading');
+  assert.equal((await api.engineCuda()).state,'downloading');
+  assert.ok(calls.includes('POST https://lilyzono-engine.localhost/cuda/install'));
+  const outside=context('?v=1',{'/status':()=>({body:{...ready,cuda}})});
+  assert.equal(await outside.api.engineCuda(),undefined);
+  assert.deepEqual(outside.calls,[]);
+});
+
 test('an app without the engine, or a failing engine, falls back to the browser',async()=>{
   const missing=context('?engine=1',{});
   assert.equal(await missing.api.engineReady('lama'),false);
