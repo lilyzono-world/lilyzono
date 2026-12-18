@@ -7,9 +7,12 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./bundle-frontend.cts');
 const pageWasm = readFileSync(join(__dirname, '../../dist/site/assets/koharu-page.wasm'));
 const pageModule = new WebAssembly.Module(pageWasm);
+const readerWasm = readFileSync(join(__dirname, '../../dist/site/assets/reader-core.wasm'));
+const readerModule = new WebAssembly.Module(readerWasm);
 
 const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
   export { createFeatureRun, getUsageSummary, trackDownload, trackFeatureUse, trackGoogleTranslation, trackUsage } from './analytics.js';
   export { altWheelZoom } from './editor/page-zoom.js';
   export { setupAppMode, setAppMode, getAppMode } from './app-mode.js';
@@ -296,11 +299,15 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
     if (typeof url === 'string' && url.startsWith('/assets/koharu-page.wasm?')) {
       return Promise.resolve(new Response(pageWasm, { headers: { 'Content-Type': 'application/wasm' } }));
     }
+    if (typeof url === 'string' && url.startsWith('/assets/reader-core.wasm?')) {
+      return Promise.resolve(new Response(readerWasm, { headers: { 'Content-Type': 'application/wasm' } }));
+    }
     return globals.fetch(url, options);
   };
   const loadBundle = () => {
     const loaded = runInNewContext(`${bundle}\nfrontend;`, context);
     loaded.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+    loaded.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
     return loaded;
   };
   const app = loadBundle();
@@ -310,4 +317,4 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
   return { app, events, listeners, fields, loadBundle, dataLayer: window.dataLayer };
 }
 
-module.exports = { pageWasm, pageModule, bundle, mockElement, mockTranslationWorker, mockCanvas, loadFrontend };
+module.exports = { pageWasm, pageModule, readerWasm, readerModule, bundle, mockElement, mockTranslationWorker, mockCanvas, loadFrontend };
