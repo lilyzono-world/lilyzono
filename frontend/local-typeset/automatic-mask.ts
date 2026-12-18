@@ -8,9 +8,9 @@ import {
   type ProgressCallback,
 } from '../types/domain.js';
 import { type EditorCoreExports, wasmClampedCopy, wasmF32, wasmU32, wasmU8 } from '../types/wasm.js';
-import { planVerticalUnetTiles } from './cleanup-pro.js';
+import { planVerticalUnetTiles } from './mask-ops.js';
 import { predictGlyphs } from './glyph-inference.js';
-import { tensors, uploadPixels } from './imaging.js';
+import { editorCore, tensors, uploadPixels } from './imaging.js';
 
 const SIDE = 1024;
 const AREA = SIDE * SIDE;
@@ -81,6 +81,7 @@ export async function segmentGlyphs(
   progress: ProgressCallback,
   completeOutline = false,
 ): Promise<GlyphSegmentation> {
+  await editorCore();
   const tiles = planVerticalUnetTiles(image.width, image.height, SIDE);
   if (tiles.length > 1) {
     const scale = Math.min(1, SIDE / Math.max(1, image.width));

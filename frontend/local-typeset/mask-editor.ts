@@ -1,6 +1,8 @@
 import { canvas as makeCanvas } from '../layer-editor/pixels.js';
 import { require2d } from '../types/dom.js';
 import type { NormalizedBox } from '../types/domain.js';
+import { dilateAlphaBuffer, erodeAlphaBuffer } from './mask-ops.js';
+import { editorCore } from './wasm.js';
 
 export type MaskToolKind = 'mask-add' | 'mask-erase' | 'mask-rect';
 
@@ -11,8 +13,8 @@ export interface MaskEditorController {
   fillBoxes(boxes: ReadonlyArray<NormalizedBox>, padPx?: number): boolean;
   setMaskBlob(blob: Blob): Promise<void>;
   exportMaskBlob(): Promise<Blob | null>;
-  dilate(radius?: number): boolean;
-  erode(radius?: number): boolean;
+  dilate(radius?: number): Promise<boolean>;
+  erode(radius?: number): Promise<boolean>;
   undo(): boolean;
   redo(): boolean;
   clear(): void;
@@ -42,53 +44,6 @@ export async function readPageMask(image: Blob): Promise<Blob | undefined> {
 export function restorePageMask(image: Blob, blob?: Blob | null): void {
   if (blob) MASK_CACHE.set(image, { blob });
   else MASK_CACHE.delete(image);
-}
-
-/** Morphologically dilates the alpha channel of an RGBA pixel buffer by `radius` pixels. */
-export function dilateAlphaBuffer(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  radius: number,
-): Uint8ClampedArray {
-  const r = Math.max(0, Math.min(12, Math.round(radius)));
-  if (r <= 0 || width <= 0 || height <= 0) return rgba.slice();
-  const horiz = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    for (let x = 0; x < width; x++) {
-      let maxA = 0;
-      const x0 = Math.max(0, x - r);
-      const x1 = Math.min(width - 1, x + r);
-      for (let kx = x0; kx <= x1; kx++) {
-        const a = rgba[(row + kx) * 4 + 3];
-        if (a > maxA) {
-          maxA = a;
-          if (maxA === 255) break;
-        }
-      }
-      horiz[row + x] = maxA;
-    }
-  }
-  const out = new Uint8ClampedArray(rgba.length);
-  out.set(rgba);
-  for (let y = 0; y < height; y++) {
-    const y0 = Math.max(0, y - r);
-    const y1 = Math.min(height - 1, y + r);
-    const row = y * width;
-    for (let x = 0; x < width; x++) {
-      let maxA = 0;
-      for (let ky = y0; ky <= y1; ky++) {
-        const a = horiz[ky * width + x];
-        if (a > maxA) {
-          maxA = a;
-          if (maxA === 255) break;
-        }
-      }
-      out[(row + x) * 4 + 3] = maxA;
-    }
-  }
-  return out;
 }
 
 function morphMaskCanvas(targetCanvas: HTMLCanvasElement, radius: number, expand: boolean): boolean {
@@ -122,48 +77,6 @@ function morphMaskCanvas(targetCanvas: HTMLCanvasElement, radius: number, expand
   }
   ctx.putImageData(img, 0, 0);
   return true;
-}
-
-/** Morphologically erodes (shrinks) the alpha channel of an RGBA pixel buffer by `radius` pixels. */
-export function erodeAlphaBuffer(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  radius: number,
-): Uint8ClampedArray {
-  const r = Math.max(0, Math.min(12, Math.round(radius)));
-  if (r <= 0 || width <= 0 || height <= 0) return rgba.slice();
-  const horiz = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    for (let x = 0; x < width; x++) {
-      let minA = 255;
-      const x0 = Math.max(0, x - r);
-      const x1 = Math.min(width - 1, x + r);
-      if (x - r < 0 || x + r >= width) minA = 0;
-      for (let kx = x0; kx <= x1 && minA > 0; kx++) {
-        const a = rgba[(row + kx) * 4 + 3];
-        if (a < minA) minA = a;
-      }
-      horiz[row + x] = minA;
-    }
-  }
-  const out = new Uint8ClampedArray(rgba.length);
-  out.set(rgba);
-  for (let y = 0; y < height; y++) {
-    const y0 = Math.max(0, y - r);
-    const y1 = Math.min(height - 1, y + r);
-    const row = y * width;
-    for (let x = 0; x < width; x++) {
-      let minA = y - r < 0 || y + r >= height ? 0 : 255;
-      for (let ky = y0; ky <= y1 && minA > 0; ky++) {
-        const a = horiz[ky * width + x];
-        if (a < minA) minA = a;
-      }
-      out[(row + x) * 4 + 3] = minA;
-    }
-  }
-  return out;
 }
 
 export function dilateMaskCanvas(targetCanvas: HTMLCanvasElement, radius = 2): boolean {
@@ -569,7 +482,8 @@ export function setupMaskEditor(
       if (!overlay || !hasPixels) return null;
       return new Promise<Blob | null>(resolve => overlay!.toBlob(resolve, 'image/png'));
     },
-    dilate(radius = 2) {
+    async dilate(radius = 2) {
+      await editorCore();
       const cvs = ensureCanvas();
       if (!cvs || !hasPixels) return false;
       pushUndo(cvs);
@@ -584,7 +498,8 @@ export function setupMaskEditor(
       }
       return changed;
     },
-    erode(radius = 2) {
+    async erode(radius = 2) {
+      await editorCore();
       const cvs = ensureCanvas();
       if (!cvs || !hasPixels) return false;
       pushUndo(cvs);

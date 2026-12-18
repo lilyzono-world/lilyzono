@@ -892,3 +892,108 @@ pub extern "C" fn dilate_scene_seed(width: usize, height: usize, grow: usize) ->
         tile.rgba.as_ptr()
     })
 }
+
+// Cleanup mask work from lilyzono_pipeline::cleanup. The page or region is
+// the RGBA from `prepare_rgba`, the mask the RGBA from `prepare_image_mask`;
+// both must be width × height. Results replace the buffer they came from and
+// come back as a pointer to it, or null when the sizes do not match.
+
+fn tile_sized(tile: &Tile, width: usize, height: usize, page: bool) -> bool {
+    let len = width
+        .checked_mul(height)
+        .and_then(|area| area.checked_mul(4));
+    len.is_some_and(|len| tile.mask.len() == len && (!page || tile.rgba.len() == len))
+}
+
+fn replace_mask(
+    width: usize,
+    height: usize,
+    page: bool,
+    run: impl FnOnce(&Tile) -> Vec<u8>,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if !tile_sized(tile, width, height, page) {
+            return std::ptr::null();
+        }
+        tile.mask = run(tile);
+        tile.mask.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_dilate(width: usize, height: usize, radius: f64) -> *const u8 {
+    replace_mask(width, height, false, |t| {
+        lilyzono_pipeline::cleanup::alpha::dilate(&t.mask, width, height, radius)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_erode(width: usize, height: usize, radius: f64) -> *const u8 {
+    replace_mask(width, height, false, |t| {
+        lilyzono_pipeline::cleanup::alpha::erode(&t.mask, width, height, radius)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_guard_borders(width: usize, height: usize) -> *const u8 {
+    replace_mask(width, height, true, |t| {
+        lilyzono_pipeline::cleanup::borders::guard(&t.rgba, &t.mask, width, height)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_halo_dilation(
+    width: usize,
+    height: usize,
+    base: f64,
+    extra: f64,
+) -> *const u8 {
+    replace_mask(width, height, true, |t| {
+        lilyzono_pipeline::cleanup::borders::halo_dilation(
+            &t.rgba, &t.mask, width, height, base, extra,
+        )
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn telea_smooth_boundary(width: usize, height: usize, max_grad: f64) -> bool {
+    TILE.with_borrow(|tile| {
+        tile_sized(tile, width, height, true)
+            && lilyzono_pipeline::cleanup::telea::smooth_boundary(
+                &tile.rgba, &tile.mask, width, height, max_grad,
+            )
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn telea_fill(width: usize, height: usize, radius: f64) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        if !tile_sized(tile, width, height, true) {
+            return std::ptr::null();
+        }
+        tile.rgba = lilyzono_pipeline::cleanup::telea::inpaint(
+            &tile.rgba, &tile.mask, width, height, radius,
+        );
+        tile.rgba.as_ptr()
+    })
+}
+
+thread_local! {
+    static BANDS: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Number of bands; read them as `[top, height]` pairs from `vertical_bands_ptr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn vertical_bands(width: usize, height: usize, max_side: usize) -> usize {
+    let bands = lilyzono_pipeline::cleanup::tiles::vertical_bands(width, height, max_side);
+    BANDS.with_borrow_mut(|out| {
+        out.clear();
+        out.extend(bands.iter().flat_map(|b| [b.top as f64, b.height as f64]));
+    });
+    bands.len()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vertical_bands_ptr() -> *const f64 {
+    BANDS.with_borrow(|out| out.as_ptr())
+}

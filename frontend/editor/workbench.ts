@@ -445,13 +445,11 @@ export function setupWorkbench(
   });
   maskDilateBtn?.addEventListener('click', () => {
     if (busy || maskActionBusy) return;
-    getPageEditor(editedArticle)?.dilateMask(2);
-    syncDisplayBar();
+    void getPageEditor(editedArticle)?.dilateMask(2).finally(syncDisplayBar);
   });
   maskErodeBtn?.addEventListener('click', () => {
     if (busy || maskActionBusy) return;
-    getPageEditor(editedArticle)?.erodeMask(2);
-    syncDisplayBar();
+    void getPageEditor(editedArticle)?.erodeMask(2).finally(syncDisplayBar);
   });
   maskUndoBtn?.addEventListener('click', () => {
     if (busy || maskActionBusy) return;

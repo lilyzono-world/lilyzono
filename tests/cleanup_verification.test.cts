@@ -63,6 +63,7 @@ async function verify(cases, code = compiled) {
     '../types/dom.js': { requireOffscreen2d: canvas => canvas.getContext('2d') },
     '../types/domain.js': { asPixelBox: b => b },
     './geometry.js': evidence,
+    './imaging.js': { editorCore: async () => ({}) },
     './redraw-windows.js': { MODEL_SIDE: 512 },
     '../translation/manga-ocr.js': {
       readCleanupRegion: async (image, bounds) => {
