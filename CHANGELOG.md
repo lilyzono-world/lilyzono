@@ -1,7 +1,8 @@
 # Release history
 
-## Unreleased
+## [v0.7.1](https://github.com/lilyzono-world/lilyzono/tree/v0.7.1) — Faster on machines without a graphics card
 
+- On a machine where no GPU works with the engine, the cleanup settings offer a CPU speed-up pack (about 80 MB). It is used after the app restarts.
 - Windows app: machines without a usable GPU can download an OpenVINO pack (ONNX Runtime 1.24.1 with OpenVINO 2025.4.1, 9 files, 79 MB). HighRes then runs on the CPU in 18.8 s instead of 30.9 s on an i7-13650HX. OpenVINO miscomputes the first decoder self-attention when it fuses it, so the engine declares that Softmax as an extra graph output before loading, which keeps the results identical to the CPU reference (IoU 0.9997 to 1.0 on three pages).
 
 ## [v0.7.0](https://github.com/lilyzono-world/lilyzono/tree/v0.7.0) — Detection and cleanup run in the app
