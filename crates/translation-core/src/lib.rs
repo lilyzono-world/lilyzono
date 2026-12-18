@@ -21,6 +21,7 @@ pub mod jvr_manga;
 pub mod ops;
 pub mod pronoun_memory;
 pub mod series_memory;
+pub mod series_store;
 mod text;
 
 pub use ops::dispatch;

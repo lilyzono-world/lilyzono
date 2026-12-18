@@ -5,6 +5,7 @@ const { setImmediate: tick } = require('node:timers/promises');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const core = bundleFrontend(`
   export { createStudioBatchQueue, groupStudioBatch } from './editor/batch-queue.js';
@@ -481,4 +482,35 @@ test('batch signs the effective series settings without credentials and honors t
   const noSeries = await app.prepareStudioBatch(files, '', 'full');
   assert.doesNotMatch(noSeries.signature, /active series|Stone/);
   assert.deepEqual(guides, [['Keep character names', 'Stone', 'en']]);
+});
+
+test('retranslating a restored page loads the core before reading a plain guide', async () => {
+  const bundle = bundleFrontend(`
+    export { retranslateEntries } from './editor/process.js';
+    export { editorState } from './editor/state.js';
+    export { loadedEditorCore } from './local-typeset/wasm.js';
+  `, ['../local-typeset/session.js', '../analytics.js', './analytics.js']);
+  const requests = [];
+  const app = runInNewContext(`${bundle}; frontend`, {
+    Blob, URL, URLSearchParams, Response, TextEncoder, TextDecoder, AbortController, AbortSignal, setTimeout, clearTimeout,
+    WebAssembly: { instantiateStreaming: async () => ({ instance: new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }) }) },
+    document: {
+      getElementById: id => id === 'free-guide' ? { value: 'Xưng hô: anh - em' } : null,
+      addEventListener() {}, querySelector: () => null, querySelectorAll: () => [],
+    },
+    fetch: async url => {
+      if (String(url).includes('koharu-page.wasm')) return new Response();
+      requests.push(String(url));
+      return Response.json([[['Xin chào', 'こんにちは']]]);
+    },
+    require: () => ({ trackUsage() {}, trackEvent() {}, createTypesetSession: () => ({}) }),
+  });
+  app.editorState.translationMode = 'free';
+  assert.equal(app.loadedEditorCore(), undefined);
+  const translated = await app.retranslateEntries(
+    [{ kind: 'dialogue', ja: 'こんにちは', translation: 'cũ', source: {}, room: {} }],
+    [{ sourceLang: 'ja' }], () => {}, 'ngắn gọn hơn',
+  );
+  assert.deepEqual(Array.from(translated), ['Xin chào']);
+  assert.equal(requests.length, 1);
 });

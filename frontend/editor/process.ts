@@ -635,7 +635,7 @@ export async function retranslateEntries(
   const target =
     lockedTarget ?? ((maybeById<HTMLSelectElement>(`${mode}-target`)?.value || 'vi') as TargetLanguage);
   const baseGuide = maybeById<HTMLInputElement | HTMLTextAreaElement>(`${mode}-guide`)?.value.trim() ?? '';
-  if (getActiveSeries()) await editorCore();
+  await editorCore();
   const guide = seriesGuide([baseGuide, extraInstruction?.trim()].filter(Boolean).join('\n'), undefined, target);
 
   if (mode === 'free') {

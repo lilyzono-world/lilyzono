@@ -165,13 +165,13 @@ function mount(anchor: HTMLElement, surface: Surface): void {
   let loadFailed = false;
   const language = (): TargetLanguage => target.value === 'en' ? 'en' : 'vi';
   const announce = (): void => {
-    if (active && !loadedEditorCore()) {
+    if ((active || name.value.trim()) && !loadedEditorCore()) {
       status.textContent = copy(loadFailed
         ? ['Chưa tải được lõi xử lý. Hãy kiểm tra mạng rồi chọn lại ngôn ngữ để thử lại.', 'The processing core did not load. Check the connection, then choose the language again to retry.']
         : ['Đang mở bộ nhớ…', 'Opening memory…']);
       return;
     }
-    const saved = getSeriesMemory(active, language());
+    const saved = active && loadedEditorCore() ? getSeriesMemory(active, language()) : null;
     status.textContent = notice ? copy(STATUS[notice])
       : !active ? copy(['Nhập tên bộ truyện để bắt đầu.', 'Enter the series name to begin.'])
         : saved?.storageError ? copy(STATUS.storage)
@@ -188,7 +188,7 @@ function mount(anchor: HTMLElement, surface: Surface): void {
       notice = '';
     }
     // Saved notes can be read only with the core; keep the form closed until then.
-    if (active && !loadedEditorCore()) {
+    if ((active || name.value.trim()) && !loadedEditorCore()) {
       loadFailed = false;
       fields.disabled = true;
       announce();
@@ -198,7 +198,7 @@ function mount(anchor: HTMLElement, surface: Surface): void {
       });
       return;
     }
-    const saved = getSeriesMemory(active, language());
+    const saved = active && loadedEditorCore() ? getSeriesMemory(active, language()) : null;
     fields.disabled = !active;
     reset.disabled = !saved;
     if (!draft) {
@@ -218,7 +218,7 @@ function mount(anchor: HTMLElement, surface: Surface): void {
       relations.value = formatted.relationsText ?? '';
       terms.value = formatted.termsText ?? '';
     }
-    names.replaceChildren(...listSeriesNames().map(value => {
+    names.replaceChildren(...(loadedEditorCore() ? listSeriesNames() : []).map(value => {
       const element = document.createElement('option');
       element.value = value;
       return element;
@@ -226,6 +226,20 @@ function mount(anchor: HTMLElement, surface: Surface): void {
     announce();
   };
   const chooseSeries = (): void => {
+    if (!loadedEditorCore()) {
+      if (!name.value.trim()) return;
+      loadFailed = false;
+      fields.disabled = true;
+      announce();
+      void editorCore().then(() => {
+        setActiveSeries(name.value);
+        name.value = getActiveSeries();
+      }, () => {
+        loadFailed = true;
+        announce();
+      });
+      return;
+    }
     setActiveSeries(name.value);
     name.value = getActiveSeries();
   };

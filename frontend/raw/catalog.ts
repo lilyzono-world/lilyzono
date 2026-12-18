@@ -66,7 +66,7 @@ import { getTitleMonogram } from './library-presentation.js';
 import { setupChapterScan } from './chapter-scan.js';
 import { renderQrSvg } from './qr-encode.js';
 import { loadedReaderCore, readerCore } from './reader-wasm.js';
-import { editorCore } from '../local-typeset/wasm.js';
+import { editorCore, loadedEditorCore } from '../local-typeset/wasm.js';
 import { createChapterReader } from './reader.js';
 import { readerText, sourceFingerprint, type ReaderScope } from './smart-reader.js';
 
@@ -1115,7 +1115,8 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
       if (opening) {
         const saved = reopening ?? (await readChapterHistory(id).catch(() => undefined));
         if (seq !== activeReadSeq) return;
-        setActiveSeries(seriesName);
+        if (loadedEditorCore()) setActiveSeries(seriesName);
+        else if (seriesName) void editorCore().then(() => { if (seq === activeReadSeq) setActiveSeries(seriesName); }, () => {});
         const bundle = loadedBundles.get(entryKey(manga, chapter));
         const scanned = Boolean((bundle && scanBundles.has(bundle)) || (saved && isScannedChapter(saved)));
         if (readerRename) readerRename.hidden = !scanned;

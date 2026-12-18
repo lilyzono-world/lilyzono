@@ -13,7 +13,11 @@ import type { MaskWasmExports } from './wasm-mask.js';
 import type { PdfWasmExports } from './wasm-pdf.js';
 import type { ProjectCoreExports, ProjectJsonContract, ProjectJsonOpCode } from './wasm-project.js';
 import type { QualityJsonContract, QualityJsonOpCode } from './wasm-quality.js';
-import type { EditorRulesExports } from './wasm-rules.js';
+import type {
+  EditorRulesExports,
+  SeriesMemoryJsonContract,
+  SeriesMemoryJsonOpCode,
+} from './wasm-rules.js';
 import type { TranslationJsonContract, TranslationJsonOpCode } from './wasm-translation.js';
 
 export type WasmPtr = number;
@@ -775,7 +779,8 @@ export type PageJsonOpCode =
   | TranslationJsonOpCode
   | QualityJsonOpCode
   | LetteringJsonOpCode
-  | ProjectJsonOpCode;
+  | ProjectJsonOpCode
+  | SeriesMemoryJsonOpCode;
 
 export interface LayoutPosition {
   index: number;
@@ -845,7 +850,8 @@ export interface PageJsonContract
   extends TranslationJsonContract,
     QualityJsonContract,
     LetteringJsonContract,
-    ProjectJsonContract {
+    ProjectJsonContract,
+    SeriesMemoryJsonContract {
   0: {
     req: { texts: string[]; language: TargetLanguage; instructions?: string };
     res: { from: string; to: string; texts: string[]; rows: Array<Array<string | number>> };
