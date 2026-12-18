@@ -487,8 +487,10 @@ impl Engine {
                     let id = param(&request.query, "id").and_then(|v| v.parse().ok());
                     let queries: Vec<u32> = request
                         .body
-                        .chunks_exact(4)
-                        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| u32::from_le_bytes(*b))
                         .collect();
                     match id {
                         Some(id) if request.body.len().is_multiple_of(4) => self
