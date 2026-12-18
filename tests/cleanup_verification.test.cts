@@ -5,10 +5,12 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { transformSync } = require('esbuild');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
-const evidenceContext = {};
-runInNewContext(bundleFrontend("export * from './translation/japanese-evidence.js'; export * from './local-typeset/geometry.js';"), evidenceContext);
+const evidenceContext = { TextEncoder, TextDecoder };
+runInNewContext(bundleFrontend("export { setEditorCore } from './local-typeset/wasm.js'; export * from './translation/japanese-evidence.js'; export * from './local-typeset/geometry.js';"), evidenceContext);
 const evidence = evidenceContext.frontend;
+evidence.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
 const source = readFileSync(join(__dirname, '../frontend/local-typeset/cleanup.ts'), 'utf8');
 
 // Exercise the actual verification stage and its real evidence thresholds with

@@ -418,7 +418,7 @@ test('zoom review accepts a corroborated effect with a matching box', () => {
   const sharp = [41, 29, 81, 86, .58, 2];
   const other = [115, 30, 150, 84, .70, 2];
   const known = [100, 26, 159, 90, .80, 1];
-  assert.deepEqual(Array.from(app.uncertainEffects([[other, cue, cue]], [known])), [cue]);
+  assert.deepEqual(Array.from(app.uncertainEffects([[other, cue, cue]], [known]), b => Array.from(b)), [cue]);
   assert.equal(app.confirmedZoomEffect(cue, [other, [41, 29, 81, 86, .3, 2]]), undefined);
   assert.deepEqual(Array.from(app.confirmedZoomEffect(cue, [other, sharp])), [41, 29, 81, 86, .30, 2]);
 });

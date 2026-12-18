@@ -5,6 +5,7 @@ const { join } = require('node:path');
 const { before, test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { build } = require('esbuild');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 // Keep OCR, IndexedDB and unrelated discovery UI offline; exercise the real Reader,
 // local file catalog, Google provider, guide composition, and page fingerprinting.
@@ -84,6 +85,7 @@ let code;
 before(async () => {
   const out = await build({
     stdin: { resolveDir: join(__dirname, '../frontend'), contents: `
+      export { setEditorCore } from './local-typeset/wasm.js';
       export { setupLocalReader } from './raw/catalog.js';
       export { originalFiles, cbzName, saveOriginalCbz } from './raw/reader-files.js';
       export { createChapterReader } from './raw/reader.js';
@@ -193,6 +195,7 @@ function harness(stores = { history: new Map(), pages: new Map(), sources: new M
   get('raw-local-model').value = 'index-translate-9b';
   get('raw-target').value = 'vi';
   runInNewContext(code, context);
+  context.frontend.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   return { app: context.frontend, context, doc, get, stores, fetches, storage,
     resetTimers(delay) { for (const [id, timer] of timers) if (timer.delay === delay) { timers.delete(id); timer.fn(); } },
     indices: () => context.processed.map(job => job.index),

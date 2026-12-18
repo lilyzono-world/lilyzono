@@ -8,6 +8,7 @@ import { localTranslationFeature } from '../editor/shared-settings.js';
 import { cleanupLayoutDetector, defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
 import { googleProvider } from '../local-typeset/providers.js';
 import { createTypesetSession, getPageEditor } from '../local-typeset/session.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { setStatus } from '../status.js';
 import { isVisionCapableApiConfig } from '../translation/api-providers.js';
 import { extractGlossarySuggestions, type GlossarySuggestion } from '../translation/glossary-extract.js';
@@ -2367,6 +2368,7 @@ export function createChapterReader(requestTranslation?: (scope: ReaderScope) =>
     skipFailedPage,
     exportTranslatedPages,
     async getGlossarySuggestions(existingGlossary = '') {
+      await editorCore();
       const exported = await typeset.exportPages();
       return extractGlossarySuggestions(exported.flatMap(p => p.entries), existingGlossary);
     },

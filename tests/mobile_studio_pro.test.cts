@@ -5,8 +5,10 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const proBundle = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { attachTouchZoom } from './editor/page-zoom.js';
   export { createDialogueInspector } from './local-typeset/dialogue-inspector.js';
   export { createChapterReader } from './raw/reader.js';
@@ -166,6 +168,7 @@ function loadProModule(extra = {}) {
     ...extra.globals,
   };
   const mod = runInNewContext(`${proBundle}\nfrontend;`, context);
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   return { mod, nodes, docHandlers, winHandlers, storage, windowObj, makeEl };
 }
 

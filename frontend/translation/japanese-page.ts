@@ -19,6 +19,8 @@ import {
   type JapaneseWorkerResponse,
   type JapaneseWorkerResultMap,
 } from '../types/worker.js';
+import { editorCore, pageJson } from '../local-typeset/wasm.js';
+import { TranslationJsonOp } from '../types/wasm-translation.js';
 import { assignMultilangNativeText, assignNativeText, nativeText } from './native-ocr.js';
 import { engineRequested, engineStatus, withEngineFlag } from './native-engine.js';
 
@@ -221,9 +223,21 @@ async function recognizeLayout(
     ...(detector ? { detector } : {}),
   };
   signal?.throwIfAborted();
+  const core = await editorCore();
   const extraLang = sourceLang !== 'ja' ? { sourceLang } : {};
+  const useSimple = pageJson(core, TranslationJsonOp.OCR_HELPERS, {
+    kind: 'japanese_page_simple',
+    detector: detector ?? null,
+    cpuOnly,
+    liveTab,
+    sourceLang,
+    rtl,
+    recognize,
+    reviewStartedAt: reviewStartedAt ?? null,
+    sfxMode,
+  }).simple;
   const fallback = (): Promise<DetectedLayoutEntry[]> =>
-    !detector && !cpuOnly && !liveTab && sourceLang === 'ja' && rtl && recognize === true && reviewStartedAt === undefined && sfxMode !== 'keep'
+    useSimple
       ? runWorker('ocr-layout', image, onProgress)
       : runWorker('layout', { image, rtl, recognize, reviewStartedAt, sfxMode, ...extraLang, ...layoutOptions }, onProgress);
   const detected = await nativeText(image);
@@ -259,11 +273,14 @@ async function recognizeLayout(
   const extra = missing.length
     ? await runWorker('ocr-regions', { image, regions: missing, ...extraLang }, onProgress)
     : [];
-  let index = 0;
-  return regions.map((region, i) => {
-    const ja = needsOCR(region, i) ? extra[index++] || texts[i] : texts[i];
-    return { ...region, ja: ja || '' };
-  });
+  const merged =
+    pageJson(core, TranslationJsonOp.OCR_HELPERS, {
+      kind: 'japanese_page_merge',
+      texts: regions.map((_, i) => texts[i] ?? ''),
+      isFreeText: regions.map(r => r.kind === 'free_text'),
+      extra,
+    }).merged ?? [];
+  return regions.map((region, i) => ({ ...region, ja: merged[i] || '' }));
 }
 
 export function cleanJapanesePage(

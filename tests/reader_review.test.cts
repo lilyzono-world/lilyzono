@@ -1,10 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
-const pageModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
@@ -69,8 +67,7 @@ function harness({ fallback = false, noHost = false } = {}) {
   };
   const ui = runInNewContext(`${bundle}; frontend`, {
     require(path) { assert.ok(modules[path], `Unexpected module: ${path}`); return modules[path]; },
-    URL, URLSearchParams, AbortController, AbortSignal, setTimeout, clearTimeout, document: doc,
-    TextEncoder, TextDecoder,
+    URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, AbortSignal, setTimeout, clearTimeout, document: doc,
     fetch: async (url, init) => { state.requests.push({ url: String(url), init }); return state.fetch(String(url), init); },
   });
   ui.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);

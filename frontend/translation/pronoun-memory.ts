@@ -1,4 +1,6 @@
+import { pageJson, requireEditorCore } from '../local-typeset/wasm.js';
 import { type NormalizedBox, type PageState, type TargetLanguage } from '../types/domain.js';
+import { TranslationJsonOp } from '../types/wasm-translation.js';
 
 export interface CharacterProfile {
   name: string;
@@ -121,137 +123,42 @@ export function createChapterMemory(genre?: string): ChapterPronounMemory {
   };
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
 export function parseCharacterProfile(raw: unknown): CharacterProfile | null {
-  if (typeof raw === 'string') {
-    const cleaned = raw.trim();
-    if (!cleaned) return null;
-    const match = /^([^(:\n]{1,36}?)\s*(?:\(([^)]{1,60})\)|:\s*(.{1,60}))?$/u.exec(cleaned);
-    if (!match) return { name: cleaned.slice(0, 36) };
-    const name = match[1].trim();
-    const traits = (match[2] ?? match[3])?.trim();
-    return name ? (traits ? { name, traits } : { name }) : null;
-  }
-  if (!isPlainRecord(raw)) return null;
-  const nameRaw = raw.name ?? raw.id ?? raw.char;
-  if (typeof nameRaw !== 'string' || !nameRaw.trim()) return null;
-  const traitsRaw = raw.traits ?? raw.role ?? raw.gender ?? raw.desc;
-  const traits = typeof traitsRaw === 'string' && traitsRaw.trim() ? traitsRaw.trim().slice(0, 60) : undefined;
-  return traits ? { name: nameRaw.trim().slice(0, 36), traits } : { name: nameRaw.trim().slice(0, 36) };
+  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
+    kind: 'character',
+    raw,
+  }).result as CharacterProfile | null;
 }
 
 export function parseRelationEntry(raw: unknown): CharacterRelation | null {
-  if (isPlainRecord(raw)) {
-    const sp = raw.speaker ?? raw.sp ?? raw.from ?? raw.a;
-    const to = raw.listener ?? raw.to ?? raw.b;
-    const selfP = raw.selfPronoun ?? raw.self ?? raw.xung;
-    const otherP = raw.otherPronoun ?? raw.other ?? raw.goi;
-    if (
-      typeof sp === 'string' &&
-      typeof to === 'string' &&
-      typeof selfP === 'string' &&
-      typeof otherP === 'string' &&
-      sp.trim() &&
-      to.trim() &&
-      selfP.trim() &&
-      otherP.trim()
-    ) {
-      const note = typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 60) : undefined;
-      return {
-        speaker: sp.trim().slice(0, 36),
-        listener: to.trim().slice(0, 36),
-        selfPronoun: selfP.trim().slice(0, 24),
-        otherPronoun: otherP.trim().slice(0, 24),
-        ...(note ? { note } : {}),
-      };
-    }
-    return null;
-  }
-  if (typeof raw !== 'string') return null;
-  const cleaned = raw.trim();
-  if (!cleaned) return null;
-  // Matches e.g. "Sora (em trai) -> Aoi (chị): em / chị" or "A ↔ B: tớ / cậu"
-  const match = /^([^→↔\->:]+?)(?:\([^)]*\))?\s*(?:→|↔|<->|->|-)\s*([^:→↔\->]+?)(?:\([^)]*\))?\s*:\s*([^/\-,;|]+?)\s*(?:\/|-|,|–)\s*([^(\n;]{1,28})(.*)$/u.exec(cleaned);
-  if (!match) return null;
-  const speaker = match[1].trim().replace(/\(.*?\)/gu, '').trim().slice(0, 36);
-  const listener = match[2].trim().replace(/\(.*?\)/gu, '').trim().slice(0, 36);
-  const selfPronoun = match[3].trim().replace(/^["']|["']$/gu, '').slice(0, 24);
-  const otherPronoun = match[4].trim().replace(/^["']|["']$/gu, '').slice(0, 24);
-  if (!speaker || !listener || !selfPronoun || !otherPronoun) return null;
-  const noteRaw = match[5]?.replace(/^[()\s;,-]+|[()\s]+$/gu, '').trim();
-  return {
-    speaker,
-    listener,
-    selfPronoun,
-    otherPronoun,
-    ...(noteRaw ? { note: noteRaw.slice(0, 60) } : {}),
-  };
+  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
+    kind: 'relation',
+    raw,
+  }).result as CharacterRelation | null;
 }
 
 export function parseTranslationTerm(raw: unknown): TranslationTerm | null {
-  if (!isPlainRecord(raw) || typeof raw.source !== 'string' || typeof raw.target !== 'string') return null;
-  const source = raw.source.trim().slice(0, 80);
-  const target = raw.target.trim().slice(0, 100);
-  return source && target ? { source, target } : null;
+  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
+    kind: 'term',
+    raw,
+  }).result as TranslationTerm | null;
 }
 
 /** Read only bounded, structured metadata; provider comments and raw dialogue are not series data. */
 export function extractStructuredMemory(raw: Record<string, unknown>): StructuredMemoryUpdate {
-  return {
-    characters: Array.isArray(raw.characters)
-      ? raw.characters.slice(0, 48).map(parseCharacterProfile).filter((c): c is CharacterProfile => Boolean(c))
-      : [],
-    relations: Array.isArray(raw.relations)
-      ? raw.relations.slice(0, 72).map(parseRelationEntry).filter((r): r is CharacterRelation => Boolean(r))
-      : [],
-    terms: Array.isArray(raw.terms)
-      ? raw.terms.slice(0, 64).map(parseTranslationTerm).filter((t): t is TranslationTerm => Boolean(t))
-      : [],
-  };
+  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
+    kind: 'structured_memory',
+    raw,
+  }).result as StructuredMemoryUpdate;
 }
 
 export function extractStructuredApiLines(raw: unknown): StructuredApiExtraction | null {
-  if (!isPlainRecord(raw)) return null;
-  const lineSource = isPlainRecord(raw.lines)
-    ? raw.lines
-    : isPlainRecord(raw.bubbles)
-      ? raw.bubbles
-      : raw;
-
-  const flatLines: Record<string, string> = {};
-  const speakers: Record<string, { sp?: string; to?: string }> = {};
-
-  for (const [key, val] of Object.entries(lineSource)) {
-    if (!/^B\d{2,4}$/i.test(key) && lineSource === raw) {
-      if (key === 'characters' || key === 'relations' || key === 'terms' || key === 'lines' || key === 'notes' || key === 'genre') {
-        continue;
-      }
-    }
-    if (typeof val === 'string') {
-      flatLines[key] = val;
-    } else if (isPlainRecord(val)) {
-      const trRaw = val.tr ?? val.translation ?? val.text;
-      if (typeof trRaw === 'string') {
-        flatLines[key] = trRaw;
-        const sp = typeof val.sp === 'string' && val.sp.trim()
-          ? val.sp.trim().slice(0, 36)
-          : typeof val.speaker === 'string' && val.speaker.trim()
-            ? val.speaker.trim().slice(0, 36)
-            : undefined;
-        const to = typeof val.to === 'string' && val.to.trim()
-          ? val.to.trim().slice(0, 36)
-          : typeof val.listener === 'string' && val.listener.trim()
-            ? val.listener.trim().slice(0, 36)
-            : undefined;
-        if (sp || to) speakers[key] = { ...(sp ? { sp } : {}), ...(to ? { to } : {}) };
-      }
-    }
-  }
-
-  return { flatLines, speakers, ...extractStructuredMemory(raw), rawObj: raw };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const parsed = pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
+    kind: 'structured_api_lines',
+    raw,
+  }).result as Omit<StructuredApiExtraction, 'rawObj'> | null;
+  return parsed ? { ...parsed, rawObj: raw as Record<string, unknown> } : null;
 }
 
 export function mergeChapterMemory(
@@ -263,100 +170,40 @@ export function mergeChapterMemory(
   },
   pageIndex = 0,
 ): void {
-  if (update.characters?.length) {
-    const byKey = new Map(memory.characters.map(c => [c.name.toLowerCase(), c]));
-    for (const item of update.characters) {
-      const key = item.name.trim().toLowerCase();
-      if (!key) continue;
-      const prev = byKey.get(key);
-      if (!prev) {
-        const entry = { name: item.name.trim(), ...(item.traits ? { traits: item.traits } : {}) };
-        byKey.set(key, entry);
-      } else if (item.traits && (!prev.traits || item.traits.length > prev.traits.length)) {
-        prev.traits = item.traits;
-      }
-    }
-    memory.characters = Array.from(byKey.values()).slice(-24);
-  }
-
-  if (update.relations?.length) {
-    const relMap = new Map(
-      memory.relations.map(r => [`${r.speaker.toLowerCase()}->${r.listener.toLowerCase()}`, r]),
-    );
-    for (const rel of update.relations) {
-      const k = `${rel.speaker.trim().toLowerCase()}->${rel.listener.trim().toLowerCase()}`;
-      if (!rel.speaker.trim() || !rel.listener.trim()) continue;
-      relMap.delete(k);
-      relMap.set(k, rel);
-    }
-    memory.relations = Array.from(relMap.values()).slice(-36);
-  }
-
-  if (update.lines?.length) {
-    for (const line of update.lines) {
-      const src = line.src.trim();
-      const tr = line.tr.trim();
-      if (!src || !tr) continue;
-      memory.recentTurns.push({
-        page: pageIndex + 1,
-        ...(line.sp ? { sp: line.sp } : {}),
-        ...(line.to ? { to: line.to } : {}),
-        src: src.slice(0, 60),
-        tr: tr.slice(0, 90),
-      });
-    }
-    if (memory.recentTurns.length > 18) {
-      memory.recentTurns = memory.recentTurns.slice(-18);
-    }
-  }
+  const next = pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_MERGE_MEMORY, {
+    memory,
+    characters: update.characters ? [...update.characters] : [],
+    relations: update.relations ? [...update.relations] : [],
+    lines: update.lines ? [...update.lines] : [],
+    pageIndex,
+  });
+  memory.characters = next.characters as CharacterProfile[];
+  memory.relations = next.relations as CharacterRelation[];
+  memory.recentTurns = next.recentTurns as ChapterTurnRecord[];
 }
 
 /** Reader can restore or translate pages out of order. Keep the session's append order
  * intact for the editor, but never present a later page as preceding dialogue. */
 export function previousChapterPages(pages: readonly PageState[], pageIndex?: number): readonly PageState[] {
   if (pageIndex === undefined) return pages;
-  if (pages.every((page, i) => (page.index ?? i) === i && i < pageIndex)) return pages;
-  return pages.map((page, i) => ({ page, index: page.index ?? i }))
-    .filter(item => item.index < pageIndex)
-    .sort((a, b) => a.index - b.index)
-    .map(item => item.page);
+  const order = pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PREV_PAGES, {
+    indices: pages.map(page => page.index ?? null),
+    pageIndex,
+  }).order;
+  return order ? order.map(i => pages[i]) : pages;
 }
 
-export function formatChapterMemoryPrompt(memory?: ChapterPronounMemory, language: TargetLanguage = 'vi', pageIndex?: number): string {
+export function formatChapterMemoryPrompt(
+  memory?: ChapterPronounMemory,
+  language: TargetLanguage = 'vi',
+  pageIndex?: number,
+): string {
   if (!memory) return '';
-  const en = language === 'en';
-  const hasChars = memory.characters.length > 0;
-  const hasRels = memory.relations.length > 0;
-  // Turn records are one-based while pageIndex is zero-based.
-  const turns = pageIndex === undefined ? memory.recentTurns
-    : memory.recentTurns.filter(turn => turn.page <= pageIndex).sort((a, b) => a.page - b.page);
-  const hasTurns = turns.length > 0;
-  if (!hasChars && !hasRels && !hasTurns && !memory.genre) return '';
-
-  const sections: string[] = ['[Character & Pronoun Memory (Cross-Page)]'];
-  if (memory.genre) sections.push(`${en ? 'Genre' : 'Thể loại bối cảnh'}: ${memory.genre}`);
-  if (hasChars) {
-    sections.push(
-      (en ? 'Known characters: ' : 'Nhân vật đã biết: ') +
-        memory.characters.map(c => (c.traits ? `${c.name} (${c.traits})` : c.name)).join('; '),
-    );
-  }
-  if (hasRels) {
-    sections.push(en ? 'Established forms of address:' : 'Quan hệ xưng hô cố định:');
-    for (const r of memory.relations) {
-      sections.push(
-        `- ${r.speaker} → ${r.listener}: ${en ? 'self' : 'tự xưng'} "${r.selfPronoun}", ${en ? 'addresses as' : 'gọi'} "${r.otherPronoun}"${r.note ? ` (${r.note})` : ''}`,
-      );
-    }
-  }
-  if (hasTurns) {
-    sections.push(en ? 'Recent dialogue (keep roles and register consistent):' : 'Thoại gần nhất (giữ đúng vai & ngôi):');
-    for (const t of turns.slice(-12)) {
-      const tag = t.sp || t.to ? `[${t.sp || '?'} → ${t.to || '?'}] ` : '';
-      sections.push(`- P${t.page} ${tag}${t.src} ⇒ ${t.tr}`);
-    }
-  }
-  return sections.join('\n');
+  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_FORMAT_PROMPT, {
+    memory,
+    language,
+    ...(pageIndex !== undefined ? { pageIndex } : {}),
+  }).prompt;
 }
 
 export function computeSomBadgeRect(
@@ -366,13 +213,13 @@ export function computeSomBadgeRect(
   badgeW: number,
   badgeH: number,
 ): { x: number; y: number } {
-  const pxLeft = Math.round(box.left * width);
-  const pxTop = Math.round(box.top * height);
-  const rawX = Math.max(2, pxLeft - 2);
-  const rawY = pxTop >= badgeH + 3 ? pxTop - badgeH - 2 : pxTop + 2;
-  const x = Math.max(1, Math.min(Math.max(1, width - badgeW - 1), rawX));
-  const y = Math.max(1, Math.min(Math.max(1, height - badgeH - 1), rawY));
-  return { x, y };
+  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_SOM_BADGE, {
+    box,
+    width,
+    height,
+    badgeW,
+    badgeH,
+  });
 }
 
 function uint8ToBase64Local(bytes: Uint8Array): string {
@@ -480,26 +327,12 @@ export function appendPronounPairToGuide(
   otherPronoun: string,
   twoWay = false,
 ): string {
-  const a = charA.trim().slice(0, 32);
-  const b = charB.trim().slice(0, 32);
-  const selfP = selfPronoun.trim().slice(0, 20);
-  const otherP = otherPronoun.trim().slice(0, 20);
-  if (!a || !b || !selfP || !otherP) return guide;
-
-  const lines = guide
-    .split(/\r?\n/u)
-    .map(l => l.trim())
-    .filter(Boolean);
-  const candidates = [`Xưng hô: ${a} → ${b} (xưng "${selfP}", gọi "${otherP}")`];
-  if (twoWay) {
-    candidates.push(`Xưng hô: ${b} → ${a} (xưng "${otherP}", gọi "${selfP}")`);
-  }
-  const existingSet = new Set(lines.map(l => l.toLowerCase()));
-  for (const row of candidates) {
-    if (!existingSet.has(row.toLowerCase())) {
-      lines.push(row);
-      existingSet.add(row.toLowerCase());
-    }
-  }
-  return lines.join('\n').slice(0, 1200);
+  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_APPEND_GUIDE, {
+    guide,
+    charA,
+    charB,
+    selfPronoun,
+    otherPronoun,
+    twoWay,
+  }).guide;
 }

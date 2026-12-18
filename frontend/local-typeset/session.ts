@@ -14,6 +14,7 @@ import {
   saveImageSceneMask,
 } from '../translation/japanese-page.js';
 import { type ChapterPronounMemory, createChapterMemory, previousChapterPages } from '../translation/pronoun-memory.js';
+import { editorCore } from './wasm.js';
 import { blobToJpegPage, buildPdfFromJpegs } from './pdf-export.js';
 import {
   type CleanupMode,
@@ -2116,6 +2117,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         const texts = new Map(sources.map(source => [source.id, source.text]));
         page.recognized = page.recognized.map(region => ({ ...region, ja: texts.get(region.id!) ?? region.ja }));
       }
+      if (!provider && pageIndex !== undefined) await editorCore();
       const contextPages = provider ? pages : previousChapterPages(pages, pageIndex);
       if (provider) {
         page.translated ??= await provider(image, progress, page.recognized ?? prefetchedRegions);
