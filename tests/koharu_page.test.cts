@@ -1432,3 +1432,20 @@ test('a dialogue that cannot fill its half of a double balloon falls back to its
   assert.ok(drawn.box.left >= 1136 * upper.room.left - 1 && drawn.box.left + drawn.box.width <= 1136 * upper.room.right + 1);
   assert.equal(result.dialogueRooms[0], null);
 });
+
+test('a short line in a large balloon stays close to the page dialogue size', async () => {
+  const wasm = await core();
+  const style = { mangaVi: true, uppercase: true, leading: 1.31, align: 'center', font: 'X' };
+  const entry = (x, translation, y = .1) => ({ kind: 'dialogue', ja: 'あいうえおかきくけこ', translation, style,
+    balloon: { left: x, top: y, right: x + .2, bottom: y + .3 },
+    source: { left: x + .07, top: y + .05, right: x + .13, bottom: y + .25 },
+    room: { left: x + .05, top: y + .04, right: x + .15, bottom: y + .26 } });
+  const entries = [entry(.02, 'NẾU CẬU MUỐN ĐÁNH THÌ CỨ VIỆC, TÔI KHÔNG NGẠI ĐÂU.'),
+    entry(.27, 'TÔI SẼ KHÔNG ĐỂ CÁC NGƯỜI CẢN TRỞ NGƯỜI ẤY ĐÂU.'),
+    entry(.52, 'ĐỪNG ĐÙA NỮA, MAU CHẠY ĐI KẺO KHÔNG KỊP ĐÂU!'), entry(.77, 'ĐƯỢC LẮM.'),
+    entry(.02, 'CẬU CÓ THẤY NGÔI SAO KIA KHÔNG? NÓ SÁNG LẮM ĐẤY.', .5)];
+  const result = json(wasm, 2, { width: 1136, height: 1600, language: 'vi', font: 'Arial', entries });
+  const sizes = result.positions.map(position => position.size).sort((a, b) => a - b);
+  const short = result.positions.find(position => position.index === 3).size;
+  assert.ok(short <= Math.ceil(sizes[2] * 1.1), JSON.stringify(sizes));
+});

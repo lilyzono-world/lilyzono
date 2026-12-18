@@ -6,6 +6,8 @@
 
 - A line whose share of a double balloon is too awkward to fill (for example the lower half of the box around an upper-right lobe) is now lettered in its own room instead of being dropped. Before, the original text was erased and the balloon stayed empty.
 
+- Dialogue sizes on a page are more even: a short line in a large balloon can now be at most 10% larger than the page's typical dialogue size, down from 22%. On a reconstruction of chapter 10 page 7 (same boxes, oval balloons) the sizes outside the smallest balloon went from 19–35 px to 19–31 px.
+
 ## [v0.7.1](https://github.com/lilyzono-world/lilyzono/tree/v0.7.1) — Faster on machines without a graphics card
 
 - On a machine where no GPU works with the engine, the cleanup settings offer a CPU speed-up pack (about 80 MB). It is used after the app restarts.

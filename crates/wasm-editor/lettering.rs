@@ -770,7 +770,7 @@ fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
     }
     sizes.sort_unstable();
     let page_size = sizes.get(sizes.len() / 2).copied().unwrap_or(0);
-    let cap = f64::from(page_size) * 1.22;
+    let cap = f64::from(page_size) * 1.1;
     let mut positions = Vec::new();
     let mut layers = Vec::new();
     for (lettering, original, saved_fit) in letterings {
