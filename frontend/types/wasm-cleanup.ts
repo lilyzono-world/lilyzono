@@ -149,6 +149,10 @@ export interface CleanupCoreExports {
   cleanup_masks_agree(pixels: number): WasmBool;
   cleanup_residual_improved(pixels: number, confirmed: number): WasmBool;
   cleanup_white_paper_covered(pixels: number): WasmBool;
+  cleanup_feather_mask_alpha(width: number, height: number, radius: number): WasmPtr;
+  cleanup_extract_mask_regions(width: number, height: number, cell_size: number): number;
+  cleanup_colorize_detected_mask(pixels: number): WasmPtr;
+  cleanup_has_mask_alpha(pixels: number, threshold: number): WasmBool;
 }
 
 export const CleanupJsonOp = {
@@ -166,6 +170,22 @@ export const CleanupJsonOp = {
   CHECK_PROJECT_QUALITY: 51,
   EDITOR_ISSUE_POSITIONS: 52,
   HAS_VISIBLE_TRANSLATION: 53,
+  SPLIT_OVERSIZED_MASK_BOXES: 54,
+  PAPER_FILL_MARGIN: 55,
+  SCREENTONE_SAMPLE_BOX: 56,
+  MARGIN_FILL_EDGES: 57,
+  TELEA_SAMPLE_BOX: 58,
+  PLAN_INPAINT_INITIAL: 59,
+  PLAN_INPAINT_WINDOWS: 60,
+  LOCAL_SCREENTONE_TILES: 61,
+  PLAN_KOHARU_EXTRA_ENTRIES: 62,
+  TIGHTEN_FREE_TEXT_BOX: 63,
+  PLAN_ENTRY_CLEANUP: 64,
+  PLAN_REMAINING_REGION: 65,
+  PLAN_MODEL_REDRAW_WINDOWS: 66,
+  PLAN_SEAM_REVIEW: 67,
+  PLAN_RESIDUAL_PASS: 68,
+  FINALIZE_CLEANUP_SKIPPED: 69,
 } as const;
 
 export type CleanupJsonOpCode = (typeof CleanupJsonOp)[keyof typeof CleanupJsonOp];
@@ -288,5 +308,164 @@ export interface CleanupJsonContract {
       }>;
     };
     res: boolean;
+  };
+  54: {
+    req: { boxes: ReadonlyArray<RawBox>; maxSpan: number; overlap: number };
+    res: RawBox[];
+  };
+  55: {
+    req: { box: RawBox; enclosed: boolean };
+    res: { margin: number } | null;
+  };
+  56: {
+    req: { box: RawBox; panel?: RawBox | null; width: number; height: number };
+    res: RawBox | null;
+  };
+  57: {
+    req: { source: RawBox; width: number; height: number };
+    res: number[];
+  };
+  58: {
+    req: { box: RawBox; width: number; height: number };
+    res: RawBox | null;
+  };
+  59: {
+    req: { boxes: ReadonlyArray<RawBox>; keepScreentone: boolean };
+    res: { boxes: RawBox[]; flatTolerance: number };
+  };
+  60: {
+    req: {
+      pieces: RedrawRegionPayload[];
+      artworkRegions?: RawBox[];
+      width: number;
+      height: number;
+      fixedWindows: boolean;
+      recoverLinework: boolean;
+    };
+    res: {
+      windows: Array<RedrawWindowPlanPayload & { inferenceMargin: number }>;
+      lineworkIndices: number[];
+    };
+  };
+  61: {
+    req: { width: number; height: number; pieces: RawBox[]; artworkRegions: RawBox[] };
+    res: Array<{ pieceIndex: number; box: RawBox }>;
+  };
+  62: {
+    req: {
+      boxes: ReadonlyArray<RawBox>;
+      existingSources: ReadonlyArray<RawBox>;
+      width: number;
+      height: number;
+    };
+    res: RawBox[];
+  };
+  63: {
+    req: {
+      index: number;
+      tight: RawBox;
+      others: Array<{ index: number; source: RawBox }>;
+    };
+    res: RawBox | null;
+  };
+  64: {
+    req: {
+      source: RawBox;
+      balloon?: RawBox | null;
+      isDialogue: boolean;
+      isSafeStrategy: boolean;
+      liveTab: boolean;
+      keepScreentone: boolean;
+      automatic: boolean;
+      width: number;
+      height: number;
+    };
+    res: {
+      koharuBox: RawBox;
+      koharuPaperTolerance: number;
+      dialogueBox: RawBox;
+      liveBalloonEligible: boolean;
+      freeTextTight: RawBox;
+      freeTextBox: RawBox;
+      printedBox: RawBox;
+      contourBox: RawBox;
+      outlineSizeEligible: boolean;
+      outlineRedrawBox: RawBox;
+    };
+  };
+  65: {
+    req: {
+      source: RawBox;
+      tight: RawBox;
+      sx: number;
+      sy: number;
+      hasSegmentation: boolean;
+      discover: boolean;
+      isFreeText: boolean;
+      isPolygon: boolean;
+      keepScreentone: boolean;
+      width: number;
+      height: number;
+    };
+    res: { box: RawBox; glyphRim: number; tolerance: number };
+  };
+  66: {
+    req: {
+      regions: Array<{ box: RawBox; panel?: RawBox | null; outlined: boolean }>;
+      width: number;
+      height: number;
+      fixedWindows: boolean;
+    };
+    res: RedrawWindowPlanPayload[];
+  };
+  67: {
+    req:
+      | { alternativeScore: number; score: number }
+      | { sampleBox: RawBox; width: number; height: number }
+      | {
+          windows: Array<{
+            windowIndex: number;
+            box: RawBox;
+            panel?: RawBox | null;
+            regions: RawBox[];
+            score: number;
+          }>;
+          hasBudget: boolean;
+          fixedWindows: boolean;
+          width: number;
+          height: number;
+        };
+    res:
+      | { accept: boolean }
+      | RawBox
+      | Array<{ windowIndex: number; widerBox: RawBox; score: number }>;
+  };
+  68: {
+    req:
+      | { improved: boolean; beforeSeam: number; afterSeam: number }
+      | {
+          box: RawBox;
+          panel?: RawBox | null;
+          isFreeText: boolean;
+          keepScreentone: boolean;
+          fixedWindows: boolean;
+          needsWindow: boolean;
+          width: number;
+          height: number;
+        }
+      | {
+          entriesOutlinedEffect: boolean[];
+          modelRegions: Array<{ index: number; outlined: boolean }>;
+          verifiedIndices: number[];
+          rejectedIndices: number[];
+        };
+    res:
+      | { accept: boolean }
+      | { tolerance: number; window: RedrawWindowPlanPayload | null }
+      | { protectedGroups: number[]; modelGroups: number[] };
+  };
+  69: {
+    req: { skipped: number[] };
+    res: number[];
   };
 }

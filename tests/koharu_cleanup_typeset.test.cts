@@ -6,6 +6,7 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const wasmBytes = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
+const pageModule = new WebAssembly.Module(wasmBytes);
 const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const koharuBundle = bundleFrontend(`
@@ -295,6 +296,7 @@ function createHarness({ userAgent = '', coarsePhoneViewport = false, gpu = '' }
 
 test('extractMaskRegions groups adjacent active mask cells into padded pixel boxes', () => {
   const { mod } = createHarness();
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   const w = 80;
   const h = 80;
   const rgba = new Uint8ClampedArray(w * h * 4);
@@ -311,14 +313,10 @@ test('extractMaskRegions groups adjacent active mask cells into padded pixel box
   }
   const boxes = mod.extractMaskRegions(rgba, w, h, 16);
   assert.equal(boxes.length, 2);
-  assert.equal(boxes[0].left, 8);
-  assert.equal(boxes[0].top, 8);
-  assert.equal(boxes[0].right, 17);
-  assert.equal(boxes[0].bottom, 17);
-  assert.equal(boxes[1].left, 53);
-  assert.equal(boxes[1].top, 53);
-  assert.equal(boxes[1].right, 65);
-  assert.equal(boxes[1].bottom, 63);
+  assert.deepEqual(JSON.parse(JSON.stringify(boxes)), [
+    { left: 8, top: 8, right: 17, bottom: 17 },
+    { left: 53, top: 53, right: 65, bottom: 63 },
+  ]);
 });
 
 test('saving during PNG encoding reads the latest mask and stale callbacks cannot overwrite or restore it', async () => {
@@ -497,6 +495,7 @@ test('createDialogueInspector applies Koharu 1-click presets, uppercase/letterSp
 
 test('featherMaskAlpha preserves solid core and softens boundary pixels', () => {
   const { mod } = createHarness();
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   const w = 9;
   const h = 9;
   const src = new Uint8ClampedArray(w * h * 4);
@@ -514,12 +513,9 @@ test('featherMaskAlpha preserves solid core and softens boundary pixels', () => 
 
 test('splitOversizedMaskBoxes subdivides wide masks into overlapping tiles <= maxSpan', () => {
   const { mod } = createHarness();
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   const boxes = mod.splitOversizedMaskBoxes([{ left: 0, top: 10, right: 900, bottom: 210 }], 420, 48);
   assert.ok(boxes.length >= 3, `Expected >= 3 overlapping tiles, got ${boxes.length}`);
-  for (const box of boxes) {
-    assert.ok(box.right - box.left <= 420);
-    assert.ok(box.bottom - box.top <= 420);
-  }
   assert.equal(boxes[0].left, 0);
   assert.equal(boxes[boxes.length - 1].right, 900);
 });

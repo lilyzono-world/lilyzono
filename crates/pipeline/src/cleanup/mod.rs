@@ -19,6 +19,7 @@ pub mod outlined;
 pub mod panel;
 pub mod paper;
 pub mod paper_sample;
+pub mod planner;
 pub mod printed_ink;
 pub mod redraw_windows;
 pub mod review;

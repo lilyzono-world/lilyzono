@@ -2,6 +2,15 @@
 
 use lilyzono_pipeline::{
     cleanup::{
+        planner::{
+            EntryCleanupPlanInput, ModelRegionMeta, RemainingRegionPlanInput, ResidualItemInput,
+            SeamWindowInput, finalize_skipped_indices, local_screentone_tiles, margin_fill_edges,
+            paper_fill_margin, plan_entry_cleanup, plan_inpaint_initial, plan_inpaint_windows,
+            plan_koharu_extra_entries, plan_model_redraw_windows, plan_remaining_region,
+            plan_residual_groups, plan_residual_item, plan_seam_review_candidates,
+            screentone_sample_box, should_accept_residual_repair, should_accept_seam_alternative,
+            split_oversized_mask_boxes, telea_sample_box, tighten_free_text_box, window_sample_box,
+        },
         redraw_windows::{
             Rect, compact_redraw_windows, contextual_redraw_window, full_redraw_window,
             redraw_input_size, redraw_windows, wide_context_redraw_windows, wider_redraw_window,
@@ -416,6 +425,473 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
             let entries = parse_quality_entries(value.get("entries")?)?;
             Some(json!(has_visible_translation(&entries)))
         }
+        54 => {
+            let boxes: Vec<Rect> = value
+                .get("boxes")?
+                .as_array()?
+                .iter()
+                .map(parse_rect)
+                .collect::<Option<_>>()?;
+            let max_span = value
+                .get("maxSpan")
+                .and_then(Value::as_f64)
+                .unwrap_or(420.0);
+            let overlap = value.get("overlap").and_then(Value::as_f64).unwrap_or(48.0);
+            Some(Value::Array(
+                split_oversized_mask_boxes(&boxes, max_span, overlap)
+                    .into_iter()
+                    .map(rect_json)
+                    .collect(),
+            ))
+        }
+        55 => {
+            let box_rect = parse_rect(value.get("box")?)?;
+            let enclosed = value
+                .get("enclosed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            Some(match paper_fill_margin(box_rect, enclosed) {
+                Some(margin) => json!({ "margin": margin }),
+                None => Value::Null,
+            })
+        }
+        56 => {
+            let box_rect = parse_rect(value.get("box")?)?;
+            let panel = match value.get("panel") {
+                Some(p) if !p.is_null() => Some(parse_rect(p)?),
+                _ => None,
+            };
+            let width = value.get("width")?.as_f64()?;
+            let height = value.get("height")?.as_f64()?;
+            Some(
+                screentone_sample_box(box_rect, panel, width, height)
+                    .map_or(Value::Null, rect_json),
+            )
+        }
+        57 => {
+            let source = parse_rect(value.get("source")?)?;
+            let width = value.get("width")?.as_f64()?;
+            let height = value.get("height")?.as_f64()?;
+            Some(json!(margin_fill_edges(source, width, height)))
+        }
+        58 => {
+            let box_rect = parse_rect(value.get("box")?)?;
+            let width = value.get("width")?.as_f64()?;
+            let height = value.get("height")?.as_f64()?;
+            Some(telea_sample_box(box_rect, width, height).map_or(Value::Null, rect_json))
+        }
+        59 => {
+            let boxes: Vec<Rect> = value
+                .get("boxes")?
+                .as_array()?
+                .iter()
+                .map(parse_rect)
+                .collect::<Option<_>>()?;
+            let keep_screentone = value
+                .get("keepScreentone")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let plan = plan_inpaint_initial(&boxes, keep_screentone);
+            Some(json!({
+                "boxes": plan.boxes.into_iter().map(rect_json).collect::<Vec<_>>(),
+                "flatTolerance": plan.flat_tolerance,
+            }))
+        }
+        60 => {
+            let pieces = parse_regions(value.get("pieces")?)?;
+            let artwork_regions: Vec<Rect> = match value.get("artworkRegions") {
+                Some(arr) if !arr.is_null() => arr
+                    .as_array()?
+                    .iter()
+                    .map(parse_rect)
+                    .collect::<Option<_>>()?,
+                _ => Vec::new(),
+            };
+            let width = value.get("width")?.as_f64()?;
+            let height = value.get("height")?.as_f64()?;
+            let fixed_windows = value
+                .get("fixedWindows")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let recover_linework = value
+                .get("recoverLinework")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let plan = plan_inpaint_windows(
+                &pieces,
+                &artwork_regions,
+                width,
+                height,
+                fixed_windows,
+                recover_linework,
+            );
+            Some(json!({
+                "windows": plan.windows.into_iter().map(|w| json!({
+                    "box": rect_json(w.window.box_rect),
+                    "panelIndex": w.window.panel_index,
+                    "regions": w.window.pieces.iter().map(|p| json!({
+                        "regionIndex": p.region_index,
+                        "box": rect_json(p.box_rect),
+                    })).collect::<Vec<_>>(),
+                    "inferenceMargin": w.inference_margin,
+                })).collect::<Vec<_>>(),
+                "lineworkIndices": plan.linework_indices,
+            }))
+        }
+        61 => {
+            let width = value.get("width")?.as_u64()? as usize;
+            let height = value.get("height")?.as_u64()? as usize;
+            let pieces: Vec<Rect> = value
+                .get("pieces")?
+                .as_array()?
+                .iter()
+                .map(parse_rect)
+                .collect::<Option<_>>()?;
+            let artwork_regions: Vec<Rect> = value
+                .get("artworkRegions")?
+                .as_array()?
+                .iter()
+                .map(parse_rect)
+                .collect::<Option<_>>()?;
+            let tiles = super::cleanup_exports::with_mask(|mask| {
+                local_screentone_tiles(mask, width, height, &pieces, &artwork_regions)
+            });
+            Some(Value::Array(
+                tiles
+                    .into_iter()
+                    .map(|t| {
+                        json!({
+                            "pieceIndex": t.piece_index,
+                            "box": rect_json(t.box_rect),
+                        })
+                    })
+                    .collect(),
+            ))
+        }
+        62 => {
+            let boxes: Vec<Rect> = value
+                .get("boxes")?
+                .as_array()?
+                .iter()
+                .map(parse_rect)
+                .collect::<Option<_>>()?;
+            let existing: Vec<Rect> = value
+                .get("existingSources")?
+                .as_array()?
+                .iter()
+                .map(parse_rect)
+                .collect::<Option<_>>()?;
+            let width = value.get("width")?.as_f64()?;
+            let height = value.get("height")?.as_f64()?;
+            Some(Value::Array(
+                plan_koharu_extra_entries(&boxes, &existing, width, height)
+                    .into_iter()
+                    .map(rect_json)
+                    .collect(),
+            ))
+        }
+        63 => {
+            let index = value.get("index")?.as_u64()? as usize;
+            let tight = parse_rect(value.get("tight")?)?;
+            let others: Vec<(usize, Rect)> = value
+                .get("others")?
+                .as_array()?
+                .iter()
+                .map(|item| {
+                    Some((
+                        item.get("index")?.as_u64()? as usize,
+                        parse_rect(item.get("source")?)?,
+                    ))
+                })
+                .collect::<Option<_>>()?;
+            Some(tighten_free_text_box(index, tight, &others).map_or(Value::Null, rect_json))
+        }
+        64 => {
+            let source = parse_rect(value.get("source")?)?;
+            let balloon = match value.get("balloon") {
+                Some(b) if !b.is_null() => Some(parse_rect(b)?),
+                _ => None,
+            };
+            let plan = plan_entry_cleanup(&EntryCleanupPlanInput {
+                source,
+                balloon,
+                is_dialogue: value
+                    .get("isDialogue")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                is_safe_strategy: value
+                    .get("isSafeStrategy")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                live_tab: value
+                    .get("liveTab")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                keep_screentone: value
+                    .get("keepScreentone")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+                automatic: value
+                    .get("automatic")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                width: value.get("width")?.as_f64()?,
+                height: value.get("height")?.as_f64()?,
+            });
+            Some(json!({
+                "koharuBox": rect_json(plan.koharu_box),
+                "koharuPaperTolerance": plan.koharu_paper_tolerance,
+                "dialogueBox": rect_json(plan.dialogue_box),
+                "liveBalloonEligible": plan.live_balloon_eligible,
+                "freeTextTight": rect_json(plan.free_text_tight),
+                "freeTextBox": rect_json(plan.free_text_box),
+                "printedBox": rect_json(plan.printed_box),
+                "contourBox": rect_json(plan.contour_box),
+                "outlineSizeEligible": plan.outline_size_eligible,
+                "outlineRedrawBox": rect_json(plan.outline_redraw_box),
+            }))
+        }
+        65 => {
+            let plan = plan_remaining_region(&RemainingRegionPlanInput {
+                source: parse_rect(value.get("source")?)?,
+                tight: parse_rect(value.get("tight")?)?,
+                sx: value.get("sx")?.as_f64()?,
+                sy: value.get("sy")?.as_f64()?,
+                has_segmentation: value
+                    .get("hasSegmentation")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                discover: value
+                    .get("discover")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                is_free_text: value
+                    .get("isFreeText")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                is_polygon: value
+                    .get("isPolygon")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                keep_screentone: value
+                    .get("keepScreentone")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+                width: value.get("width")?.as_f64()?,
+                height: value.get("height")?.as_f64()?,
+            });
+            Some(json!({
+                "box": rect_json(plan.box_rect),
+                "glyphRim": plan.glyph_rim,
+                "tolerance": plan.tolerance,
+            }))
+        }
+        66 => {
+            let arr = value.get("regions")?.as_array()?;
+            let mut regions = Vec::with_capacity(arr.len());
+            for item in arr {
+                regions.push(ModelRegionMeta {
+                    box_rect: parse_rect(item.get("box")?)?,
+                    panel: match item.get("panel") {
+                        Some(p) if !p.is_null() => Some(parse_rect(p)?),
+                        _ => None,
+                    },
+                    outlined: item
+                        .get("outlined")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                });
+            }
+            let width = value.get("width")?.as_f64()?;
+            let height = value.get("height")?.as_f64()?;
+            let fixed_windows = value
+                .get("fixedWindows")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            Some(windows_json(&plan_model_redraw_windows(
+                &regions,
+                width,
+                height,
+                fixed_windows,
+            )))
+        }
+        67 => {
+            if let (Some(alt), Some(orig)) = (
+                value.get("alternativeScore").and_then(Value::as_f64),
+                value.get("score").and_then(Value::as_f64),
+            ) {
+                return Some(json!({ "accept": should_accept_seam_alternative(alt, orig) }));
+            }
+            if let Some(sample) = value.get("sampleBox") {
+                let box_rect = parse_rect(sample)?;
+                let width = value.get("width")?.as_f64()?;
+                let height = value.get("height")?.as_f64()?;
+                return Some(rect_json(window_sample_box(box_rect, width, height)));
+            }
+            let raw_windows = value.get("windows")?.as_array()?;
+            let mut windows = Vec::with_capacity(raw_windows.len());
+            for item in raw_windows {
+                let panel = match item.get("panel") {
+                    Some(p) if !p.is_null() => Some(parse_rect(p)?),
+                    _ => None,
+                };
+                let piece_boxes: Vec<Rect> = item
+                    .get("regions")?
+                    .as_array()?
+                    .iter()
+                    .map(parse_rect)
+                    .collect::<Option<_>>()?;
+                windows.push(SeamWindowInput {
+                    window_index: item.get("windowIndex")?.as_u64()? as usize,
+                    box_rect: parse_rect(item.get("box")?)?,
+                    panel,
+                    piece_boxes,
+                    score: item.get("score")?.as_f64()?,
+                });
+            }
+            let has_budget = value
+                .get("hasBudget")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let fixed_windows = value
+                .get("fixedWindows")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let width = value.get("width")?.as_f64()?;
+            let height = value.get("height")?.as_f64()?;
+            let candidates =
+                plan_seam_review_candidates(&windows, has_budget, fixed_windows, width, height);
+            Some(Value::Array(
+                candidates
+                    .into_iter()
+                    .map(|c| {
+                        json!({
+                            "windowIndex": c.window_index,
+                            "widerBox": rect_json(c.wider_box),
+                            "score": c.score,
+                        })
+                    })
+                    .collect(),
+            ))
+        }
+        68 => {
+            if let (Some(improved), Some(before), Some(after)) = (
+                value.get("improved").and_then(Value::as_bool),
+                value.get("beforeSeam").and_then(Value::as_f64),
+                value.get("afterSeam").and_then(Value::as_f64),
+            ) {
+                return Some(json!({
+                    "accept": should_accept_residual_repair(improved, before, after)
+                }));
+            }
+            if let Some(box_val) = value.get("box") {
+                let box_rect = parse_rect(box_val)?;
+                let panel = match value.get("panel") {
+                    Some(p) if !p.is_null() => Some(parse_rect(p)?),
+                    _ => None,
+                };
+                let is_free_text = value
+                    .get("isFreeText")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let keep_screentone = value
+                    .get("keepScreentone")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                let fixed_windows = value
+                    .get("fixedWindows")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let needs_window = value
+                    .get("needsWindow")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let width = value.get("width")?.as_f64()?;
+                let height = value.get("height")?.as_f64()?;
+                let plan = plan_residual_item(&ResidualItemInput {
+                    box_rect,
+                    panel,
+                    is_free_text,
+                    keep_screentone,
+                    fixed_windows,
+                    needs_window,
+                    width,
+                    height,
+                });
+                return Some(json!({
+                    "tolerance": plan.tolerance,
+                    "window": plan.window.map(|w| json!({
+                        "box": rect_json(w.box_rect),
+                        "panelIndex": w.panel_index,
+                        "regions": w.pieces.iter().map(|p| json!({
+                            "regionIndex": p.region_index,
+                            "box": rect_json(p.box_rect),
+                        })).collect::<Vec<_>>(),
+                    })),
+                }));
+            }
+            let entries_outlined_effect: Vec<bool> = value
+                .get("entriesOutlinedEffect")?
+                .as_array()?
+                .iter()
+                .map(|x| x.as_bool().unwrap_or(false))
+                .collect();
+            let model_regions: Vec<(usize, bool)> = value
+                .get("modelRegions")?
+                .as_array()?
+                .iter()
+                .map(|item| {
+                    Some((
+                        item.get("index")?.as_u64()? as usize,
+                        item.get("outlined")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                    ))
+                })
+                .collect::<Option<_>>()?;
+            let verified_indices = parse_rejected(value.get("verifiedIndices")?)?;
+            let rejected_indices = parse_rejected(value.get("rejectedIndices")?)?;
+            let groups = plan_residual_groups(
+                &entries_outlined_effect,
+                &model_regions,
+                &verified_indices,
+                &rejected_indices,
+            );
+            Some(json!({
+                "protectedGroups": groups.protected_groups,
+                "modelGroups": groups.model_groups,
+            }))
+        }
+        69 => {
+            let skipped = parse_rejected(value.get("skipped")?)?;
+            Some(json!(finalize_skipped_indices(&skipped)))
+        }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dispatch;
+    use serde_json::json;
+
+    #[test]
+    fn json_ops_54_to_69_dispatch_cleanly() {
+        let split = dispatch(
+            54,
+            &json!({ "boxes": [{ "left": 0, "top": 0, "right": 900, "bottom": 100 }], "maxSpan": 420, "overlap": 48 }),
+        )
+        .unwrap();
+        assert!(split.as_array().unwrap().len() >= 3);
+
+        let margin = dispatch(
+            55,
+            &json!({ "box": { "left": 0, "top": 0, "right": 100, "bottom": 80 }, "enclosed": false }),
+        )
+        .unwrap();
+        assert_eq!(margin["margin"], 4.0);
+
+        let skipped = dispatch(69, &json!({ "skipped": [4, 1, 4, 2] })).unwrap();
+        assert_eq!(skipped, json!([1, 2, 4]));
     }
 }
