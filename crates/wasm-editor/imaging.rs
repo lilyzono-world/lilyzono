@@ -1,3 +1,4 @@
+use lilyzono_pipeline::cleanup::patch;
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -386,20 +387,27 @@ pub extern "C" fn tighten_mask_on_page(width: usize, height: usize, core_radius:
     })
 }
 
+/// LaMa's output (`prepare_model_output`) as pixels, matched to the window in
+/// `prepare_rgba` around the mask in `prepare_image_mask`. Null when the sizes
+/// differ or the output holds a value that is not a number.
 #[unsafe(no_mangle)]
-pub extern "C" fn match_inpaint_tone(width: usize, height: usize) -> *const u8 {
+pub extern "C" fn finish_inpaint(width: usize, height: usize) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
-        let len = width.saturating_mul(height).saturating_mul(4);
-        if width < 3
-            || height < 3
-            || tile.rgba.len() != len.saturating_mul(2)
-            || tile.mask.len() != len
-        {
+        let Some(pixels) = patch::finish(width, height, &tile.rgba, &tile.mask, &tile.tensor)
+        else {
             return std::ptr::null();
-        }
-        let (original, drawn) = tile.rgba.split_at_mut(len);
-        super::tone::match_patch_tone(width, height, original, drawn, &tile.mask);
-        drawn.as_ptr()
+        };
+        tile.rgba = pixels;
+        tile.rgba.as_ptr()
+    })
+}
+
+/// Makes the alpha of the pixels in `prepare_rgba` all or nothing.
+#[unsafe(no_mangle)]
+pub extern "C" fn binary_alpha() -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        patch::binary_alpha(&mut tile.rgba);
+        tile.rgba.as_ptr()
     })
 }
 
@@ -466,19 +474,6 @@ pub extern "C" fn prepare_model_output(pixels: usize) -> *mut f32 {
     TILE.with_borrow_mut(|t| {
         t.tensor.resize(len, 0.0);
         t.tensor.as_mut_ptr()
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn decoded_pixels() -> *const u8 {
-    TILE.with_borrow_mut(|t| {
-        let n = t.rgba.len() / 4;
-        for (i, p) in t.rgba.chunks_exact_mut(4).enumerate() {
-            for c in 0..3 {
-                p[c] = (f64::from(t.tensor[c * n + i]) * 255.0).round_ties_even() as u8;
-            }
-        }
-        t.rgba.as_ptr()
     })
 }
 

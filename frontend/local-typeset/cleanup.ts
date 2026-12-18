@@ -451,7 +451,6 @@ async function redraw(
   for (const region of regions) {
     if (overlaps(box, region.box)) region.drawMask(alpha);
   }
-  const originalPatch = patch.data.slice();
   const appliedMask = alpha.getImageData(0, 0, width, height).data;
   // A little extra context around large white outlines keeps the network from
   // copying their bright edges into the patch. Only the original alpha is pasted.
@@ -475,18 +474,12 @@ async function redraw(
     } else {
       outData = await runLaMaOnGpu(rgb, inputMask!, width, height, fixedWindows, progress);
     }
-    const rgba = core.prepare_rgba(area);
-    wasmU8(core, rgba, area * 4).set(patch.data);
-    const ptr = core.prepare_model_output(area);
-    wasmF32(core, ptr, area * 3).set(outData);
-    const decoded = new Uint8ClampedArray(wasmU8(core, core.decoded_pixels(), area * 4));
-    const toneInputPtr = core.prepare_rgba(area * 2);
-    const toneBuffer = wasmU8(core, toneInputPtr, area * 8);
-    toneBuffer.set(originalPatch, 0);
-    toneBuffer.set(decoded, area * 4);
+    wasmU8(core, core.prepare_rgba(area), area * 4).set(patch.data);
     uploadMask(core, maskPixels);
-    const matchedPtr = core.match_inpaint_tone(width, height);
-    patch.data.set(matchedPtr ? wasmU8(core, matchedPtr, area * 4) : decoded);
+    wasmF32(core, core.prepare_model_output(area), area * 3).set(outData);
+    const finished = core.finish_inpaint(width, height);
+    if (!finished) throw new Error('LaMa trả về ảnh không hợp lệ. Hãy thử xóa chữ lại.');
+    patch.data.set(wasmU8(core, finished, area * 4));
     cut.putImageData(patch, 0, 0);
   } finally {
     imageTensor?.dispose();

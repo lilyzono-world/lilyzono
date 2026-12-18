@@ -23,7 +23,7 @@ fn median_i16(mut values: Vec<i16>) -> f32 {
 
 /// Aligns `drawn` pixels inside `mask` (`alpha >= 128`) to match the tone of `original`
 /// in the `2..=12` px surrounding context ring. Unmasked pixels are copied from `original`.
-pub(crate) fn match_patch_tone(
+pub fn match_patch_tone(
     width: usize,
     height: usize,
     original: &[u8],
@@ -43,7 +43,9 @@ pub(crate) fn match_patch_tone(
 
     let far = MAX_RING_DIST + 1;
     let mut dist: Vec<u8> = mask
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| if p[3] >= 128 { 0 } else { far })
         .collect();
 

@@ -25,7 +25,7 @@ test('LaMa honors CPU overrides and rejects unavailable or fallback adapters',as
 });
 
 const workerCode=compile(readFileSync('frontend/local-typeset/lama-gpu-worker.ts','utf8'));
-async function run({ invalid=false, wrongSize=false, fails=false, prepare=false, failedPreparation=false }={}) {
+async function run({ wrongSize=false, fails=false, prepare=false, failedPreparation=false }={}) {
   let disposed=0,response,loads=0;
   const running = [];
   const self={location:{origin:'https://example.test'},postMessage:r=>{
@@ -33,7 +33,6 @@ async function run({ invalid=false, wrongSize=false, fails=false, prepare=false,
     response=r;
   }};
   const data=new Float32Array(wrongSize?4:12*12*3).fill(.5);
-  if(invalid)data[1]=NaN; // Outside the former sparse validation samples.
   const output={data,dispose(){disposed++;}};
   runInNewContext(workerCode,{
     self,URL,Error,performance,
@@ -74,10 +73,9 @@ test('a failed background LaMa preparation retries when actual pixels need repai
   assert.equal(loads, 2);
 });
 
-test('LaMa GPU rejects even one invalid output pixel and mismatched output sizes',async()=>{
-  for(const options of [{invalid:true},{wrongSize:true}]) {
-    const {response,disposed}=await run(options);assert.ok(response.error);assert.equal(response.output,undefined);assert.equal(disposed,6);
-  }
+test('LaMa GPU rejects mismatched output sizes',async()=>{
+  const {response,disposed}=await run({wrongSize:true});
+  assert.ok(response.error);assert.equal(response.output,undefined);assert.equal(disposed,6);
 });
 test('LaMa GPU failures release inputs and report errors for CPU retry',async()=>{
   const {response,disposed}=await run({fails:true});assert.equal(response.error,'device lost');assert.equal(disposed,4);

@@ -1,14 +1,20 @@
-const assert = require('node:assert/strict');
-// Run with Chrome and playwright-core; PLAYWRIGHT_MODULE can point to an
-// existing installation so this check adds no production dependency.
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
+const { assert, mkdtempSync, rmSync, tmpdir, path, startStaticDocsServer, CdpClient, launchBrowser } = require('./helpers/browser-support.cts');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+// Run with: node tests/masked_patch.browser.cts (needs Chrome and a built site).
 (async()=>{
- const browser=await chromium.launch({channel:'chrome',headless:true});
+ const server=await startStaticDocsServer(),profile=mkdtempSync(path.join(tmpdir(),'lilyzono-patch-'));
+ let chrome,cdp;
  try {
-  const page=await browser.newPage();
-  await page.addScriptTag({content:bundleFrontend("export { maskedPatch } from './local-typeset/masked-patch.js';")});
-  const result=await page.evaluate(()=>{
+  let port;
+  ({proc:chrome,port}=await launchBrowser(profile));
+  const target=(await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t=>t.type==='page');
+  cdp=new CdpClient(target.webSocketDebuggerUrl);await cdp.connect();
+  await cdp.send('Page.enable');await cdp.send('Runtime.enable');
+  const ready=new Promise(resolve=>cdp.on('Page.loadEventFired',resolve));
+  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});await ready;
+  const result=await cdp.evaluate(`(async()=>{
+   ${bundleFrontend("export { maskedPatch } from './local-typeset/masked-patch.js'; export { editorCore } from './local-typeset/wasm.js';")}
+   await frontend.editorCore();
    const size=160,ctx=new OffscreenCanvas(size,size).getContext('2d');
    const data=ctx.createImageData(size,size);
    for(let i=0;i<size*size;i++){data.data[i*4]=(i*17)%256;data.data[i*4+1]=(i*31)%256;data.data[i*4+2]=(i*7)%256;data.data[i*4+3]=255;}
@@ -25,8 +31,12 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     if(diff){changed++;if(!selected)outside++;}
    }
    return {changed,outside};
-  });
+  })()`);
   assert.equal(result.changed,171);assert.equal(result.outside,0);
   console.log(result);
- }finally{await browser.close();}
+ }finally{
+  cdp?.close();chrome?.kill();server.close();
+  await new Promise(resolve=>setTimeout(resolve,500));
+  try{rmSync(profile,{recursive:true,force:true});}catch{}
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -305,7 +305,10 @@ test('LaMa planar masks and decoded output use the same RGBA tile in Rust', asyn
   assert.equal(input[18], 0);
   assert.equal(input[3 * area + 18], 1);
   input[18] = .5;
-  assert.equal(new Uint8Array(wasm.memory.buffer, wasm.decoded_pixels(), area * 4)[18 * 4], 128);
+  const mask = new Uint8Array(wasm.memory.buffer, wasm.prepare_image_mask(area), area * 4).fill(0);
+  for (let y = 2; y < 6; y++) for (let x = 2; x < 6; x++) mask[(y * 8 + x) * 4 + 3] = 255;
+  wasm.prepare_model_output(area);
+  assert.equal(new Uint8Array(wasm.memory.buffer, wasm.finish_inpaint(8, 8), area * 4)[18 * 4], 128);
 });
 
 test('paper fill reconstructs a gradient under the mask and sends patterned backgrounds to LaMa', async () => {
@@ -990,25 +993,29 @@ test('non-repeated outlined SFX mask protects adjacent connected drawing lines',
   assert.equal(mask[4 * (22 * w + 31) + 3], 0);
 });
 
-test('match_inpaint_tone corrects local drift strictly inside mask', async () => {
+test('a LaMa window takes the tone around its mask, and an invalid one is refused', async () => {
   const wasm = await core();
   const side = 32, area = side * side;
-  const rgbaPtr = wasm.prepare_rgba(area * 2);
-  const maskPtr = wasm.prepare_image_mask(area);
-  const buf = new Uint8Array(wasm.memory.buffer, rgbaPtr, area * 8);
-  const mask = new Uint8Array(wasm.memory.buffer, maskPtr, area * 4).fill(0);
-  for (let i = 0; i < area; i++) {
-    buf.set([220, 220, 220, 255], i * 4);
-    buf.set([200, 200, 200, 255], (area + i) * 4);
-    const x = i % side, y = Math.floor(i / side);
-    if (x >= 10 && x < 22 && y >= 10 && y < 22) mask[i * 4 + 3] = 255;
-  }
-  const outPtr = wasm.match_inpaint_tone(side, side);
-  assert(outPtr > 0);
-  const out = new Uint8Array(wasm.memory.buffer, outPtr, area * 4);
-  assert.equal(out[4 * (16 * side + 16)], 220);
-  assert.equal(out[4 * (4 * side + 4)], 220);
-  assert.equal(out[4 * (10 * side + 9)], 220);
+  const window = (value, length = area) => {
+    const rgbaPtr = wasm.prepare_rgba(area), maskPtr = wasm.prepare_image_mask(area), outputPtr = wasm.prepare_model_output(length);
+    const rgba = new Uint8Array(wasm.memory.buffer, rgbaPtr, area * 4);
+    const mask = new Uint8Array(wasm.memory.buffer, maskPtr, area * 4).fill(0);
+    const output = new Float32Array(wasm.memory.buffer, outputPtr, length * 3).fill(200 / 255);
+    for (let i = 0; i < area; i++) {
+      rgba.set([220, 220, 220, 255], i * 4);
+      const x = i % side, y = Math.floor(i / side);
+      if (x >= 10 && x < 22 && y >= 10 && y < 22) mask[i * 4 + 3] = 255;
+    }
+    output[1] = value;
+    return wasm.finish_inpaint(side, side);
+  };
+  const ptr = window(200 / 255);
+  assert(ptr > 0);
+  const out = new Uint8Array(wasm.memory.buffer, ptr, area * 4);
+  for (const [x, y] of [[16, 16], [4, 4], [9, 10]]) assert.equal(out[4 * (y * side + x)], 220);
+  assert.equal(window(NaN), 0);
+  assert.equal(window(Infinity), 0);
+  assert.equal(window(0, area - 1), 0);
 });
 
 test('separate_flat_ink uses smooth Telea repair on gradients and skips strokes beside art lines', async () => {

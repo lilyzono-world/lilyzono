@@ -180,10 +180,10 @@ export interface EditorCoreExports {
   scene_glyph_mask_with_rim(width: number, height: number, radius: number): WasmPtr;
   tight_scene_mask(width: number, height: number, core_radius: number, halo_radius: number): WasmPtr;
   tighten_mask_on_page(width: number, height: number, core_radius: number): WasmPtr;
-  match_inpaint_tone(width: number, height: number): WasmPtr;
+  finish_inpaint(width: number, height: number): WasmPtr;
+  binary_alpha(): WasmPtr;
   complete_outlined_glyphs(width: number, height: number): WasmPtr;
   prepare_model_output(pixels: number): WasmPtr;
-  decoded_pixels(): WasmPtr;
   glyph_mask(width: number, height: number, stride: number): WasmPtr;
   project_cleanup(pixels: number): WasmPtr;
   printed_ink_mask(width: number, height: number, kind: number): WasmPtr;

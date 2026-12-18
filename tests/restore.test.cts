@@ -83,11 +83,11 @@ test('restore worker rejects a mismatched mask before loading any model', async 
   assert.equal(fetched, false);
 });
 
-test('LaMa GPU worker only loads the pinned model, reuses it and rejects a single non-finite output', async () => {
+test('LaMa GPU worker only loads the pinned model, reuses it and rejects an output of the wrong size', async () => {
   const messages = [], downloads = [];
   let loads = 0, disposed = 0;
   const self = { location: { origin: 'https://test.local' }, postMessage: m => messages.push(m) };
-  const output = new Float32Array(12).fill(0.75);
+  let output = new Float32Array(12).fill(0.75);
   const env = { versions: { web: 'test' }, wasm: {}, webgpu: {} };
   const ort = {
     env, Tensor: class { dispose() { disposed++; } },
@@ -106,7 +106,7 @@ test('LaMa GPU worker only loads the pinned model, reuses it and rejects a singl
     rgb: new Float32Array(12), mask: new Float32Array(4) } };
   await self.onmessage(request);
   assert.deepEqual(messages.at(-1).output, output);
-  output[1] = NaN;
+  output = new Float32Array(11);
   await self.onmessage(request);
   assert.match(messages.at(-1).error, /LaMa/);
   assert.equal(disposed, 6);

@@ -1,5 +1,7 @@
 import { requireOffscreen2d } from '../types/dom.js';
 import { type DrawMask, type PixelBox } from '../types/domain.js';
+import { wasmU8 } from '../types/wasm.js';
+import { requireEditorCore } from './wasm.js';
 
 // The inference window provides context only. Only the authorized lettering
 // alpha is composited back, including holes between separate strokes.
@@ -18,9 +20,9 @@ export function maskedPatch(box: PixelBox, drawMask: DrawMask, paint: DrawMask):
   drawMask(alpha);
   // Enforce strict binary alpha so upscaled/antialiased masks never bleed outside.
   const maskData = alpha.getImageData(0, 0, width, height);
-  for (let i = 3; i < maskData.data.length; i += 4) {
-    maskData.data[i] = maskData.data[i] >= 128 ? 255 : 0;
-  }
+  const core = requireEditorCore();
+  wasmU8(core, core.prepare_rgba(width * height), maskData.data.length).set(maskData.data);
+  maskData.data.set(wasmU8(core, core.binary_alpha(), maskData.data.length));
   alpha.putImageData(maskData, 0, 0);
   context.globalCompositeOperation = 'destination-in';
   context.drawImage(mask, left, top);

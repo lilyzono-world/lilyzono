@@ -67,13 +67,6 @@ workerSelf.onmessage = async ({ data }) => {
       if (data.length !== expected) {
         throw new Error('Kích thước đầu ra LaMa GPU không khớp.');
       }
-      // Every painted pixel must be valid before returning the GPU patch.
-      // Sparse sampling can miss a corrupted value between sample points.
-      for (let i = 0; i < data.length; i++) {
-        if (!Number.isFinite(data[i])) {
-          throw new Error('WebGPU LaMa trả về giá trị không hợp lệ.');
-        }
-      }
       const copied = data.slice();
       hasRun = true;
       workerSelf.postMessage(
