@@ -12,12 +12,19 @@
 //! - `POST /highres?device=gpu|cpu` takes the 1x3x1920x1920 f32 input and
 //!   returns the 1500 label logits and 1200 box values; the mask logits stay
 //!   here under the `X-Engine-Id` of the run.
+//! - `POST /highres/page?width=W&height=H&device=gpu|cpu` does the same from
+//!   the page's RGB bytes (W x H x 3), resizing and normalizing here with the
+//!   code Studio's WASM core uses. It moves 4 to 8 times less data than the
+//!   f32 tensor.
 //! - `POST /highres/masks?id=N` takes u32 query indices and returns those
 //!   480x480 mask logits in order.
 //! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
 
 pub mod files;
+// Shared with Studio's WASM core so both paths feed the model identical input.
+#[path = "../../wasm-editor/highres_input.rs"]
+mod highres_input;
 mod lama_shape;
 
 use ort::{
@@ -124,6 +131,10 @@ fn param<'q>(query: &'q str, key: &str) -> Option<&'q str> {
         .filter_map(|pair| pair.split_once('='))
         .find(|(k, _)| *k == key)
         .map(|(_, v)| v)
+}
+
+fn size(query: &str, key: &str) -> Option<usize> {
+    param(query, key).and_then(|v| v.parse().ok())
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -385,6 +396,19 @@ impl Engine {
         Ok((id, head, provider))
     }
 
+    /// [`Engine::highres`] from the page's RGB bytes.
+    pub fn highres_page(
+        &self,
+        rgb: &[u8],
+        width: usize,
+        height: usize,
+        device: Device,
+    ) -> Result<(u64, Vec<f32>, &'static str), String> {
+        let input = highres_input::tensor(rgb, width, height, HIGHRES_SIDE)
+            .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
+        self.highres(&input, device)
+    }
+
     pub fn highres_masks(&self, id: u64, queries: &[u32]) -> Result<Vec<f32>, String> {
         let masks = lock(&self.masks);
         let Some(masks) = masks.as_ref().filter(|m| m.id == id) else {
@@ -476,13 +500,25 @@ impl Engine {
                     self.prepare();
                     Ok((self.status().to_string().into_bytes(), "application/json"))
                 }
-                ("POST", "/highres") => f32s(&request.body)
-                    .and_then(|input| self.highres(&input, Device::parse(&request.query)))
-                    .map(|(id, head, provider)| {
+                ("POST", "/highres" | "/highres/page") => {
+                    let device = Device::parse(&request.query);
+                    let run = if request.path == "/highres" {
+                        f32s(&request.body).and_then(|input| self.highres(&input, device))
+                    } else {
+                        match (
+                            size(&request.query, "width"),
+                            size(&request.query, "height"),
+                        ) {
+                            (Some(w), Some(h)) => self.highres_page(&request.body, w, h, device),
+                            _ => Err("Expected ?width= and ?height=".into()),
+                        }
+                    };
+                    run.map(|(id, head, provider)| {
                         headers.push(("X-Engine-Id", id.to_string()));
                         headers.push(("X-Engine-Provider", provider.to_string()));
                         (bytes_of(&head), "application/octet-stream")
-                    }),
+                    })
+                }
                 ("POST", "/highres/masks") => {
                     let id = param(&request.query, "id").and_then(|v| v.parse().ok());
                     let queries: Vec<u32> = request
@@ -500,9 +536,10 @@ impl Engine {
                     }
                 }
                 ("POST", "/lama") => {
-                    let size =
-                        |key| param(&request.query, key).and_then(|v| v.parse::<usize>().ok());
-                    match (size("width"), size("height")) {
+                    match (
+                        size(&request.query, "width"),
+                        size(&request.query, "height"),
+                    ) {
                         (Some(width), Some(height)) => f32s(&request.body)
                             .and_then(|input| {
                                 self.lama(&input, width, height, Device::parse(&request.query))
@@ -669,6 +706,10 @@ mod tests {
             e.handle(request("POST", "/lama", "", o, vec![])).status,
             500
         );
+        for query in ["", "width=4&height=4"] {
+            let response = e.handle(request("POST", "/highres/page", query, o, vec![0; 47]));
+            assert_eq!(response.status, 500);
+        }
         assert_eq!(
             e.handle(request("POST", "/highres/masks", "id=1", o, vec![0; 4]))
                 .status,

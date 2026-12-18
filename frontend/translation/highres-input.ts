@@ -54,11 +54,11 @@ export function highResInput(rgba: Uint8ClampedArray, width: number, height: num
   return result;
 }
 
-/** The layout worker owns the core for one page at a time. Preserve RGB for
- * highres_fit_mask; no intermediate full-size RGB array on the JS heap. */
-export function prepareHighResInput(
+/** Copies the page into the core as RGB, where highres_fit_mask reads it.
+ * Returns a view into WASM memory, valid until the next core call. */
+export function loadHighResPage(
   core: EditorCoreExports, rgba: Uint8ClampedArray, width: number, height: number, side = HIGHRES_SIDE,
-): { tensor: Float32Array; engine: 'rust' | 'typescript' } {
+): Uint8Array {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 ||
       !Number.isInteger(side) || side < 1 || side > HIGHRES_SIDE || rgba.length !== width * height * 4) {
     throw new RangeError('Invalid HighRes input dimensions');
@@ -70,6 +70,15 @@ export function prepareHighResInput(
     rgb[dest + 1] = rgba[source + 1];
     rgb[dest + 2] = rgba[source + 2];
   }
+  return rgb;
+}
+
+/** The layout worker owns the core for one page at a time. Preserve RGB for
+ * highres_fit_mask; no intermediate full-size RGB array on the JS heap. */
+export function prepareHighResInput(
+  core: EditorCoreExports, rgba: Uint8ClampedArray, width: number, height: number, side = HIGHRES_SIDE,
+): { tensor: Float32Array; engine: 'rust' | 'typescript' } {
+  loadHighResPage(core, rgba, width, height, side);
   // Compatibility with the previous engine during a service worker update.
   if (!core.highres_input_band || width > 65536 || height > 65536) {
     return { tensor: highResInput(rgba, width, height, side), engine: 'typescript' };

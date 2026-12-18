@@ -142,6 +142,31 @@ impl Resizer {
     }
 }
 
+/// The whole 3 x side x side tensor, built band by band. The app's native
+/// engine compiles this file too (crates/engine) and calls this; Studio's
+/// WASM build streams bands instead to keep its memory flat.
+#[allow(dead_code)]
+pub(crate) fn tensor(rgb: &[u8], width: usize, height: usize, side: usize) -> Option<Vec<f32>> {
+    let mut resizer = Resizer::default();
+    let area = side * side;
+    let mut out = vec![0.0; 3 * area];
+    for first in (0..side).step_by(MAX_ROWS) {
+        let count = MAX_ROWS.min(side - first);
+        if resizer
+            .run(rgb, width, height, side, first, count)
+            .is_null()
+        {
+            return None;
+        }
+        let plane = count * side;
+        for c in 0..3 {
+            let start = c * area + first * side;
+            out[start..start + plane].copy_from_slice(&resizer.band[c * plane..(c + 1) * plane]);
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,5 +191,32 @@ mod tests {
         );
         assert!(resizer.run(&rgb, 2, 1, 2, 1, 2).is_null());
         assert!(resizer.run(&rgb, 2, 2, 2, 0, 2).is_null());
+    }
+
+    #[test]
+    fn whole_tensor_matches_bands() {
+        let (width, height, side) = (37, 53, 70);
+        let rgb: Vec<u8> = (0..width * height * 3)
+            .map(|i| (i * 7 % 251) as u8)
+            .collect();
+        let whole = tensor(&rgb, width, height, side).unwrap();
+        let mut resizer = Resizer::default();
+        let area = side * side;
+        for first in [0, 32, 64] {
+            let count = 32.min(side - first);
+            assert!(
+                !resizer
+                    .run(&rgb, width, height, side, first, count)
+                    .is_null()
+            );
+            let plane = count * side;
+            for c in 0..3 {
+                assert_eq!(
+                    &whole[c * area + first * side..][..plane],
+                    &resizer.band[c * plane..][..plane]
+                );
+            }
+        }
+        assert!(tensor(&rgb, width, height + 1, side).is_none());
     }
 }

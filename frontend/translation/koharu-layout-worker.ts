@@ -9,9 +9,9 @@ import { visionThreads } from './vision-runtime.js';
 import { inferenceGpuDevice, isNvidia } from './gpu-device.js';
 import { completeLetterKeylines } from '../local-typeset/letter-keylines.js';
 import { useHighResMaskMatmul } from './highres-mask-matmul.js';
-import { prepareHighResInput } from './highres-input.js';
+import { loadHighResPage, prepareHighResInput } from './highres-input.js';
 import { readSelectedMasks } from './highres-readback.js';
-import { disableEngine, engineHighRes, engineHighResMasks, engineReady } from './native-engine.js';
+import { disableEngine, engineHighResMasks, engineHighResPage, engineReady } from './native-engine.js';
 import { fillOutlinedCounters, protectConnectedArtwork, restrictEffectMask, trimDetachedEffectInk, trimLargeEffectIslands } from './highres-artwork.js';
 import { HIGHRES_SIDE, HIGHRES_MASK_SIDE, selectedQueries, corroboratedLettering, clipInstanceMask, combineInstanceMasks, projectMask, suppressDetections, mergeEffects, disjointMasks, growMask, intersection, maskAt, type HighResDetection } from './highres-processing.js';
 
@@ -77,16 +77,18 @@ async function detectPage(data: HighResRequest): Promise<void> {
       model ??= await loadModel(weights!);
     }
     const modelReady = performance.now();
-    const { tensor, engine: inputEngine } = prepareHighResInput(core, rgba, width, height);
+    // The app's engine resizes the page itself; only the browser path needs the tensor here.
+    const page = native ? loadHighResPage(core, rgba, width, height) : undefined;
+    const { tensor, engine: inputEngine } = page ? { tensor: undefined, engine: 'rust' as const } : prepareHighResInput(core, rgba, width, height);
     const ready = performance.now();
     progress(`Koharu Layout HighRes · nhận diện chữ, SFX và mask trên ${data.cpu ? 'CPU' : 'GPU'}…`);
-    let logits: Float32Array, boxes: Float32Array, nativeRun: Awaited<ReturnType<typeof engineHighRes>> | undefined;
-    if (native) {
-      nativeRun = await engineHighRes(tensor, Boolean(data.cpu));
+    let logits: Float32Array, boxes: Float32Array, nativeRun: Awaited<ReturnType<typeof engineHighResPage>> | undefined;
+    if (page) {
+      nativeRun = await engineHighResPage(page, width, height, Boolean(data.cpu));
       ({ labels: logits, boxes } = nativeRun);
       backend = `engine-${nativeRun.provider}`;
     } else {
-      const input = new Tensor('float32', tensor, [1, 3, HIGHRES_SIDE, HIGHRES_SIDE]);
+      const input = new Tensor('float32', tensor!, [1, 3, HIGHRES_SIDE, HIGHRES_SIDE]);
       try { output = await model!.run({ input }); } finally { input.dispose(); }
       logits = output.labels.data as Float32Array;
       boxes = output.dets.data as Float32Array;

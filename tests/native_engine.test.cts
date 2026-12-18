@@ -11,7 +11,7 @@ function context(search:string,routes:Record<string,(init:any)=>any>){
     const {status=200,body,headers={}}=reply(init);
     return {ok:status<300,status,json:async()=>body,text:async()=>String(body),arrayBuffer:async()=>body.buffer,headers:{get:(k:string)=>headers[k]??null}};
   };
-  const api=runInNewContext(code,{location:{search},fetch,performance,AbortSignal,Blob,Float32Array,Uint32Array,ArrayBuffer,console:{warn(){}}});
+  const api=runInNewContext(code,{location:{search},fetch,performance,AbortSignal,Blob,Float32Array,Uint32Array,Uint8Array,ArrayBuffer,console:{warn(){}}});
   return {api,calls};
 }
 const ready={engine:'0.1.0',state:{phase:'ready'},highres:'cuda',lama:'cuda'};
@@ -28,6 +28,7 @@ test('workers started from the app pass the flag on and use a ready engine',asyn
   const {api,calls}=context('?v=1&engine=1',{
     '/status':()=>({body:ready}),
     '/highres':()=>({body:new Float32Array(2700).fill(1),headers:{'X-Engine-Id':'4','X-Engine-Provider':'cuda','X-Engine-Ms':'812.5'}}),
+    '/highres/page':(init:any)=>({body:new Float32Array(2700).fill(init.body.length),headers:{'X-Engine-Id':'5','X-Engine-Provider':'directml'}}),
     '/highres/masks':(init:any)=>({body:new Float32Array(init.body.length*4).map((_,i)=>init.body[Math.floor(i/4)])}),
   });
   assert.equal(api.withEngineFlag('/assets/w.js?v=1'),'/assets/w.js?v=1&engine=1');
@@ -38,6 +39,9 @@ test('workers started from the app pass the flag on and use a ready engine',asyn
   assert.deepEqual([...masks.keys()],[7,2]);assert.deepEqual([...masks.get(2)],[2,2,2,2]);
   assert.equal(calls.filter(c=>c.endsWith('/status')).length,1,'a ready engine is not asked again');
   assert.ok(calls.includes('POST https://lilyzono-engine.localhost/highres?device=gpu'));
+  const page=await api.engineHighResPage(new Uint8Array(2*3*3),2,3,true);
+  assert.equal(page.id,'5');assert.equal(page.provider,'directml');assert.equal(page.labels[0],18,'the RGB bytes are sent as they are');
+  assert.ok(calls.includes('POST https://lilyzono-engine.localhost/highres/page?width=2&height=3&device=cpu'));
 });
 
 test('an app without the engine, or a failing engine, falls back to the browser',async()=>{

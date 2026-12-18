@@ -93,7 +93,10 @@ export interface EngineHighRes {
 
 /** Runs HighRes on a 1x3x1920x1920 input. Masks stay in the app until requested. */
 export async function engineHighRes(input: Float32Array, cpu: boolean): Promise<EngineHighRes> {
-  const response = await post(`/highres?device=${cpu ? 'cpu' : 'gpu'}`, owned(input));
+  return highResResult(await post(`/highres?device=${cpu ? 'cpu' : 'gpu'}`, owned(input)));
+}
+
+async function highResResult(response: Response): Promise<EngineHighRes> {
   const values = new Float32Array(await response.arrayBuffer());
   if (values.length !== 1500 + 1200) throw new Error('Engine HighRes output has the wrong size');
   return {
@@ -103,6 +106,14 @@ export async function engineHighRes(input: Float32Array, cpu: boolean): Promise<
     provider: response.headers.get('X-Engine-Provider') ?? '',
     inferenceMs: Number(response.headers.get('X-Engine-Ms')) || 0,
   };
+}
+
+/** HighRes from the page's RGB bytes (width x height x 3). The app resizes and
+ * normalizes with the same Rust code as Studio's core, so the 44 MB tensor
+ * never crosses the boundary. */
+export async function engineHighResPage(rgb: Uint8Array, width: number, height: number, cpu: boolean): Promise<EngineHighRes> {
+  const response = await post(`/highres/page?width=${width}&height=${height}&device=${cpu ? 'cpu' : 'gpu'}`, new Uint8Array(rgb));
+  return highResResult(response);
 }
 
 /** Mask logits of the given queries from the last HighRes run. */

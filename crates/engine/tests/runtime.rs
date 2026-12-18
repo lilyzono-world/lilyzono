@@ -80,7 +80,7 @@ fn stand_in_models_run_on_the_cpu() {
         method: "POST".into(),
         path: "/highres/masks".into(),
         query: format!("id={id}"),
-        origin,
+        origin: origin.clone(),
         body: [3u32, 299].iter().flat_map(|q| q.to_le_bytes()).collect(),
     });
     assert_eq!(response.status, 200);
@@ -88,5 +88,37 @@ fn stand_in_models_run_on_the_cpu() {
     let mask_side = HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE;
     assert_eq!(masks.len(), 2 * mask_side);
     assert_eq!((masks[0], masks[1], masks[mask_side]), (7.0, 1.0, 7.0));
+
+    // The same model from the page's RGB bytes: a white page normalizes to
+    // ImageNet white in every channel, padding included.
+    let (w, h) = (100, 150);
+    let response = engine.handle(Request {
+        method: "POST".into(),
+        path: "/highres/page".into(),
+        query: format!("width={w}&height={h}&device=cpu"),
+        origin: origin.clone(),
+        body: vec![255u8; w * h * 3],
+    });
+    assert_eq!(
+        response.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&response.body)
+    );
+    let id = response
+        .headers
+        .iter()
+        .find(|(k, _)| *k == "X-Engine-Id")
+        .map(|(_, v)| v.clone())
+        .unwrap();
+    let response = engine.handle(Request {
+        method: "POST".into(),
+        path: "/highres/masks".into(),
+        query: format!("id={id}"),
+        origin,
+        body: 0u32.to_le_bytes().to_vec(),
+    });
+    let white = ((1.0 - 0.485) / 0.229) as f32;
+    assert!((f32s(&response.body).unwrap()[0] - white).abs() < 1e-6);
     fs::remove_dir_all(models).unwrap();
 }
