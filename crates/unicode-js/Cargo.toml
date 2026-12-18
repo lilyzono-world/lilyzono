@@ -1,0 +1,9 @@
+[package]
+name = "lilyzono-unicode"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Shared zero-dependency Unicode normalization, JS-compatible character properties, and UTF-16 helpers"
+
+[dependencies]

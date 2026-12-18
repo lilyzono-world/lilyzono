@@ -7,5 +7,6 @@ publish = false
 description = "Lilyzono's translation, JVR lexicon, Japanese text evidence, glossary and context memory logic"
 
 [dependencies]
+lilyzono-unicode = { path = "../unicode-js" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

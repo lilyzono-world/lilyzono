@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Text removal has two modes, With NVIDIA and Without NVIDIA. Both use HighRes detection and LaMa cleanup; the first runs on the NVIDIA card, the second on the CPU. The light mode with the older detector ("Lilyzono Medium") is gone: saved settings and chapters that chose it now use Without NVIDIA. The default follows the graphics card the browser or app reports, so phones and machines without NVIDIA start in Without NVIDIA.
+- Moved core page, translation, lettering, OCR, project/PDF, and reader/layer-editor processing into Rust crates (`crates/pipeline`, `crates/translation-core`, `crates/reader-core`, `crates/wasm-reader` building `dist/site/assets/reader-core.wasm`); Node build/serve scripts (`tools/build_frontend.ts`, `tools/serve.ts`, esbuild) remain in TypeScript.
+- Deduplicated the generated Unicode normalization and character-property tables from `crates/pipeline` and `crates/translation-core` into a single zero-dependency `crates/unicode-js` (`lilyzono-unicode`) crate, reducing `dist/site/assets/koharu-page.wasm` by 72,850 bytes (from 2,888,945 to 2,816,095 bytes).
+- Added `crates/xtask` with `lang-report` (tracked file/byte counts per extension) and `wasm-budget` (enforcing WASM byte budgets in CI for `koharu-page.wasm` and `reader-core.wasm`).
 
 ## [v0.8.0](https://github.com/lilyzono-world/lilyzono/tree/v0.8.0) — Updates install themselves
 

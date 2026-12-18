@@ -10,13 +10,12 @@ pub mod jvr_manga;
 pub mod ops;
 pub mod pronoun_memory;
 pub mod series_memory;
-mod unicode;
 
 pub use ops::dispatch;
 
 #[cfg(test)]
 mod unicode_tests {
-    use super::unicode::{nfc, nfkc};
+    use lilyzono_unicode::{nfc, nfkc};
 
     #[test]
     fn normalizes_fullwidth_kana_and_vietnamese() {

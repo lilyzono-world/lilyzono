@@ -15,8 +15,13 @@
 | [server/src](../../server/src/) | HTTP server Rust, chế độ desktop và công cụ CLI |
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
-| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho web (qua WASM) và app Windows (chạy thẳng): hiện là đầu vào và hậu xử lý HighRes. Phần xử lý còn viết bằng TS sẽ chuyển dần vào đây |
-| [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio: bọc `crates/pipeline` cho trình duyệt, cùng phần xử lý ảnh, OCR và dàn chữ chưa chuyển sang `crates/pipeline` |
+| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho web (qua WASM) và app Windows (chạy thẳng): đầu vào/hậu xử lý HighRes, xóa chữ/cleanup, tiền xử lý và giải mã OCR, dàn chữ/hình học bóng thoại/hợp âm tiết tiếng Việt, đóng gói dự án/PDF và kiểm tra chất lượng |
+| [crates/translation-core](../../crates/translation-core/) | Logic dịch thuật thuần Rust: từ điển/quy tắc JVR, đánh giá văn bản tiếng Nhật, trích xuất thuật ngữ, bộ nhớ đại từ/series, chuẩn hóa prompt và phản hồi LLM |
+| [crates/reader-core](../../crates/reader-core/) | Logic thuần Rust cho trình đọc (`/read`) và chỉnh lớp ảnh: cải thiện ảnh, cắt khung/viền video, mã QR, khớp/ghép ảnh chương, tìm kiếm, hàng đợi và bộ sưu tập |
+| [crates/unicode-js](../../crates/unicode-js/) | Crate không phụ thuộc ngoài dùng chung cho chuẩn hóa Unicode NFC/NFKC, thuộc tính ký tự ECMAScript `/u`, khoảng trắng/UTF-16 và `js_round` |
+| [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio (`koharu-page.wasm`): bọc `crates/pipeline`, `crates/translation-core`, `crates/psd` và `crates/script-core` cho trình duyệt |
+| [crates/wasm-reader](../../crates/wasm-reader/) | Lõi WebAssembly của trình đọc và chỉnh lớp (`reader-core.wasm`): bọc `crates/reader-core` cho `/read` |
+| [crates/xtask](../../crates/xtask/) | Công cụ phát triển nội bộ (thuần std): báo cáo tỷ lệ ngôn ngữ (`lang-report`) và kiểm tra ngân sách kích thước WASM (`wasm-budget`) |
 | [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
 | [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
@@ -56,6 +61,7 @@ Tên `raw` được giữ lại để hạn chế thay đổi ngoài việc sắ
 | TypeScript trong [frontend](../../frontend/) | Bundle/chunk, worker và `sw.js` trong `dist/site/` |
 | CSS nguồn trong [site](../../site/) | CSS gộp có hash trong `dist/site/assets/bundles/` |
 | [crates/wasm-editor](../../crates/wasm-editor/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/koharu-page.wasm` |
+| [crates/wasm-reader](../../crates/wasm-reader/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/reader-core.wasm` |
 | [frontend/core](../../frontend/core/) + [demo](../../demo/) + [build_demo.ts](../../tools/build_demo.ts) | `dist/demo/` |
 | [package_native.py](../../tools/package_native.py) | `dist/downloads/Lilyzono-Native-Windows.zip` |
 

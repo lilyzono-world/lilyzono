@@ -1,5 +1,5 @@
 use crate::pronoun_memory::{CharacterProfile, CharacterRelation, TranslationTerm};
-use crate::unicode::js_trim;
+use lilyzono_unicode::js_trim;
 use serde::{Deserialize, Serialize};
 
 const VALID_REGISTERS: &[&str] = &["natural", "literal", "historical", "school", "xianxia"];

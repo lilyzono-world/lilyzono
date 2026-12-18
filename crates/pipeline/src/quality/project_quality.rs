@@ -3,7 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::unicode::{is_cjk, is_js_whitespace, is_latin, is_letter, is_word_char, nfkc};
+use lilyzono_unicode::{
+    is_cjk, is_latin, is_letter, is_mark, is_word_char, js_is_whitespace as is_js_whitespace, nfkc,
+};
 
 #[derive(Clone, Debug, Default)]
 pub struct QualityEntry {
@@ -112,7 +114,7 @@ fn js_to_lowercase(s: &str) -> String {
 }
 
 fn is_js_case_ignorable(c: char) -> bool {
-    matches!(c, '\u{0027}' | '\u{00AD}' | '\u{2019}') || super::unicode::is_mark(c)
+    matches!(c, '\u{0027}' | '\u{00AD}' | '\u{2019}') || is_mark(c)
 }
 
 fn normalize(text: &str) -> String {
