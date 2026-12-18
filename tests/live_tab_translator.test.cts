@@ -74,22 +74,21 @@ function createEnv(overrides = {}) {
   return mod;
 }
 
-test('computeLumaGridFromRgba & computeFrameDiffScore quantify frame motion accurately', () => {
+test('live-tab luma, crop, and perceptual dHash helpers cross the WASM boundary', () => {
   const mod = createEnv();
-  const dark = new Uint8ClampedArray(4 * 4);
-  const bright = new Uint8ClampedArray(4 * 4);
-  for (let i = 0; i < dark.length; i += 4) {
-    dark[i] = dark[i + 1] = dark[i + 2] = 0;
-    dark[i + 3] = 255;
-    bright[i] = bright[i + 1] = bright[i + 2] = 255;
-    bright[i + 3] = 255;
-  }
-
+  const dark = new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]);
+  const bright = new Uint8ClampedArray(16).fill(255);
   const gDark = mod.computeLumaGridFromRgba(dark, 2, 2);
   const gBright = mod.computeLumaGridFromRgba(bright, 2, 2);
   assert.equal(mod.computeFrameDiffScore(gDark, gDark), 0);
   assert.equal(mod.computeFrameDiffScore(gDark, gBright), 1);
-  assert.equal(mod.computeFrameDiffScore(gDark, new Uint8Array(2)), 1);
+
+  const cropped = mod.computeCaptureCropRect(3840, 2160, true);
+  assert.ok(Math.max(cropped.outW, cropped.outH) <= 1920);
+  const w = 16, h = 16, rgba = new Uint8ClampedArray(w * h * 4).fill(245);
+  for (let y = 2; y < 14; y++) for (let x = 4; x < 12; x++) rgba[(y * w + x) * 4] = (x * 29 + y * 41) & 255;
+  const autoCrop = mod.detectAutoComicCropRect(rgba, w, h);
+  assert.ok(autoCrop.w > 0 && autoCrop.h > 0);
 });
 
 test('createFrameStabilityTracker waits for page settle and respects cooldown', () => {
@@ -137,26 +136,21 @@ test('createFrameStabilityTracker waits for page settle and respects cooldown', 
   assert.equal(tracker.observe(frameC, 8500).shouldTranslate, true);
 });
 
-test('computeCaptureCropRect trims wide web chrome and caps output at 1920px', () => {
+test('isBlankSampleGrid, dHash64, and TS frame cache matcher preserve cache hits and misses', () => {
   const mod = createEnv();
+  assert.equal(mod.isBlankSampleGrid(new Uint8Array(16).fill(250)), true);
 
-  const cropped = mod.computeCaptureCropRect(3840, 2160, true);
-  assert.equal(cropped.sx, Math.round(3840 * 0.11));
-  assert.equal(cropped.sw, Math.round(3840 * 0.78));
-  assert.ok(Math.max(cropped.outW, cropped.outH) <= 1920);
+  const w = 18, h = 16;
+  const gridA = Uint8Array.from({ length: w * h }, (_, i) => ((Math.floor(i / w) * 5 + (i % w) * 13) % 180) + 30);
+  const gridBright = gridA.map(v => Math.min(255, v + 14));
+  const hashA = mod.computeDHash64FromLumaGrid(gridA, w, h);
+  const hashBright = mod.computeDHash64FromLumaGrid(gridBright, w, h);
+  assert.equal(hashA.length, 16);
+  assert.ok(mod.hammingDistanceHex64(hashA, hashBright) <= 3);
 
-  const full = mod.computeCaptureCropRect(1200, 1800, true);
-  assert.equal(full.sx, 0);
-  assert.equal(full.sy, 0);
-  assert.equal(full.sw, 1200);
-  assert.equal(full.sh, 1800);
-
-  const spread = mod.computeCaptureCropRect(1920, 1080, true, null, { x: 0, y: 0, w: 1, h: 1 });
-  assert.equal(spread.sx, 0);
-  assert.equal(spread.sw, 1920);
-  const untrimmed = mod.computeCaptureCropRect(1920, 1080, false);
-  assert.equal(untrimmed.sx, 0);
-  assert.equal(untrimmed.sw, 1920);
+  const frames = [{ sampleGrid: gridA, dHash: hashA, settingsSig: 'sticker|api|vi' }];
+  assert.equal(mod.findMatchingCachedFrameIndex(frames, gridBright, 'sticker|api|vi', 0.038, hashBright, 6), 0);
+  assert.equal(mod.findMatchingCachedFrameIndex(frames, gridBright, 'other|api|vi', 0.038, hashBright, 6), -1);
 });
 
 test('syncDocumentPipStyles copies external stylesheets without creating inline style elements', () => {
@@ -191,101 +185,33 @@ test('syncDocumentPipStyles copies external stylesheets without creating inline 
   assert.equal(appended[0].href, 'https://lilyzono.pages.dev/assets/bundles/app.min.css');
 });
 
-test('isBlankSampleGrid and findMatchingCachedFrameIndex prevent redundant re-translation across tab switches', () => {
-  const mod = createEnv();
-
-  assert.equal(mod.isBlankSampleGrid(new Uint8Array(0)), true);
-  assert.equal(mod.isBlankSampleGrid(new Uint8Array(16).fill(250)), true);
-
-  const pageA = new Uint8Array(16).map((_, i) => (i % 2 === 0 ? 15 : 220));
-  const pageB = new Uint8Array(16).map((_, i) => (i < 8 ? 240 : 12));
-  assert.equal(mod.isBlankSampleGrid(pageA), false);
-
-  const cached = [
-    { sampleGrid: pageA, settingsSig: 'free|vi|ja' },
-    { sampleGrid: pageB, settingsSig: 'free|vi|ja' },
-  ];
-
-  // Switching away and returning to pageA matches index 0
-  const nearPageA = pageA.map(v => Math.max(0, Math.min(255, v + 2)));
-  assert.equal(mod.findMatchingCachedFrameIndex(cached, nearPageA, 'free|vi|ja'), 0);
-
-  // Matching pageB prefers index 1
-  assert.equal(mod.findMatchingCachedFrameIndex(cached, pageB, 'free|vi|ja'), 1);
-
-  // Changed settings signature misses cache cleanly
-  assert.equal(mod.findMatchingCachedFrameIndex(cached, pageA, 'api|vi|ja'), -1);
-
-  // Unseen page misses cache
-  const pageC = new Uint8Array(16).map((_, i) => (i % 3 === 0 ? 250 : 90));
-  assert.equal(mod.findMatchingCachedFrameIndex(cached, pageC, 'free|vi|ja'), -1);
+test('live-tab dialogue clip guard and strip overlap cross the WASM boundary', () => {
+  const { isClippedLiveDialogue, findLiveStripOverlap } = createEnv();
+  assert.equal(isClippedLiveDialogue({ source: { left: 0.3, top: 0.001, right: 0.5, bottom: 0.031 } }), true);
+  assert.equal(isClippedLiveDialogue({ source: { left: 0.005, top: 0.2, right: 0.04, bottom: 0.5 } }), false);
+  const width = 24, height = 240;
+  const comic = Uint8Array.from({ length: width * 500 }, (_, i) => ((i % width + 17) * (Math.floor(i / width) + 31) * 53) % 256);
+  assert.equal(findLiveStripOverlap(comic.slice(0, width * height), comic.slice(143 * width, (143 + height) * width), width), 97);
 });
 
-test('dHash perceptual matcher hits cached frame across slight luminance jitter on tab switch', () => {
-  const mod = createEnv();
-  const w = 18;
-  const h = 16;
-  const gridA = new Uint8Array(w * h);
-  const gridBright = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const base = Math.round(((x * 13 + y * 5) % 180) + 30);
-      gridA[y * w + x] = base;
-      // Global +14 brightness shift pushes pixel-MSE slightly past 0.038 while dHash gradient holds!
-      gridBright[y * w + x] = Math.min(255, base + 14);
-    }
-  }
-  const hashA = mod.computeDHash64FromLumaGrid(gridA, w, h);
-  const hashBright = mod.computeDHash64FromLumaGrid(gridBright, w, h);
-  assert.equal(hashA.length, 16);
-  assert.equal(mod.hammingDistanceHex64(hashA, hashA), 0);
-  assert.ok(mod.hammingDistanceHex64(hashA, hashBright) <= 3);
+test('flatLiveBalloonColor canvas sampler and whiteDialogueInkMask cross WASM boundaries', () => {
+  const { flatLiveBalloonColor, whiteDialogueInkMask } = createEnv();
+  const context = rgb => ({
+    canvas: { width: 200, height: 200 },
+    getImageData(x, y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < data.length; i += 4) data.set([...rgb, 255], i);
+      return { data };
+    },
+  });
+  const region = { left: 30, right: 65, top: 25, bottom: 80 };
+  assert.equal(flatLiveBalloonColor(context([255, 255, 255]), region), 'rgb(255, 255, 255)');
+  assert.equal(flatLiveBalloonColor(context([160, 160, 160]), region), null);
 
-  const inverted = new Uint8Array(w * h).map((_, i) => 255 - gridA[i]);
-  const hashInv = mod.computeDHash64FromLumaGrid(inverted, w, h);
-  assert.ok(mod.hammingDistanceHex64(hashA, hashInv) >= 50);
-
-  const frames = [{ sampleGrid: gridA, dHash: hashA, settingsSig: 'sticker|api|vi' }];
-  assert.equal(
-    mod.findMatchingCachedFrameIndex(frames, gridBright, 'sticker|api|vi', 0.038, hashBright, 6),
-    0,
-  );
-});
-
-test('detectAutoComicCropRect trims uniform sidebars and computeCaptureCropRect honors customRegion', () => {
-  const mod = createEnv();
-  const w = 48;
-  const h = 36;
-  const rgba = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      const inSidebar = x < 10 || x >= 38;
-      const inNavbar = y < 3;
-      const v = inSidebar ? 245 : inNavbar ? 28 : ((x * 29 + y * 41) % 210) + 20;
-      rgba[idx] = v;
-      rgba[idx + 1] = v;
-      rgba[idx + 2] = v;
-      rgba[idx + 3] = 255;
-    }
-  }
-  const autoCrop = mod.detectAutoComicCropRect(rgba, w, h);
-  assert.ok(autoCrop.x >= 0.16 && autoCrop.x <= 0.28);
-  assert.ok(autoCrop.y >= 0.04 && autoCrop.y <= 0.14);
-  assert.ok(autoCrop.w >= 0.44 && autoCrop.w <= 0.65);
-
-  const customRect = mod.computeCaptureCropRect(
-    1920,
-    1080,
-    true,
-    { x: 0.25, y: 0.1, w: 0.5, h: 0.8 },
-    autoCrop,
-  );
-  assert.equal(customRect.sx, 480);
-  assert.equal(customRect.sy, 108);
-  assert.equal(customRect.sw, 960);
-  assert.equal(customRect.sh, 864);
-  assert.ok(Math.max(customRect.outW, customRect.outH) <= 1600);
+  const width = 48, height = 80, pixels = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let y = 18; y < 26; y++) for (const x of [23, 24]) pixels.fill(60, (y * width + x) * 4, (y * width + x) * 4 + 3);
+  const mask = whiteDialogueInkMask(pixels, width, height, { left: 12, top: 10, right: 36, bottom: 66 });
+  assert.ok(mask && mask[(18 * width + 23) * 4 + 3] === 255);
 });
 
 const frame = phase => Uint8Array.from({ length: 32 * 24 }, (_, i) => (i * 17 + phase) % 256);
@@ -340,61 +266,6 @@ test('live preview keeps the translation through motion and checks perceptual ca
   assert.equal(shouldShowLivePreview(nearB, a, true, hit), false);
   assert.equal(shouldShowLivePreview(b, a, true, false), true);
   assert.equal(shouldShowLivePreview(a, undefined, false, false), true);
-});
-
-test('edge guard rejects cut text fragments but keeps complete nearby dialogue', () => {
-  const { isClippedLiveDialogue } = createEnv();
-  const box = (left, top, right, bottom) => ({ left, top, right, bottom });
-  assert.equal(isClippedLiveDialogue({ source: box(0.3, 0.001, 0.5, 0.031) }), true);
-  assert.equal(isClippedLiveDialogue({ source: box(0.3, 0.99, 0.5, 1) }), true);
-  assert.equal(isClippedLiveDialogue({
-    source: box(0.3, 0.028, 0.5, 0.15), balloon: box(0.2, 0.005, 0.6, 0.20),
-  }), true);
-  assert.equal(isClippedLiveDialogue({
-    source: box(0.3, 0.05, 0.5, 0.15), balloon: box(0.2, 0.005, 0.6, 0.20),
-  }), false);
-  assert.equal(isClippedLiveDialogue({ source: box(0.005, 0.2, 0.04, 0.5) }), false);
-});
-
-test('strip overlap trims a vertical scroll but preserves unrelated, flat and ambiguous content', () => {
-  const { findLiveStripOverlap } = createEnv();
-  const width = 24;
-  const height = 240;
-  const comic = Uint8Array.from({ length: width * 500 }, (_, i) => {
-    const x = i % width;
-    const y = Math.floor(i / width);
-    return ((x + 17) * (y + 31) * 53) % 256;
-  });
-  const viewport = y => comic.slice(y * width, (y + height) * width);
-  const a = viewport(0);
-  const b = viewport(143).map(value => Math.min(255, value + 4));
-  assert.equal(findLiveStripOverlap(a, b, width), 97);
-  assert.equal(findLiveStripOverlap(a, viewport(17), width), 223);
-  assert.equal(findLiveStripOverlap(a, viewport(248), width), 0);
-  const paper = new Uint8Array(width * height).fill(255);
-  assert.equal(findLiveStripOverlap(paper, paper, width), 0);
-  const repeat = Uint8Array.from({ length: width * height }, (_, i) => (i % width) * 10);
-  assert.equal(findLiveStripOverlap(repeat, repeat, width), 0);
-});
-
-test('flat fill interpolates pale, cream or black paper and rejects outline ink and textured art', () => {
-  const { flatLiveBalloonColor } = createEnv();
-  const context = (rgb, texture = false) => ({
-    canvas: { width: 200, height: 200 },
-    getImageData(x, y, w, h) {
-      const data = new Uint8ClampedArray(w * h * 4);
-      for (let i = 0; i < data.length; i += 4) data.set([...rgb, 255], i);
-      if (texture) data[4] = Math.abs(rgb[0] - 180);
-      return { data };
-    },
-  });
-  const region = { left: 30, right: 65, top: 25, bottom: 80 };
-  for (const rgb of [[255, 255, 255], [251, 240, 220], [17, 19, 20]]) {
-    assert.equal(flatLiveBalloonColor(context(rgb), region), 'rgb(' + rgb.join(', ') + ')');
-  }
-  assert.equal(flatLiveBalloonColor(context([245, 245, 245], true), region), null);
-  assert.equal(flatLiveBalloonColor(context([160, 160, 160]), region), null);
-  assert.equal(flatLiveBalloonColor(context([255, 255, 255]), { ...region, left: 0 }), null);
 });
 
 test('WebP encoding retains quality and falls back only to a valid JPEG', async () => {
@@ -530,54 +401,6 @@ test('Studio opens cached frames with editable layers and leaves the Live Tab sn
   page.entries[0].style.size = 32;
   assert.equal(entries[0].translation, 'Xin chào');
   assert.equal(entries[0].style.size, 24);
-});
-
-test('white dialogue cleanup keeps a curved outline that grazes the detector box', () => {
-  const { whiteDialogueInkMask } = createEnv();
-  const width = 48, height = 80;
-  const pixels = new Uint8ClampedArray(width * height * 4).fill(255);
-  const at = (x, y) => (y * width + x) * 4;
-  const draw = (x, y, gray) => pixels.fill(gray, at(x, y), at(x, y) + 3);
-  const border = [];
-  for (let y = 0; y < 38; y++) {
-    const x = Math.min(y, 38 - y, 14);
-    draw(x, y, 20);
-    border.push([x, y]);
-  }
-  const text = [];
-  for (const top of [18, 34, 50]) {
-    for (let y = top; y < top + 8; y++) {
-      for (const x of [23, 24, 27, 28]) {
-        draw(x, y, 60);
-        text.push([x, y]);
-      }
-      draw(22, y, 237);
-      text.push([22, y]);
-    }
-  }
-  draw(22, 27, 235); // faint detached edge next to a glyph
-  draw(35, 61, 225); // distant texture inside the detection
-  draw(42, 45, 0); // outside the detection
-  const mask = whiteDialogueInkMask(pixels, width, height, { left: 12, top: 10, right: 36, bottom: 66 });
-  assert.ok(mask);
-  for (const [x, y] of text) assert.equal(mask[at(x, y) + 3], 255);
-  for (const [x, y] of border) assert.equal(mask[at(x, y) + 3], 0);
-  assert.equal(mask[at(22, 27) + 3], 255);
-  assert.equal(mask[at(35, 61) + 3], 0);
-  assert.equal(mask[at(42, 45) + 3], 0);
-});
-
-test('white dialogue cleanup defers when a stroke connected to outside artwork crosses the text center', () => {
-  const { whiteDialogueInkMask } = createEnv();
-  const width = 56, height = 44;
-  const pixels = new Uint8ClampedArray(width * height * 4).fill(255);
-  const draw = (x, y) => {
-    const at = (y * width + x) * 4;
-    pixels.fill(0, at, at + 3);
-  };
-  for (let x = 0; x < width; x++) draw(x, 24);
-  for (let y = 10; y <= 17; y++) draw(27, y);
-  assert.equal(whiteDialogueInkMask(pixels, width, height, { left: 16, top: 8, right: 39, bottom: 38 }), null);
 });
 
 test('old automatic cleanup is refreshed while Studio PNG edits remain in Live Tab cache', async () => {

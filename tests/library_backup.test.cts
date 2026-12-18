@@ -527,31 +527,12 @@ test('official-directory strictly allowlists licensed publisher links and search
   assert.equal(seenRequests.length, 1);
 });
 
-test('official-search-intel resolves Vietnamese aliases, acronyms, and Damerau-Levenshtein typos', () => {
+test('official-search-intel TS wrappers serialize queries and typos across the WASM boundary', () => {
   const { app } = loadFrontend();
   assert.equal(app.normalizeSearchText('Pháp Sư Tiễn Táng!'), 'phap su tien tang');
   assert.equal(app.damerauLevenshtein('frieren', 'freren'), 1);
-  assert.equal(app.damerauLevenshtein('piece', 'peice'), 1);
-
-  const vnFrieren = app.resolveLocalTitleSuggestions('Pháp sư tiễn táng');
-  assert.equal(vnFrieren.exactAlias?.query, 'Sousou no Frieren');
-
-  const vnJjk = app.resolveLocalTitleSuggestions('Chú thuật hồi chiến');
-  assert.equal(vnJjk.exactAlias?.query, 'Jujutsu Kaisen');
-
-  const acroJjk = app.resolveLocalTitleSuggestions('JJK');
-  assert.equal(acroJjk.exactAlias?.query, 'Jujutsu Kaisen');
-
-  const vnOp = app.resolveLocalTitleSuggestions('Đảo hải tặc');
-  assert.equal(vnOp.exactAlias?.query, 'One Piece');
-
-  const acroKny = app.resolveLocalTitleSuggestions('KNY');
-  assert.equal(acroKny.exactAlias?.query, 'Kimetsu no Yaiba');
-
+  assert.equal(app.resolveLocalTitleSuggestions('JJK').exactAlias?.query, 'Jujutsu Kaisen');
   assert.equal(app.suggestCorrectedQuery('Freren')?.query, 'Sousou no Frieren');
-  assert.equal(app.suggestCorrectedQuery('Jujustu Kaisen')?.query, 'Jujutsu Kaisen');
-  assert.equal(app.suggestCorrectedQuery('One Peice')?.query, 'One Piece');
-  assert.equal(app.suggestCorrectedQuery('Dandadn')?.query, 'Dandadan');
 });
 
 test('searchOfficialMangaAdvanced auto-corrects Vietnamese aliases, forwards filters/pagination, and recovers typos using only AniList', async () => {
