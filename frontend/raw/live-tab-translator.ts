@@ -6,9 +6,10 @@ import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../local-ty
 import { createTypesetSession, download } from '../local-typeset/session.js';
 import { createRawChapterArchive } from './archive.js';
 import { createLiveTabCache, liveTabFrameForStudio, type LiveTabCachedFrame } from './live-tab-cache.js';
-import { loadedReaderCore, readerCoreReady } from './reader-wasm.js';
+import { loadedReaderCore, readerCore, readerCoreReady } from './reader-wasm.js';
 import { cancelJapaneseWorker, readJapaneseLayout, WorkerCancelledError } from '../translation/japanese-page.js';
 import { maybeById } from '../types/dom.js';
+import { wasmF64 } from '../types/wasm.js';
 import {
   type LocalTranslationMode,
   type PageState,
@@ -113,12 +114,17 @@ function imageExtension(blob: Blob): string {
 }
 
 async function trimLiveFrame(blob: Blob, rows: number): Promise<HTMLCanvasElement> {
+  const core = await readerCore();
   const bitmap = await createImageBitmap(blob);
   try {
-    const crop = Math.round(rows * bitmap.height / LIVE_STRIP_HEIGHT);
+    if (!core.scan_live_trim_rect(bitmap.width, bitmap.height, rows)) {
+      throw new Error('Invalid live frame trim bounds.');
+    }
+    const out = wasmF64(core, core.reader_f64_output(), 3);
+    const crop = out[0], width = out[1], height = out[2];
     const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height - crop;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D unavailable.');
     ctx.drawImage(bitmap, 0, crop, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);

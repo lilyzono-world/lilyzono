@@ -1,9 +1,11 @@
 import { computeLumaGridFromRgba } from './live-tab-helpers.js';
 import { pageCrop, type PageCrop } from './reader-fit.js';
 import { scanBounds, type ScanRegion } from './scan-pro.js';
-import { MAX_STRIP, preciseOverlap, ROW_WIDTH, rowCosts, stripBreak } from './chapter-scan-seams.js';
-import { isEmptyScan, sameScan, scanOverlap, scanSharpness, SCAN_H, SCAN_W, type ScanMode } from './chapter-scan-matcher.js';
-import { readerCore } from './reader-wasm.js';
+import { MAX_STRIP, preciseOverlap, ROW_WIDTH } from './chapter-scan-seams.js';
+import { SCAN_H, SCAN_W, type ScanMode } from './chapter-scan-matcher.js';
+import { readerCore, requireReaderCore } from './reader-wasm.js';
+import { wasmF32, wasmF64, wasmI32, wasmU8 } from '../types/wasm.js';
+import { decodeScanAscii, encodeScanText, scanModeCode } from '../types/wasm-scan.js';
 
 export interface ScanImage {
   blob: Blob;
@@ -20,6 +22,7 @@ export interface ScanImage {
 // frame. Smooth gradients have little second-difference energy; empty patches
 // alone are not evidence of blur. Keep the full grid for non-destructive review.
 export function scanMetrics(source: HTMLCanvasElement | ImageBitmap, region?: ScanRegion, fullGrid?: Uint8Array) {
+  const core = requireReaderCore();
   const canvas = document.createElement('canvas');
   canvas.width = SCAN_W; canvas.height = SCAN_H;
   try {
@@ -32,30 +35,26 @@ export function scanMetrics(source: HTMLCanvasElement | ImageBitmap, region?: Sc
       fullGrid = sample();
     }
     const box = scanBounds(source, region), h = SCAN_H / 4;
-    if (box.width < SCAN_W || box.height < h) return { grid: fullGrid, soft: true };
+    if (!core.scan_patch_origins(box.x, box.y, box.width, box.height, h)) return { grid: fullGrid, soft: true };
+    const origins = wasmF64(core, core.reader_f64_output(), 8).slice();
     for (let i = 0; i < 4; i++) {
-      const x = box.x + Math.round((box.width - SCAN_W) * (i % 2 ? .63 : .37));
-      const y = box.y + Math.round((box.height - h) * (i < 2 ? .35 : .65));
-      ctx.drawImage(source, x, y, SCAN_W, h, 0, i * h, SCAN_W, h);
+      ctx.drawImage(source, origins[i * 2], origins[i * 2 + 1], SCAN_W, h, 0, i * h, SCAN_W, h);
     }
     const patch = sample();
-    let gradient = 0, detail = 0;
-    for (let i = 1; i < patch.length - 1; i++) {
-      if (i % SCAN_W === 0 || i % SCAN_W === SCAN_W - 1) continue;
-      gradient += (patch[i] - patch[i - 1]) ** 2;
-      detail += (2 * patch[i] - patch[i - 1] - patch[i + 1]) ** 2;
-    }
-    return { grid: fullGrid, soft: gradient > patch.length * 3 && detail < gradient * .48 };
+    wasmU8(core, core.reader_u8_input(patch.length), patch.length).set(patch);
+    return { grid: fullGrid, soft: core.scan_is_soft_patch() !== 0 };
   } finally { canvas.width = canvas.height = 0; }
 }
 
 export async function readScanReplacement(file: File, region?: ScanRegion): Promise<ScanImage> {
-  await readerCore();
-  if (!file.size || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Unsupported scan');
+  const core = await readerCore();
+  const mime = encodeScanText(file.type);
+  wasmU8(core, core.reader_u8_input(mime.length), mime.length).set(mime);
+  if (!core.scan_is_supported_replacement_file(file.size)) throw new Error('Unsupported scan');
   const bitmap = await createImageBitmap(file);
   try {
     const { width, height } = bitmap;
-    if (Math.min(width, height) < 16 || Math.max(width, height) > 16384 || width * height > 32_000_000) throw new Error('Invalid frame size');
+    if (!core.scan_is_valid_replacement_size(width, height)) throw new Error('Invalid frame size');
     return { blob: file, width, height, ...scanMetrics(bitmap, region) };
   } finally { bitmap.close(); }
 }
@@ -68,6 +67,7 @@ export function createScanSampler(
   save: (grid: Uint8Array) => void,
   skipped: () => void,
 ) {
+  const modeCode = scanModeCode(mode);
   let pending: { grid: Uint8Array; since: number; sharpness: number; overlaps: boolean; keyframe: boolean } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const clear = () => { clearTimeout(timer); pending = undefined; };
@@ -77,39 +77,60 @@ export function createScanSampler(
     if (ready) save(ready.grid);
   };
   function observe(grid: Uint8Array, snapshot: () => void, now = performance.now(), detail?: () => number): void {
-    if (pending && sameScan(pending.grid, grid)) {
-      const sharpness = detail ? detail() : scanSharpness(grid);
-      if (sharpness > pending.sharpness * 1.06) {
-        snapshot();
-        pending.sharpness = sharpness;
-        pending.grid = grid;
-      }
-      if (now - pending.since >= (detail ? 200 : 110)) flush();
-      return;
-    }
+    const core = requireReaderCore();
+    const hasDetail = detail ? 1 : 0;
     if (pending) {
-      // Fast scrolling can begin before the first frame's stability timer.
-      // Keep the origin if the next frame confirms forward movement.
-      if (pending.keyframe || now - pending.since >= 85 || (mode !== 'page' && !previous() && scanOverlap(pending.grid, grid))) flush();
+      const hasPrev = previous() ? 1 : 0;
+      wasmU8(core, core.reader_u8_input(pending.grid.length), pending.grid.length).set(pending.grid);
+      wasmU8(core, core.reader_u8_input_b(grid.length), grid.length).set(grid);
+      const action = core.scan_sampler_pending(
+        modeCode, hasPrev, pending.since, pending.sharpness,
+        pending.overlaps ? 1 : 0, pending.keyframe ? 1 : 0, now, hasDetail,
+      );
+      if (action < 0) throw new Error(`Invalid scan mode: ${String(mode)}`);
+      if (action === 0) {
+        const flags = wasmI32(core, core.reader_i32_output(), 2);
+        const replace = flags[0] !== 0, shouldFlush = flags[1] !== 0;
+        const sharpness = wasmF64(core, core.reader_f64_output(), 1)[0];
+        if (replace) {
+          snapshot();
+          pending.sharpness = sharpness;
+          pending.grid = grid;
+        }
+        if (shouldFlush) flush();
+        return;
+      }
+      if (action === 1) {
+        const sharpness = detail!();
+        const bits = core.scan_sampler_same_decision(sharpness, pending.sharpness, pending.since, now, 1);
+        if (bits & 1) {
+          snapshot();
+          pending.sharpness = sharpness;
+          pending.grid = grid;
+        }
+        if (bits & 2) flush();
+        return;
+      }
+      if (action === 2) flush();
       else {
-        if (!pending.overlaps && mode !== 'scroll') skipped();
+        if (action === 4) skipped();
         clear();
       }
     }
-    if (isEmptyScan(grid)) return;
     const last = previous();
-    if (last && sameScan(last, grid)) return;
-    const overlap = last && mode !== 'page' ? scanOverlap(last, grid) : 0;
-    // Save a keyframe every ~half viewport. Keep a smaller final movement
-    // pending so that stopping at the bottom still captures the last panel.
-    if (overlap >= SCAN_H - 2) return;
+    wasmU8(core, core.reader_u8_input(grid.length), grid.length).set(grid);
+    if (last) wasmU8(core, core.reader_u8_input_b(last.length), last.length).set(last);
+    const accepted = core.scan_sampler_candidate(modeCode, last ? 1 : 0, hasDetail);
+    if (accepted < 0) throw new Error(`Invalid scan mode: ${String(mode)}`);
+    if (!accepted) return;
+    const out = wasmI32(core, core.reader_i32_output(), 4);
+    const overlaps = out[0] !== 0, keyframe = out[1] !== 0, flushNow = out[2] !== 0, delayMs = out[3];
+    const baseSharpness = wasmF64(core, core.reader_f64_output(), 1)[0];
     snapshot();
-    const keyframe = overlap > 0 && overlap <= SCAN_H * 0.58;
-    pending = { grid, since: now, sharpness: detail ? detail() : scanSharpness(grid), overlaps: overlap > 0, keyframe };
-    // HD may see a sharper repaint when the scroll stops. Commit a keyframe
-    // before the next movement, even if that movement happens immediately.
-    if (keyframe && !detail) flush();
-    else timer = setTimeout(flush, detail ? 220 : 125);
+    const sharpness = detail ? detail() : baseSharpness;
+    pending = { grid, since: now, sharpness, overlaps, keyframe };
+    if (flushNow) flush();
+    else timer = setTimeout(flush, delayMs);
   }
   return { observe, flush, clear };
 }
@@ -148,25 +169,30 @@ export function watchScanTrack(track: MediaStreamTrack, mode: ScanMode, hooks: {
   let stopped = false, paused = false;
   const sampler = createScanSampler(mode, hooks.previous, grid => hooks.accept(grid, image), hooks.skipped);
   const receive = (source: CanvasImageSource, width: number, height: number): void => {
-    if (paused || stopped || width < 16 || height < 16) return;
+    if (paused || stopped) return;
+    const core = requireReaderCore();
+    if (!core.scan_is_valid_track_size(width, height)) return;
     const box = scanBounds({ width, height }, hooks.region?.());
     sample.drawImage(source, box.x, box.y, box.width, box.height, 0, 0, SCAN_W, SCAN_H);
     const grid = computeLumaGridFromRgba(sample.getImageData(0, 0, SCAN_W, SCAN_H).data, SCAN_W, SCAN_H);
     // The tiny overview is for matching, not judging fine ink. Reuse its
     // canvas for four native-pixel patches without reading back a full frame.
-    const detail = hooks.hd && box.width >= SCAN_W && box.height >= SCAN_H ? () => {
+    const origins = hooks.hd && core.scan_patch_origins(box.x, box.y, box.width, box.height, SCAN_H)
+      ? wasmF64(core, core.reader_f64_output(), 8).slice() : undefined;
+    const detail = origins ? () => {
       const h = SCAN_H / 4;
       for (let i = 0; i < 4; i++) {
-        const x = box.x + Math.round((box.width - SCAN_W) * (i % 2 ? 0.63 : 0.37));
-        const y = box.y + Math.round((box.height - h) * (i < 2 ? 0.35 : 0.65));
-        sample.drawImage(source, x, y, SCAN_W, h, 0, i * h, SCAN_W, h);
+        sample.drawImage(source, origins[i * 2], origins[i * 2 + 1], SCAN_W, h, 0, i * h, SCAN_W, h);
       }
       const patches = computeLumaGridFromRgba(sample.getImageData(0, 0, SCAN_W, SCAN_H).data, SCAN_W, SCAN_H);
-      return scanSharpness(patches) + 0.1 * scanSharpness(grid);
+      wasmU8(core, core.reader_u8_input(patches.length), patches.length).set(patches);
+      wasmU8(core, core.reader_u8_input_b(grid.length), grid.length).set(grid);
+      return core.scan_hd_detail_sharpness();
     } : undefined;
     sampler.observe(grid, () => {
-      const scale = hooks.hd ? 1 : Math.min(1, 2160 / Math.max(width, height));
-      const w = Math.round(width * scale), h = Math.round(height * scale);
+      if (!core.scan_capture_size(width, height, hooks.hd ? 1 : 0)) throw new Error('Invalid frame size');
+      const size = wasmF64(core, core.reader_f64_output(), 2);
+      const w = size[0], h = size[1];
       if (image.width !== w || image.height !== h) { image.width = w; image.height = h; }
       ctx.drawImage(source, 0, 0, w, h);
     }, performance.now(), detail);
@@ -234,14 +260,28 @@ export function watchScanTrack(track: MediaStreamTrack, mode: ScanMode, hooks: {
 type ScanView = Pick<ScanImage, 'width' | 'height' | 'grid'>;
 
 export function overlapRows(a: ScanView | undefined, b: ScanView, mode: ScanMode): number {
-  if (mode === 'page' || !a || a.width !== b.width || a.height !== b.height) return 0;
-  return Math.round(scanOverlap(a.grid, b.grid) * b.height / SCAN_H);
+  const modeCode = scanModeCode(mode);
+  if (!a) return 0;
+  const core = requireReaderCore();
+  const applicable = core.scan_overlap_applicable(a.width, a.height, b.width, b.height, modeCode);
+  if (applicable < 0) throw new Error(`Invalid scan mode: ${String(mode)}`);
+  if (!applicable) return 0;
+  const aGrid = a.grid, bGrid = b.grid;
+  wasmU8(core, core.reader_u8_input(bGrid.length), bGrid.length).set(bGrid);
+  wasmU8(core, core.reader_u8_input_b(aGrid.length), aGrid.length).set(aGrid);
+  const rows = core.scan_overlap_rows(1, a.width, a.height, b.width, b.height, modeCode);
+  if (Number.isNaN(rows)) throw new Error(`Invalid scan mode: ${String(mode)}`);
+  return rows;
 }
 
 // Reader can display the unmodified captured files without decoding or stitching.
 export function scanFile(blob: Blob, index: number): File {
-  const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
-  return new File([blob], `${String(index + 1).padStart(3, '0')}.${extension}`, { type: blob.type });
+  const core = requireReaderCore();
+  const mime = encodeScanText(blob.type);
+  wasmU8(core, core.reader_u8_input(mime.length), mime.length).set(mime);
+  const len = core.scan_format_filename(index);
+  const name = decodeScanAscii(wasmU8(core, core.reader_u8_output(), len));
+  return new File([blob], name, { type: blob.type });
 }
 
 // Keep the crop as coordinates on the original bitmap. Only a standalone
@@ -269,7 +309,7 @@ function sampleRegion(bitmap: ImageBitmap, box: PageCrop, w: number, h: number):
 
 async function prepareCrop(frame: ScanFrame, region?: ScanRegion): Promise<void> {
   const { image } = frame;
-  if (!region && image.width < image.height * .8) return;
+  if (!requireReaderCore().scan_should_prepare_crop(image.width, image.height, region ? 1 : 0)) return;
   if (region && region === image.comic?.region) frame.ready = image.comic.blob;
   const bitmap = frame.bitmap = await createImageBitmap(image.blob);
   const box = region ? scanBounds(bitmap, region) : pageCrop(bitmap);
@@ -322,14 +362,15 @@ export async function assembleScans(
   images: ScanImage[], mode: ScanMode, onProgress: (done: number) => void, autoCrop = false,
   edits: { region?: ScanRegion; individual?: boolean; overlaps?: readonly (number | undefined)[] } = {},
 ): Promise<File[]> {
-  await readerCore();
+  const core = await readerCore();
+  const modeCode = scanModeCode(mode);
   const files: File[] = [];
   const lossless = images.some(image => image.blob.type === 'image/png');
   const save = (blob: Blob) => files.push(scanFile(blob, files.length));
   const costs = new Float32Array(MAX_STRIP);
   let strip: HTMLCanvasElement | undefined;
   let used = 0;
-  async function emit(ctx: CanvasRenderingContext2D, count: number): Promise<void> {
+  async function emit(ctx: CanvasRenderingContext2D, count: number, remaining: number): Promise<void> {
     const canvas = ctx.canvas;
     const output = document.createElement('canvas');
     try {
@@ -340,10 +381,8 @@ export async function assembleScans(
       out.drawImage(canvas, 0, 0, canvas.width, count, 0, 0, canvas.width, count);
       save(await encodeScan(output, lossless));
     } finally { output.width = output.height = 0; }
-    used -= count;
-    if (used) {
-      ctx.drawImage(canvas, 0, count, canvas.width, used, 0, 0, canvas.width, used);
-      costs.copyWithin(0, count, count + used);
+    if (remaining) {
+      ctx.drawImage(canvas, 0, count, canvas.width, remaining, 0, 0, canvas.width, remaining);
     }
   }
 
@@ -378,8 +417,13 @@ export async function assembleScans(
       const image = current.crop ?? current.image;
       const following = next?.crop ?? next?.image;
       const requested = manual?.[i];
-      const override = following && image.width === following.width && requested !== undefined && Number.isInteger(requested)
-        && requested >= 0 && requested < Math.min(image.height, following.height) ? requested : undefined;
+      const rawOverride = core.scan_validate_manual_overlap(
+        modeCode, image.width, image.height,
+        following ? 1 : 0, following ? following.width : 0, following ? following.height : 0,
+        requested !== undefined ? 1 : 0, requested ?? 0,
+      );
+      if (Number.isNaN(rawOverride)) throw new Error(`Invalid scan mode: ${String(mode)}`);
+      const override = rawOverride >= 0 ? rawOverride : undefined;
       const estimate = override ?? (following ? overlapRows(image, following, mode) : 0);
       let overlap = 0;
       if ((estimate || override === 0) && next) {
@@ -392,6 +436,7 @@ export async function assembleScans(
       if (!used && !connected) {
         // Without a crop, keep the complete original, byte for byte.
         save(await frameBlob(current));
+        top = 0;
       } else if (current.bitmap && current.rows) {
         if (!strip) {
           strip = document.createElement('canvas');
@@ -400,22 +445,28 @@ export async function assembleScans(
         if (strip.width !== image.width) strip.width = image.width;
         const ctx = strip.getContext('2d', { alpha: false });
         if (!ctx) throw new Error('Canvas unavailable');
-        // Join inside the overlap, not on the viewport edge where scroll
-        // controls and sticky bars are often drawn. Keep odd rows exactly once.
-        const bottom = image.height - Math.floor(overlap / 2);
-        const ink = rowCosts(current.rows);
+        wasmU8(core, core.reader_u8_input(current.rows.length), current.rows.length).set(current.rows);
+        wasmF32(core, core.reader_f32_input(costs.length), costs.length).set(costs);
+        const planLen = core.scan_plan_frame_strip(used, top, image.height, overlap, connected ? 1 : 0);
+        if (planLen < 3) throw new Error('Invalid strip assembly state');
+        costs.set(wasmF32(core, core.reader_f32_output(), MAX_STRIP));
+        const plan = wasmI32(core, core.reader_i32_output(), planLen).slice();
         const { x, y } = current.crop ?? { x: 0, y: 0 };
-        while (top < bottom) {
-          if (used === MAX_STRIP) await emit(ctx, stripBreak(costs));
-          const n = Math.min(bottom - top, MAX_STRIP - used);
-          ctx.drawImage(current.bitmap, x, y + top, image.width, n, 0, used, image.width, n);
-          costs.set(ink.subarray(top, top + n), used);
-          used += n;
-          top += n;
+        const opCount = plan[2];
+        for (let k = 0; k < opCount; k++) {
+          const base = 3 + k * 4;
+          if (plan[base] === 0) {
+            const srcY = plan[base + 1], dstY = plan[base + 2], n = plan[base + 3];
+            ctx.drawImage(current.bitmap, x, y + srcY, image.width, n, 0, dstY, image.width, n);
+          } else {
+            await emit(ctx, plan[base + 1], plan[base + 2]);
+          }
         }
-        if (!connected) await emit(ctx, used);
+        used = plan[0];
+        top = plan[1];
+      } else {
+        throw new Error('Missing decoded frame rows');
       }
-      top = Math.ceil(overlap / 2);
       current.bitmap?.close();
       current = next;
       next = undefined;

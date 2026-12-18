@@ -1,5 +1,7 @@
 #![allow(clippy::too_many_arguments)]
 
+mod scan;
+
 use lilyzono_reader::{
     archive, backup,
     bubble_geometry::{self, BubbleImageRect, BubblePoint, BubbleTapRegionRequest, RawBox},

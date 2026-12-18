@@ -1,13 +1,14 @@
 import { getUiLanguage } from '../i18n.js';
 import { encodeRegion, encodeScan, scanMetrics, type ScanImage } from './chapter-scan-capture.js';
-import { isEmptyScan, sameScan, scanOverlap, scanSharpness, SCAN_H, SCAN_W, type ScanMode } from './chapter-scan-matcher.js';
+import { SCAN_H, SCAN_W, type ScanMode } from './chapter-scan-matcher.js';
 import { computeLumaGridFromRgba } from './live-tab-helpers.js';
 import { scanBounds, type ScanRegion } from './scan-pro.js';
 import { createVideoCrop } from './video-crop.js';
 import { readerCore } from './reader-wasm.js';
+import { wasmF64, wasmI32, wasmU8 } from '../types/wasm.js';
+import { encodeScanText, scanModeCode } from '../types/wasm-scan.js';
 
 const bi = (vi: string, en: string) => getUiLanguage() === 'en' ? en : vi;
-const MAX_SECONDS = 600, MAX_SAMPLES = 1800;
 const cancelled = () => new DOMException('Aborted', 'AbortError');
 
 interface VideoOptions {
@@ -42,24 +43,19 @@ function waitFor<T>(video: HTMLVideoElement, signal: AbortSignal, event: 'loaded
   });
 }
 
-function validSize(video: HTMLVideoElement) {
-  const { videoWidth: w, videoHeight: h } = video;
-  return Math.min(w, h) >= 16 && Math.max(w, h) <= 8192 && w * h <= 16_000_000;
-}
-
 /** Decode only this local file. Never play the recording or retain audio. */
 export async function extractScanVideo(file: File, options: VideoOptions): Promise<{
   images: ScanImage[]; warning: string; suggestedCrop?: ScanRegion;
 }> {
-  await readerCore();
+  const core = await readerCore();
   const { signal, progress, mode, region, hd, slots } = options;
+  const modeCode = scanModeCode(mode);
   const crop = createVideoCrop();
   const images: ScanImage[] = [];
   let remaining = options.bytes;
   // Reserve a small, evictable preview cache. It must never reduce the number
   // of frames that fit in the original import budget.
   let cached = 0;
-  const cacheLimit = Math.min(32 * 1024 * 1024, options.bytes / 3);
   const limit = bi('Đã đạt giới hạn ảnh hoặc dung lượng. Hãy tách video thành các phần nhỏ hơn.',
     'Image or storage limit reached. Split the recording into smaller parts.');
   const unsupported = bi('Không đọc được video. Hãy thử MP4 (H.264), MOV, M4V hoặc WebM mà trình duyệt hỗ trợ.',
@@ -67,11 +63,16 @@ export async function extractScanVideo(file: File, options: VideoOptions): Promi
   const size = bi('Chọn video có hình ảnh tối đa 16 MP, mỗi cạnh từ 16 đến 8192 px.',
     'Choose a video with picture frames up to 16 MP, 16–8192 px per side.');
   if (signal.aborted) throw cancelled();
-  if (slots < 1 || remaining <= 0) return { images, warning: limit };
-  if (!file.size || !(/^video\/(mp4|quicktime|webm|mov|x-m4v)$/i.test(file.type) || /\.(mp4|mov|webm|m4v)$/i.test(file.name))) {
-    return { images, warning: unsupported };
-  }
-  if (file.size > 512 * 1024 * 1024) return { images, warning: bi('Chọn video tối đa 512 MB.', 'Choose a video up to 512 MB.') };
+  const typeBytes = encodeScanText(file.type);
+  const nameBytes = encodeScanText(file.name);
+  wasmU8(core, core.reader_u8_input(typeBytes.length), typeBytes.length).set(typeBytes);
+  wasmU8(core, core.reader_u8_input_b(nameBytes.length), nameBytes.length).set(nameBytes);
+  const check = core.scan_video_validate_import(slots, remaining, file.size);
+  if (check === 1) return { images, warning: limit };
+  if (check === 2) return { images, warning: unsupported };
+  if (check === 3) return { images, warning: bi('Chọn video tối đa 512 MB.', 'Choose a video up to 512 MB.') };
+  const cacheLimit = wasmF64(core, core.reader_f64_output(), 1)[0];
+  const validSize = (v: HTMLVideoElement) => core.scan_video_valid_size(v.videoWidth, v.videoHeight) !== 0;
 
   const video = document.createElement('video');
   const sample = document.createElement('canvas'), frame = document.createElement('canvas');
@@ -86,9 +87,12 @@ export async function extractScanVideo(file: File, options: VideoOptions): Promi
     const seek = (seconds: number) => waitFor<void>(video, signal, 'seeked', () => { video.currentTime = seconds; });
     // MediaRecorder WebM files may not publish a duration until a seek past EOF.
     if (!Number.isFinite(video.duration)) await seek(1e7);
-    const duration = video.duration;
-    if (!Number.isFinite(duration) || duration <= 0) return { images, warning: unsupported };
-    if (duration > MAX_SECONDS) return { images, warning: bi('Chọn video tối đa 10 phút.', 'Choose a recording up to 10 minutes.') };
+    const scheduleStatus = core.scan_video_plan_schedule(video.duration);
+    if (scheduleStatus === 1) return { images, warning: unsupported };
+    if (scheduleStatus === 2) return { images, warning: bi('Chọn video tối đa 10 phút.', 'Choose a recording up to 10 minutes.') };
+    const intervals = wasmI32(core, core.reader_i32_output(), 1)[0];
+    const scheduleFloats = wasmF64(core, core.reader_f64_output(), 2);
+    const inset = scheduleFloats[0], end = scheduleFloats[1];
 
     sample.width = SCAN_W; sample.height = SCAN_H;
     const small = sample.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -113,11 +117,11 @@ export async function extractScanVideo(file: File, options: VideoOptions): Promi
       // straight from the video, not from a re-decoded JPEG or the thumbnail.
       if (detected) {
         image.comic = { region: detected };
-        if (!region && cached < Math.min(remaining, cacheLimit)) {
+        if (core.scan_video_can_cache_preview(region ? 1 : 0, cached, remaining, cacheLimit)) {
           try {
             const box = scanBounds(frame, detected);
             const page = await waitFor<Blob>(video, signal, null, (done, fail) => encodeRegion(frame, box, hd).then(done, fail));
-            if (cached + page.size <= Math.min(remaining, cacheLimit)) {
+            if (core.scan_video_should_keep_preview(cached, page.size, remaining, cacheLimit)) {
               image.comic.blob = page;
               cached += page.size;
             }
@@ -125,11 +129,17 @@ export async function extractScanVideo(file: File, options: VideoOptions): Promi
           if (signal.aborted) throw cancelled();
         }
       }
-      for (let j = images.length - 1; cached > remaining && j >= 0; j--) {
-        const old = images[j].comic;
-        if (!old?.blob) continue;
-        cached -= old.blob.size;
-        delete old.blob;
+      if (images.length) {
+        const sizes = wasmF64(core, core.reader_f64_input(images.length), images.length);
+        for (let j = 0; j < images.length; j++) {
+          sizes[j] = images[j].comic?.blob ? images[j].comic!.blob!.size : -1;
+        }
+        const evictedCount = core.scan_video_evict_preview_cache(cached, remaining, images.length);
+        cached = wasmF64(core, core.reader_f64_output(), 1)[0];
+        if (evictedCount) {
+          const evicted = wasmI32(core, core.reader_i32_output(), evictedCount);
+          for (let k = 0; k < evictedCount; k++) delete images[evicted[k]].comic!.blob;
+        }
       }
       images.push(image);
       previous = pending.grid;
@@ -139,16 +149,17 @@ export async function extractScanVideo(file: File, options: VideoOptions): Promi
 
     // Stability means two matching video samples, not elapsed decoder time.
     // Keep only the sharpest full-size candidate until the next change.
-    const intervals = Math.min(MAX_SAMPLES - 1, Math.ceil(duration * 5));
-    const inset = Math.min(.001, duration / 4);
-    const end = duration - inset;
     for (let i = 0; i <= intervals; i++) {
       if (signal.aborted) throw cancelled();
-      const percent = Math.floor(100 * i / intervals);
+      if (core.scan_video_sample_step(i, intervals, inset, end, video.readyState, video.currentTime) < 0) {
+        throw new Error('Invalid video sample schedule');
+      }
+      const stepInts = wasmI32(core, core.reader_i32_output(), 2);
+      const percent = stepInts[0], shouldSeek = stepInts[1] !== 0;
+      const seekAt = wasmF64(core, core.reader_f64_output(), 1)[0];
       progress(bi(`Đang tách ảnh ${percent}% · ${images.length} ảnh`, `Extracting frames ${percent}% · ${images.length} images`));
       // On iOS a zero-to-zero seek before the first decoded frame may never fire seeked.
-      if (!i && video.readyState < 2) await seek(inset);
-      else if (i || video.currentTime) await seek(end * i / intervals);
+      if (shouldSeek) await seek(seekAt);
       if (signal.aborted) throw cancelled();
       if (video.readyState < 2) return { images, warning: unsupported };
       if (!validSize(video)) return { images, warning: size };
@@ -156,40 +167,48 @@ export async function extractScanVideo(file: File, options: VideoOptions): Promi
       const box = scanBounds({ width, height }, region);
       small.drawImage(video, box.x, box.y, box.width, box.height, 0, 0, SCAN_W, SCAN_H);
       const grid = luma();
-      if (isEmptyScan(grid)) continue;
-      const repeat: boolean = !!pending && sameScan(pending.grid, grid);
-      if (pending && !repeat) {
-        // Keep the start of a continuous scroll and then approximately half-
-        // screen steps. Smaller movements are superseded unless they end the clip.
-        const next = mode === 'page' ? 0 : scanOverlap(pending.grid, grid);
-        // Save an earlier checkpoint too if the next jump would leave too
-        // little shared content for a reliable seam with the previous image.
-        const keep = pending.overlap > 0
-          ? pending.overlap <= SCAN_H * .58 || pending.overlap + next < SCAN_H * 1.2
-          : pending.stable || next > 0;
-        if (keep) {
-          if (!await save()) return { images, warning: limit, suggestedCrop: crop.result() };
-        } else {
-          if (!pending.overlap && mode !== 'scroll') fast = true;
-          pending = undefined;
-        }
+      wasmU8(core, core.reader_u8_input(grid.length), grid.length).set(grid);
+      if (pending) wasmU8(core, core.reader_u8_input_b(pending.grid.length), pending.grid.length).set(pending.grid);
+      const transition = core.scan_video_frame_transition(
+        pending ? 1 : 0, pending?.stable ? 1 : 0, pending?.overlap ?? 0, modeCode,
+      );
+      if (transition < 0) throw new Error(`Invalid scan mode: ${String(mode)}`);
+      if (transition === 0) continue;
+      const repeat = transition === 2;
+      if (transition === 3) {
+        if (!await save()) return { images, warning: limit, suggestedCrop: crop.result() };
+      } else if (transition === 4 || transition === 5) {
+        if (transition === 5) fast = true;
+        pending = undefined;
       }
-      if (previous && sameScan(previous, grid)) continue;
-      const overlap: number = pending?.overlap ?? (previous && mode !== 'page' ? scanOverlap(previous, grid) : 0);
-      let sharpness = scanSharpness(grid);
+      wasmU8(core, core.reader_u8_input(grid.length), grid.length).set(grid);
+      if (previous) wasmU8(core, core.reader_u8_input_b(previous.length), previous.length).set(previous);
+      const candidate = core.scan_video_frame_candidate(
+        previous ? 1 : 0, pending ? 1 : 0, pending?.overlap ?? 0, modeCode,
+      );
+      if (candidate < 0) throw new Error(`Invalid scan mode: ${String(mode)}`);
+      if (!candidate) continue;
+      const overlap = wasmI32(core, core.reader_i32_output(), 1)[0];
+      const baseSharpness = wasmF64(core, core.reader_f64_output(), 1)[0];
+      let hasPatches = 0;
       // Native-resolution ink can sharpen while the tiny matching grid stays identical.
-      if (box.width >= SCAN_W && box.height >= SCAN_H) {
+      if (core.scan_patch_origins(box.x, box.y, box.width, box.height, SCAN_H)) {
+        const origins = wasmF64(core, core.reader_f64_output(), 8).slice();
         const h = SCAN_H / 4;
         for (let j = 0; j < 4; j++) {
-          const x = box.x + Math.round((box.width - SCAN_W) * (j % 2 ? .63 : .37));
-          const y = box.y + Math.round((box.height - h) * (j < 2 ? .35 : .65));
-          small.drawImage(video, x, y, SCAN_W, h, 0, j * h, SCAN_W, h);
+          small.drawImage(video, origins[j * 2], origins[j * 2 + 1], SCAN_W, h, 0, j * h, SCAN_W, h);
         }
-        sharpness += 10 * scanSharpness(luma());
+        const patches = luma();
+        wasmU8(core, core.reader_u8_input(patches.length), patches.length).set(patches);
+        hasPatches = 1;
       }
+      const replace = core.scan_video_frame_accept(
+        baseSharpness, hasPatches, pending ? 1 : 0, pending?.sharpness ?? 0,
+      ) !== 0;
+      const sharpness = wasmF64(core, core.reader_f64_output(), 1)[0];
       if (pending) {
         pending.stable = true;
-        if (sharpness <= pending.sharpness * 1.03) continue;
+        if (!replace) continue;
       }
       if (frame.width !== width) frame.width = width;
       if (frame.height !== height) frame.height = height;
