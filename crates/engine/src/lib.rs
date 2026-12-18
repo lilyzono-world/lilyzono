@@ -156,6 +156,14 @@ fn param<'q>(query: &'q str, key: &str) -> Option<&'q str> {
         .map(|(_, v)| v)
 }
 
+/// ONNX Runtime's default uses every core. On an i7-13650HX (6 P-cores,
+/// 8 E-cores, 20 threads) 8 threads ran LaMa in 2.3 s against 4.9 s and
+/// HighRes in 29.5 s against 34.5 s; the slow E-cores hold back each step.
+fn cpu_threads() -> usize {
+    let logical = thread::available_parallelism().map_or(4, |n| n.get());
+    (logical / 2).clamp(1, 8)
+}
+
 fn size(query: &str, key: &str) -> Option<usize> {
     param(query, key).and_then(|v| v.parse().ok())
 }
@@ -352,6 +360,8 @@ impl Engine {
             // HighRes on all CPU cores still beats the browser's WASM path.
         }
         let session = base()?
+            .with_intra_threads(cpu_threads())
+            .map_err(|e| e.to_string())?
             .commit_from_memory(&bytes)
             .map_err(|e| e.to_string())?;
         Model::new(session, "cpu")
