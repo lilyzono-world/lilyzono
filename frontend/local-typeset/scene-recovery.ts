@@ -3,6 +3,7 @@ import { readCleanupRegion } from '../translation/manga-ocr.js';
 import { readSceneText } from '../translation/scene-ocr.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import {
+  asPixelBox,
   type CleanupRegionInput,
   type DialogueKind,
   type DrawMask,
@@ -20,14 +21,13 @@ import { pixelBox, relativeBox } from './geometry.js';
 import { isNonTextLineRegion } from './line-filter.js';
 import {
   detectSceneRegions,
-  sceneCoverage,
-  sceneOverlap,
   type SceneRegionMask,
   sceneRegionMask,
   zoomSceneEffect,
 } from './scene-regions.js';
 import { completeVerifiedEffect, completeWhiteEffectTail } from './scene-strokes.js';
-import { editorCore } from './wasm.js';
+import { editorCore, requireEditorCore } from './wasm.js';
+import { type EditorCoreExports, wasmF64, wasmU8 } from '../types/wasm.js';
 import { whiteInkView } from './white-ink.js';
 
 export interface ExistingSceneEntry {
@@ -54,46 +54,65 @@ export interface RecoveredSceneRegion {
   index?: number;
 }
 
+// The rules for which scene boxes to read are in lilyzono_pipeline::scene;
+// this file runs OCR and draws masks.
+
+const edges = ({ left, top, right, bottom }: PixelBox): number[] => [left, top, right, bottom];
+
+const boxOut = (core: EditorCoreExports): PixelBox => {
+  const [left, top, right, bottom] = wasmF64(core, core.scene_output(), 4);
+  return asPixelBox({ left, top, right, bottom });
+};
+
+function useEntries(
+  core: EditorCoreExports,
+  existing: ReadonlyArray<ExistingSceneEntry>,
+  rejected: ReadonlySet<number>,
+): void {
+  const values = existing.flatMap(region => [
+    ...edges(region.source),
+    region.index,
+    region.kind === 'free_text' ? 1 : 0,
+    region.manual ? 1 : 0,
+    region.preserveCaption ? 1 : 0,
+    rejected.has(region.index) ? 1 : 0,
+  ]);
+  wasmF64(core, core.prepare_scene_input(values.length), values.length).set(values);
+}
+
+/** Whether an existing entry already covers `source`. */
 export function overlapsExistingText(
   source: PixelBox,
   existing: ReadonlyArray<ExistingSceneEntry>,
   rejected: Set<number>,
 ): boolean {
-  return existing.some(region => {
-    const covered = sceneCoverage(source, region.source);
-    const containsEffect =
-      region.kind === 'free_text' && covered >= 0.23 && sceneCoverage(region.source, source) >= 0.67;
-    // A loose crop can read an existing effect while its mask includes a
-    // second object. Let the tight crop handle that effect on its own.
-    if (containsEffect && sceneOverlap(region.source, source) < 0.42) return true;
-    return !rejected.has(region.index) && (covered >= 0.88 || containsEffect);
-  });
+  const core = requireEditorCore();
+  useEntries(core, existing, rejected);
+  return Boolean(core.scene_covered_by_existing(source.left, source.top, source.right, source.bottom));
 }
 
-// Do not punch holes in an unverified caption/sign by cleaning a couple of
-// recognizable words inside it. SFX have their own independently verified masks.
+/** Whether `candidate` is only a few words of a rejected caption. */
 export function fragmentOfUnverifiedCaption(
   candidate: { source: PixelBox; sfx?: boolean },
   existing: ReadonlyArray<ExistingSceneEntry>,
   rejected: Set<number>,
 ): boolean {
-  return existing.some(
-    region =>
-      (!candidate.sfx || region.preserveCaption) &&
-      rejected.has(region.index) &&
-      region.kind === 'free_text' &&
-      sceneCoverage(candidate.source, region.source) >= 0.95 &&
-      sceneCoverage(region.source, candidate.source) < 0.60,
-  );
+  const { left, top, right, bottom } = candidate.source;
+  const core = requireEditorCore();
+  useEntries(core, existing, rejected);
+  return Boolean(core.scene_fragment_of_rejected(left, top, right, bottom, Boolean(candidate.sfx)));
 }
 
+/** The entry a recovered box stands for, when it covers nearly all of it. */
 export function recoveredEntryIndex(
   source: PixelBox,
   nearest?: ExistingSceneEntry,
 ): number | undefined {
-  // Recognizing a fragment does not resolve the rest of a longer caption.
-  // Keep the original entry eligible for independent OCR and mask review.
-  return nearest && sceneCoverage(nearest.source, source) >= 0.95 ? nearest.index : undefined;
+  if (!nearest) return undefined;
+  const core = requireEditorCore();
+  useEntries(core, [nearest], new Set());
+  const index = core.scene_recovered_entry(source.left, source.top, source.right, source.bottom, 0);
+  return index < 0 ? undefined : index;
 }
 
 function agreesWithGlyphs(
@@ -125,14 +144,11 @@ function agreesWithGlyphs(
     size,
   );
   const second = mask.getImageData(0, 0, size, size).data;
-  let own = 0, other = 0, shared = 0;
-  for (let i = 3; i < first.length; i += 4) {
-    const a = first[i] >= 128, b = second[i] >= 128;
-    if (a) own++;
-    if (b) other++;
-    if (a && b) shared++;
-  }
-  return shared >= 22 && shared >= 0.27 * Math.max(own, other);
+  const core = requireEditorCore();
+  const both = wasmU8(core, core.prepare_scene_masks(first.length), first.length * 2);
+  both.set(first);
+  both.set(second, first.length);
+  return Boolean(core.scene_masks_agree(first.length));
 }
 
 export function sceneVerifier(
@@ -182,13 +198,9 @@ export function sceneVerifier(
       ) {
         return false;
       }
-      const padding = Math.max(3, Math.round(shortSide * 0.06));
-      const wider = {
-        left: Math.max(0, source.left - padding),
-        top: Math.max(0, source.top - padding),
-        right: Math.min(image.width, source.right + padding),
-        bottom: Math.min(image.height, source.bottom + padding),
-      };
+      const core = requireEditorCore();
+      core.scene_widened(source.left, source.top, source.right, source.bottom, image.width, image.height);
+      const wider = boxOut(core);
       reads.push(await readSceneText(image, wider, progress));
       if (confirmedSceneJapanese(reads, options)) return true;
       if (!region || !(matched || support >= 0.5)) return false;
@@ -222,16 +234,12 @@ export async function captionInk<T extends { source: PixelBox; box: PixelBox; dr
   if (!glyphs) return region;
   await editorCore();
   let precise: { drawMask: DrawMask } | GlyphMaskRegion | null = glyphMaskRegion(glyphs, region.source, width, height, 4);
-  const crop = {
-    left: Math.max(0, region.box.left - 16),
-    top: Math.max(0, region.box.top - 16),
-    right: Math.min(width, region.box.right + 16),
-    bottom: Math.min(height, region.box.bottom + 16),
-  };
-  if (Math.max(width, height) > 1024 && crop.right - crop.left <= 512 && crop.bottom - crop.top <= 512) {
+  const core = requireEditorCore();
+  if (core.scene_caption_crop(region.box.left, region.box.top, region.box.right, region.box.bottom, width, height)) {
+    const crop = boxOut(core);
     try {
       progress('Đang tách nét chữ cảnh ở độ phân giải gốc…');
-      const [make] = await segmentGlyphCrops(image, [crop as PixelBox], progress);
+      const [make] = await segmentGlyphCrops(image, [crop], progress);
       const drawMask = make('free_text');
       if (drawMask) precise = { drawMask };
     } catch (error) {
@@ -257,12 +265,9 @@ export async function captionInk<T extends { source: PixelBox; box: PixelBox; dr
     widthInPixels,
     heightInPixels,
   ).data;
-  includeCaptionEllipses(selected, pixels, widthInPixels, heightInPixels, {
-    left: Math.max(0, region.source.left - left),
-    top: Math.max(0, region.source.top - top),
-    right: Math.min(widthInPixels, region.source.right - left),
-    bottom: Math.min(heightInPixels, region.source.bottom - top),
-  });
+  const { source } = region;
+  core.scene_within(source.left, source.top, source.right, source.bottom, left, top, right, bottom);
+  includeCaptionEllipses(selected, pixels, widthInPixels, heightInPixels, boxOut(core));
   context.putImageData(new ImageData(selected, widthInPixels, heightInPixels), 0, 0);
   const drawMask: DrawMask = target => target.drawImage(canvas, left, top);
   return { ...region, drawMask, readMask: drawMask };
@@ -305,25 +310,25 @@ export async function recoverSceneRegions(
       : await captionInk(image, region, glyphs, progress);
     recovered.push({ ...finalized, index });
   };
+  const core = requireEditorCore();
   for (const [i, candidate] of candidates.entries()) {
     const { source, score, corroborated, sfx, inverse } = candidate;
-    if (inverse && score < 0.40) continue;
+    if (!core.scene_worth_reading(score, Boolean(inverse))) continue;
     if (overlapsExistingText(source, existing, rejected) || fragmentOfUnverifiedCaption(candidate, existing, rejected)) {
       continue;
     }
-    const nearest = existing
-      .map(region => ({ ...region, overlap: sceneOverlap(region.source, source) }))
-      .filter(region => region.overlap >= 0.42)
-      .sort((a, b) => b.overlap - a.overlap)[0];
+    useEntries(core, existing, rejected);
+    const nearest = existing[core.scene_nearest_existing(source.left, source.top, source.right, source.bottom)];
     if (nearest?.manual || (nearest && !rejected.has(nearest.index))) continue;
-    if (recovered.some(region => sceneOverlap(region.source, source) >= 0.30)) continue;
+    const kept = recovered.flatMap(region => edges(region.source));
+    wasmF64(core, core.prepare_scene_input(kept.length), kept.length).set(kept);
+    if (core.scene_any_overlap(source.left, source.top, source.right, source.bottom, 0.30)) continue;
     if (await isNonTextLineRegion(image, source)) continue;
     progress(`Đang đọc lại chữ cảnh và SFX ${i + 1}/${candidates.length}…`);
     const region = sceneRegionMask(candidate, image.width, image.height);
     if (!region) continue;
     const matched = Boolean(nearest || (!inverse && corroborated) || agreesWithGlyphs(region, glyphs));
-    const w = source.right - source.left, h = source.bottom - source.top;
-    if (!inverse && sfx && score < 0.55 && Math.min(w, h) >= 65 && Math.max(w / image.width, h / image.height) >= 0.15) {
+    if (core.scene_wants_closer_look(source.left, source.top, source.right, source.bottom, score, sfx, Boolean(inverse), image.width, image.height)) {
       try {
         const zoom = await zoomSceneEffect(image, source);
         const closer = zoom && sceneRegionMask(zoom, image.width, image.height);

@@ -1,8 +1,13 @@
 import { requireOffscreen2d } from '../types/dom.js';
 import { asPixelBox, type DrawMask, type PixelBox } from '../types/domain.js';
-import { wasmU8 } from '../types/wasm.js';
+import { type EditorCoreExports, wasmF64, wasmU8 } from '../types/wasm.js';
 import { includeIsolatedTextMarks } from './caption-mask.js';
 import { requireEditorCore } from './wasm.js';
+
+const boxOut = (core: EditorCoreExports): PixelBox => {
+  const [left, top, right, bottom] = wasmF64(core, core.scene_output(), 4);
+  return asPixelBox({ left, top, right, bottom });
+};
 
 // Continue ink already selected inside a detected text box. The component
 // must be separated from the surrounding drawing by a lighter keyline.
@@ -50,24 +55,9 @@ export function completeVerifiedEffect<
   T extends { source: PixelBox; box: PixelBox; readMask: DrawMask; drawMask: DrawMask },
 >(context: OffscreenCanvasRenderingContext2D, region: T): T {
   const { source, box, readMask, drawMask } = region;
-  const sw = source.right - source.left, sh = source.bottom - source.top;
-  let padX: number;
-  let padY: number;
-  if (sh > sw * 1.25) {
-    padX = Math.min(6, Math.max(2, Math.ceil(sw * 0.12)));
-    padY = Math.min(128, Math.max(16, Math.ceil(sh * 0.12)));
-  } else if (sw > sh * 1.25) {
-    padX = Math.min(128, Math.max(16, Math.ceil(sw * 0.12)));
-    padY = Math.min(6, Math.max(2, Math.ceil(sh * 0.12)));
-  } else {
-    padX = padY = Math.min(48, Math.max(12, Math.ceil(Math.max(sw, sh) * 0.12)));
-  }
-  const expanded = asPixelBox({
-    left: Math.max(0, box.left - padX),
-    top: Math.max(0, box.top - padY),
-    right: Math.min(context.canvas.width, box.right + padX),
-    bottom: Math.min(context.canvas.height, box.bottom + padY),
-  });
+  const core = requireEditorCore();
+  core.scene_effect_probe(source.left, source.top, source.right, source.bottom, box.left, box.top, box.right, box.bottom, context.canvas.width, context.canvas.height);
+  const expanded = boxOut(core);
   const completed = completeSceneStrokes(context, source, expanded, readMask, 0.20);
   const connected: T = completed === readMask
     ? region
@@ -89,22 +79,15 @@ export function completeWhiteEffectTail<
   T extends { source: PixelBox; box: PixelBox; readMask: DrawMask; drawMask: DrawMask },
 >(context: OffscreenCanvasRenderingContext2D, connected: T): T {
   const { source } = connected;
-  const sw = source.right - source.left, sh = source.bottom - source.top;
   // Small white kana/dakuten can fall just beyond the last selected stroke.
   // Probe only the trailing band of an elongated, independently verified SFX.
   // The existing punctuation guard requires isolated ink on a flat surround,
   // close to the original mask; it cannot chain into distant marks or lines.
-  const vertical = sh > sw * 1.25;
-  if (!vertical && sw <= sh * 1.25) return connected;
-  const tail = asPixelBox(vertical ? {
-    left: source.left, right: source.right,
-    top: Math.max(source.top, source.bottom - 48),
-    bottom: Math.min(context.canvas.height, source.bottom + 16),
-  } : {
-    left: Math.max(source.left, source.right - 48),
-    right: Math.min(context.canvas.width, source.right + 16),
-    top: source.top, bottom: source.bottom,
-  });
+  const core = requireEditorCore();
+  if (!core.scene_effect_tail(source.left, source.top, source.right, source.bottom, context.canvas.width, context.canvas.height)) {
+    return connected;
+  }
+  const tail = boxOut(core);
   const marks = includeIsolatedTextMarks(context, tail, tail, connected.readMask, undefined, true);
   if (marks.drawMask === connected.readMask) return connected;
   const combined: DrawMask = target => {
@@ -113,12 +96,10 @@ export function completeWhiteEffectTail<
   };
   return {
     ...connected,
-    box: asPixelBox({
-      left: Math.min(connected.box.left, marks.box.left),
-      top: Math.min(connected.box.top, marks.box.top),
-      right: Math.max(connected.box.right, marks.box.right),
-      bottom: Math.max(connected.box.bottom, marks.box.bottom),
-    }),
+    box: (core.scene_union(
+      connected.box.left, connected.box.top, connected.box.right, connected.box.bottom,
+      marks.box.left, marks.box.top, marks.box.right, marks.box.bottom,
+    ), boxOut(core)),
     drawMask: combined,
     readMask: target => { connected.readMask(target); marks.drawMask(target); },
   };

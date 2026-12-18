@@ -426,6 +426,207 @@ pub fn seed_cells(rgba: &mut [u8], limit: Rect, seed: Rect) -> (Vec<u8>, usize) 
     (cells, count)
 }
 
+/// A text entry the page already has, as seen by scene recovery.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Existing {
+    pub index: usize,
+    pub source: Rect,
+    pub free_text: bool,
+    /// Drawn by hand (it has a polygon).
+    pub manual: bool,
+    pub preserve_caption: bool,
+    /// Its cleanup was rejected.
+    pub rejected: bool,
+}
+
+/// Whether an existing entry already covers `source`: 88 % of it, or an
+/// effect entry holding it. An effect entry that holds only part of a loose
+/// box blocks it even when rejected, so the tight box is read on its own.
+pub fn covered_by_existing(source: Rect, existing: &[Existing]) -> bool {
+    existing.iter().any(|region| {
+        let covered = coverage(source, region.source);
+        let holds_effect =
+            region.free_text && covered >= 0.23 && coverage(region.source, source) >= 0.67;
+        if holds_effect && overlap(region.source, source) < 0.42 {
+            return true;
+        }
+        !region.rejected && (covered >= 0.88 || holds_effect)
+    })
+}
+
+/// Whether `source` lies inside a rejected caption without being most of it.
+/// Cleaning a few readable words would punch holes in the caption; effects
+/// are exempt unless the caption is to be kept.
+pub fn fragment_of_rejected_caption(source: Rect, sfx: bool, existing: &[Existing]) -> bool {
+    existing.iter().any(|region| {
+        (!sfx || region.preserve_caption)
+            && region.rejected
+            && region.free_text
+            && coverage(source, region.source) >= 0.95
+            && coverage(region.source, source) < 0.60
+    })
+}
+
+/// The existing entry overlapping `source` most, by 42 % or more; the
+/// first on a tie. Returns its position in `existing`.
+pub fn nearest_existing(source: Rect, existing: &[Existing]) -> Option<usize> {
+    let mut best: Option<(usize, f64)> = None;
+    for (i, region) in existing.iter().enumerate() {
+        let o = overlap(region.source, source);
+        if o >= 0.42 && best.is_none_or(|(_, b)| o > b) {
+            best = Some((i, o));
+        }
+    }
+    best.map(|(i, _)| i)
+}
+
+/// The entry a recovered box stands for: the nearest one, when the box
+/// covers 95 % of it. A fragment leaves the rest of the entry to be read.
+pub fn recovered_entry(source: Rect, nearest: Option<&Existing>) -> Option<usize> {
+    nearest
+        .filter(|n| coverage(n.source, source) >= 0.95)
+        .map(|n| n.index)
+}
+
+/// Whether a box is worth reading at all: boxes found only on the
+/// white-ink view need a score of 0.40.
+pub fn worth_reading(score: f64, inverse: bool) -> bool {
+    !(inverse && score < 0.40)
+}
+
+/// Whether a weakly scored, large effect deserves a closer look: at least
+/// 65 px on its short side and 15 % of the page on its long one.
+pub fn wants_closer_look(
+    source: Rect,
+    score: f64,
+    sfx: bool,
+    inverse: bool,
+    page_width: f64,
+    page_height: f64,
+) -> bool {
+    let (w, h) = (source.right - source.left, source.bottom - source.top);
+    !inverse
+        && sfx
+        && score < 0.55
+        && w.min(h) >= 65.0
+        && (w / page_width).max(h / page_height) >= 0.15
+}
+
+/// Whether two masks drawn at the same size agree: at least 22 shared
+/// pixels (alpha 128 or more) and 27 % of the larger mask.
+pub fn masks_agree(first: &[u8], second: &[u8]) -> bool {
+    let (mut own, mut other, mut shared) = (0u32, 0u32, 0u32);
+    for (a, b) in first
+        .iter()
+        .skip(3)
+        .step_by(4)
+        .zip(second.iter().skip(3).step_by(4))
+    {
+        let (a, b) = (*a >= 128, *b >= 128);
+        own += u32::from(a);
+        other += u32::from(b);
+        shared += u32::from(a && b);
+    }
+    shared >= 22 && f64::from(shared) >= 0.27 * f64::from(own.max(other))
+}
+
+/// A box widened by 6 % of its short side (at least 3 px) for reading it
+/// again with a little margin.
+pub fn widened(source: Rect, page_width: f64, page_height: f64) -> Rect {
+    let short = (source.right - source.left).min(source.bottom - source.top);
+    let padding = js_round(short * 0.06).max(3.0);
+    Rect::new(
+        (source.left - padding).max(0.0),
+        (source.top - padding).max(0.0),
+        page_width.min(source.right + padding),
+        page_height.min(source.bottom + padding),
+    )
+}
+
+/// The crop for segmenting a caption's glyphs at the page's own scale:
+/// its box plus 16 px, when the page is larger than the model and the crop
+/// fits in 512 px.
+pub fn caption_crop(region_box: Rect, page_width: f64, page_height: f64) -> Option<Rect> {
+    let crop = Rect::new(
+        (region_box.left - 16.0).max(0.0),
+        (region_box.top - 16.0).max(0.0),
+        page_width.min(region_box.right + 16.0),
+        page_height.min(region_box.bottom + 16.0),
+    );
+    (page_width.max(page_height) > 1024.0
+        && crop.right - crop.left <= 512.0
+        && crop.bottom - crop.top <= 512.0)
+        .then_some(crop)
+}
+
+/// `inner` moved into `outer`'s pixels and kept inside it.
+pub fn within(inner: Rect, outer: Rect) -> Rect {
+    let (w, h) = (outer.right - outer.left, outer.bottom - outer.top);
+    Rect::new(
+        (inner.left - outer.left).max(0.0),
+        (inner.top - outer.top).max(0.0),
+        w.min(inner.right - outer.left),
+        h.min(inner.bottom - outer.top),
+    )
+}
+
+/// Where to look for the rest of a verified effect's strokes: past its
+/// ends along the text (12 % of its length, 16 to 128 px) and a little to
+/// the sides (2 to 6 px); squarish effects get 12 to 48 px all round.
+pub fn effect_probe(source: Rect, region_box: Rect, page_width: f64, page_height: f64) -> Rect {
+    let (sw, sh) = (source.right - source.left, source.bottom - source.top);
+    let along = |span: f64| (span * 0.12).ceil().clamp(16.0, 128.0);
+    let across = |span: f64| (span * 0.12).ceil().clamp(2.0, 6.0);
+    let (pad_x, pad_y) = if sh > sw * 1.25 {
+        (across(sw), along(sh))
+    } else if sw > sh * 1.25 {
+        (along(sw), across(sh))
+    } else {
+        let pad = (sw.max(sh) * 0.12).ceil().clamp(12.0, 48.0);
+        (pad, pad)
+    };
+    Rect::new(
+        (region_box.left - pad_x).max(0.0),
+        (region_box.top - pad_y).max(0.0),
+        page_width.min(region_box.right + pad_x),
+        page_height.min(region_box.bottom + pad_y),
+    )
+}
+
+/// The trailing band of an elongated effect, where small kana or dakuten
+/// can sit just past the last stroke: the last 48 px and 16 px beyond.
+/// None for squarish effects.
+pub fn effect_tail(source: Rect, page_width: f64, page_height: f64) -> Option<Rect> {
+    let (sw, sh) = (source.right - source.left, source.bottom - source.top);
+    if sh > sw * 1.25 {
+        Some(Rect::new(
+            source.left,
+            source.top.max(source.bottom - 48.0),
+            source.right,
+            page_height.min(source.bottom + 16.0),
+        ))
+    } else if sw > sh * 1.25 {
+        Some(Rect::new(
+            source.left.max(source.right - 48.0),
+            source.top,
+            page_width.min(source.right + 16.0),
+            source.bottom,
+        ))
+    } else {
+        None
+    }
+}
+
+/// The smallest box holding both.
+pub fn union(a: Rect, b: Rect) -> Rect {
+    Rect::new(
+        a.left.min(b.left),
+        a.top.min(b.top),
+        a.right.max(b.right),
+        a.bottom.max(b.bottom),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -489,6 +690,48 @@ mod tests {
                 corroborated: false
             }
         );
+    }
+
+    fn entry(index: usize, source: Rect, rejected: bool) -> Existing {
+        Existing {
+            index,
+            source,
+            free_text: true,
+            manual: false,
+            preserve_caption: false,
+            rejected,
+        }
+    }
+
+    #[test]
+    fn existing_entries_block_loose_and_covered_boxes() {
+        let verified = [entry(0, Rect::new(30.0, 15.0, 85.0, 84.0), false)];
+        let loose = Rect::new(33.0, 20.0, 142.0, 109.0);
+        assert!(covered_by_existing(loose, &verified));
+        let rejected = [entry(0, verified[0].source, true)];
+        assert!(covered_by_existing(loose, &rejected));
+        assert!(!covered_by_existing(verified[0].source, &rejected));
+        assert!(!covered_by_existing(
+            Rect::new(101.0, 20.0, 142.0, 109.0),
+            &verified
+        ));
+    }
+
+    #[test]
+    fn fragments_leave_the_caption_open() {
+        let original = entry(4, Rect::new(40.0, 60.0, 340.0, 180.0), false);
+        let fragment = Rect::new(40.0, 60.0, 220.0, 180.0);
+        assert_eq!(recovered_entry(fragment, Some(&original)), None);
+        assert_eq!(
+            recovered_entry(Rect::new(40.0, 60.0, 320.0, 180.0), Some(&original)),
+            None
+        );
+        assert_eq!(recovered_entry(original.source, Some(&original)), Some(4));
+        assert_eq!(
+            recovered_entry(Rect::new(38.0, 59.0, 345.0, 185.0), Some(&original)),
+            Some(4)
+        );
+        assert_eq!(recovered_entry(fragment, None), None);
     }
 
     #[test]

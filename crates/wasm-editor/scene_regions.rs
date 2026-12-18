@@ -394,3 +394,238 @@ pub extern "C" fn scene_seed(grow: usize) -> *const u8 {
 pub extern "C" fn scene_expanded() -> *const u8 {
     STATE.with_borrow(|s| s.expanded.as_ptr())
 }
+
+/// The prepared entries, nine numbers each: box, index, free text, manual,
+/// keep caption, rejected.
+fn existing(s: &State) -> Vec<scene::Existing> {
+    s.input
+        .chunks_exact(9)
+        .map(|v| scene::Existing {
+            source: rect(v),
+            index: v[4] as usize,
+            free_text: v[5] != 0.0,
+            manual: v[6] != 0.0,
+            preserve_caption: v[7] != 0.0,
+            rejected: v[8] != 0.0,
+        })
+        .collect()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_covered_by_existing(left: f64, top: f64, right: f64, bottom: f64) -> bool {
+    STATE.with_borrow(|s| {
+        scene::covered_by_existing(Rect::new(left, top, right, bottom), &existing(s))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_fragment_of_rejected(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    sfx: bool,
+) -> bool {
+    STATE.with_borrow(|s| {
+        scene::fragment_of_rejected_caption(Rect::new(left, top, right, bottom), sfx, &existing(s))
+    })
+}
+
+/// Position of the nearest prepared entry, or -1.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_nearest_existing(left: f64, top: f64, right: f64, bottom: f64) -> i32 {
+    STATE.with_borrow(|s| {
+        scene::nearest_existing(Rect::new(left, top, right, bottom), &existing(s))
+            .map_or(-1, |i| i as i32)
+    })
+}
+
+/// Index of the entry a recovered box stands for, given the position of the
+/// nearest prepared entry (-1 for none); -1 when it stands for none.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_recovered_entry(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    nearest: i32,
+) -> i32 {
+    STATE.with_borrow(|s| {
+        let entries = existing(s);
+        let nearest = usize::try_from(nearest).ok().and_then(|i| entries.get(i));
+        scene::recovered_entry(Rect::new(left, top, right, bottom), nearest)
+            .map_or(-1, |i| i as i32)
+    })
+}
+
+/// Whether any prepared box (four numbers each) overlaps the given box by
+/// `threshold` or more.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_any_overlap(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    threshold: f64,
+) -> bool {
+    STATE.with_borrow(|s| {
+        let source = Rect::new(left, top, right, bottom);
+        s.input
+            .chunks_exact(4)
+            .any(|b| scene::overlap(rect(b), source) >= threshold)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_worth_reading(score: f64, inverse: bool) -> bool {
+    scene::worth_reading(score, inverse)
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn scene_wants_closer_look(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    score: f64,
+    sfx: bool,
+    inverse: bool,
+    page_width: f64,
+    page_height: f64,
+) -> bool {
+    scene::wants_closer_look(
+        Rect::new(left, top, right, bottom),
+        score,
+        sfx,
+        inverse,
+        page_width,
+        page_height,
+    )
+}
+
+/// Room for two masks of `len` bytes each, one after the other.
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_scene_masks(len: usize) -> *mut u8 {
+    STATE.with_borrow_mut(|s| {
+        s.mask.clear();
+        s.mask.resize(len.saturating_mul(2), 0);
+        s.mask.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_masks_agree(len: usize) -> bool {
+    STATE.with_borrow(|s| {
+        s.mask.len() == len * 2 && scene::masks_agree(&s.mask[..len], &s.mask[len..])
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_widened(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    page_width: f64,
+    page_height: f64,
+) {
+    let wider = scene::widened(Rect::new(left, top, right, bottom), page_width, page_height);
+    STATE.with_borrow_mut(|s| put(s, edges(wider)));
+}
+
+/// Whether a caption is segmented again at page scale; writes the crop.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_caption_crop(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    page_width: f64,
+    page_height: f64,
+) -> bool {
+    let crop = scene::caption_crop(Rect::new(left, top, right, bottom), page_width, page_height);
+    STATE.with_borrow_mut(|s| {
+        crop.is_some_and(|c| {
+            put(s, edges(c));
+            true
+        })
+    })
+}
+
+/// Writes the first box moved into the second's pixels and kept inside it.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn scene_within(
+    il: f64,
+    it: f64,
+    ir: f64,
+    ib: f64,
+    ol: f64,
+    ot: f64,
+    or: f64,
+    ob: f64,
+) {
+    let inner = scene::within(Rect::new(il, it, ir, ib), Rect::new(ol, ot, or, ob));
+    STATE.with_borrow_mut(|s| put(s, edges(inner)));
+}
+
+/// Writes where to look for the rest of a verified effect's strokes.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn scene_effect_probe(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    box_left: f64,
+    box_top: f64,
+    box_right: f64,
+    box_bottom: f64,
+    page_width: f64,
+    page_height: f64,
+) {
+    let probe = scene::effect_probe(
+        Rect::new(left, top, right, bottom),
+        Rect::new(box_left, box_top, box_right, box_bottom),
+        page_width,
+        page_height,
+    );
+    STATE.with_borrow_mut(|s| put(s, edges(probe)));
+}
+
+/// Whether an effect has a trailing band to check; writes it.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_effect_tail(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    page_width: f64,
+    page_height: f64,
+) -> bool {
+    let tail = scene::effect_tail(Rect::new(left, top, right, bottom), page_width, page_height);
+    STATE.with_borrow_mut(|s| {
+        tail.is_some_and(|t| {
+            put(s, edges(t));
+            true
+        })
+    })
+}
+
+/// Writes the smallest box holding both.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn scene_union(
+    al: f64,
+    at: f64,
+    ar: f64,
+    ab: f64,
+    bl: f64,
+    bt: f64,
+    br: f64,
+    bb: f64,
+) {
+    let both = scene::union(Rect::new(al, at, ar, ab), Rect::new(bl, bt, br, bb));
+    STATE.with_borrow_mut(|s| put(s, edges(both)));
+}
