@@ -231,7 +231,7 @@ async function recognizeLayout(
   if (!detected?.length) return fallback();
   const { native } =
     sourceLang !== 'ja'
-      ? assignMultilangNativeText(detected, [], rtl, sourceLang)
+      ? await assignMultilangNativeText(detected, [], rtl, sourceLang)
       : await assignNativeText(detected, [], rtl);
   signal?.throwIfAborted();
   if (!native?.length) return fallback();
@@ -250,7 +250,7 @@ async function recognizeLayout(
   if (!regions.length) return [];
   const { texts = [] } =
     sourceLang !== 'ja'
-      ? assignMultilangNativeText(detected, regions, rtl, sourceLang)
+      ? await assignMultilangNativeText(detected, regions, rtl, sourceLang)
       : await assignNativeText(detected, regions, rtl);
   const needsOCR = (region: DetectedLayoutEntry, index: number): boolean =>
     !texts[index] || region.kind === 'free_text';

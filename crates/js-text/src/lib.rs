@@ -3,6 +3,10 @@
 
 use std::borrow::Cow;
 
+pub mod array_sort;
+pub mod v8_unicode;
+pub mod wtf16;
+
 use serde::de::DeserializeOwned;
 
 /// ECMAScript white space, as in `\s` and `String.prototype.trim`. Unlike Rust's
@@ -66,6 +70,42 @@ pub fn js_round(value: f64) -> f64 {
         floor + 1.0
     } else {
         floor
+    }
+}
+
+/// `Math.min(a, b)`: propagates `NaN` and orders `-0.0` before `+0.0`.
+#[inline]
+pub fn js_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a == 0.0 && b == 0.0 {
+        if a.is_sign_negative() || b.is_sign_negative() {
+            -0.0
+        } else {
+            0.0
+        }
+    } else if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+/// `Math.max(a, b)`: propagates `NaN` and orders `+0.0` after `-0.0`.
+#[inline]
+pub fn js_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a == 0.0 && b == 0.0 {
+        if a.is_sign_positive() || b.is_sign_positive() {
+            0.0
+        } else {
+            -0.0
+        }
+    } else if a > b {
+        a
+    } else {
+        b
     }
 }
 

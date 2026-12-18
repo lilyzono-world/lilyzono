@@ -10,6 +10,7 @@
 //! [`lines`], and lettering on art with a third, see [`scene`].
 
 pub mod lines;
+pub mod native;
 pub mod scene;
 
 use crate::cleanup::js_round;

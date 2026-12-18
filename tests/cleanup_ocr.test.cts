@@ -825,7 +825,7 @@ test('lettering on art is read token by token, several texts at once', () => {
   assert.throws(() => app.nextToken(first, logits(4)), /không hợp lệ/);
 });
 
-test('Korean and Chinese lines cross the WASM boundary, and native OCR is assigned to regions', () => {
+test('Korean and Chinese lines cross the WASM boundary, and native OCR is assigned to regions', async () => {
   const { app } = loadFrontend();
   const dictionary = (text, lang) => app.loadLineDictionary(new TextEncoder().encode(text), lang);
   assert.equal(dictionary('안\n녕\n하\n세\n요\r\n니\r\n', 'ko'), 6);
@@ -867,8 +867,8 @@ test('Korean and Chinese lines cross the WASM boundary, and native OCR is assign
   assert.equal(columns.invert, false);
   assert.deepEqual(Array.from(columns.lines, line => [line.height, line.draws.length, line.draws[0][0]]), [[48, 2, 48], [48, 2, 12]]);
 
-  // Native TextDetector assignment preserves Korean Hangul & Chinese Hanzi
-  const assigned = app.assignMultilangNativeText(
+  // Native TextDetector assignment preserves Korean Hangul & Chinese Hanzi across the WASM boundary
+  const assigned = await app.assignMultilangNativeText(
     [
       { text: '안녕하세요!', bounds: { left: 0.12, top: 0.12, right: 0.35, bottom: 0.18 } },
       { text: '선배님!', bounds: { left: 0.14, top: 0.20, right: 0.33, bottom: 0.26 } },
@@ -877,7 +877,7 @@ test('Korean and Chinese lines cross the WASM boundary, and native OCR is assign
     false,
     'ko',
   );
-  assert.deepEqual(assigned.texts, ['안녕하세요! 선배님!']);
+  assert.deepEqual(Array.from(assigned.texts), ['안녕하세요! 선배님!']);
   assert.equal(app.hasSourceScript('你好', 'zh'), true);
   assert.equal(app.hasSourceScript('Hello', 'ko'), false);
 });

@@ -260,6 +260,7 @@ mod lettering_ops;
 mod lettering_style;
 mod line_ocr;
 mod mask;
+mod native_ocr;
 mod outlined;
 mod paper;
 mod pdf;

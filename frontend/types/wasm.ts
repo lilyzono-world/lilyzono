@@ -13,6 +13,7 @@ import type { MaskWasmExports } from './wasm-mask.js';
 import type { PdfWasmExports } from './wasm-pdf.js';
 import type { ProjectCoreExports, ProjectJsonContract, ProjectJsonOpCode } from './wasm-project.js';
 import type { QualityJsonContract, QualityJsonOpCode } from './wasm-quality.js';
+import type { EditorRulesExports } from './wasm-rules.js';
 import type { TranslationJsonContract, TranslationJsonOpCode } from './wasm-translation.js';
 
 export type WasmPtr = number;
@@ -22,7 +23,8 @@ export interface EditorCoreExports
   extends PdfWasmExports,
     MaskWasmExports,
     LetteringCoreExports,
-    ProjectCoreExports {
+    ProjectCoreExports,
+    EditorRulesExports {
   readonly memory: WebAssembly.Memory;
   highres_page_input(pixels: number): WasmPtr;
   highres_page_rgb(): WasmPtr;
