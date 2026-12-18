@@ -15,7 +15,6 @@ const koharuBundle = bundleFrontend(`
     restorePageMask,
     setupMaskEditor,
   } from './local-typeset/mask-editor.js';
-  export { extractMaskRegions, featherMaskAlpha, splitOversizedMaskBoxes } from './local-typeset/cleanup.js';
   export { readCleanupStrategyFromDom } from './editor/shared-settings.js';
   export {
     createDialogueInspector,
@@ -290,34 +289,6 @@ function createHarness({ userAgent = '', coarsePhoneViewport = false, gpu = '' }
   return { mod, nodes, storage, makeEl };
 }
 
-test('extractMaskRegions groups adjacent active mask cells into padded pixel boxes', () => {
-  const { mod } = createHarness();
-  const w = 80;
-  const h = 80;
-  const rgba = new Uint8ClampedArray(w * h * 4);
-  const paintDot = (x, y) => {
-    const i = (y * w + x) * 4;
-    rgba[i] = 255;
-    rgba[i + 3] = 255;
-  };
-  for (let y = 10; y <= 14; y++) {
-    for (let x = 10; x <= 14; x++) paintDot(x, y);
-  }
-  for (let y = 55; y <= 60; y++) {
-    for (let x = 55; x <= 62; x++) paintDot(x, y);
-  }
-  const boxes = mod.extractMaskRegions(rgba, w, h, 16);
-  assert.equal(boxes.length, 2);
-  assert.equal(boxes[0].left, 8);
-  assert.equal(boxes[0].top, 8);
-  assert.equal(boxes[0].right, 17);
-  assert.equal(boxes[0].bottom, 17);
-  assert.equal(boxes[1].left, 53);
-  assert.equal(boxes[1].top, 53);
-  assert.equal(boxes[1].right, 65);
-  assert.equal(boxes[1].bottom, 63);
-});
-
 test('saving during PNG encoding reads the latest mask and stale callbacks cannot overwrite or restore it', async () => {
   const { mod, makeEl } = createHarness();
   const image = Object.assign(makeEl('', 'img'), { naturalWidth: 64, naturalHeight: 64 });
@@ -490,35 +461,6 @@ test('createDialogueInspector applies Koharu 1-click presets, uppercase/letterSp
   assert.equal(inspector.entries[1].style.uppercase, true);
   assert.equal(inspector.entries[1].style.letterSpacing, 1.5);
   assert.ok(changes >= 3);
-});
-
-test('featherMaskAlpha preserves solid core and softens boundary pixels', () => {
-  const { mod } = createHarness();
-  const w = 9;
-  const h = 9;
-  const src = new Uint8ClampedArray(w * h * 4);
-  for (let y = 2; y <= 6; y++) {
-    for (let x = 2; x <= 6; x++) {
-      src[(y * w + x) * 4 + 3] = 255;
-    }
-  }
-  const feathered = mod.featherMaskAlpha(src, w, h, 1);
-  assert.equal(feathered[(4 * w + 4) * 4 + 3], 255);
-  assert.equal(feathered[3], 0);
-  const edgeAlpha = feathered[(2 * w + 4) * 4 + 3];
-  assert.ok(edgeAlpha > 0 && edgeAlpha < 255, `Expected intermediate edge alpha, got ${edgeAlpha}`);
-});
-
-test('splitOversizedMaskBoxes subdivides wide masks into overlapping tiles <= maxSpan', () => {
-  const { mod } = createHarness();
-  const boxes = mod.splitOversizedMaskBoxes([{ left: 0, top: 10, right: 900, bottom: 210 }], 420, 48);
-  assert.ok(boxes.length >= 3, `Expected >= 3 overlapping tiles, got ${boxes.length}`);
-  for (const box of boxes) {
-    assert.ok(box.right - box.left <= 420);
-    assert.ok(box.bottom - box.top <= 420);
-  }
-  assert.equal(boxes[0].left, 0);
-  assert.equal(boxes[boxes.length - 1].right, 900);
 });
 
 test('measureTextWithSpacing and layOutVerticalColumns compute consistent cross-browser spacing & vertical columns', () => {

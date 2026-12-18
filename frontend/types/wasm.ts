@@ -81,6 +81,11 @@ export interface EditorCoreExports {
   telea_fill(width: number, height: number, radius: number): WasmPtr;
   vertical_bands(width: number, height: number, maxSide: number): number;
   vertical_bands_ptr(): WasmPtr;
+  mask_regions(width: number, height: number, cellSize: number): number;
+  prepare_mask_boxes(count: number): WasmPtr;
+  split_mask_boxes(maxSpan: number, overlap: number): number;
+  mask_boxes_ptr(): WasmPtr;
+  mask_feather(width: number, height: number, radius: number): WasmPtr;
   prepare_redraw_regions(count: number): WasmPtr;
   redraw_output(): WasmPtr;
   redraw_windows(kind: number, width: number, height: number, option: number): number;

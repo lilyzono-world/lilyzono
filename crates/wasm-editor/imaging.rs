@@ -997,3 +997,70 @@ pub extern "C" fn vertical_bands(width: usize, height: usize, max_side: usize) -
 pub extern "C" fn vertical_bands_ptr() -> *const f64 {
     BANDS.with_borrow(|out| out.as_ptr())
 }
+
+thread_local! {
+    static MASK_BOXES: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+}
+
+fn put_boxes(rects: &[lilyzono_pipeline::cleanup::windows::Rect]) -> usize {
+    MASK_BOXES.with_borrow_mut(|out| {
+        out.clear();
+        out.extend(
+            rects
+                .iter()
+                .flat_map(|r| [r.left, r.top, r.right, r.bottom]),
+        );
+    });
+    rects.len()
+}
+
+/// Boxes around the masked parts of the `prepare_image_mask` buffer, as
+/// `[left, top, right, bottom]` from `mask_boxes_ptr`; returns the count.
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_regions(width: usize, height: usize, cell_size: f64) -> usize {
+    let rects = TILE.with_borrow(|tile| {
+        if tile_sized(tile, width, height, false) {
+            lilyzono_pipeline::cleanup::regions::mask_regions(&tile.mask, width, height, cell_size)
+        } else {
+            Vec::new()
+        }
+    });
+    put_boxes(&rects)
+}
+
+/// Room for `count` boxes of four numbers each, read by `split_mask_boxes`.
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare_mask_boxes(count: usize) -> *mut f64 {
+    MASK_BOXES.with_borrow_mut(|boxes| {
+        boxes.clear();
+        boxes.resize(count.saturating_mul(4), 0.0);
+        boxes.as_mut_ptr()
+    })
+}
+
+/// Splits the prepared boxes into tiles no larger than `max_span`; the
+/// tiles replace them in `mask_boxes_ptr`. Returns the tile count.
+#[unsafe(no_mangle)]
+pub extern "C" fn split_mask_boxes(max_span: f64, overlap: f64) -> usize {
+    let input: Vec<_> = MASK_BOXES.with_borrow(|boxes| {
+        boxes
+            .chunks_exact(4)
+            .map(|b| lilyzono_pipeline::cleanup::windows::Rect::new(b[0], b[1], b[2], b[3]))
+            .collect()
+    });
+    put_boxes(&lilyzono_pipeline::cleanup::regions::split_oversized(
+        &input, max_span, overlap,
+    ))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_boxes_ptr() -> *const f64 {
+    MASK_BOXES.with_borrow(|boxes| boxes.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_feather(width: usize, height: usize, radius: f64) -> *const u8 {
+    replace_mask(width, height, false, |t| {
+        lilyzono_pipeline::cleanup::regions::feather(&t.mask, width, height, radius)
+    })
+}

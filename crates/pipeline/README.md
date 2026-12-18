@@ -12,7 +12,7 @@ Both get the same results because they run the same code. Nothing here touches t
 - `highres::input`: the HighRes model's input tensor from an RGB page (letterbox, resize, ImageNet normalisation), in bands or whole.
 - `highres::layout`: everything after HighRes runs. It chooses detections from the class scores, recovers weak lettering another query agrees with, projects and fits each mask to the page's glyphs, merges effects, keeps panel and balloon lines out of the masks, and sorts the text in reading order. `Layout::encode` is the form that crosses to Studio.
 - `highres::fit` and `highres::morphology`: fitting a detection's mask to its glyphs, ported from Koharu's `measure.rs`.
-- `cleanup`: mask work around text removal. Growing and shrinking masks (`alpha`), keeping them off panel borders and growing them over glyph halos (`borders`), filling smooth backgrounds without a model (`telea`), splitting tall pages into bands for the glyph model (`tiles`), and planning the windows LaMa repaints (`windows`).
+- `cleanup`: mask work around text removal. Growing and shrinking masks (`alpha`), keeping them off panel borders and growing them over glyph halos (`borders`), filling smooth backgrounds without a model (`telea`), splitting tall pages into bands for the glyph model (`tiles`), turning a mask into the boxes LaMa redraws and feathering its edge (`regions`), and planning the windows LaMa repaints (`windows`).
 
 The rest of the processing still in TypeScript (`frontend/local-typeset`, `frontend/translation`) moves here next: the rest of cleanup, OCR decoding and lettering.
 

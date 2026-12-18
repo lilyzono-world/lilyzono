@@ -1,13 +1,15 @@
 //! Mask and pixel work around text removal: growing and shrinking masks,
 //! keeping masks off panel borders, catching glyph halos, filling smooth
-//! backgrounds without a model, and splitting tall pages for the glyph model.
+//! backgrounds without a model, splitting tall pages for the glyph model,
+//! and turning masks into the boxes and windows LaMa redraws.
 //!
-//! These were TypeScript (`cleanup-pro.ts` and the mask buffers in
-//! `mask-editor.ts`) and keep their f64 arithmetic and JavaScript rounding,
-//! so a page cleans up the same as before.
+//! These were TypeScript (`cleanup-pro.ts`, `cleanup.ts`, `redraw-windows.ts`
+//! and the mask buffers in `mask-editor.ts`) and keep their f64 arithmetic
+//! and JavaScript rounding, so a page cleans up the same as before.
 
 pub mod alpha;
 pub mod borders;
+pub mod regions;
 pub mod telea;
 pub mod tiles;
 pub mod windows;

@@ -6,8 +6,7 @@ const { join } = require('node:path');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const api = runInNewContext(bundleFrontend(`
-  export { extractMaskRegions, splitOversizedMaskBoxes } from './local-typeset/cleanup.js';
-  export { dilateAlphaBuffer, isSmoothBoundaryForTelea, teleaInpaintRegion } from './local-typeset/mask-ops.js';
+  export { dilateAlphaBuffer, extractMaskRegions, isSmoothBoundaryForTelea, splitOversizedMaskBoxes, teleaInpaintRegion } from './local-typeset/mask-ops.js';
   export { setEditorCore } from './local-typeset/wasm.js';
   export { wideContextRedrawWindows } from './local-typeset/redraw-windows.js';
   export { normalizeMaskAlpha } from './core/mask.js';

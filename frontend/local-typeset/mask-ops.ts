@@ -1,3 +1,4 @@
+import { asPixelBox, type PixelBox } from '../types/domain.js';
 import { type EditorCoreExports, wasmF64, wasmU8 } from '../types/wasm.js';
 import { requireEditorCore } from './wasm.js';
 
@@ -103,4 +104,50 @@ export function planVerticalUnetTiles(
   const count = core.vertical_bands(width, height, maxSide);
   const values = wasmF64(core, core.vertical_bands_ptr(), count * 2);
   return Array.from({ length: count }, (_, i) => ({ top: values[i * 2], height: values[i * 2 + 1] }));
+}
+
+function maskBoxes(core: EditorCoreExports, count: number): PixelBox[] {
+  const values = wasmF64(core, core.mask_boxes_ptr(), count * 4);
+  return Array.from({ length: count }, (_, i) =>
+    asPixelBox({ left: values[i * 4], top: values[i * 4 + 1], right: values[i * 4 + 2], bottom: values[i * 4 + 3] }));
+}
+
+/**
+ * Boxes around the masked parts of `mask` (any nonzero alpha), grouping touching
+ * `cellSize` px cells and padding each box by 2 px within the page.
+ */
+export function extractMaskRegions(
+  mask: Uint8ClampedArray,
+  width: number,
+  height: number,
+  cellSize = 16,
+): PixelBox[] {
+  if (mask.length !== width * height * 4) throw new Error('Kích thước ảnh và mask không khớp.');
+  const core = requireEditorCore();
+  load(core, null, mask);
+  return maskBoxes(core, core.mask_regions(width, height, cellSize));
+}
+
+/** Splits boxes larger than `maxSpan` px into overlapping tiles that LaMa redraws near full resolution. */
+export function splitOversizedMaskBoxes(
+  boxes: ReadonlyArray<PixelBox>,
+  maxSpan = 420,
+  overlap = 48,
+): PixelBox[] {
+  const core = requireEditorCore();
+  const input = wasmF64(core, core.prepare_mask_boxes(boxes.length), boxes.length * 4);
+  boxes.forEach((box, i) => input.set([box.left, box.top, box.right, box.bottom], i * 4));
+  return maskBoxes(core, core.split_mask_boxes(maxSpan, overlap));
+}
+
+/** Softens the mask's edge by averaging alpha over a `radius` px square, so redrawn patches blend into screentone. */
+export function featherMaskAlpha(
+  mask: Uint8ClampedArray,
+  width: number,
+  height: number,
+  radius = 1,
+): Uint8ClampedArray<ArrayBuffer> {
+  const core = requireEditorCore();
+  load(core, null, mask);
+  return result(core, core.mask_feather(width, height, radius), mask.length);
 }
