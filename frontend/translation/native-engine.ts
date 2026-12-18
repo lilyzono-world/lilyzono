@@ -1,0 +1,127 @@
+/**
+ * Client for the inference engine built into Lilyzono Desktop
+ * (desktop/src/engine.rs, crates/engine). The app serves it at
+ * ENGINE_ORIGIN to its own Studio window only; browsers never see it, and
+ * Studio does not try to reach it outside the app.
+ *
+ * Only tensors cross: Studio still prepares inputs and post-processes outputs,
+ * so a page cleaned by the engine matches one cleaned in the browser.
+ */
+export const ENGINE_ORIGIN = 'https://lilyzono-engine.localhost';
+
+const FLAG = /[?&]engine=1(?:&|$)/;
+
+export interface EngineStatus {
+  engine: string;
+  state: { phase: 'idle' | 'loading' | 'downloading' | 'ready' | 'failed'; error?: string; file?: string; received?: number; total?: number };
+  highres: string | null;
+  lama: string | null;
+}
+
+/** True in the app's Studio page, and in workers started from it with ?engine=1. */
+export function engineRequested(): boolean {
+  if (FLAG.test(globalThis.location?.search || '')) return true;
+  return typeof document !== 'undefined' && document.documentElement?.dataset?.shell === 'desktop';
+}
+
+/** Adds ?engine=1 to a worker URL when this context may use the engine. */
+export function withEngineFlag(url: string): string {
+  return engineRequested() ? `${url}${url.includes('?') ? '&' : '?'}engine=1` : url;
+}
+
+let known: EngineStatus | undefined;
+let pending: Promise<EngineStatus | undefined> | undefined;
+let checkedAt = -Infinity;
+let broken = false;
+
+/**
+ * The engine's state. The first call also starts its preparation (model
+ * download and loading) in the app. Rechecks every few seconds until ready.
+ */
+export function engineStatus(): Promise<EngineStatus | undefined> {
+  if (!engineRequested() || broken) return Promise.resolve(undefined);
+  if (known?.state.phase === 'ready' || known?.state.phase === 'failed') return Promise.resolve(known);
+  if (pending) return pending;
+  if (performance.now() - checkedAt < 3000) return Promise.resolve(known);
+  checkedAt = performance.now();
+  pending = fetch(`${ENGINE_ORIGIN}/status`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
+    .then(response => response.ok ? response.json() as Promise<EngineStatus> : undefined)
+    .catch(() => undefined)
+    .then(status => {
+      known = status;
+      // An app without the engine answers nothing; stop asking.
+      if (!status) broken = true;
+      return status;
+    })
+    .finally(() => { pending = undefined; });
+  return pending;
+}
+
+/** True when the engine has this model loaded and has not failed in this context. */
+export async function engineReady(model: 'highres' | 'lama'): Promise<boolean> {
+  const status = await engineStatus();
+  return status?.state.phase === 'ready' && Boolean(status[model]);
+}
+
+/** Stops using the engine in this context after an error; the browser path takes over. */
+export function disableEngine(reason: unknown): void {
+  if (broken) return;
+  broken = true;
+  console.warn('Lilyzono engine:', reason);
+}
+
+/** fetch and Blob need an ArrayBuffer-backed view; WASM memory may be shared. */
+function owned(view: Float32Array): Float32Array<ArrayBuffer> {
+  return view.buffer instanceof ArrayBuffer ? view as Float32Array<ArrayBuffer> : new Float32Array(view);
+}
+
+async function post(path: string, body: BodyInit): Promise<Response> {
+  const response = await fetch(`${ENGINE_ORIGIN}${path}`, {
+    method: 'POST', body, cache: 'no-store', headers: { 'Content-Type': 'application/octet-stream' },
+  });
+  if (!response.ok) throw new Error(await response.text().catch(() => `Engine error ${response.status}`));
+  return response;
+}
+
+export interface EngineHighRes {
+  id: string;
+  labels: Float32Array;
+  boxes: Float32Array;
+  provider: string;
+  inferenceMs: number;
+}
+
+/** Runs HighRes on a 1x3x1920x1920 input. Masks stay in the app until requested. */
+export async function engineHighRes(input: Float32Array, cpu: boolean): Promise<EngineHighRes> {
+  const response = await post(`/highres?device=${cpu ? 'cpu' : 'gpu'}`, owned(input));
+  const values = new Float32Array(await response.arrayBuffer());
+  if (values.length !== 1500 + 1200) throw new Error('Engine HighRes output has the wrong size');
+  return {
+    id: response.headers.get('X-Engine-Id') ?? '',
+    labels: values.subarray(0, 1500),
+    boxes: values.subarray(1500),
+    provider: response.headers.get('X-Engine-Provider') ?? '',
+    inferenceMs: Number(response.headers.get('X-Engine-Ms')) || 0,
+  };
+}
+
+/** Mask logits of the given queries from the last HighRes run. */
+export async function engineHighResMasks(id: string, queries: number[], side: number): Promise<Map<number, Float32Array>> {
+  const unique = [...new Set(queries)];
+  const result = new Map<number, Float32Array>();
+  if (!unique.length) return result;
+  const response = await post(`/highres/masks?id=${encodeURIComponent(id)}`, new Uint32Array(unique));
+  const values = new Float32Array(await response.arrayBuffer());
+  const area = side * side;
+  if (values.length !== unique.length * area) throw new Error('Engine HighRes masks have the wrong size');
+  unique.forEach((query, index) => result.set(query, values.subarray(index * area, (index + 1) * area)));
+  return result;
+}
+
+/** LaMa on one window: RGB (3xHxW) and mask (HxW) in, 3xHxW out. */
+export async function engineLama(rgb: Float32Array, mask: Float32Array, width: number, height: number, cpu: boolean): Promise<Float32Array> {
+  const response = await post(`/lama?width=${width}&height=${height}&device=${cpu ? 'cpu' : 'gpu'}`, new Blob([owned(rgb), owned(mask)]));
+  const values = new Float32Array(await response.arrayBuffer());
+  if (values.length !== width * height * 3) throw new Error('Engine LaMa output has the wrong size');
+  return values;
+}

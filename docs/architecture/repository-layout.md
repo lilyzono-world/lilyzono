@@ -16,6 +16,7 @@
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
 | [crates/wasm-editor](../../crates/wasm-editor/) | Xử lý ảnh, OCR/layout và dàn chữ trong WebAssembly |
+| [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
 | [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
 | [site](../../site/) | Tệp tĩnh viết tay của website (HTML, CSS, icon, font, giấy phép, `_headers`) |

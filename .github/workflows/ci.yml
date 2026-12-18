@@ -59,10 +59,12 @@ jobs:
           workspaces: |
             .
             crates/wasm-editor
+            crates/engine
       - run: cargo fmt --check
       - run: cargo fmt --check --manifest-path crates/wasm-editor/Cargo.toml
       - run: cargo fmt --check --manifest-path desktop/Cargo.toml
       - run: cargo fmt --check --manifest-path native/Cargo.toml
+      - run: cargo fmt --check --manifest-path crates/engine/Cargo.toml
       - run: cargo test --locked --bin lilyzono-web
       - run: cargo test --locked -p lilyzono-psd
       - run: cargo test --locked -p lilyzono-script
@@ -72,3 +74,12 @@ jobs:
       - run: cargo clippy --locked -p lilyzono-psd -- -D warnings
       - run: cargo clippy --locked --manifest-path crates/wasm-editor/Cargo.toml -- -D warnings
       - run: cargo check --locked --manifest-path crates/wasm-editor/Cargo.toml --target wasm32-unknown-unknown
+      # The engine test runs stand-in graphs on a real ONNX Runtime (CPU), the
+      # oldest version the app supports.
+      - name: ONNX Runtime for the engine test
+        run: |
+          pip download onnxruntime==1.24.4 --no-deps --only-binary :all: --python-version 3.12 --platform manylinux_2_28_x86_64 -d "$RUNNER_TEMP/ort"
+          unzip -q -o "$RUNNER_TEMP"/ort/*.whl 'onnxruntime/capi/libonnxruntime.so*' -d "$RUNNER_TEMP/ort"
+          echo "LILYZONO_TEST_ORT=$(ls "$RUNNER_TEMP"/ort/onnxruntime/capi/libonnxruntime.so.*)" >> "$GITHUB_ENV"
+      - run: cargo test --locked --manifest-path crates/engine/Cargo.toml
+      - run: cargo clippy --locked --manifest-path crates/engine/Cargo.toml --all-targets -- -D warnings

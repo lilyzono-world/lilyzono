@@ -1,0 +1,53 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),{runInNewContext}=require('node:vm'),{bundleFrontend}=require('./helpers/bundle-frontend.cts');
+const code=bundleFrontend(`export * from './translation/native-engine.js';`)+'\nfrontend';
+
+function context(search:string,routes:Record<string,(init:any)=>any>){
+  const calls:string[]=[];
+  const fetch=async(url:string,init:any={})=>{
+    calls.push(`${init.method||'GET'} ${url}`);
+    const path=url.replace('https://lilyzono-engine.localhost','').split('?')[0];
+    const reply=routes[path];
+    if(!reply)throw new TypeError('Failed to fetch');
+    const {status=200,body,headers={}}=reply(init);
+    return {ok:status<300,status,json:async()=>body,text:async()=>String(body),arrayBuffer:async()=>body.buffer,headers:{get:(k:string)=>headers[k]??null}};
+  };
+  const api=runInNewContext(code,{location:{search},fetch,performance,AbortSignal,Blob,Float32Array,Uint32Array,ArrayBuffer,console:{warn(){}}});
+  return {api,calls};
+}
+const ready={engine:'0.1.0',state:{phase:'ready'},highres:'cuda',lama:'cuda'};
+
+test('outside the app the engine is never contacted',async()=>{
+  const {api,calls}=context('?v=1',{'/status':()=>({body:ready})});
+  assert.equal(api.engineRequested(),false);
+  assert.equal(api.withEngineFlag('/assets/w.js?v=1'),'/assets/w.js?v=1');
+  assert.equal(await api.engineReady('highres'),false);
+  assert.deepEqual(calls,[]);
+});
+
+test('workers started from the app pass the flag on and use a ready engine',async()=>{
+  const {api,calls}=context('?v=1&engine=1',{
+    '/status':()=>({body:ready}),
+    '/highres':()=>({body:new Float32Array(2700).fill(1),headers:{'X-Engine-Id':'4','X-Engine-Provider':'cuda','X-Engine-Ms':'812.5'}}),
+    '/highres/masks':(init:any)=>({body:new Float32Array(init.body.length*4).map((_,i)=>init.body[Math.floor(i/4)])}),
+  });
+  assert.equal(api.withEngineFlag('/assets/w.js?v=1'),'/assets/w.js?v=1&engine=1');
+  assert.equal(await api.engineReady('highres'),true);
+  const run=await api.engineHighRes(new Float32Array(4),false);
+  assert.equal(run.id,'4');assert.equal(run.labels.length,1500);assert.equal(run.boxes.length,1200);assert.equal(run.provider,'cuda');
+  const masks=await api.engineHighResMasks('4',[7,2,7],2);
+  assert.deepEqual([...masks.keys()],[7,2]);assert.deepEqual([...masks.get(2)],[2,2,2,2]);
+  assert.equal(calls.filter(c=>c.endsWith('/status')).length,1,'a ready engine is not asked again');
+  assert.ok(calls.includes('POST https://lilyzono-engine.localhost/highres?device=gpu'));
+});
+
+test('an app without the engine, or a failing engine, falls back to the browser',async()=>{
+  const missing=context('?engine=1',{});
+  assert.equal(await missing.api.engineReady('lama'),false);
+  assert.equal(await missing.api.engineReady('lama'),false);
+  assert.equal(missing.calls.length,1,'a missing engine is asked once');
+  const failing=context('?engine=1',{'/status':()=>({body:ready}),'/lama':()=>({status:500,body:'out of memory'})});
+  assert.equal(await failing.api.engineReady('lama'),true);
+  await assert.rejects(failing.api.engineLama(new Float32Array(12),new Float32Array(4),2,2,true),/out of memory/);
+  failing.api.disableEngine('test');
+  assert.equal(await failing.api.engineReady('lama'),false);
+});

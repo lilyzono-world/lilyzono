@@ -68,6 +68,7 @@ import { elongatedStripChunks, pixelBox, relativeBox } from './geometry.js';
 import { editorCore, tensors, uploadMask, uploadPixels } from './imaging.js';
 import { inferenceWeights } from './inference-weights.js';
 import { allowLamaWindows, MODEL_URL } from './lama-shape.js';
+import { disableEngine, engineLama, engineReady } from '../translation/native-engine.js';
 import { completeLetterKeylines } from './letter-keylines.js';
 import { dilateAlphaBuffer, erodeAlphaBuffer } from './mask-editor.js';
 import { restoreParallelLines } from './line-continuation.js';
@@ -95,6 +96,8 @@ let lamaGpuWorker: Worker | undefined;
 let preparingLaMa = false;
 let allowLamaGpu = !/[?&](?:cpu=1|lamaGpu=0)(?:&|$)/.test(globalThis.location?.search || '');
 let fixedWindows = false;
+/** Set while a cleanup pass sends LaMa windows to the app's engine. */
+let lamaEngine: { cpu: boolean } | undefined;
 
 interface VerifiedMaskRegion {
   source: PixelBox;
@@ -336,8 +339,10 @@ function getLamaGpuWorker(): Worker {
 export function prepareLaMaForCleanup(cpuOnly = false): void {
   if (preparingLaMa || (lamaGpuWorker && !cpuOnly)) return;
   preparingLaMa = true;
-  const available = cpuOnly ? Promise.resolve(false) : canUseLamaGpu();
+  // The app's engine loads its own copy; skip the browser download then.
+  const available = engineReady('lama').then(native => native ? undefined : cpuOnly ? false : canUseLamaGpu());
   void available.then(supported => {
+    if (supported === undefined) return;
     if (!supported) {
       // Fetch early when there is headroom. Defer the 208 MB allocation on low memory devices.
       const memory = (globalThis.navigator as Navigator & { deviceMemory?: number } | undefined)?.deviceMemory;
@@ -462,7 +467,9 @@ async function redraw(
   let output: Tensor | undefined;
   try {
     let outData: Float32Array;
-    if (model) {
+    if (lamaEngine) {
+      outData = await engineLama(rgb, inputMask!, width, height, lamaEngine.cpu);
+    } else if (model) {
       imageTensor = new Tensor('float32', rgb, [1, 3, height, width]);
       maskTensor = new Tensor('float32', inputMask!, [1, 1, height, width]);
       ({ output } = await model.run({ image: imageTensor, mask: maskTensor }));
@@ -1048,9 +1055,12 @@ export async function inpaintMask(
       ? redrawWindows(lamaPieces, width, height, true)
       : wideContextRedrawWindows(lamaPieces, width, height);
     if (!windows.length) return;
-    usedGpu = !cpuOnly && await canUseLamaGpu();
+    lamaEngine = await engineReady('lama') ? { cpu: cpuOnly } : undefined;
+    usedGpu = !lamaEngine && !cpuOnly && await canUseLamaGpu();
     let model: InferenceSession | null = null;
-    if (usedGpu) {
+    if (lamaEngine) {
+      progress('LaMa Manga trong app…');
+    } else if (usedGpu) {
       progress('Đang nạp LaMa Manga trên GPU…');
     } else {
       if (!session) {
@@ -1074,7 +1084,11 @@ export async function inpaintMask(
       try {
         await renderMask();
       } catch (error) {
-        if (usedGpu) {
+        if (lamaEngine) {
+          disableEngine(error);
+          lamaEngine = undefined;
+          await renderMask();
+        } else if (usedGpu) {
           console.warn('Lilyzono WebGPU Mask LaMa:', error);
           allowLamaGpu = false;
           lamaGpuWorker?.terminate();

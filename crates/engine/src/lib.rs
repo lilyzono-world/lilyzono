@@ -1,0 +1,706 @@
+//! Native inference for the Lilyzono Windows app.
+//!
+//! Studio runs the same two heavy models in the browser with WebGPU or WASM.
+//! Inside the app it can hand them to this engine instead, which runs them
+//! with ONNX Runtime on CUDA or DirectML when available and on all CPU cores
+//! otherwise. Only tensors cross the boundary: pre- and post-processing stay
+//! in Studio so both paths produce the same layout and cleanup.
+//!
+//! Requests arrive through [`Engine::handle`] as small HTTP-like messages:
+//!
+//! - `GET /status` reports readiness and starts preparing in the background.
+//! - `POST /highres?device=gpu|cpu` takes the 1x3x1920x1920 f32 input and
+//!   returns the 1500 label logits and 1200 box values; the mask logits stay
+//!   here under the `X-Engine-Id` of the run.
+//! - `POST /highres/masks?id=N` takes u32 query indices and returns those
+//!   480x480 mask logits in order.
+//! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
+//!   by the mask (HxW) as f32 and returns the 3xHxW output.
+
+pub mod files;
+mod lama_shape;
+
+use ort::{
+    environment::Environment,
+    ep,
+    session::{Session, builder::GraphOptimizationLevel},
+    value::TensorRef,
+};
+use serde_json::{Value, json};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+    thread,
+    time::Instant,
+};
+
+pub const HIGHRES_SIDE: usize = 1920;
+pub const HIGHRES_QUERIES: usize = 300;
+pub const HIGHRES_MASK_SIDE: usize = 480;
+const HIGHRES_LABELS: usize = 1500;
+const HIGHRES_BOXES: usize = 1200;
+/// Largest LaMa window Studio sends, with room to spare.
+const LAMA_MAX_SIDE: usize = 2048;
+/// Pages Studio may open the engine from.
+pub const ALLOWED_ORIGINS: [&str; 1] = ["https://lilyzono.pages.dev"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Device {
+    Gpu,
+    Cpu,
+}
+
+impl Device {
+    fn index(self) -> usize {
+        self as usize
+    }
+    fn parse(query: &str) -> Device {
+        match param(query, "device") {
+            Some("cpu") => Device::Cpu,
+            _ => Device::Gpu,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Phase {
+    Idle,
+    Downloading {
+        file: &'static str,
+        received: u64,
+        total: u64,
+    },
+    Loading,
+    Ready,
+    Failed(String),
+}
+
+struct Model {
+    session: Session,
+    provider: &'static str,
+}
+
+#[derive(Default)]
+struct Models {
+    /// Indexed by [`Device::index`].
+    highres: [Option<Model>; 2],
+    lama: [Option<Model>; 2],
+}
+
+struct Masks {
+    id: u64,
+    logits: Vec<f32>,
+}
+
+pub struct Engine {
+    runtime: PathBuf,
+    models_dir: PathBuf,
+    pins: [files::Pinned; 2],
+    phase: Mutex<Phase>,
+    env: Mutex<Option<Environment>>,
+    models: Mutex<Models>,
+    masks: Mutex<Option<Masks>>,
+    next_id: Mutex<u64>,
+}
+
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    pub query: String,
+    pub origin: Option<String>,
+    pub body: Vec<u8>,
+}
+
+#[derive(Debug)]
+pub struct Response {
+    pub status: u16,
+    pub headers: Vec<(&'static str, String)>,
+    pub body: Vec<u8>,
+}
+
+fn param<'q>(query: &'q str, key: &str) -> Option<&'q str> {
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| v)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub fn f32s(bytes: &[u8]) -> Result<Vec<f32>, String> {
+    if !bytes.len().is_multiple_of(4) {
+        return Err("Body is not a list of f32 values".into());
+    }
+    Ok(bytes
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect())
+}
+
+pub fn bytes_of(values: &[f32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(values.len() * 4);
+    for v in values {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
+fn ms(since: Instant) -> String {
+    format!("{:.1}", since.elapsed().as_secs_f64() * 1000.0)
+}
+
+impl Engine {
+    /// `runtime` is the onnxruntime.dll to load; models go to `models_dir`.
+    pub fn new(runtime: PathBuf, models_dir: PathBuf) -> Arc<Engine> {
+        Self::with_models(runtime, models_dir, files::HIGHRES, files::LAMA)
+    }
+
+    /// Like [`Engine::new`] with other model files, for tests.
+    pub fn with_models(
+        runtime: PathBuf,
+        models_dir: PathBuf,
+        highres: files::Pinned,
+        lama: files::Pinned,
+    ) -> Arc<Engine> {
+        Arc::new(Engine {
+            runtime,
+            models_dir,
+            pins: [highres, lama],
+            phase: Mutex::new(Phase::Idle),
+            env: Mutex::new(None),
+            models: Mutex::new(Models::default()),
+            masks: Mutex::new(None),
+            next_id: Mutex::new(0),
+        })
+    }
+
+    pub fn phase(&self) -> Phase {
+        lock(&self.phase).clone()
+    }
+
+    fn set_phase(&self, phase: Phase) {
+        *lock(&self.phase) = phase;
+    }
+
+    fn environment(&self) -> Result<Environment, String> {
+        let mut env = lock(&self.env);
+        if let Some(env) = &*env {
+            return Ok(env.clone());
+        }
+        if !self.runtime.is_file() {
+            return Err(format!(
+                "ONNX Runtime not found at {}",
+                self.runtime.display()
+            ));
+        }
+        let created = ort::init_from(&self.runtime)
+            .map_err(|e| e.to_string())?
+            .with_name("lilyzono")
+            .build()
+            .map_err(|e| e.to_string())?;
+        *env = Some(created.clone());
+        Ok(created)
+    }
+
+    fn model_path(&self, which: &files::Pinned) -> Result<PathBuf, String> {
+        files::ensure(&self.models_dir, which, |received, total| {
+            self.set_phase(Phase::Downloading {
+                file: which.name,
+                received,
+                total,
+            })
+        })
+    }
+
+    /// Downloads both models and opens their GPU sessions once, in the
+    /// background. Safe to call repeatedly.
+    pub fn prepare(self: &Arc<Self>) {
+        {
+            let mut phase = lock(&self.phase);
+            if !matches!(*phase, Phase::Idle) {
+                return;
+            }
+            *phase = Phase::Loading;
+        }
+        let engine = Arc::clone(self);
+        thread::spawn(move || {
+            let result = (|| {
+                engine.with_model(Kind::HighRes, Device::Gpu, |_| Ok(()))?;
+                engine.with_model(Kind::Lama, Device::Gpu, |_| Ok(()))
+            })();
+            engine.set_phase(match result {
+                Ok(()) => Phase::Ready,
+                Err(error) => Phase::Failed(error),
+            });
+        });
+    }
+
+    fn open(&self, kind: Kind, device: Device) -> Result<Model, String> {
+        let env = self.environment()?;
+        let path = self.model_path(&self.pins[kind as usize])?;
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = match kind {
+            Kind::HighRes => bytes,
+            Kind::Lama => {
+                let mut bytes = bytes;
+                lama_shape::allow_lama_windows(&mut bytes)?;
+                bytes
+            }
+        };
+        let base = || {
+            Session::builder(&env)
+                .map_err(|e| e.to_string())?
+                .with_optimization_level(GraphOptimizationLevel::Level3)
+                .map_err(|e| e.to_string())
+        };
+        if device == Device::Gpu {
+            let cuda = base()?.with_execution_providers([ep::CUDA::default()
+                .with_conv_algorithm_search(ep::cuda::ConvAlgorithmSearch::Heuristic)
+                .build()
+                .error_on_failure()]);
+            if let Ok(mut builder) = cuda
+                && let Ok(session) = builder.commit_from_memory(&bytes)
+            {
+                return Ok(Model {
+                    session,
+                    provider: "cuda",
+                });
+            }
+            let dml = base()?
+                .with_memory_pattern(false)
+                .map_err(|e| e.to_string())?
+                .with_execution_providers([ep::DirectML::default()
+                    .with_performance_preference(
+                        ep::directml::PerformancePreference::HighPerformance,
+                    )
+                    .with_device_filter(ep::directml::DeviceFilter::Gpu)
+                    .build()
+                    .error_on_failure()]);
+            if let Ok(mut builder) = dml
+                && let Ok(session) = builder.commit_from_memory(&bytes)
+            {
+                return Ok(Model {
+                    session,
+                    provider: "directml",
+                });
+            }
+        }
+        let session = base()?
+            .commit_from_memory(&bytes)
+            .map_err(|e| e.to_string())?;
+        Ok(Model {
+            session,
+            provider: "cpu",
+        })
+    }
+
+    fn with_model<R>(
+        &self,
+        kind: Kind,
+        device: Device,
+        run: impl FnOnce(&mut Model) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut models = lock(&self.models);
+        let slot = match kind {
+            Kind::HighRes => &mut models.highres[device.index()],
+            Kind::Lama => &mut models.lama[device.index()],
+        };
+        if slot.is_none() {
+            *slot = Some(self.open(kind, device)?);
+        }
+        run(slot.as_mut().expect("opened above"))
+    }
+
+    pub fn status(&self) -> Value {
+        let models = lock(&self.models);
+        let provider = |m: &Option<Model>| m.as_ref().map(|m| m.provider);
+        let phase = match self.phase() {
+            Phase::Idle => json!({"phase": "idle"}),
+            Phase::Loading => json!({"phase": "loading"}),
+            Phase::Ready => json!({"phase": "ready"}),
+            Phase::Failed(error) => json!({"phase": "failed", "error": error}),
+            Phase::Downloading {
+                file,
+                received,
+                total,
+            } => {
+                json!({"phase": "downloading", "file": file, "received": received, "total": total})
+            }
+        };
+        json!({
+            "engine": env!("CARGO_PKG_VERSION"),
+            "state": phase,
+            "highres": provider(&models.highres[0]),
+            "lama": provider(&models.lama[0]),
+        })
+    }
+
+    /// Runs HighRes and keeps its mask logits for [`Engine::highres_masks`].
+    pub fn highres(
+        &self,
+        input: &[f32],
+        device: Device,
+    ) -> Result<(u64, Vec<f32>, &'static str), String> {
+        if input.len() != 3 * HIGHRES_SIDE * HIGHRES_SIDE {
+            return Err("HighRes input must be 1x3x1920x1920".into());
+        }
+        let (head, masks, provider) = self.with_model(Kind::HighRes, device, |model| {
+            let tensor =
+                TensorRef::from_array_view(([1usize, 3, HIGHRES_SIDE, HIGHRES_SIDE], input))
+                    .map_err(|e| e.to_string())?;
+            let outputs = model
+                .session
+                .run(ort::inputs!["input" => tensor])
+                .map_err(|e| e.to_string())?;
+            let take = |name: &str, len: usize| -> Result<Vec<f32>, String> {
+                let (_, data) = outputs[name]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| e.to_string())?;
+                if data.len() != len {
+                    return Err(format!("HighRes output {name} has {} values", data.len()));
+                }
+                Ok(data.to_vec())
+            };
+            let mut head = take("labels", HIGHRES_LABELS)?;
+            head.extend(take("dets", HIGHRES_BOXES)?);
+            let masks = take(
+                "masks",
+                HIGHRES_QUERIES * HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE,
+            )?;
+            Ok((head, masks, model.provider))
+        })?;
+        let id = {
+            let mut next = lock(&self.next_id);
+            *next += 1;
+            *next
+        };
+        *lock(&self.masks) = Some(Masks { id, logits: masks });
+        Ok((id, head, provider))
+    }
+
+    pub fn highres_masks(&self, id: u64, queries: &[u32]) -> Result<Vec<f32>, String> {
+        let masks = lock(&self.masks);
+        let Some(masks) = masks.as_ref().filter(|m| m.id == id) else {
+            return Err("Those HighRes masks are no longer kept".into());
+        };
+        let side = HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE;
+        let mut out = Vec::with_capacity(queries.len() * side);
+        for &q in queries {
+            let q = q as usize;
+            if q >= HIGHRES_QUERIES {
+                return Err("Invalid HighRes mask query".into());
+            }
+            out.extend_from_slice(&masks.logits[q * side..(q + 1) * side]);
+        }
+        Ok(out)
+    }
+
+    pub fn lama(
+        &self,
+        rgb_and_mask: &[f32],
+        width: usize,
+        height: usize,
+        device: Device,
+    ) -> Result<(Vec<f32>, &'static str), String> {
+        if !(8..=LAMA_MAX_SIDE).contains(&width) || !(8..=LAMA_MAX_SIDE).contains(&height) {
+            return Err("LaMa window size is out of range".into());
+        }
+        let area = width * height;
+        if rgb_and_mask.len() != area * 4 {
+            return Err("LaMa input must be RGB then mask, as f32".into());
+        }
+        let (rgb, mask) = rgb_and_mask.split_at(area * 3);
+        self.with_model(Kind::Lama, device, |model| {
+            let image = TensorRef::from_array_view(([1usize, 3, height, width], rgb))
+                .map_err(|e| e.to_string())?;
+            let mask = TensorRef::from_array_view(([1usize, 1, height, width], mask))
+                .map_err(|e| e.to_string())?;
+            let outputs = model
+                .session
+                .run(ort::inputs!["image" => image, "mask" => mask])
+                .map_err(|e| e.to_string())?;
+            let (_, data) = outputs["output"]
+                .try_extract_tensor::<f32>()
+                .map_err(|e| e.to_string())?;
+            if data.len() != area * 3 {
+                return Err("LaMa output size does not match".into());
+            }
+            Ok((data.to_vec(), model.provider))
+        })
+    }
+
+    fn cors(origin: &str) -> Vec<(&'static str, String)> {
+        vec![
+            ("Access-Control-Allow-Origin", origin.to_string()),
+            ("Access-Control-Allow-Methods", "GET, POST".into()),
+            ("Access-Control-Allow-Headers", "Content-Type".into()),
+            (
+                "Access-Control-Expose-Headers",
+                "X-Engine-Id, X-Engine-Ms, X-Engine-Provider".into(),
+            ),
+            ("Access-Control-Max-Age", "600".into()),
+            ("Cross-Origin-Resource-Policy", "cross-origin".into()),
+            ("Vary", "Origin".into()),
+            ("Cache-Control", "no-store".into()),
+        ]
+    }
+
+    /// Answers one request from Studio. Never panics on bad input.
+    pub fn handle(self: &Arc<Self>, request: Request) -> Response {
+        // Only the app's own WebView reaches the engine, and that WebView only
+        // navigates to Studio. A request without Origin therefore comes from
+        // Studio; any other origin is refused.
+        let Some(origin) = (match request.origin.as_deref() {
+            None => Some(ALLOWED_ORIGINS[0]),
+            Some(o) => ALLOWED_ORIGINS.iter().copied().find(|a| *a == o),
+        }) else {
+            return Response {
+                status: 403,
+                headers: vec![("Content-Type", "text/plain".into())],
+                body: b"Forbidden".to_vec(),
+            };
+        };
+        let mut headers = Self::cors(origin);
+        let started = Instant::now();
+        let result: Result<(Vec<u8>, &'static str), String> =
+            match (request.method.as_str(), request.path.as_str()) {
+                ("OPTIONS", _) => Ok((Vec::new(), "text/plain")),
+                ("GET", "/status") => {
+                    self.prepare();
+                    Ok((self.status().to_string().into_bytes(), "application/json"))
+                }
+                ("POST", "/highres") => f32s(&request.body)
+                    .and_then(|input| self.highres(&input, Device::parse(&request.query)))
+                    .map(|(id, head, provider)| {
+                        headers.push(("X-Engine-Id", id.to_string()));
+                        headers.push(("X-Engine-Provider", provider.to_string()));
+                        (bytes_of(&head), "application/octet-stream")
+                    }),
+                ("POST", "/highres/masks") => {
+                    let id = param(&request.query, "id").and_then(|v| v.parse().ok());
+                    let queries: Vec<u32> = request
+                        .body
+                        .chunks_exact(4)
+                        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                        .collect();
+                    match id {
+                        Some(id) if request.body.len().is_multiple_of(4) => self
+                            .highres_masks(id, &queries)
+                            .map(|masks| (bytes_of(&masks), "application/octet-stream")),
+                        _ => Err("Expected ?id= and u32 queries".into()),
+                    }
+                }
+                ("POST", "/lama") => {
+                    let size =
+                        |key| param(&request.query, key).and_then(|v| v.parse::<usize>().ok());
+                    match (size("width"), size("height")) {
+                        (Some(width), Some(height)) => f32s(&request.body)
+                            .and_then(|input| {
+                                self.lama(&input, width, height, Device::parse(&request.query))
+                            })
+                            .map(|(output, provider)| {
+                                headers.push(("X-Engine-Provider", provider.to_string()));
+                                (bytes_of(&output), "application/octet-stream")
+                            }),
+                        _ => Err("Expected ?width= and ?height=".into()),
+                    }
+                }
+                _ => {
+                    return Response {
+                        status: 404,
+                        headers,
+                        body: b"Not found".to_vec(),
+                    };
+                }
+            };
+        headers.push(("X-Engine-Ms", ms(started)));
+        match result {
+            Ok((body, kind)) => {
+                headers.push(("Content-Type", kind.to_string()));
+                Response {
+                    status: if request.method == "OPTIONS" {
+                        204
+                    } else {
+                        200
+                    },
+                    headers,
+                    body,
+                }
+            }
+            Err(error) => {
+                headers.push(("Content-Type", "text/plain; charset=utf-8".to_string()));
+                Response {
+                    status: 500,
+                    headers,
+                    body: error.into_bytes(),
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    HighRes,
+    Lama,
+}
+
+/// Where the app keeps the runtime and models: `<base>/engine/...`.
+pub fn default_paths(base: &Path) -> (PathBuf, PathBuf) {
+    let root = base.join("engine");
+    (
+        root.join("runtime").join("onnxruntime.dll"),
+        root.join("models"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(
+        method: &str,
+        path: &str,
+        query: &str,
+        origin: Option<&str>,
+        body: Vec<u8>,
+    ) -> Request {
+        Request {
+            method: method.into(),
+            path: path.into(),
+            query: query.into(),
+            origin: origin.map(str::to_string),
+            body,
+        }
+    }
+
+    fn engine() -> Arc<Engine> {
+        Engine::new(
+            PathBuf::from("/nonexistent/onnxruntime.dll"),
+            std::env::temp_dir(),
+        )
+    }
+
+    #[test]
+    fn other_origins_are_refused() {
+        let e = engine();
+        for origin in [
+            None,
+            Some("https://example.org"),
+            Some("http://lilyzono.pages.dev"),
+        ] {
+            assert_eq!(
+                e.handle(request("GET", "/status", "", origin, vec![]))
+                    .status,
+                403
+            );
+        }
+    }
+
+    #[test]
+    fn preflight_and_cors_headers() {
+        let e = engine();
+        let r = e.handle(request(
+            "OPTIONS",
+            "/highres",
+            "",
+            Some(ALLOWED_ORIGINS[0]),
+            vec![],
+        ));
+        assert_eq!(r.status, 204);
+        assert!(
+            r.headers
+                .iter()
+                .any(|(k, v)| *k == "Access-Control-Allow-Origin" && v == ALLOWED_ORIGINS[0])
+        );
+        assert!(
+            r.headers
+                .iter()
+                .any(|(k, _)| *k == "Cross-Origin-Resource-Policy")
+        );
+    }
+
+    #[test]
+    fn bad_input_is_an_error_not_a_panic() {
+        let e = engine();
+        let o = Some(ALLOWED_ORIGINS[0]);
+        assert_eq!(
+            e.handle(request("POST", "/highres", "", o, vec![0; 7]))
+                .status,
+            500
+        );
+        assert_eq!(
+            e.handle(request("POST", "/highres", "", o, vec![0; 8]))
+                .status,
+            500
+        );
+        assert_eq!(
+            e.handle(request(
+                "POST",
+                "/lama",
+                "width=4&height=4",
+                o,
+                vec![0; 256]
+            ))
+            .status,
+            500
+        );
+        assert_eq!(
+            e.handle(request("POST", "/lama", "", o, vec![])).status,
+            500
+        );
+        assert_eq!(
+            e.handle(request("POST", "/highres/masks", "id=1", o, vec![0; 4]))
+                .status,
+            500
+        );
+        assert_eq!(
+            e.handle(request("GET", "/nothing", "", o, vec![])).status,
+            404
+        );
+    }
+
+    #[test]
+    fn missing_runtime_reports_failure() {
+        let e = engine();
+        let o = Some(ALLOWED_ORIGINS[0]);
+        assert_eq!(
+            e.handle(request("GET", "/status", "", o, vec![])).status,
+            200
+        );
+        for _ in 0..100 {
+            if matches!(e.phase(), Phase::Failed(_)) {
+                return;
+            }
+            thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("expected a failed phase, got {:?}", e.phase());
+    }
+
+    #[test]
+    fn masks_are_served_by_query_from_the_last_run() {
+        let e = engine();
+        let side = HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE;
+        let mut logits = vec![0.0; HIGHRES_QUERIES * side];
+        logits[2 * side] = 2.0;
+        logits[5 * side + 1] = 5.0;
+        *lock(&e.masks) = Some(Masks { id: 7, logits });
+        let out = e.highres_masks(7, &[5, 2]).unwrap();
+        assert_eq!(out.len(), 2 * side);
+        assert_eq!((out[1], out[side]), (5.0, 2.0));
+        assert!(e.highres_masks(6, &[1]).is_err());
+        assert!(e.highres_masks(7, &[300]).is_err());
+    }
+
+    #[test]
+    fn f32_round_trip() {
+        let values = [1.5f32, -2.0, f32::MAX];
+        assert_eq!(f32s(&bytes_of(&values)).unwrap(), values);
+        assert!(f32s(&[0, 0, 0]).is_err());
+    }
+}

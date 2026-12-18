@@ -11,6 +11,7 @@ import { completeLetterKeylines } from '../local-typeset/letter-keylines.js';
 import { useHighResMaskMatmul } from './highres-mask-matmul.js';
 import { prepareHighResInput } from './highres-input.js';
 import { readSelectedMasks } from './highres-readback.js';
+import { disableEngine, engineHighRes, engineHighResMasks, engineReady } from './native-engine.js';
 import { fillOutlinedCounters, protectConnectedArtwork, restrictEffectMask, trimDetachedEffectInk, trimLargeEffectIslands } from './highres-artwork.js';
 import { HIGHRES_SIDE, HIGHRES_MASK_SIDE, selectedQueries, corroboratedLettering, clipInstanceMask, combineInstanceMasks, projectMask, suppressDetections, mergeEffects, disjointMasks, growMask, intersection, maskAt, type HighResDetection } from './highres-processing.js';
 
@@ -28,6 +29,7 @@ let model: InferenceSession | undefined;
 let device: GPUDevice | undefined;
 // ?original=1 skips the MatMul rewrite, for timing comparisons.
 let useOriginalGraph = /[?&]original=1(?:&|$)/.test(worker.location.search);
+let useEngine = true;
 
 async function loadModel(weights: ArrayBuffer): Promise<InferenceSession> {
   const makeSession = (graph: ArrayBuffer, nhwc: boolean) => InferenceSession.create(graph, {
@@ -64,21 +66,34 @@ async function detectPage(data: HighResRequest): Promise<void> {
     } finally { bitmap.close(); }
     const rgba = ctx.getImageData(0, 0, width, height).data;
     const decoded = performance.now();
-    progress('Đang nạp Koharu Layout HighRes (~175 MB lần đầu)…');
-    const warm = Boolean(model);
-    const weights = model ? undefined : await inferenceWeights(HIGHRES_MODEL_URL);
-    const backend = data.cpu ? 'wasm' : 'webgpu';
-    if (!data.cpu && !device) device = await inferenceGpuDevice();
-    model ??= await loadModel(weights!);
+    // Inside Lilyzono Desktop the app's engine runs the model natively.
+    const native = useEngine && await engineReady('highres');
+    progress(native ? 'Koharu Layout HighRes trong app…' : 'Đang nạp Koharu Layout HighRes (~175 MB lần đầu)…');
+    const warm = native || Boolean(model);
+    let backend = data.cpu ? 'wasm' : 'webgpu';
+    if (!native) {
+      const weights = model ? undefined : await inferenceWeights(HIGHRES_MODEL_URL);
+      if (!data.cpu && !device) device = await inferenceGpuDevice();
+      model ??= await loadModel(weights!);
+    }
     const modelReady = performance.now();
     const { tensor, engine: inputEngine } = prepareHighResInput(core, rgba, width, height);
-    const input = new Tensor('float32', tensor, [1, 3, HIGHRES_SIDE, HIGHRES_SIDE]);
     const ready = performance.now();
     progress(`Koharu Layout HighRes · nhận diện chữ, SFX và mask trên ${data.cpu ? 'CPU' : 'GPU'}…`);
-    try { output = await model.run({ input }); } finally { input.dispose(); }
+    let logits: Float32Array, boxes: Float32Array, nativeRun: Awaited<ReturnType<typeof engineHighRes>> | undefined;
+    if (native) {
+      nativeRun = await engineHighRes(tensor, Boolean(data.cpu));
+      ({ labels: logits, boxes } = nativeRun);
+      backend = `engine-${nativeRun.provider}`;
+    } else {
+      const input = new Tensor('float32', tensor, [1, 3, HIGHRES_SIDE, HIGHRES_SIDE]);
+      try { output = await model!.run({ input }); } finally { input.dispose(); }
+      logits = output.labels.data as Float32Array;
+      boxes = output.dets.data as Float32Array;
+      if (output.masks.size !== 300 * HIGHRES_MASK_SIDE ** 2) throw Error('Đầu ra Layout HighRes không đúng kích thước.');
+    }
     const inferenceMs = performance.now() - ready;
-    const logits = output.labels.data as Float32Array, boxes = output.dets.data as Float32Array;
-    if (logits.length !== 1500 || boxes.length !== 1200 || output.masks.size !== 300 * HIGHRES_MASK_SIDE ** 2) throw Error('Đầu ra Layout HighRes không đúng kích thước.');
+    if (logits.length !== 1500 || boxes.length !== 1200) throw Error('Đầu ra Layout HighRes không đúng kích thước.');
     const square = Math.max(width, height);
     const strong = selectedQueries(logits);
     const recovered = corroboratedLettering(logits, boxes, width, height, new Set(strong.map(d => d.query)));
@@ -93,12 +108,16 @@ async function detectPage(data: HighResRequest): Promise<void> {
     }).filter(d => d.box.right > d.box.left && d.box.bottom > d.box.top);
     detections = suppressDetections(detections);
     const maskQueries = [...new Set(detections.flatMap(d => [d.query, ...(supportByQuery.get(d.query) ?? [])]))];
-    const selectedMasks = device && output.masks.location === 'gpu-buffer'
-      ? await readSelectedMasks(device, output.masks.gpuBuffer, maskQueries, HIGHRES_MASK_SIDE) : undefined;
-    const cpuMasks = selectedMasks ? undefined : await output.masks.getData() as Float32Array;
-    // Release the full GPU result as soon as the selected masks have been copied.
-    for (const tensor of Object.values(output)) tensor.dispose();
-    output = undefined;
+    let selectedMasks: Map<number, Float32Array> | undefined, cpuMasks: Float32Array | undefined;
+    if (nativeRun) selectedMasks = await engineHighResMasks(nativeRun.id, maskQueries, HIGHRES_MASK_SIDE);
+    else if (output) {
+      selectedMasks = device && output.masks.location === 'gpu-buffer'
+        ? await readSelectedMasks(device, output.masks.gpuBuffer, maskQueries, HIGHRES_MASK_SIDE) : undefined;
+      cpuMasks = selectedMasks ? undefined : await output.masks.getData() as Float32Array;
+      // Release the full GPU result as soon as the selected masks have been copied.
+      for (const tensor of Object.values(output)) tensor.dispose();
+      output = undefined;
+    }
     const logitsFor = (query: number) => {
       const values = selectedMasks?.get(query) ??
         cpuMasks?.subarray(query * HIGHRES_MASK_SIDE ** 2, (query + 1) * HIGHRES_MASK_SIDE ** 2);
@@ -237,7 +256,15 @@ async function releaseModel(): Promise<void> {
 
 worker.onmessage = async ({ data }) => {
   try {
-    await detectPage(data);
+    try {
+      await detectPage(data);
+    } catch (error) {
+      if (!useEngine || !await engineReady('highres')) throw error;
+      // Fall back to the browser models for the rest of this session.
+      useEngine = false;
+      disableEngine(error);
+      await detectPage(data);
+    }
   } catch (error) {
     await releaseModel();
     if (!useOriginalGraph && (!device || isNvidia(device.adapterInfo))) {

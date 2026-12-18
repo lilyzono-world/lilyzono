@@ -20,6 +20,10 @@ import {
   type JapaneseWorkerResultMap,
 } from '../types/worker.js';
 import { assignMultilangNativeText, assignNativeText, nativeText } from './native-ocr.js';
+import { engineRequested, engineStatus, withEngineFlag } from './native-engine.js';
+
+// Inside Lilyzono Desktop, start loading the app's engine with Studio.
+if (engineRequested()) void engineStatus();
 
 export const WORKER_CANCELLED_MESSAGE = 'Đã hủy xử lý trang hiện tại.';
 
@@ -83,7 +87,7 @@ function runWorker<K extends keyof JapaneseWorkerResultMap>(
         }
         workerCpu = cpu;
         const workerVersion = typeof __HASH_JA_EN_WORKER__ === 'string' ? __HASH_JA_EN_WORKER__ : 'dev';
-        worker ??= new Worker(`/assets/ja-en-worker.js?v=${workerVersion}` + (cpu ? '&cpu=1' : ''), {
+        worker ??= new Worker(withEngineFlag(`/assets/ja-en-worker.js?v=${workerVersion}` + (cpu ? '&cpu=1' : '')), {
           type: 'module',
         });
         const activeWorker = worker;

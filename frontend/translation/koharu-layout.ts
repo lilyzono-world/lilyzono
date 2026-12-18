@@ -2,6 +2,7 @@ import type { DetectedLayoutEntry, ProgressCallback } from '../types/domain.js';
 import { readHighresCache, writeHighresCache } from './highres-cache.js';
 import { preferParallelCpu, preferredGpuAdapter } from './gpu-device.js';
 import { visionThreads } from './vision-runtime.js';
+import { withEngineFlag } from './native-engine.js';
 
 let retained: Worker | undefined;
 let retainedCpu = false;
@@ -46,7 +47,7 @@ async function layoutOnce(image: Blob, rtl: boolean, progress: ProgressCallback,
   const execute = (cpu: boolean): Promise<DetectedLayoutEntry[]> => new Promise((resolve, reject) => {
     clearTimeout(idle);
     if (retained && retainedCpu !== cpu) { retained.terminate(); retained = undefined; }
-    const worker = retained ?? new Worker(`/assets/koharu-layout-worker.js?v=${version}${forcedCpu ? '&cpu=1' : ''}${/[?&]highresOriginal=1(?:&|$)/.test(globalThis.location?.search || '') ? '&original=1' : ''}`, { type: 'module' });
+    const worker = retained ?? new Worker(withEngineFlag(`/assets/koharu-layout-worker.js?v=${version}${forcedCpu ? '&cpu=1' : ''}${/[?&]highresOriginal=1(?:&|$)/.test(globalThis.location?.search || '') ? '&original=1' : ''}`), { type: 'module' });
     retained = worker;
     retainedCpu = cpu;
     const finish = (failed = false) => {

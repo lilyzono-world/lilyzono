@@ -2,6 +2,8 @@
 // Off Windows only the unit tests use the shared logic.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+#[cfg(windows)]
+mod engine;
 mod state;
 mod ui;
 mod update;
@@ -304,12 +306,19 @@ mod desktop {
         let mut splash = Some((splash, splash_view));
 
         let mut profile = WebContext::new(Some(data));
-        // Studio itself still gets no filesystem bridge, IPC handlers, injected
-        // scripts or localhost server. WebView2 handles file pickers, exports
-        // and downloads through its normal UI.
+        // Studio gets no filesystem bridge, IPC handlers, injected scripts or
+        // localhost server. WebView2 handles file pickers, exports and
+        // downloads through its normal UI. The one native service is the
+        // inference engine (see engine.rs), which only exchanges tensors.
         let ready = proxy.clone();
+        let native = engine::create(&home);
         let view = WebViewBuilder::new_with_web_context(&mut profile)
             .with_url(STUDIO)
+            .with_https_scheme(true)
+            .with_asynchronous_custom_protocol(
+                engine::SCHEME.into(),
+                move |_, request, responder| engine::serve(&native, request, responder),
+            )
             .with_devtools(cfg!(debug_assertions))
             .with_navigation_handler(|url| studio_navigation(&url))
             .with_new_window_req_handler(|url, _| {

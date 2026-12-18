@@ -25,6 +25,7 @@ target/
 /dist/
 .env*
 *.onnx
+!crates/engine/tests/fixtures/*.onnx
 *.gguf
 *.log
 .DS_Store
