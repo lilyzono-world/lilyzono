@@ -56,6 +56,16 @@ fn main() {
             .unwrap_or_else(|e| panic!("HighRes failed: {e}"));
         let highres_ms = started.elapsed().as_secs_f64() * 1000.0;
         assert_eq!(head.len(), 2700);
+        // BENCH_DUMP=<dir> saves the 1500 label logits and 1200 box values of
+        // each page as little-endian f32, to compare runtimes.
+        if let Some(dir) = std::env::var_os("BENCH_DUMP") {
+            let name = format!("{}.head.f32", page.file_name().unwrap().to_string_lossy());
+            std::fs::write(
+                PathBuf::from(dir).join(name),
+                lilyzono_engine::bytes_of(&head),
+            )
+            .expect("write dump");
+        }
         let side = 512.min(width).min(height);
         let area = side * side;
         let mut input = vec![0.0f32; area * 4];
