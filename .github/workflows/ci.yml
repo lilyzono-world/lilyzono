@@ -65,6 +65,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo fmt --check --manifest-path native/Cargo.toml
       - run: cargo check --locked -p lilyzono-page --target wasm32-unknown-unknown
+      - run: cargo check --locked -p lilyzono-reader-wasm --target wasm32-unknown-unknown
       # The engine test runs stand-in graphs on a real ONNX Runtime (CPU), the
       # oldest version the app supports.
       - name: ONNX Runtime for the engine test
@@ -75,4 +76,4 @@ jobs:
       - run: cargo test --locked --workspace
       - run: cargo clippy --locked -p lilyzono-web --bin lilyzono-web -- -D warnings
       - run: cargo clippy --locked -p lilyzono-script -p lilyzono-psd -p lilyzono-page -- -D warnings
-      - run: cargo clippy --locked -p lilyzono-pipeline -p lilyzono-engine --all-targets -- -D warnings
+      - run: cargo clippy --locked -p lilyzono-pipeline -p lilyzono-engine -p lilyzono-reader -p lilyzono-reader-wasm --all-targets -- -D warnings

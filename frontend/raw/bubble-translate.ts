@@ -10,6 +10,7 @@ import {
   BubbleConfigurationError, MAX_BUBBLE_TEXT, bubbleProviderLabel, readBubbleSettings, translateBubbleText,
   type BubbleSettings,
 } from './bubble-provider.js';
+import { loadedReaderCore, readerCoreReady } from './reader-wasm.js';
 
 const labels = {
   title: ['Dịch bóng thoại', 'Bubble translate'],
@@ -65,6 +66,7 @@ export function setupBubbleTranslation(): void {
   const sheet = get('chapter-reader-controls');
   const readerView = get('reader-view');
   if (!reader?.append || !list?.querySelector || !sheet?.append || get('reader-bubble-toggle')) return;
+  void readerCoreReady();
   const section: HTMLElement = reader;
   const pages: HTMLElement = list;
   const win = document.defaultView;
@@ -412,6 +414,10 @@ export function setupBubbleTranslation(): void {
       return;
     }
     if (!isOriginal(page)) return arm('loading');
+    if (!loadedReaderCore()) {
+      void readerCoreReady();
+      return arm('loading');
+    }
     const rect = bubbleImageRect(page.display);
     const start = rect && bubblePoint(rect, event.clientX, event.clientY);
     if (!start) return;

@@ -6,6 +6,7 @@ import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../local-ty
 import { createTypesetSession, download } from '../local-typeset/session.js';
 import { createRawChapterArchive } from './archive.js';
 import { createLiveTabCache, liveTabFrameForStudio, type LiveTabCachedFrame } from './live-tab-cache.js';
+import { loadedReaderCore, readerCoreReady } from './reader-wasm.js';
 import { cancelJapaneseWorker, readJapaneseLayout, WorkerCancelledError } from '../translation/japanese-page.js';
 import { maybeById } from '../types/dom.js';
 import {
@@ -204,7 +205,15 @@ export function setupLiveTabTranslator(deps: LiveTabTranslatorDeps): LiveTabTran
   }
 
   let savedCropRegion: LiveTabCropRegion | null = null;
-  try { savedCropRegion = readSavedLiveCrop(window.localStorage); } catch {}
+  if (loadedReaderCore()) {
+    try { savedCropRegion = readSavedLiveCrop(window.localStorage); } catch {}
+  } else {
+    void readerCoreReady().then(ready => {
+      if (ready && !savedCropRegion) {
+        try { savedCropRegion = readSavedLiveCrop(window.localStorage); } catch {}
+      }
+    });
+  }
 
   let activeStream: MediaStream | null = null;
   let videoEl: HTMLVideoElement | null = null;
@@ -1048,6 +1057,7 @@ export function setupLiveTabTranslator(deps: LiveTabTranslatorDeps): LiveTabTran
     setStatus(t('dyn.liveTab.connecting', 'Hãy chọn tab/cửa sổ truyện muốn dịch…'));
     syncButtonLabels();
 
+    const ready = readerCoreReady();
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
@@ -1060,6 +1070,14 @@ export function setupLiveTabTranslator(deps: LiveTabTranslatorDeps): LiveTabTran
     }
     if (requestId !== shareRequestSeq) {
       stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    const loaded = await ready;
+    if (requestId !== shareRequestSeq || !loaded) {
+      stream.getTracks().forEach(track => track.stop());
+      if (requestId !== shareRequestSeq) return;
+      if (livePanel) livePanel.hidden = true;
+      deps.showToast(t('dyn.liveTab.coreFailed', 'Chưa tải được bộ xử lý ảnh. Kiểm tra mạng rồi thử lại.'), true);
       return;
     }
 

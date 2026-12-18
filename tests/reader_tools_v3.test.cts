@@ -1,13 +1,17 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const bundle = bundleFrontend(`
   export * from './raw/reader-tools.js';
   export * from './raw/reader-tools-position.js';
   export { readBubbleSettings } from './raw/bubble-provider.js';
   export { setupBubbleTranslation } from './raw/bubble-translate.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
   export { setupRoomEditor } from './local-typeset/room-editor.js';
 `);
 
@@ -96,6 +100,7 @@ function fixture() {
   };
   runInNewContext(bundle, context);
   const api = context.frontend;
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const room = { left: .2, top: .2, right: .4, bottom: .4 };
   const entries = [{ source: room, room, ja: 'mock', translation: 'Existing' }];
   let selected = -1;
@@ -244,7 +249,7 @@ test('toolbar, chapter identity, series override, split mode and history work ac
     altWheelZoom: noop, attachTouchZoom: noop, nextPageSide: () => 'right', t: noop, tf: noop, readerText: (vi, en) => en,
     trackVisibleAppScreen: noop, setStatus: noop, trackFeatureUse: noop, trackEvent: noop, createFeatureRun: () => noop,
     nextReaderPage: (scope, current, ahead, total, done) => done.has(0) ? undefined : 0,
-    thinkingProgress: () => noop, LIGHT_CLEANUP: {}, cleanupLayoutDetector: noop, processingMode: value => value, defaultCleanupStrategy: () => 'medium', localTranslationFeature: noop, pageCrop: noop,
+    thinkingProgress: () => noop, LIGHT_CLEANUP: {}, cleanupLayoutDetector: noop, processingMode: value => value, defaultCleanupStrategy: () => 'medium', localTranslationFeature: noop, pageCrop: noop, loadedReaderCore: () => true, readerCore: async () => ({}),
   };
   const module = { exports: {} };
   const source = readFileSync(join(__dirname, '../frontend/raw/reader.ts'), 'utf8');

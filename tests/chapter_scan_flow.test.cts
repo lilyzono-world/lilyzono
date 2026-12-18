@@ -6,7 +6,9 @@ const { join } = require('node:path');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 // Synthetic media and in-memory DOM only; never request a real screen, site or translator.
-const bundle = bundleFrontend(`export { setupChapterScan } from './raw/chapter-scan.ts';`);
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
+const bundle = bundleFrontend(`export { setupChapterScan } from './raw/chapter-scan.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
 const markup = readFileSync(join(__dirname, '../frontend/pages/chapter-scan.html'), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function mockElement() {
@@ -89,7 +91,8 @@ function scanner(surface = 'browser', storage = new Map()) {
     },
     URL: { createObjectURL(blob) { urls.add(blob); return blob; }, revokeObjectURL(blob) { urls.delete(blob); } },
   };
-  const { setupChapterScan } = runInNewContext(bundle + '\nfrontend', env);
+  const { setupChapterScan, setReaderCore } = runInNewContext(bundle + '\nfrontend', env);
+  setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   setupChapterScan({ busy: () => false, source: () => 'ja', provider: () => 'free', open: async (...args) => calls.push(args) });
   const frame = async (seed, top = 0, displayWidth = 600, displayHeight = 800) => {
     now += 190;

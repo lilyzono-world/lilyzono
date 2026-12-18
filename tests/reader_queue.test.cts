@@ -1,9 +1,13 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const code = bundleFrontend(`
+  export { setReaderCore } from './raw/reader-wasm.js';
   export * from './raw/reader-queue.js';
   export * from './raw/reader-queue-state.js';
   export * from './raw/reader-queue-cost.js';
@@ -33,6 +37,7 @@ function fixture() {
   const i18n = { getUiLanguage: () => language, onUiLanguageChange: fn => { languageChanged = fn; } };
   const window = { confirm: msg => { prompts.push(msg); return true; } };
   const ctx = {
+    TextEncoder, TextDecoder,
     window, navigator: {}, localStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
     require(key) {
       if (key === './history.js') return history;
@@ -43,6 +48,7 @@ function fixture() {
   };
   runInNewContext(code, ctx);
   const lib = ctx.frontend;
+  lib.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const opts = {
     currentId: () => rows[0].id, busy: () => false, settings: () => settings,
     run: async id => { calls.push(id); }, pause() {},
@@ -52,6 +58,23 @@ function fixture() {
   return { ctx, window, opts, settings, lib, queue, create, rows, history, store, calls, prompts,
     lang(value) { language = value; languageChanged?.(); } };
 }
+
+test('a saved queue survives a reader core that fails to load, and opens once it loads', async () => {
+  const { ctx, store, opts, rows } = fixture();
+  const saved = JSON.stringify([{ id: rows[1].id, total: 6, done: 2, state: 'paused' }]);
+  store.set('lilyzono.reader.queue.v1', saved);
+  ctx.fetch = async () => { throw new Error('offline'); };
+  runInNewContext(code, ctx);
+  const lib = ctx.frontend, queue = new lib.ReaderQueue(opts, () => {});
+  await tick();
+  queue.add(rows[0]);
+  assert.equal(queue.sync(), false);
+  assert.equal(store.get('lilyzono.reader.queue.v1'), saved);
+  lib.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+  queue.add(rows[0]);
+  assert.deepEqual(Array.from(queue.jobs, job => [job.id, job.done]), [[rows[1].id, 2], [rows[0].id, 0]]);
+  assert.equal(JSON.parse(store.get('lilyzono.reader.queue.v1')).length, 2);
+});
 
 const rate = { mode: 'page', page: 0.25 };
 const states = queue => Array.from(queue.jobs, job => job.state);

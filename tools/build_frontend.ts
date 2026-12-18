@@ -76,6 +76,7 @@ await build({
 const baseDefine = {
   __HASH_KOHARU_LAYOUT_WORKER__: JSON.stringify(assetHash('assets/koharu-layout-worker.js')),
   __HASH_KOHARU_WASM__: JSON.stringify(assetHash('assets/koharu-page.wasm')),
+  __HASH_READER_WASM__: JSON.stringify(assetHash('assets/reader-core.wasm')),
   __HASH_SCENE_GPU_WORKER__: JSON.stringify(assetHash('assets/scene-gpu-worker.js')),
   __HASH_GLYPH_GPU_WORKER__: JSON.stringify(assetHash('assets/glyph-gpu-worker.js')),
   __HASH_LAMA_GPU_WORKER__: JSON.stringify(assetHash('assets/lama-gpu-worker.js')),
@@ -376,6 +377,7 @@ self.addEventListener('fetch', (event) => {
   const versionedWorkerOrWasm =
     url.searchParams.has('v') &&
     (url.pathname === '/assets/koharu-page.wasm' ||
+      url.pathname === '/assets/reader-core.wasm' ||
       url.pathname === '/assets/ort-wasm-simd-threaded.wasm' ||
       url.pathname === '/assets/ja-en-worker.js' ||
       url.pathname === '/assets/scene-gpu-worker.js' ||

@@ -17,6 +17,8 @@
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
 | [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho web (qua WASM) và app Windows (chạy thẳng): hiện là đầu vào và hậu xử lý HighRes. Phần xử lý còn viết bằng TS sẽ chuyển dần vào đây |
 | [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio: bọc `crates/pipeline` cho trình duyệt, cùng phần xử lý ảnh, OCR và dàn chữ chưa chuyển sang `crates/pipeline` |
+| [crates/reader-core](../../crates/reader-core/) | Phần xử lý của trình đọc: phục hồi ảnh, cắt viền trang và video, ghép ảnh chụp chương, dịch tab trực tiếp, tìm tên truyện, tủ truyện, hàng đợi, sao lưu và mã QR |
+| [crates/wasm-reader](../../crates/wasm-reader/) | Lõi WebAssembly của trình đọc: bọc `crates/reader-core` cho trình duyệt |
 | [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
 | [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
@@ -56,6 +58,7 @@ Tên `raw` được giữ lại để hạn chế thay đổi ngoài việc sắ
 | TypeScript trong [frontend](../../frontend/) | Bundle/chunk, worker và `sw.js` trong `dist/site/` |
 | CSS nguồn trong [site](../../site/) | CSS gộp có hash trong `dist/site/assets/bundles/` |
 | [crates/wasm-editor](../../crates/wasm-editor/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/koharu-page.wasm` |
+| [crates/wasm-reader](../../crates/wasm-reader/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/reader-core.wasm` |
 | [frontend/core](../../frontend/core/) + [demo](../../demo/) + [build_demo.ts](../../tools/build_demo.ts) | `dist/demo/` |
 | [package_native.py](../../tools/package_native.py) | `dist/downloads/Lilyzono-Native-Windows.zip` |
 
@@ -64,7 +67,7 @@ Native không còn được phát hành riêng cho người dùng web; nó sẽ 
 ## Ranh giới Cargo
 
 - `Cargo.toml` ở gốc vừa là package `lilyzono-web` (binary máy chủ, thư viện `lilyzono_core`) vừa là workspace gồm mọi crate trong `crates/` và `desktop/`. Một `Cargo.lock`, một thư mục `target/`; `cargo test --workspace` chạy hết, `-p <crate>` chạy một crate.
-- Profile chỉ đặt ở gốc: `release` cho máy chủ và app, `wasm` (kế thừa `release`, tối ưu kích thước) cho lõi WASM của Studio.
+- Profile chỉ đặt ở gốc: `release` cho máy chủ và app, `wasm` (kế thừa `release`, tối ưu kích thước) cho lõi WASM của Studio và trình đọc.
 - Native giữ workspace, lockfile và profile tối ưu tốc độ riêng vì build LibTorch.
 
 ## Kiểm thử và dữ liệu cục bộ

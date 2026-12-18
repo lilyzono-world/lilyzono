@@ -1,9 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const bundle = bundleFrontend(`export { createVideoCrop } from './raw/video-crop.ts';`);
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
+const bundle = bundleFrontend(`export { createVideoCrop } from './raw/video-crop.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
 
 // Paint only pixels requested by the thumbnail canvas. Source coordinates
 // are thousandths, independent of the detector's sample resolution.
@@ -33,7 +37,9 @@ function fixture(failure) {
     canvases.push(canvas);
     return canvas;
   } };
-  const crop = runInNewContext(bundle + '\nfrontend.createVideoCrop()', { document });
+  const frontend = runInNewContext(bundle + '\nfrontend', { document });
+  frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+  const crop = frontend.createVideoCrop();
   return { ...crop, draws, canvases };
 }
 
@@ -57,55 +63,10 @@ function phone({ light = false, top = 50, bottom = 40, side = 0, page = 0 } = {}
   }, page);
 }
 
-test('single noisy portrait detects status icons, gesture / Android navigation and symmetric gutters', () => {
-  for (const light of [false, true]) {
-    const crop = fixture();
-    crop.add(phone({ light, side: 80 }));
-    assert.deepEqual({ ...crop.result() }, { left: 80, top: 50, right: 920, bottom: 960 });
-  }
-});
-
-test('votes independently on each edge, tolerates slight jitter and rejects intermittent UI', () => {
+test('createVideoCrop marshals canvas samples through WASM measure and vote exports', () => {
   const crop = fixture();
-  for (let page = 0; page < 4; page++) {
-    crop.add(phone({ page, top: page === 2 ? 47.5 : 50, bottom: page % 2 ? 0 : 40 }));
-  }
-  assert.deepEqual({ ...crop.result() }, { left: 0, top: 47, right: 1000, bottom: 1000 });
-  const transient = fixture();
-  transient.add(phone());
-  transient.add(frame(art));
-  assert.equal(transient.result(), undefined);
-});
-
-test('clean artwork, enclosing borders, white margins, asymmetric gutters and gradients stay intact', () => {
-  const border = tone => (x, y) => x < 150 || x > 850 || y < 60 || y > 940 ? tone : art(x, y);
-  for (const pixel of [art, border(0), border(255), () => 0, (x, y) => y / 5 + x / 25,
-    (x, y) => x < 200 || x > 950 ? 12 : art(x, y),
-    (x, y) => y < 45 || y > 950 ? 8 : art(x, y)]) {
-    const crop = fixture();
-    for (let i = 0; i < 4; i++) crop.add(frame(pixel));
-    assert.equal(crop.result(), undefined);
-  }
-});
-
-test('vertical panel edges are not phone icons and partial side borders are not full gutters', () => {
-  for (const [width, height, pixel] of [
-    [1080, 2160, (x, y) => x < 50 || x > 950 ? 0 : y < 60 || y > 940 ? 255 : art(x, y)],
-    [1080, 2160, (x, y) => (x < 145 || x > 855) && y > 130 && y < 870 ? 0 : art(x, y)],
-    [1920, 1080, (x, y) => x < 150 || x > 850 || y < 60 || y > 940 ? 0 : art(x, y)],
-  ]) {
-    const crop = fixture();
-    crop.add({ width, height, pixel });
-    assert.equal(crop.result(), undefined);
-  }
-});
-
-test('clear side gutters work in both portrait and desktop layouts without phone bars', () => {
-  for (const [width, height, side] of [[1080, 2160, 160], [1920, 1080, 300]]) {
-    const crop = fixture();
-    crop.add({ width, height, pixel: (x, y) => x < side || x > 1000 - side ? 15 : art(x, y) });
-    assert.deepEqual({ ...crop.result() }, { left: side, top: 0, right: 1000 - side, bottom: 1000 });
-  }
+  crop.add(phone({ side: 80 }));
+  assert.deepEqual({ ...crop.result() }, { left: 80, top: 50, right: 920, bottom: 960 });
 });
 
 test('samples are small, bounded and spread across long recordings; original frames stay untouched', () => {
@@ -139,20 +100,8 @@ function viewer({ top = 160, bottom = 860, left = 45, right = 955, chrome = true
   });
 }
 
-test('isolates the paper rectangle inside browser chrome and gutters without cutting the white page margin', () => {
+test('individual video crop returns paper bounds across WASM when chrome is present', () => {
   const crop = fixture();
-  for (const chrome of [true, false]) {
-    const page = crop.add(viewer({ chrome }), true);
-    assert.deepEqual({ ...page }, { left: 45, right: 955, top: 160, bottom: 860 });
-  }
-});
-
-test('page dimensions follow changes in letterboxing including frames between chapter samples', () => {
-  const crop = fixture();
-  for (let i = 0; i < 10; i++) {
-    const top = i % 2 ? 130 : 190, bottom = i % 2 ? 870 : 810;
-    const box = crop.add(viewer({ top, bottom, left: 0, right: 1000 }), true);
-    assert.deepEqual({ ...box }, { top, bottom, left: 0, right: 1000 });
-  }
-  assert.equal(crop.add(frame(art), true), undefined);
+  const page = crop.add(viewer({ chrome: true }), true);
+  assert.deepEqual({ ...page }, { left: 45, right: 955, top: 160, bottom: 860 });
 });

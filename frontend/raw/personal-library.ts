@@ -8,6 +8,7 @@ import {
   chapterNumber, cleanLabel, collectPersonal, LABEL_LENGTH, loadLabels, natural, nextNumber, PERSONAL_KEY,
   searchKey, seriesKey, validId, type PersonalChapter, type PersonalGroup, type PersonalLabel,
 } from './personal-collection.js';
+import { loadedReaderCore, readerCoreReady } from './reader-wasm.js';
 
 const ui = (en: string, vi: string): string => getUiLanguage() === 'en' ? en : vi;
 const statusText = (value: ReadingStatus): string => ({
@@ -19,6 +20,7 @@ const numberText = () => ui('Chapter no.', 'Số chương');
 const seriesListId = 'personal-series-list';
 
 let labels = new Map<string, PersonalLabel>();
+let labelsLoaded = false;
 let records: ChapterHistoryRecord[] = [];
 let groups: PersonalGroup[] = [];
 let sources: ReadonlySet<string> | undefined;
@@ -53,7 +55,15 @@ function rebuild(): void {
   renderLibrary();
 }
 
+/** Saved labels can only be read once the core is there. */
+function readLabels(): boolean {
+  if (labelsLoaded || !loadedReaderCore()) return labelsLoaded;
+  labels = loadLabels();
+  return labelsLoaded = true;
+}
+
 function patch(ids: string[], changes: PersonalLabel): void {
+  if (!readLabels()) return; // Saving now would replace every stored label.
   for (const id of ids) {
     const next = { ...labels.get(id), ...changes };
     if (Object.values(next).some(value => value !== undefined)) labels.set(id, next);
@@ -518,13 +528,17 @@ function createLibrary(panel: HTMLElement) {
 export function setupPersonalLibrary(): void {
   if (installed || typeof document === 'undefined' || !document.getElementById || !document.createElement) return;
   installed = true;
-  labels = loadLabels();
+  readLabels();
   const panel = maybeById('home-panel-library');
   if (panel?.append) view = createLibrary(panel);
   review = addReviewFields();
   let revision = 0;
   async function refresh(supplied?: ChapterHistoryRecord[]): Promise<void> {
     const current = ++revision;
+    if (!loadedReaderCore()) await readerCoreReady();
+    const first = !labelsLoaded;
+    if (current !== revision || !readLabels()) return;
+    if (first) rebuild();
     const next = supplied ?? await history.readingHistory().catch(() => undefined);
     if (current !== revision || !next) return;
     // Navigation should not wait for image storage or publication of any artwork.
@@ -544,12 +558,13 @@ export function setupPersonalLibrary(): void {
   history.onChapterCacheChange?.(change => { if (change.kind === 'cached') void refresh(); });
   globalThis.window?.addEventListener?.('storage', event => {
     if (event.key !== PERSONAL_KEY && event.key !== null) return;
-    labels = loadLabels();
+    labelsLoaded = false;
+    if (!readLabels()) return;
     storageError = false;
     rebuild();
   });
   globalThis.window?.addEventListener?.('pageshow', event => { if (event.persisted) void refresh(); });
   onUiLanguageChange(renderLibrary);
-  rebuild();
+  if (labelsLoaded) rebuild();
   void refresh();
 }

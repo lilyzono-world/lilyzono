@@ -5,9 +5,11 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const bundle = bundleFrontend(`export * from './raw/scan-pro.ts';
   export { setupChapterScan } from './raw/chapter-scan.ts';
-  export { assembleScans } from './raw/chapter-scan-capture.ts';`);
+  export { assembleScans } from './raw/chapter-scan-capture.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
 const html = readFileSync(join(__dirname, '../frontend/pages/chapter-scan.html'), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const rows = (origin, count = 800) => Array.from({ length: count }, (_, i) => origin + i);
@@ -95,6 +97,7 @@ function scanner(storage = new Map(), video = false) {
   };
   if (video) { delete env.navigator.mediaDevices; env.AbortController = AbortController; env.Event = Event; }
   const api = runInNewContext(bundle + '\nfrontend', env);
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   api.setupChapterScan({ busy: () => false, provider: () => 'free', source: () => 'ja', open: async (...args) => calls.push(args) });
   const click = async id => { el(id).click(); await tick(); };
   async function frame(origin) {

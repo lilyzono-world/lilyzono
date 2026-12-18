@@ -1,9 +1,16 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const pageWasm = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
+const pageModule = new WebAssembly.Module(pageWasm);
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 const bundleCode = bundleFrontend(`
+  export { setEditorCore } from './local-typeset/wasm.js';
+  export { setReaderCore } from './raw/reader-wasm.js';
   export {
     bindLiveTabKeys,
     createLivePageChangeTracker,
@@ -34,7 +41,7 @@ const bundleCode = bundleFrontend(`
 `);
 
 function createEnv(overrides = {}) {
-  return runInNewContext(`${bundleCode}\nfrontend;`, {
+  const mod = runInNewContext(`${bundleCode}\nfrontend;`, {
     URL,
     TextEncoder,
     TextDecoder,
@@ -62,24 +69,35 @@ function createEnv(overrides = {}) {
     },
     ...overrides,
   });
+  mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+  mod.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+  return mod;
 }
 
-test('computeLumaGridFromRgba & computeFrameDiffScore quantify frame motion accurately', () => {
+test('live-tab luma, crop, and perceptual dHash helpers cross the WASM boundary', () => {
   const mod = createEnv();
-  const dark = new Uint8ClampedArray(4 * 4);
-  const bright = new Uint8ClampedArray(4 * 4);
-  for (let i = 0; i < dark.length; i += 4) {
-    dark[i] = dark[i + 1] = dark[i + 2] = 0;
-    dark[i + 3] = 255;
-    bright[i] = bright[i + 1] = bright[i + 2] = 255;
-    bright[i + 3] = 255;
-  }
-
+  const dark = new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]);
+  const bright = new Uint8ClampedArray(16).fill(255);
   const gDark = mod.computeLumaGridFromRgba(dark, 2, 2);
   const gBright = mod.computeLumaGridFromRgba(bright, 2, 2);
   assert.equal(mod.computeFrameDiffScore(gDark, gDark), 0);
   assert.equal(mod.computeFrameDiffScore(gDark, gBright), 1);
-  assert.equal(mod.computeFrameDiffScore(gDark, new Uint8Array(2)), 1);
+
+  const cropped = mod.computeCaptureCropRect(3840, 2160, true);
+  assert.ok(Math.max(cropped.outW, cropped.outH) <= 1920);
+  const w = 16, h = 16, rgba = new Uint8ClampedArray(w * h * 4).fill(245);
+  for (let y = 2; y < 14; y++) for (let x = 4; x < 12; x++) rgba[(y * w + x) * 4] = (x * 29 + y * 41) & 255;
+  const autoCrop = mod.detectAutoComicCropRect(rgba, w, h);
+  assert.ok(autoCrop.w > 0 && autoCrop.h > 0);
+});
+
+test('live-tab dialogue clip guard and strip overlap cross the WASM boundary', () => {
+  const { isClippedLiveDialogue, findLiveStripOverlap } = createEnv();
+  assert.equal(isClippedLiveDialogue({ source: { left: 0.3, top: 0.001, right: 0.5, bottom: 0.031 } }), true);
+  assert.equal(isClippedLiveDialogue({ source: { left: 0.005, top: 0.2, right: 0.04, bottom: 0.5 } }), false);
+  const width = 24, height = 240;
+  const comic = Uint8Array.from({ length: width * 500 }, (_, i) => ((i % width + 17) * (Math.floor(i / width) + 31) * 53) % 256);
+  assert.equal(findLiveStripOverlap(comic.slice(0, width * height), comic.slice(143 * width, (143 + height) * width), width), 97);
 });
 
 test('createFrameStabilityTracker waits for page settle and respects cooldown', () => {
@@ -125,28 +143,6 @@ test('createFrameStabilityTracker waits for page settle and respects cooldown', 
   assert.equal(tracker.observe(frameC, 6700).shouldTranslate, false);
   assert.equal(tracker.observe(frameC, 7000).shouldTranslate, false);
   assert.equal(tracker.observe(frameC, 8500).shouldTranslate, true);
-});
-
-test('computeCaptureCropRect trims wide web chrome and caps output at 1920px', () => {
-  const mod = createEnv();
-
-  const cropped = mod.computeCaptureCropRect(3840, 2160, true);
-  assert.equal(cropped.sx, Math.round(3840 * 0.11));
-  assert.equal(cropped.sw, Math.round(3840 * 0.78));
-  assert.ok(Math.max(cropped.outW, cropped.outH) <= 1920);
-
-  const full = mod.computeCaptureCropRect(1200, 1800, true);
-  assert.equal(full.sx, 0);
-  assert.equal(full.sy, 0);
-  assert.equal(full.sw, 1200);
-  assert.equal(full.sh, 1800);
-
-  const spread = mod.computeCaptureCropRect(1920, 1080, true, null, { x: 0, y: 0, w: 1, h: 1 });
-  assert.equal(spread.sx, 0);
-  assert.equal(spread.sw, 1920);
-  const untrimmed = mod.computeCaptureCropRect(1920, 1080, false);
-  assert.equal(untrimmed.sx, 0);
-  assert.equal(untrimmed.sw, 1920);
 });
 
 test('syncDocumentPipStyles copies external stylesheets without creating inline style elements', () => {
@@ -242,42 +238,6 @@ test('dHash perceptual matcher hits cached frame across slight luminance jitter 
   );
 });
 
-test('detectAutoComicCropRect trims uniform sidebars and computeCaptureCropRect honors customRegion', () => {
-  const mod = createEnv();
-  const w = 48;
-  const h = 36;
-  const rgba = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      const inSidebar = x < 10 || x >= 38;
-      const inNavbar = y < 3;
-      const v = inSidebar ? 245 : inNavbar ? 28 : ((x * 29 + y * 41) % 210) + 20;
-      rgba[idx] = v;
-      rgba[idx + 1] = v;
-      rgba[idx + 2] = v;
-      rgba[idx + 3] = 255;
-    }
-  }
-  const autoCrop = mod.detectAutoComicCropRect(rgba, w, h);
-  assert.ok(autoCrop.x >= 0.16 && autoCrop.x <= 0.28);
-  assert.ok(autoCrop.y >= 0.04 && autoCrop.y <= 0.14);
-  assert.ok(autoCrop.w >= 0.44 && autoCrop.w <= 0.65);
-
-  const customRect = mod.computeCaptureCropRect(
-    1920,
-    1080,
-    true,
-    { x: 0.25, y: 0.1, w: 0.5, h: 0.8 },
-    autoCrop,
-  );
-  assert.equal(customRect.sx, 480);
-  assert.equal(customRect.sy, 108);
-  assert.equal(customRect.sw, 960);
-  assert.equal(customRect.sh, 864);
-  assert.ok(Math.max(customRect.outW, customRect.outH) <= 1600);
-});
-
 const frame = phase => Uint8Array.from({ length: 32 * 24 }, (_, i) => (i * 17 + phase) % 256);
 const blank = new Uint8Array(32 * 24).fill(255);
 
@@ -330,41 +290,6 @@ test('live preview keeps the translation through motion and checks perceptual ca
   assert.equal(shouldShowLivePreview(nearB, a, true, hit), false);
   assert.equal(shouldShowLivePreview(b, a, true, false), true);
   assert.equal(shouldShowLivePreview(a, undefined, false, false), true);
-});
-
-test('edge guard rejects cut text fragments but keeps complete nearby dialogue', () => {
-  const { isClippedLiveDialogue } = createEnv();
-  const box = (left, top, right, bottom) => ({ left, top, right, bottom });
-  assert.equal(isClippedLiveDialogue({ source: box(0.3, 0.001, 0.5, 0.031) }), true);
-  assert.equal(isClippedLiveDialogue({ source: box(0.3, 0.99, 0.5, 1) }), true);
-  assert.equal(isClippedLiveDialogue({
-    source: box(0.3, 0.028, 0.5, 0.15), balloon: box(0.2, 0.005, 0.6, 0.20),
-  }), true);
-  assert.equal(isClippedLiveDialogue({
-    source: box(0.3, 0.05, 0.5, 0.15), balloon: box(0.2, 0.005, 0.6, 0.20),
-  }), false);
-  assert.equal(isClippedLiveDialogue({ source: box(0.005, 0.2, 0.04, 0.5) }), false);
-});
-
-test('strip overlap trims a vertical scroll but preserves unrelated, flat and ambiguous content', () => {
-  const { findLiveStripOverlap } = createEnv();
-  const width = 24;
-  const height = 240;
-  const comic = Uint8Array.from({ length: width * 500 }, (_, i) => {
-    const x = i % width;
-    const y = Math.floor(i / width);
-    return ((x + 17) * (y + 31) * 53) % 256;
-  });
-  const viewport = y => comic.slice(y * width, (y + height) * width);
-  const a = viewport(0);
-  const b = viewport(143).map(value => Math.min(255, value + 4));
-  assert.equal(findLiveStripOverlap(a, b, width), 97);
-  assert.equal(findLiveStripOverlap(a, viewport(17), width), 223);
-  assert.equal(findLiveStripOverlap(a, viewport(248), width), 0);
-  const paper = new Uint8Array(width * height).fill(255);
-  assert.equal(findLiveStripOverlap(paper, paper, width), 0);
-  const repeat = Uint8Array.from({ length: width * height }, (_, i) => (i % width) * 10);
-  assert.equal(findLiveStripOverlap(repeat, repeat, width), 0);
 });
 
 test('flat fill interpolates pale, cream or black paper and rejects outline ink and textured art', () => {

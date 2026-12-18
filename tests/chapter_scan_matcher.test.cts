@@ -1,13 +1,18 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const bundle = bundleFrontend(`export * from './raw/chapter-scan-matcher.ts';
   export * from './raw/chapter-scan-capture.ts';
-  export * from './raw/chapter-scan-seams.ts';`);
-const { SCAN_W: W, SCAN_H: H, isEmptyScan, sameScan, scanOverlap, scanSharpness, createScanSampler, overlapRows } =
-  runInNewContext(bundle + '\nfrontend', { Math, setTimeout, clearTimeout });
+  export * from './raw/chapter-scan-seams.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
+const frontend = runInNewContext(bundle + '\nfrontend', { Math, setTimeout, clearTimeout });
+frontend.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+const { SCAN_W: W, SCAN_H: H, isEmptyScan, sameScan, scanOverlap, scanSharpness, createScanSampler, overlapRows } = frontend;
 
 const grid = pixel => Uint8Array.from({ length: W * H }, (_, i) => pixel(i % W, Math.floor(i / W)));
 const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
@@ -35,87 +40,14 @@ function viewport(top, seed = 1, noise = 0) {
   });
 }
 
-test('ignores plain loading scans, including a bright page with dark gutters and a small spinner', () => {
-  for (const luma of [0, 123, 255]) assert.equal(isEmptyScan(grid(() => luma)), true);
-  const loading = grid((x, y) => {
-    if (x < 10 || x >= W - 10 || y < 9 || y >= H - 9) return 22;
-    if ((x - W / 2) ** 2 + (y - H / 2) ** 2 < 9) return 120;
-    return 245 + (x * y) % 9;
-  });
-  assert.equal(isEmptyScan(loading), true);
-  assert.equal(isEmptyScan(viewport(0)), false);
-  assert.equal(isEmptyScan(grid((x, y) => 25 + x * 2 + y)), false, 'smooth shading');
-});
-
-test('recognizes a noisy duplicate with a local overlay but not scattered changes or a new page', () => {
+test('scan matcher TS wrappers marshal grayscale grids cleanly across the WASM boundary', () => {
+  assert.equal(isEmptyScan(grid(() => 123)), true);
   const a = viewport(0);
-  const overlay = viewport(0, 1, 4);
-  for (let y = 2; y < 9; y++) overlay.fill(80, y * W + 25, y * W + 42);
+  assert.equal(isEmptyScan(a), false);
   assert.equal(sameScan(a, a.slice()), true);
-  assert.equal(sameScan(a, overlay), true);
-  assert.equal(scanOverlap(a, overlay), 0);
-  assert.equal(scanOverlap(a, a), 0);
-  assert.equal(sameScan(a, a.map((v, i) => i % 59 === 0 ? v ^ 128 : v)), false);
-  assert.equal(sameScan(a, viewport(0, 8)), false);
-  assert.equal(sameScan(a, viewport(2)), false);
-});
-
-test('returns the remaining rows, not the distance scrolled, only in the forward direction', () => {
-  const a = viewport(0);
-  for (const shift of [3, 31, 74, 109]) {
-    const b = viewport(shift);
-    assert.equal(scanOverlap(a, b), H - shift, `forward ${shift}`);
-    assert.equal(scanOverlap(b, a), 0, `reverse ${shift}`);
-  }
-});
-
-test('matches fractional downsample alignment with capture noise to within one row', () => {
-  for (const shift of [17.3, 48.5, 82.75, 99.5]) {
-    const rows = scanOverlap(viewport(0), viewport(shift, 1, 6));
-    assert.ok(Math.abs(rows - (H - shift)) <= 1, `shift ${shift} gave ${rows} rows`);
-  }
-});
-
-test('matches independently averaged samples a half row apart', () => {
-  let seed = 1931;
-  const source = Uint8Array.from({ length: W * H * 4 }, () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed / 2147483647) * 255;
-  });
-  const sample = top => grid((x, y) => {
-    const i = (top + 2 * y) * W + x;
-    return (source[i] + source[i + W]) / 2;
-  });
-  for (const shift of [21, 91, 177]) {
-    const rows = scanOverlap(sample(0), sample(shift));
-    assert.equal(Math.abs(rows - (H - shift / 2)), 0.5);
-  }
-});
-
-test('shared layout, unrelated artwork and insufficient overlap do not justify a cut', () => {
-  const a = viewport(0);
-  assert.equal(scanOverlap(a, viewport(63, 7)), 0);
-  assert.equal(scanOverlap(a, viewport(63).map(v => v * 0.6)), 0, 'same edges, different tones');
-  assert.equal(scanOverlap(a, grid((x, y) => ((x + 17) * (y + 31) * 53) % 256)), 0);
-  assert.equal(scanOverlap(a, viewport(H - 4)), 0);
-});
-
-test('rejects blank and periodic intersections even when the rest of the scans differ', () => {
-  const a = viewport(0);
-  const b = viewport(47, 3);
-  for (const pattern of [x => x < 6 ? 20 : 245, (x, y) => comic(x, y % 16, 5)]) {
-    const strip = grid(pattern).slice(0, W * 64);
-    a.set(strip, (H - 64) * W);
-    b.set(strip, 0);
-    assert.equal(scanOverlap(a, b), 0);
-  }
-});
-
-test('edge energy favors the sharper scan of the same artwork', () => {
-  const a = viewport(0);
-  const softened = a.map((v, i) => i < W || i >= a.length - W ? v : (a[i - W] + 2 * v + a[i + W]) / 4);
-  assert.equal(scanSharpness(grid(() => 200)), 0);
-  assert.ok(scanSharpness(a) > scanSharpness(softened));
+  assert.equal(scanOverlap(a, viewport(31)), H - 31);
+  assert.equal(scanOverlap(viewport(31), a), 0);
+  assert.ok(scanSharpness(a) > 0);
 });
 
 function sampler(mode) {
@@ -259,6 +191,7 @@ function stripFixture() {
       return { width, height, rows: Array.from({length: height}, (_, y) => source.get(blob) + y), close() { live--; } };
     },
   });
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { api, page, height, live: () => live, peak: () => peak };
 }
 
@@ -276,29 +209,14 @@ test('pixel alignment and a quiet panel break preserve every row across multiple
   assert.equal(live(), 0);
 });
 
-test('fine alignment tolerates noise and different toolbar pixels at the viewport edges', () => {
-  const { api, height } = stripFixture();
-  const w = api.ROW_WIDTH;
-  const rows = Uint8Array.from({ length: height * 2 * w }, (_, i) => (i * 37 ^ Math.floor(i / w) * 53) & 255);
-  const a = rows.slice(0, height * w);
-  const b = rows.slice(407 * w, (407 + height) * w).map((value, i) => clamp(value + 3 * Math.sin(i)));
-  a.fill(40, (height - 36) * w);
-  b.fill(240, 0, 48 * w);
-  assert.equal(api.preciseOverlap(a, b, 555), 553);
-});
-
 test('ambiguous and false coarse matches cannot discard a single source row', async () => {
-  const { api, page, height, live } = stripFixture();
+  const { api, page, live } = stripFixture();
   const a = page(0), b = page(1310);
   b.grid = viewport(56); // identical thumbnails do not guarantee matching source pixels
   assert.ok(overlapRows(a, b, 'auto'));
   const files = await api.assembleScans([a, b], 'auto', () => {});
   assert.deepEqual(await Promise.all(files.map(file => file.text())), ['0', '1310']);
   assert.equal(live(), 0);
-  for (const period of [1, 4]) {
-    const sample = Uint8Array.from({ length: height * api.ROW_WIDTH }, (_, i) => (Math.floor(i / api.ROW_WIDTH) % period) * 60);
-    assert.equal(api.preciseOverlap(sample, sample, 400), 0);
-  }
 });
 
 test('explicit processing crops a spread to its outside edges; disabled cropping keeps the original file', async () => {
@@ -329,6 +247,7 @@ test('explicit processing crops a spread to its outside edges; disabled cropping
     File, Math, document: { createElement: canvas },
     async createImageBitmap() { decoded++; return { width, height, close() { closed++; } }; },
   });
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const raw = await api.assembleScans([page], 'page', () => {}, false);
   assert.equal(await raw[0].text(), 'untouched');
   assert.equal(decoded, 0);

@@ -14,7 +14,7 @@
   },
   "scripts": {
     "build": "npm run build:editor && npm run build:web",
-    "build:editor": "node tools/build_wasm_editor.ts",
+    "build:editor": "node tools/build_wasm_editor.ts editor && node tools/build_wasm_editor.ts reader",
     "build:web": "node tools/build_frontend.ts",
     "build:demo": "node tools/build_demo.ts",
     "start": "node tools/serve.ts dist/site",

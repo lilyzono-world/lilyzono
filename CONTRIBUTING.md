@@ -12,7 +12,7 @@ This repository holds the web Studio, the Windows app, the native backend and th
 ```sh
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run build      # build:editor (Rust → dist/site/assets/koharu-page.wasm) + build:web (dist/site/)
+npm run build      # build:editor (Rust → koharu-page.wasm and reader-core.wasm in dist/site/assets/) + build:web (dist/site/)
 npm start          # serve dist/site on http://127.0.0.1:4173/
 ```
 
