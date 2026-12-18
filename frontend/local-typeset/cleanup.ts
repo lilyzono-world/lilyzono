@@ -762,7 +762,7 @@ export async function detectMask(
 
   const maskCanvas = new OffscreenCanvas(canvas.width, canvas.height);
   try {
-    progress('Đang tạo lớp Mask chữ bằng AI (Lilyzono x NVIDIA)…');
+    progress('Đang tạo lớp Mask chữ bằng AI…');
     const segmentation = await segmentGlyphs(canvas, progress, true).catch(() => null);
     const maskCtx = requireOffscreen2d(maskCanvas, { willReadFrequently: true });
     if (segmentation) {
@@ -1251,7 +1251,7 @@ export async function cleanPage(
   // Flat balloon checks can produce a complete mask without inference. Defer
   // UNet until a region needs it, while building it from the unpainted page.
   const getKoharuMask = (): Promise<OffscreenCanvas | null> => koharuMaskTask ??= (async () => {
-    progress('Đang tạo lớp Mask Lilyzono x NVIDIA (UNet + mở rộng viền thích ứng)…');
+    progress('Đang tạo lớp Mask chữ (UNet + mở rộng viền thích ứng)…');
     const mask = new OffscreenCanvas(canvas.width, canvas.height);
     const alpha = requireOffscreen2d(mask, { willReadFrequently: true });
     const source = await createImageBitmap(image);

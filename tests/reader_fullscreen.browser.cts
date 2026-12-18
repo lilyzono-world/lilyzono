@@ -126,7 +126,7 @@ module.exports = async function testReaderFullscreen(cdp) {
     ['hy-mt3-vi', 'local', 'hy-mt3-vi', false], ['hy-mt3', 'local', 'hy-mt3', false],
     ['jvr', 'jvr', '', false], ['api', 'api', '', true],
   ]);
-  assert.deepEqual(models.cleanup, ['Lilyzono x NVIDIA', 'koharu', 'koharu', true, true, true]);
+  assert.deepEqual(models.cleanup, ['Có NVIDIA', 'koharu', 'koharu', true, true, true]);
   assert.equal(models.selected, 'koharu');
   assert.ok(models.synced && models.standard);
   assert.equal(models.busy, 'false');

@@ -54,7 +54,7 @@ test('automatic translation submits unread and untranslated SFX to verified clea
 test('automatic translation searches for missed SFX even when initial layout is empty',async()=>{
   const recovered=entry('free_text');
   const h=sessionHarness({overlay:new Blob(),added:[recovered],skipped:[],rejected:[]});let saved;
-  await h.createTypesetSession().append(new Blob(),{language:'vi',provider:async()=>({entries:[],ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
+  await h.createTypesetSession().append(new Blob(),{language:'vi',cleanupStrategy:'safe',provider:async()=>({entries:[],ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
   assert.equal(h.calls[0][1].length,0);assert.ok(Number.isFinite(h.calls[0][4]));
   assert.equal(saved.entries.length,1);assert.equal(saved.entries[0].translation,'');
 });
@@ -110,7 +110,7 @@ test('keep-SFX empty pages skip cleanup entirely',async()=>{
 
 test('cleanup-only honors keep-SFX in layout and cleanup, preserving manual dialogue',async()=>{
   const h=sessionHarness();
-  await h.createTypesetSession().appendCleanup(new Blob(),{language:'vi',sfxMode:'keep',reportFeature(){}},null,()=>{});
+  await h.createTypesetSession().appendCleanup(new Blob(),{language:'vi',sfxMode:'keep',cleanupStrategy:'safe',reportFeature(){}},null,()=>{});
   assert.equal(h.layoutCalls[0][4],undefined);assert.equal(h.layoutCalls[0][5],'keep');
   assert.equal(h.layoutCalls[0][7].detector,'legacy');
   assert.equal(h.layoutCalls[0][7].prepareCleanup,false);

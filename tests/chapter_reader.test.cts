@@ -773,7 +773,7 @@ test('reader-home.css overrides full surface tokens', () => {
   assert.equal(/\.reader-view\[data-reader-surface=/.test(css), false);
 });
 
-test('Reader defaults to lightweight layout and routes cleanup models independently of Studio and SFX', async () => {
+test('Reader defaults to the CPU mode without NVIDIA and routes cleanup models independently of Studio and SFX', async () => {
   const png = new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' });
   const workerCalls = [];
   const { app, events, fields } = loadFrontend({
@@ -809,28 +809,15 @@ test('Reader defaults to lightweight layout and routes cleanup models independen
   await readerCtl.openLocalFiles([new File([png], '001.png', { type: 'image/png' })], false);
 
   await get('raw-translate').click();
-  assert.equal(workerCalls.length, 1);
   assert.equal(workerCalls[0].type, 'layout');
   assert.equal(workerCalls[0].input.sfxMode, 'keep');
-  assert.equal(workerCalls[0].input.detector, 'legacy');
-  assert.equal(workerCalls[0].input.cpuOnly, undefined);
-
-  await get('raw-clean').click();
-  assert.equal(workerCalls.length, 2);
-  assert.equal(workerCalls[1].type, 'layout');
-  assert.equal(workerCalls[1].input.sfxMode, 'keep');
-  assert.equal(workerCalls[1].input.reviewStartedAt, undefined);
-  assert.equal(workerCalls[1].input.detector, 'legacy');
-  assert.equal(workerCalls[1].input.prepareCleanup, undefined);
-  assert.equal(events('lilyzono_raw_cleanup').length, 1);
+  // No NVIDIA GPU in this harness: the reader runs HighRes on the CPU, never the retired light detector.
+  assert.equal(workerCalls[0].input.detector, undefined);
+  assert.equal(workerCalls[0].input.cpuOnly, true);
+  assert.equal(get('chapter-reader-cleanup-strategy').value, 'medium');
 
   get('sfx-mode').value = 'remove';
   get('sfx-mode').change();
-  await get('raw-translate').click();
-  assert.deepEqual(workerCalls.slice(2).map(call => call.type), ['layout', 'clean']);
-  assert.equal(workerCalls[2].input.detector, 'legacy');
-  assert.equal(workerCalls[2].input.recognize, true);
-  assert.ok(workerCalls[3].input.reviewStartedAt, 'Light checks for unread SFX when removal is requested');
   for (const [value, cpuOnly] of [['medium', true], ['koharu', undefined]]) {
     const before = workerCalls.length;
     get('chapter-reader-cleanup-strategy').value = value;
@@ -983,7 +970,7 @@ test('Reader SFX toggle syncs with Studio, target/guide changes invalidate trans
   assert.equal(get('local-typeset-results').children.length, 2);
 });
 
-test('local reader supports pause/resume, skipping failed page, and OCR prefetch for next page during network wait', async () => {
+test('local reader supports pause/resume and skipping a failed page', async () => {
   const png = new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' });
   const region = { kind: 'dialogue', ja: 'こんにちは', source: { left: 0.1, top: 0.1, right: 0.3, bottom: 0.3 }, room: { left: 0.1, top: 0.1, right: 0.3, bottom: 0.3 } };
   const ocrOrder = [];
@@ -1062,9 +1049,9 @@ test('local reader supports pause/resume, skipping failed page, and OCR prefetch
   ], false);
 
   const running = get('raw-translate').click();
-  // Wait for p1 fetch to start -> p2 OCR should already be prefetched before p1 network finishes!
+  // HighRes pages build a scene before recognition, so the next page is not OCR-prefetched.
   await new Promise(resolve => setTimeout(resolve, 15));
-  assert.deepEqual(ocrOrder, ['p1.png', 'p2.png'], 'page 2 OCR must prefetch while page 1 waits on Google Translate');
+  assert.deepEqual(ocrOrder, ['p1.png'], 'no plain OCR prefetch for HighRes pages');
 
   // Request pause while p1 is finishing
   get('chapter-reader-pause').click();

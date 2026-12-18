@@ -241,13 +241,12 @@
       <label class="field">
         <span class="field-label" data-i18n="studio.cleanupStrategy">Chế độ xóa chữ</span>
         <select id="cleanup-strategy" name="cleanup_strategy">
-          <option value="koharu" selected data-i18n="studio.cleanupKoharu">Lilyzono x NVIDIA</option>
-          <option value="medium" data-i18n="studio.cleanupMedium">Lilyzono High</option>
-          <option value="safe" data-i18n="studio.cleanupLight">Lilyzono Medium (Mặc định)</option>
+          <option value="koharu" selected data-i18n="studio.cleanupKoharu">Có NVIDIA</option>
+          <option value="medium" data-i18n="studio.cleanupMedium">Không có NVIDIA</option>
         </select>
       </label>
     </div>
-    <p class="field-help">High dùng CPU và giữ nguyên cách xóa SFX. Thời gian ước tính khoảng 1 phút 30 giây mỗi ảnh, tùy cấu hình và nội dung trang. Lilyzono x NVIDIA ưu tiên GPU hiệu năng cao. Nếu máy có NVIDIA nhưng trình duyệt dùng Intel, chọn GPU hiệu năng cao cho Chrome/Edge trong Thiết lập Windows → Hệ thống → Màn hình → Đồ họa, rồi mở lại trình duyệt.</p>
+    <p class="field-help">Cả hai chế độ dùng cùng mô hình nhận diện và xóa chữ tốt nhất. Có NVIDIA chạy trên card NVIDIA, khoảng 3–7 giây mỗi ảnh. Không có NVIDIA chạy trên CPU: trong app khoảng 20–35 giây mỗi ảnh (nhanh nhất khi đã tải gói tăng tốc CPU), trên web chậm hơn. Nếu máy có NVIDIA nhưng trình duyệt dùng Intel, chọn GPU hiệu năng cao cho Chrome/Edge trong Thiết lập Windows → Hệ thống → Màn hình → Đồ họa, rồi mở lại trình duyệt.</p>
     <label class="checkbox-label">
       <input type="checkbox" id="keep-screentone" name="keep_screentone" checked />
       <span data-i18n="studio.keepScreentone">Giữ lưới chấm &amp; cân chữ</span>

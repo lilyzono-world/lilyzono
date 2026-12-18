@@ -324,7 +324,7 @@ test('scan review and reader share cleanup choices without starting work or mixi
   const catalog = env.app.setupLocalReader();
   const ids = ['raw-cleanup-strategy', 'scan-cleanup-strategy', 'chapter-reader-cleanup-strategy'];
   const verify = value => ids.forEach(id => assert.equal(env.get(id).value, value));
-  verify('safe');
+  verify('medium'); // no NVIDIA GPU in this harness
   await env.change('scan-cleanup-strategy', 'koharu');
   verify('koharu');
   await catalog.openLocalFiles(files(3), 'original', undefined, false, '');

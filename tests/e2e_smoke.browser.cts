@@ -500,13 +500,13 @@ const { createHash } = require('node:crypto');
       const replacedText = document.querySelector('.dialogue-properties textarea[lang="vi"]')?.value || '';
       document.getElementById('ui-lang-toggle').click();
       const text = document.querySelector('#manual-typeset-results button[data-ga-button="page_compare"]')?.textContent;
-      const cleanupLabels = ['medium', 'safe'].map(value =>
+      const cleanupLabels = ['koharu', 'medium'].map(value =>
         document.querySelector('#cleanup-strategy option[value="' + value + '"]')?.textContent.trim());
       document.getElementById('ui-lang-toggle').click();
       return { text, cleanupLabels, countAfterDup, replacedText };
     })()`);
     assert.equal(studioEnBtn.text, 'View original');
-    assert.deepEqual(studioEnBtn.cleanupLabels, ['Lilyzono High', 'Lilyzono Medium (Default)']);
+    assert.deepEqual(studioEnBtn.cleanupLabels, ['With NVIDIA', 'Without NVIDIA']);
     assert.equal(studioEnBtn.countAfterDup, 2);
     assert.match(studioEnBtn.replacedText, /Lilyzono/);
 
@@ -520,7 +520,7 @@ const { createHash } = require('node:crypto');
       strategy.value = 'koharu';
       strategy.dispatchEvent(new Event('change', { bubbles: true }));
       const persistedStrategy = localStorage.getItem('lilyzono.cleanup.strategy');
-      strategy.value = 'safe';
+      strategy.value = 'medium';
       strategy.dispatchEvent(new Event('change', { bubbles: true }));
       const defaultLabel = strategy.selectedOptions[0]?.textContent.trim();
       const persistedDefault = localStorage.getItem('lilyzono.cleanup.strategy');
@@ -992,12 +992,13 @@ const { createHash } = require('node:crypto');
         maskBarHiddenAfter,
       };
     })()`);
-    assert.equal(koharuStudio.initialStrategy, 'koharu');
-    assert.deepEqual(koharuStudio.strategyOptions, ['koharu', 'medium', 'safe']);
+    // Headless Chromium renders without an NVIDIA GPU, so the CPU mode is the default.
+    assert.equal(koharuStudio.initialStrategy, 'medium');
+    assert.deepEqual(koharuStudio.strategyOptions, ['koharu', 'medium']);
     assert.equal(koharuStudio.persistedStrategy, 'koharu');
-    assert.equal(koharuStudio.highLabel, 'Lilyzono High');
-    assert.equal(koharuStudio.defaultLabel, 'Lilyzono Medium (Mặc định)');
-    assert.equal(koharuStudio.persistedDefault, 'safe');
+    assert.equal(koharuStudio.highLabel, 'Không có NVIDIA');
+    assert.equal(koharuStudio.defaultLabel, 'Không có NVIDIA');
+    assert.equal(koharuStudio.persistedDefault, 'medium');
     assert.ok(Number(koharuStudio.sizeAfterStep) >= 5, `Expected stepped font size, got ${koharuStudio.sizeAfterStep}`);
     assert.equal(koharuStudio.sizeAfterAuto, '');
     assert.equal(koharuStudio.presetQuickFont, 'Bangers');
@@ -1476,12 +1477,12 @@ const { createHash } = require('node:crypto');
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
     });
     const cleanupPref = 'lilyzono.cleanup.strategy';
-    for (const [saved, expected] of [[null, 'safe'], ['medium', 'medium']]) {
+    for (const [saved, expected] of [[null, 'medium'], ['safe', 'medium'], ['koharu', 'koharu']]) {
       await cdp.evaluate(saved
         ? `localStorage.setItem('${cleanupPref}', '${saved}')`
         : `localStorage.removeItem('${cleanupPref}')`);
-      const marker = `#mobile-cleanup-${expected}`;
-      const url = `${baseUrl}/?mobile-cleanup=${expected}${marker}`;
+      const marker = `#mobile-cleanup-${saved}-${expected}`;
+      const url = `${baseUrl}/?mobile-cleanup=${saved}${marker}`;
       await cdp.send('Page.navigate', { url });
       await waitFor(() => cdp.evaluate(`location.hash === '${marker}' &&
         document.querySelector('#cleanup-strategy')?.value === '${expected}'`), `Mobile cleanup choice ${expected}`);

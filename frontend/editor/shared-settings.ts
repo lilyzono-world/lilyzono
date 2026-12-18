@@ -1,7 +1,7 @@
 import { trackFeatureUse } from '../analytics.js';
 import { setAppMode } from '../app-mode.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
-import { defaultCleanupStrategy } from '../local-typeset/cleanup-version.js';
+import { defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
 import {
   API_PROVIDERS,
   isLocalApiBaseUrl,
@@ -40,20 +40,15 @@ const API_SESSION_PROFILES_KEY = 'lilyzono.api.session_profiles';
 const CLEANUP_STRATEGY_KEY = 'lilyzono.cleanup.strategy';
 const CUSTOM_MODEL_VALUE = '__custom__';
 
-function isCleanupStrategy(value: unknown): value is CleanupStrategy {
-  return value === 'safe' || value === 'medium' || value === 'koharu';
-}
-
 function savedCleanupStrategy(): CleanupStrategy | undefined {
   try {
-    const saved = globalThis.localStorage?.getItem(CLEANUP_STRATEGY_KEY);
-    if (isCleanupStrategy(saved)) return saved;
+    return processingMode(globalThis.localStorage?.getItem(CLEANUP_STRATEGY_KEY));
   } catch {}
 }
 
 export function readCleanupStrategyFromDom(): CleanupStrategy {
   const value = maybeById<HTMLSelectElement>('cleanup-strategy')?.value;
-  return isCleanupStrategy(value) ? value : savedCleanupStrategy() ?? defaultCleanupStrategy();
+  return processingMode(value) ?? savedCleanupStrategy() ?? defaultCleanupStrategy();
 }
 
 function readSelectedApiModelFromDom(): string {
