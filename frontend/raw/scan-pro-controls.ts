@@ -1,6 +1,7 @@
 import { getUiLanguage } from '../i18n.js';
 import { nextPageSide, type PageSide } from './page-turn.js';
 import type { ScanMode } from './chapter-scan-matcher.js';
+import { loadedReaderCore } from './reader-wasm.js';
 import { dragRegion, fullRegion, profileName, readProfiles, reviewScans, scanBounds, validRegion, writeProfiles,
   type ReviewFrame, type ScanRegion } from './scan-pro.js';
 
@@ -104,7 +105,7 @@ export function setupScanControls(dialog: HTMLDialogElement, find: Find, pages: 
     };
   }
   viewport.onpointerdown = event => {
-    if (event.button !== 0 || preview.hidden || find('region-panel').hidden || start) return;
+    if (!loadedReaderCore() || event.button !== 0 || preview.hidden || find('region-panel').hidden || start) return;
     start = point(event);
     if (!Number.isFinite(start.x) || !Number.isFinite(start.y)) { start = undefined; return; }
     if (videoEditor()) start.resize = edgeDrag(start.x, start.y);
@@ -123,11 +124,15 @@ export function setupScanControls(dialog: HTMLDialogElement, find: Find, pages: 
   };
   viewport.onlostpointercapture = viewport.onpointercancel = () => { start = undefined; drawRegion(); };
   for (const edge of edges) input(`box-${edge}`).onchange = () => {
+    if (!loadedReaderCore()) return;
     const field = input(`box-${edge}`);
     const n = field.value === '' ? NaN : Math.round(Number(field.value) * 10);
     setRegion({ ...(regionFor() || fullRegion()), [edge]: n });
   };
-  button('region-reset').onclick = () => setRegion();
+  button('region-reset').onclick = () => {
+    if (!loadedReaderCore()) return;
+    setRegion();
+  };
   button('region-auto').onclick = () => { if (videoEditor()) setRegion(undefined, true); };
   for (const [id, delta] of [['crop-prev', -1], ['crop-next', 1]] as const) {
     button(id).onclick = () => {
@@ -340,6 +345,10 @@ export function setupScanControls(dialog: HTMLDialogElement, find: Find, pages: 
   profile.oninput = () => { profileStatus.textContent = ''; };
   for (const action of ['load', 'save', 'delete']) button(`profile-${action}`).onclick = () => {
     if (!idle() && !inReview() && !active()) return;
+    if (!loadedReaderCore()) {
+      profileStatus.textContent = bi('Lõi xử lý chưa sẵn sàng.', 'The processing core is not ready.');
+      return;
+    }
     const name = profileName(profile.value);
     if (!name) { profileStatus.textContent = bi('Nhập tên hoặc tên miền, không dán URL.', 'Enter a name or hostname, not a URL.'); return; }
     const all = readProfiles(), saved = all.find(p => p.name.toLowerCase() === name.toLowerCase());
@@ -374,7 +383,7 @@ export function setupScanControls(dialog: HTMLDialogElement, find: Find, pages: 
     button('zoom').hidden = !idle();
     button('profile-load').disabled = !idle();
     find('profiles').hidden = !idle() && !active() && !inReview();
-    if (idle()) listProfiles();
+    if (idle() && loadedReaderCore()) listProfiles();
     find('issue').hidden = true;
     if (inReview()) {
       for (const [page, edit] of manual) {

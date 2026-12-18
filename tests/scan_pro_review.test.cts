@@ -355,3 +355,29 @@ test('site profiles carry only safe settings, not titles, URLs, or images; loadi
   storage.set('lilyzono.scan.profiles.v1', JSON.stringify([{ ...saved, region: { ...saved.region, left: 1800 } }]));
   assert.equal(next.api.readProfiles().length, 0);
 });
+
+test('opening scan dialog before reader WASM loads waits safely and reports failure without throwing', async () => {
+  const dom = Object.fromEntries(Array.from(html.matchAll(/ id="([^"]+)"/g), ([, k]) => [k, node()]));
+  const dialog = dom['chapter-scan'], el = id => dom['scan-' + id];
+  el('crop').defaultChecked = true;
+  dialog.querySelector = key => dom[key.slice(1)];
+  const location = { hash: '#scan' };
+  const env = {
+    Blob, File, DOMException, setTimeout, clearTimeout, clearInterval,
+    navigator: {},
+    window: { location, confirm: () => true, addEventListener() {} },
+    location,
+    history: { replaceState() { location.hash = ''; } },
+    document: { addEventListener() {}, getElementById: id => dom[id], createElement: () => node() },
+    fetch: async () => { throw new Error('offline'); },
+  };
+  const api = runInNewContext(bundle + '\nfrontend', env);
+  api.setupChapterScan({ busy: () => false, provider: () => 'free', source: () => 'ja', open: async () => {} });
+  await tick();
+  await tick();
+  assert.equal(dialog.open, true);
+  assert.match(el('stats').textContent + el('notice').textContent + el('status').textContent, /Không tải được lõi xử lý|Could not load/);
+  el('profile').value = 'Comics.invalid';
+  el('profile-load').click();
+  assert.match(el('profile-status').textContent, /chưa sẵn sàng|not ready/);
+});

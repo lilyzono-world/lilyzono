@@ -15,6 +15,7 @@ pub mod queue_cost;
 pub mod queue_state;
 pub mod scan;
 pub mod scan_matcher;
+pub mod scan_review;
 pub mod scan_seams;
 pub mod search_intel;
 pub mod text_norm;

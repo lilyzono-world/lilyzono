@@ -865,6 +865,8 @@ pub extern "C" fn archive_rebase_tails(count: usize) -> usize {
     })
 }
 
+mod scan_review;
+
 #[cfg(test)]
 mod tests {
     use super::*;

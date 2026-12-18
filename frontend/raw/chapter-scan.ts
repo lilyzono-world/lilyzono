@@ -8,7 +8,7 @@ import { setupScanControls, showCrop } from './scan-pro-controls.js';
 import type { ScanRegion } from './scan-pro.js';
 import { extractScanVideo } from './scan-video.js';
 import { loadScreenshots, readScreenshotClipboard, takeSharedScreenshots } from './scan-screenshots.js';
-import { readerCoreReady } from './reader-wasm.js';
+import { loadedReaderCore, readerCoreReady } from './reader-wasm.js';
 
 type Phase = 'idle' | 'importing' | 'asking' | 'live' | 'paused' | 'saving' | 'review' | 'joining';
 type Page = ScanImage & { url: string; comicUrl?: string; original?: Page; skippedBefore?: boolean };
@@ -569,6 +569,27 @@ export function setupChapterScan(deps: {
   }
   function show(): void {
     if (dialog.open) return;
+    if (!loadedReaderCore()) {
+      void readerCoreReady().then(ok => {
+        if (dialog.open) return;
+        if (ok) {
+          show();
+          return;
+        }
+        alert = bi('Không tải được lõi xử lý. Hãy tải lại trang.', 'Could not load the processing core. Reload the page.');
+        lang.value = deps.source() || 'ja';
+        total.value = '';
+        mode.value = 'auto';
+        hd.checked = true;
+        find<HTMLInputElement>('crop').checked = find<HTMLInputElement>('crop').defaultChecked;
+        try { hd.checked = globalThis.localStorage?.getItem(HD_KEY) !== 'false'; } catch {}
+        rights.checked = false;
+        dialog.showModal();
+        render('idle');
+        rights.focus({ preventScroll: true });
+      });
+      return;
+    }
     alert = '';
     if (deps.busy()) {
       alert = bi('Hãy đợi tác vụ hiện tại hoàn tất rồi quét.', 'Wait for the current task to finish before scanning.');

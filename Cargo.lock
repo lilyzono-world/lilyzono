@@ -1573,6 +1573,7 @@ dependencies = [
 name = "lilyzono-reader"
 version = "0.1.0"
 dependencies = [
+ "icu_properties",
  "lilyzono-js-text",
  "serde",
  "serde_json",

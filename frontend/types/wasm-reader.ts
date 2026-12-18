@@ -1,6 +1,7 @@
 import type { RawBox } from './domain.js';
 import type { WasmPtr } from './wasm.js';
 import type { ReaderScanExports } from './wasm-scan.js';
+import type { ScanReviewExports } from './wasm-rules.js';
 
 export interface BubbleTapRegionRequest {
   around: RawBox;
@@ -8,7 +9,7 @@ export interface BubbleTapRegionRequest {
   regions: ReadonlyArray<{ source: RawBox; balloon?: RawBox }>;
 }
 
-export interface ReaderCoreExports extends ReaderScanExports {
+export interface ReaderCoreExports extends ReaderScanExports, ScanReviewExports {
   readonly memory: WebAssembly.Memory;
   prepare_json(len: number): WasmPtr;
   json_pointer(): WasmPtr;
