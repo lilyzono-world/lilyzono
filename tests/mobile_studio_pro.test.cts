@@ -312,39 +312,19 @@ test('Studio dialogue inspector supports duplicateSelected, rotate/shadow styles
   assert.ok(changes >= 3);
 });
 
-test('extractGlossarySuggestions detects recurring character terms and excludes existing glossary lines', () => {
+test('extractGlossarySuggestions crosses the WASM boundary', () => {
   const { mod } = loadProModule();
-  const entries = [
+  const suggestions = mod.extractGlossarySuggestions([
     { ja: 'ルフィは強いな', translation: 'Tên Luffy mạnh thật đấy!' },
     { ja: 'おいルフィ！', translation: 'Này Luffy ơi!' },
-    { ja: 'ゾロさん、こっち', translation: 'Anh Zoro ơi, bên này!' },
-    { ja: 'ゾロさんはすごい', translation: 'Chú ý Zoro giỏi quá!' },
-  ];
-  const suggestions = mod.extractGlossarySuggestions(entries, 'ゾロさん → Zoro');
-  assert.equal(suggestions.length, 1);
-  assert.equal(suggestions[0].source, 'ルフィ');
-  assert.equal(suggestions[0].target, 'Luffy');
-  assert.equal(suggestions[0].count, 2);
+  ]);
+  assert.deepEqual(Array.from(suggestions, s => [s.source, s.target, s.count]), [['ルフィ', 'Luffy', 2]]);
 });
 
-test('QR encoder generates ISO-compliant matrices with finder patterns and capacity guard', () => {
+test('QR TS SVG renderer and matrix capacity guard cross the WASM boundary', () => {
   const { mod } = loadProModule();
-  const qr = mod.encodeQrMatrix('LZSYNC1:H4sIAAAAAAAA_SAMPLE_PAYLOAD');
-  assert.ok(qr);
-  assert.ok(qr.size >= 25 && (qr.size - 17) % 4 === 0);
-  // Top-left, top-right, bottom-left 7x7 finder outer corners & center 3x3 dark pixels
-  for (const [r0, c0] of [[0, 0], [0, qr.size - 7], [qr.size - 7, 0]]) {
-    assert.equal(qr.modules[r0][c0], true);
-    assert.equal(qr.modules[r0 + 3][c0 + 3], true);
-    assert.equal(qr.modules[r0 + 1][c0 + 1], false);
-  }
-  // SVG render
   const svg = mod.renderQrSvg('https://lilyzono.pages.dev/');
-  assert.ok(svg);
-  assert.equal(svg.tagName, 'SVG');
-  assert.equal(svg.children.length, 2);
-
-  // Oversized payload returns null gracefully instead of throwing
+  assert.ok(svg && svg.tagName === 'SVG' && svg.children.length === 2);
   assert.equal(mod.encodeQrMatrix('A'.repeat(2500)), null);
 });
 

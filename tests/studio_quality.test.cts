@@ -27,55 +27,21 @@ function memoryStorage() {
   };
 }
 
-test('review checks all pages, including unassigned lines and unprocessed pages; hidden/kept effects are not false alarms', () => {
+test('project quality review and issue-position mapping serialize across the WASM boundary', () => {
+  const stable = entry('雪', 'Snow', { id: 'snow' });
+  const a = entry('文', 'Text');
   const input = [
-    { pageIndex: 0, editor: edited([
-      entry('会いたい', '  '), entry('안 녕!', '안녕。'), entry('面白い', 'That was 面白い!'),
-      entry('', 'Wait! ﾊｲ'), entry('会いたい', '', { visible: false }),
-      entry('ドン', '', { kind: 'free_text' }), entry('！？', '!?'), entry('', 'A very long English line'),
-      entry('It is me.', 'IT IS ME!'), entry('Nagi', 'Nagi'),
-    ], { overflow: [4, 7], cleanupSkipped: [7], unplaced: ['Next script line', '  '] }) },
-    { pageIndex: 1, editor: edited([entry('またね', 'Hẹn gặp lại')], { overflow: [0], layoutPending: true }) },
-    { pageIndex: 2 },
+    { pageIndex: 0, editor: edited([entry('凪さんだよ。', 'That’s Kanagi.'), entry('会いたい', '  ')], { overflow: [0], unplaced: ['Next'] }) },
+    { pageIndex: 1 },
   ];
   const before = plain(input);
-  const report = core.checkProjectQuality(input);
-  assert.equal(report.pageCount, 3);
-  assert.equal(report.pendingLayouts, 1);
-  assert.equal(report.checkedLines, 8);
+  const report = core.checkProjectQuality(input, '- 凪 -> Nagi');
+  assert.equal(report.pageCount, 2);
   assert.deepEqual(plain(report.issues.map(i => [i.kind, i.pageIndex, i.lineIndex ?? i.unplacedIndex])), [
-    ['missing', 0, 0], ['unchanged', 0, 1], ['original', 0, 2], ['original', 0, 3], ['overflow', 0, 7],
-    ['uncleaned', 0, 7], ['unchanged', 0, 8], ['unplaced', 0, 0], ['unopened', 2, null],
+    ['term', 0, 0], ['overflow', 0, 0], ['missing', 0, 1], ['unplaced', 0, 0], ['unopened', 1, null],
   ]);
   assert.deepEqual(input, before);
-});
-
-test('glossary review matches explicit names, longest source first, with sensible target boundaries', () => {
-  const report = core.checkProjectQuality([{ pageIndex: 4, editor: edited([
-    entry('凪子と話した。', 'I spoke to Nagiko.'),
-    entry('凪さんだよ。', 'That’s Kanagi.'),
-    entry('凪と凪が話した。', 'Nagi talked to his friend.'),
-    entry('玲 is speaking', 'Đại   Linh đang nói.'),
-    entry('Xưng hô: Mai', 'Current pronoun'),
-    entry('曖昧だ', 'This is ambiguous'),
-    entry('Sara is arriving', 'Sarah is arriving'),
-    entry('Saran is arriving', 'Saran is here'),
-  ]) }], [
-    '- 凪 -> Nagi', '凪子 → Nagiko', '玲 => Đại Linh', 'Xưng hô: Mai → An (xưng "em", gọi "chị")',
-    '曖昧 = Unclear', '曖昧 → Ambiguous', 'Sara → Sara', '別名 → Nickname/Alias',
-  ].join('\n'));
-  assert.deepEqual(plain(report.issues.map(i => [i.kind, i.lineIndex, i.term])), [
-    ['term', 1, { source: '凪', target: 'Nagi' }], ['term', 6, { source: 'Sara', target: 'Sara' }],
-  ]);
-});
-
-test('renderer indices are translated to actual editor rows across reordered or cloned blocks', () => {
-  const stable = entry('雪', 'Snow', { id: 'snow' });
-  const legacy = entry('水', 'Water');
-  const a = entry('文', 'Text');
-  const b = { ...a };
-  const rendered = [{ ...stable }, entry('', 'An added effect'), { ...legacy }, { ...b }, a];
-  assert.deepEqual(plain(core.editorIssuePositions([legacy, stable, a, b], rendered, [1, 2, 3, 4, 5, 0, 6, 1])), [1, 0, 2]);
+  assert.deepEqual(plain(core.editorIssuePositions([a, stable], [{ ...stable }, { ...a }, a], [1, 3])), [1, 0]);
 });
 
 test('series presets are separate and portable, and do not save fixed sizes or unknown keys', () => {
