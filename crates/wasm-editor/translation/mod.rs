@@ -37,6 +37,7 @@ pub extern "C" fn page_json(operation: u32) -> usize {
                 11 => super::lettering::compound_gaps_json(&value),
                 20..=44 => lilyzono_translation::dispatch(operation, &value),
                 60..=64 => super::quality::dispatch(operation, &value),
+                65..=69 => super::lettering_ops::dispatch(operation, &value),
                 _ => None,
             });
         if let Some(value) = result {

@@ -4,8 +4,8 @@ import type { BalloonContour, EditorCoreExports, LayoutPosition, LayoutResult } 
 import { fitLayout } from './layout.js';
 import { letteringContours } from '../local-typeset/lettering-contour.js';
 import { printableEntries } from './fonts.js';
-import { measureTextWithSpacing, paint, textFont } from './paint.js';
-import { canOpenSfxRoom, openSfxRooms } from '../local-typeset/sfx-room.js';
+import { expandSfxRooms, measureGlyphMetrics, measureTextWithSpacing, paint, textFont } from './paint.js';
+import { canOpenSfxRoom } from '../local-typeset/sfx-room.js';
 import { editorCore } from '../local-typeset/wasm.js';
 
 export interface TypesetOptions {
@@ -37,21 +37,7 @@ function layOutPage(
 ): LayoutResult {
   if (!entries.length) return { positions: [], layers: [], overflow: [] };
   const { width, height } = context.canvas;
-  context.textAlign = 'left';
-  context.textBaseline = 'middle';
-  const glyphMetrics = entries.map(entry => {
-    context.font = textFont(100, entry.style?.font?.trim() || family, entry.style);
-    const words = [...new Set(entry.translation.split(/\s+/u).filter(Boolean))];
-    let above = 0.5, below = 0.5, side = 0;
-    for (const word of words) {
-      const metrics = context.measureText(word);
-      above = Math.max(above, (metrics.actualBoundingBoxAscent || 0) / 100);
-      below = Math.max(below, (metrics.actualBoundingBoxDescent || 0) / 100);
-      side = Math.max(side, (metrics.actualBoundingBoxLeft || 0) / 100,
-        ((metrics.actualBoundingBoxRight || 0) - metrics.width) / 100);
-    }
-    return { above, below, side };
-  });
+  const glyphMetrics = measureGlyphMetrics(core, context, entries, family, true);
   const fit = (regions: DialogueEntry[], sfxSizeLimits?: Array<number | null>): LayoutResult =>
     fitLayout(core, {
       entries: regions, width, height, uniform, language, font: family,
@@ -65,41 +51,7 @@ function layOutPage(
   if (!background || !entries.some(canOpenSfxRoom)) return original;
 
   // Probe the restored page, keeping only larger single-line effects that still fit.
-  const sfxScale = language === 'vi' ? 1.2 : 1.5;
-  const anchored = openSfxRooms(core, context.canvas, context.canvas, entries, original);
-  const nominal = fit(anchored);
-  const nominalIndices = new Set(
-    nominal.positions
-      .filter(({ index, lines }) => anchored[index] !== entries[index] && lines.length === 1)
-      .map(({ index }) => index),
-  );
-  const baseEntries = anchored.map((entry, index) => (nominalIndices.has(index) ? entry : entries[index]));
-  const base = baseEntries.every((entry, index) => entry === anchored[index]) ? nominal : fit(baseEntries);
-  const larger = openSfxRooms(core, context.canvas, context.canvas, entries, base, sfxScale);
-  const before = new Map(base.positions.map(position => [position.index, position]));
-  const limits = entries.map((entry, index) => {
-    const position = before.get(index);
-    return larger[index] !== entry && position?.lines.length === 1
-      ? Math.round(position.size * sfxScale)
-      : null;
-  });
-  const trialEntries = larger.map((entry, index) => (limits[index] ? entry : baseEntries[index]));
-  const trial = fit(trialEntries, limits);
-  const fitted = new Set(
-    trial.positions
-      .filter(({ index, size, lines }) => {
-        const prev = before.get(index);
-        return Boolean(limits[index] && lines.length === 1 && prev && size > prev.size);
-      })
-      .map(({ index }) => index),
-  );
-  const accepted = trialEntries.map((entry, index) => (fitted.has(index) ? entry : baseEntries[index]));
-  return accepted.every((entry, index) => entry === trialEntries[index])
-    ? trial
-    : fit(
-        accepted,
-        limits.map((limit, index) => (fitted.has(index) ? limit : null)),
-      );
+  return expandSfxRooms(core, context.canvas, context.canvas, entries, original, language, fit).result;
 }
 
 function encodePng(canvas: HTMLCanvasElement): Promise<Blob> {

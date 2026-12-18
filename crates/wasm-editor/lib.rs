@@ -256,6 +256,7 @@ mod glyph_protection;
 mod imaging;
 mod lettering;
 mod lettering_bounds;
+mod lettering_ops;
 mod lettering_style;
 mod line_ocr;
 mod mask;

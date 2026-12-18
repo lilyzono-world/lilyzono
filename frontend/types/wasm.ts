@@ -8,6 +8,7 @@ import type {
   TargetLanguage,
   TextAlign,
 } from './domain.js';
+import type { LetteringCoreExports, LetteringJsonContract, LetteringJsonOpCode } from './wasm-lettering.js';
 import type { MaskWasmExports } from './wasm-mask.js';
 import type { PdfWasmExports } from './wasm-pdf.js';
 import type { QualityJsonContract, QualityJsonOpCode } from './wasm-quality.js';
@@ -16,7 +17,7 @@ import type { TranslationJsonContract, TranslationJsonOpCode } from './wasm-tran
 export type WasmPtr = number;
 export type WasmBool = number;
 
-export interface EditorCoreExports extends PdfWasmExports, MaskWasmExports {
+export interface EditorCoreExports extends PdfWasmExports, MaskWasmExports, LetteringCoreExports {
   readonly memory: WebAssembly.Memory;
   highres_page_input(pixels: number): WasmPtr;
   highres_page_rgb(): WasmPtr;
@@ -765,7 +766,8 @@ export const PageJsonOp = {
 export type PageJsonOpCode =
   | (typeof PageJsonOp)[keyof typeof PageJsonOp]
   | TranslationJsonOpCode
-  | QualityJsonOpCode;
+  | QualityJsonOpCode
+  | LetteringJsonOpCode;
 
 export interface LayoutPosition {
   index: number;
@@ -831,7 +833,10 @@ export interface NativeOcrAssignResult {
   texts?: string[];
 }
 
-export interface PageJsonContract extends TranslationJsonContract, QualityJsonContract {
+export interface PageJsonContract
+  extends TranslationJsonContract,
+    QualityJsonContract,
+    LetteringJsonContract {
   0: {
     req: { texts: string[]; language: TargetLanguage; instructions?: string };
     res: { from: string; to: string; texts: string[]; rows: Array<Array<string | number>> };

@@ -1,5 +1,6 @@
 import { env } from 'onnxruntime-web';
 import { inpaintMask } from '../local-typeset/cleanup.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import type { WorkerScope } from '../types/worker.js';
 import { normalizeMaskAlpha } from './mask.js';
@@ -29,6 +30,7 @@ async function restore({ image, mask, cpuOnly = false, keepScreentone = true }: 
     if (selection.width !== page.width || selection.height !== page.height) {
       throw new Error('The mask must have the same dimensions as the image.');
     }
+    await editorCore();
     const selectionCanvas = new OffscreenCanvas(page.width, page.height);
     const selectionContext = requireOffscreen2d(selectionCanvas, { willReadFrequently: true });
     selectionContext.drawImage(selection, 0, 0);
