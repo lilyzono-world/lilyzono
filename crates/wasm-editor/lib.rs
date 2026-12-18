@@ -263,6 +263,7 @@ mod outlined;
 mod paper;
 mod pdf;
 mod printed_ink;
+mod quality;
 mod redraw_windows;
 mod scene_ink;
 mod scene_ocr;

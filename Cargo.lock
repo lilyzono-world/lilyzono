@@ -1558,6 +1558,7 @@ dependencies = [
  "icu_normalizer",
  "icu_properties",
  "image",
+ "lilyzono-js-text",
 ]
 
 [[package]]

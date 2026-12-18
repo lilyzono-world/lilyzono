@@ -2,11 +2,23 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule, pageWasm } = require('./helpers/frontend-harness.cts');
 
-const core = runInNewContext(`${bundleFrontend(`
-  export { checkProjectQuality, editorIssuePositions } from './local-typeset/quality-check.js';
+const coreBundle = bundleFrontend(`
+  export { checkProjectQuality, editorIssuePositions, hasVisibleTranslation } from './local-typeset/quality-check.js';
+  export { setEditorCore } from './local-typeset/wasm.js';
   export * from './local-typeset/quality-presets.js';
-`)}; frontend`);
+`);
+
+function loadCore(withCore = true) {
+  const loaded = runInNewContext(`${coreBundle}; frontend`, { TextEncoder, TextDecoder });
+  if (withCore) {
+    loaded.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+  }
+  return loaded;
+}
+
+const core = loadCore();
 const plain = value => JSON.parse(JSON.stringify(value));
 const entry = (ja, translation, fields = {}) => ({
   ja, translation, kind: 'dialogue', source: { left: 20, top: 22, right: 38, bottom: 48 }, ...fields,
@@ -21,46 +33,28 @@ function memoryStorage() {
   };
 }
 
-test('review checks all pages, including unassigned lines and unprocessed pages; hidden/kept effects are not false alarms', () => {
-  const input = [
-    { pageIndex: 0, editor: edited([
-      entry('会いたい', '  '), entry('안 녕!', '안녕。'), entry('面白い', 'That was 面白い!'),
-      entry('', 'Wait! ﾊｲ'), entry('会いたい', '', { visible: false }),
-      entry('ドン', '', { kind: 'free_text' }), entry('！？', '!?'), entry('', 'A very long English line'),
-      entry('It is me.', 'IT IS ME!'), entry('Nagi', 'Nagi'),
-    ], { overflow: [4, 7], cleanupSkipped: [7], unplaced: ['Next script line', '  '] }) },
-    { pageIndex: 1, editor: edited([entry('またね', 'Hẹn gặp lại')], { overflow: [0], layoutPending: true }) },
-    { pageIndex: 2 },
-  ];
-  const before = plain(input);
-  const report = core.checkProjectQuality(input);
-  assert.equal(report.pageCount, 3);
-  assert.equal(report.pendingLayouts, 1);
-  assert.equal(report.checkedLines, 8);
-  assert.deepEqual(plain(report.issues.map(i => [i.kind, i.pageIndex, i.lineIndex ?? i.unplacedIndex])), [
-    ['missing', 0, 0], ['unchanged', 0, 1], ['original', 0, 2], ['original', 0, 3], ['overflow', 0, 7],
-    ['uncleaned', 0, 7], ['unchanged', 0, 8], ['unplaced', 0, 0], ['unopened', 2, null],
-  ]);
-  assert.deepEqual(input, before);
-});
+test('quality WASM bridge projects pages safely, preserves inputs, and throws when WASM is unloaded', () => {
+  const unloaded = loadCore(false);
+  assert.throws(() => unloaded.checkProjectQuality([]), /WASM/);
+  assert.throws(() => unloaded.editorIssuePositions([], [], []), /WASM/);
+  assert.throws(() => unloaded.hasVisibleTranslation([]), /WASM/);
 
-test('glossary review matches explicit names, longest source first, with sensible target boundaries', () => {
-  const report = core.checkProjectQuality([{ pageIndex: 4, editor: edited([
-    entry('凪子と話した。', 'I spoke to Nagiko.'),
-    entry('凪さんだよ。', 'That’s Kanagi.'),
-    entry('凪と凪が話した。', 'Nagi talked to his friend.'),
-    entry('玲 is speaking', 'Đại   Linh đang nói.'),
-    entry('Xưng hô: Mai', 'Current pronoun'),
-    entry('曖昧だ', 'This is ambiguous'),
-    entry('Sara is arriving', 'Sarah is arriving'),
-    entry('Saran is arriving', 'Saran is here'),
-  ]) }], [
-    '- 凪 -> Nagi', '凪子 → Nagiko', '玲 => Đại Linh', 'Xưng hô: Mai → An (xưng "em", gọi "chị")',
-    '曖昧 = Unclear', '曖昧 → Ambiguous', 'Sara → Sara', '別名 → Nickname/Alias',
-  ].join('\n'));
-  assert.deepEqual(plain(report.issues.map(i => [i.kind, i.lineIndex, i.term])), [
-    ['term', 1, { source: '凪', target: 'Nagi' }], ['term', 6, { source: 'Sara', target: 'Sara' }],
+  const circular = {};
+  circular.self = circular;
+  const pageEntries = [entry('凪に会った', 'I met Nagee.'), entry('会いたい', '  ')];
+  const before = plain(pageEntries);
+  const report = core.checkProjectQuality([
+    { pageIndex: 0, host: circular, editor: edited(pageEntries, { overflow: [0] }) },
+    { pageIndex: 1 },
+  ], '凪 → Nagi');
+  assert.deepEqual(plain(pageEntries), before);
+  assert.equal(report.pageCount, 2);
+  assert.equal(report.checkedLines, 1);
+  assert.deepEqual(plain(report.issues.map(i => [i.kind, i.pageIndex, i.lineIndex ?? null])), [
+    ['term', 0, 0], ['overflow', 0, 0], ['missing', 0, 1], ['unopened', 1, null],
   ]);
+  assert.equal(core.hasVisibleTranslation(pageEntries), true);
+  assert.equal(core.hasVisibleTranslation([entry('あ', '  '), entry('い', 'hi', { visible: false })]), false);
 });
 
 test('renderer indices are translated to actual editor rows across reordered or cloned blocks', () => {
@@ -95,11 +89,12 @@ test('series presets are separate and portable, and do not save fixed sizes or u
 
 const uiBundle = bundleFrontend(`
   export { setupQualityTools, warnStudioQualityBeforeExport } from './local-typeset/quality.js';
+  export { editorCore, setEditorCore } from './local-typeset/wasm.js';
   export { setUiLanguage } from './i18n.js';
   export { editorState } from './editor/state.js';
 `, ['../editor/workbench.js', './session.js', '../translation/series-memory.js', '../editor/glossary-presets.js']);
 
-function harness() {
+function harness({ preloadCore = true, fetch: customFetch } = {}) {
   let focused;
   class Node {
     children = []; dataset = {}; attrs = {}; listeners = {}; textContent = ''; className = ''; hidden = false; disabled = false; value = '';
@@ -178,9 +173,13 @@ function harness() {
   const storage = memoryStorage();
   const ui = runInNewContext(`${uiBundle}; frontend`, {
     document: doc, localStorage: storage, window: { location: { href: 'https://example.test/' } },
+    TextEncoder, TextDecoder, WebAssembly, Response,
     require: path => { assert.ok(modules[path], `unexpected module ${path}`); return modules[path]; },
-    fetch() { assert.fail('quality tools must not fetch'); },
+    fetch: customFetch ?? (() => { assert.fail('quality tools must not fetch'); }),
   });
+  if (preloadCore) {
+    ui.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+  }
   return { dom, doc, ui, ids, local, manual, localExport, manualExport, guide, addHandle, append, selection, calls, storage, focused: () => focused };
 }
 
@@ -220,6 +219,31 @@ test('quality panel mounts once, scans both Studio result trees, localizes, and 
   const analytics = h.ids('studio-quality-tools').flat().filter(n => n.tag === 'button').map(n => n.dataset.gaButton);
   assert.equal(new Set(analytics).size, analytics.length);
   assert.ok(analytics.every(value => /^[a-z][a-z0-9_]{0,23}$/.test(value)));
+});
+
+test('quality panel loads the WASM core before scanning when opened cold, without faking clean results', async () => {
+  let resolveWasm;
+  const wasmReady = new Promise(resolve => { resolveWasm = resolve; });
+  const h = harness({
+    preloadCore: false,
+    fetch: async url => {
+      assert.match(String(url), /^\/assets\/koharu-page\.wasm\?/);
+      await wasmReady;
+      return new Response(pageWasm, { headers: { 'Content-Type': 'application/wasm' } });
+    },
+  });
+  h.selection.files.length = 1;
+  h.addHandle(h.local, 0, edited([entry('凪', '')]));
+  h.ui.setupQualityTools();
+  h.ids('studio-quality-open').click();
+  assert.equal(h.ids('studio-quality-status').textContent, 'Đang tải lõi xử lý…');
+  assert.equal(h.ids('studio-quality-status').dataset.tone, 'warning');
+  assert.equal(h.ids('studio-quality-issues').children.length, 0);
+  resolveWasm();
+  await h.ui.editorCore();
+  await Promise.resolve();
+  assert.equal(h.ids('studio-quality-status').textContent, '1 mục cần xem');
+  assert.deepEqual(Array.from(h.ids('studio-quality-issues').children, n => n.dataset.qualityIssue), ['missing']);
 });
 
 test('export advisory is read-only and does not block, open the panel, or steal focus', () => {

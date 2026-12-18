@@ -1,0 +1,69 @@
+import type { QualityReport } from '../local-typeset/quality-check.js';
+
+export const QualityJsonOp = {
+  CHECK_PROJECT: 60,
+  EDITOR_ISSUE_POSITIONS: 61,
+  HAS_VISIBLE_TRANSLATION: 62,
+} as const;
+
+export type QualityJsonOpCode = (typeof QualityJsonOp)[keyof typeof QualityJsonOp];
+
+export interface WasmQualityEntry {
+  kind?: string;
+  ja?: string;
+  translation?: string;
+  visible?: boolean;
+  fontRole?: string;
+  outlinedEffect?: boolean;
+}
+
+export interface WasmQualitySnapshot {
+  entries: WasmQualityEntry[];
+  unplaced: string[];
+  overflow: number[];
+  cleanupSkipped: number[];
+  layoutPending: boolean;
+}
+
+export interface WasmQualityPage {
+  pageIndex: number;
+  editor?: WasmQualitySnapshot;
+}
+
+export interface WasmPositionEntry {
+  id?: string;
+  kind?: string;
+  ja?: string;
+  translation?: string;
+  source?: [number, number, number, number] | null;
+}
+
+export interface WasmVisibleEntry {
+  visible?: boolean;
+  translation?: string;
+}
+
+export interface QualityJsonContract {
+  60: {
+    req: {
+      pages: WasmQualityPage[];
+      glossary: string;
+    };
+    res: QualityReport;
+  };
+  61: {
+    req: {
+      entries: WasmPositionEntry[];
+      rendered: Array<WasmPositionEntry | null>;
+      refMatches: Array<number | null>;
+      oneBased: number[];
+    };
+    res: number[];
+  };
+  62: {
+    req: {
+      entries: WasmVisibleEntry[];
+    };
+    res: boolean;
+  };
+}

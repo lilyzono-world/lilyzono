@@ -2,18 +2,34 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+const { pageModule } = require('./helpers/frontend-harness.cts');
 
-const ui = runInNewContext(`${bundleFrontend(`
+const code = bundleFrontend(`
   export { checkReaderPages, describeReaderIssue } from './raw/reader-review-quality.js';
+  export { setEditorCore } from './local-typeset/wasm.js';
   export { setUiLanguage } from './i18n.js';
-`, ['./analytics.js'])}; frontend`, { require: () => ({}), document: { getElementById: () => null } });
+`, ['./analytics.js']);
+
+function loadUi(withCore = true) {
+  const ui = runInNewContext(`${code}; frontend`, {
+    require: () => ({}),
+    document: { getElementById: () => null },
+    TextEncoder,
+    TextDecoder,
+  });
+  if (withCore) {
+    ui.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
+  }
+  return ui;
+}
+
 const line = (ja, translation, extra) => ({ kind: 'dialogue', ja, translation, ...extra });
-const check = entries => ui.checkReaderPages([{ index: 6, entries }], '').issues;
 
 test('numeric review keeps the original text and reports one changed value with bilingual context', () => {
+  const ui = loadUi();
   const entries = [line('待って', 'Chờ đã'), line('あと１２分！', 'Còn ２１ phút!')];
   const before = structuredClone(entries);
-  const issues = check(entries);
+  const issues = ui.checkReaderPages([{ index: 6, entries }], '').issues;
   assert.deepEqual(entries, before);
   assert.deepEqual(JSON.parse(JSON.stringify(issues)), [{
     kind: 'number', pageIndex: 6, lineIndex: 1, number: { source: '12', target: '21' }, excerpt: 'Còn ２１ phút!',
@@ -24,28 +40,18 @@ test('numeric review keeps the original text and reports one changed value with 
   assert.equal(ui.describeReaderIssue(issues[0]), 'Check number: 12 → 21');
 });
 
-test('matches unordered integers once each, including repeats and zero', () => {
-  const issues = check([
-    line('３人で２日間', '2 days for 3 people'), line('０７分', '7 phút'),
-    line('3人で3日間', '4 days for 3 people'), line('남은 기회는 0번', 'You have 1 try left'),
-  ]);
-  assert.deepEqual(Array.from(issues, i => [i.lineIndex, i.number.source, i.number.target]), [[2, '3', '4'], [3, '0', '1']]);
-});
+test('reader quality bridge rejects unloaded WASM and tolerates lone surrogates across JSON', () => {
+  const unloaded = loadUi(false);
+  assert.throws(() => unloaded.checkReaderPages([{ index: 0, entries: [line('あ', 'a')] }], ''), /WASM/);
 
-test('does not infer numbers from formatting, words, codes or ambiguous pairings', () => {
-  assert.deepEqual(Array.from(check([
-    line('１，２００円です', 'Giá 1.200 yên'), line('1500円', 'Giá 1\u202f500 yên'), line('重さは２．５キロ', 'Nặng 2,50 kg'),
-    line('２万円', '20000 yen'), line('3000円', '3 nghìn yên'), line('午後３時', 'Lúc 15 giờ'),
-    line('３日後', 'Ba ngày nữa'), line('二人いる', 'There are 2 people'), line('3人で2日', '2 days for three people'),
-    line('3人で2日', '4 days for 5 people'), line('型番A12', 'Model B13'), line('１２？', '21!'),
-  ])), []);
-});
-
-test('only translated visible dialogue gets numeric warnings; existing issues are preserved', () => {
-  const issues = check([
-    ...[{ visible: false }, { kind: 'free_text' }, { fontRole: 'sfx' }, { outlinedEffect: true }]
-      .map(extra => line('あと3回', '4 lần nữa', extra)),
-    line('あと3回', ''), line('あと3回', 'あと4回'),
-  ]);
-  assert.deepEqual(Array.from(issues, i => [i.lineIndex, i.kind]), [[4, 'missing'], [5, 'original']]);
+  const ui = loadUi();
+  const report = ui.checkReaderPages([{
+    index: 2,
+    entries: [line('あと3回 \uD83D', '4 lần nữa \uDC00')],
+  }], '');
+  assert.equal(report.pageCount, 1);
+  assert.equal(report.checkedLines, 1);
+  assert.equal(report.issues.length, 1);
+  assert.equal(report.issues[0].kind, 'number');
+  assert.deepEqual(JSON.parse(JSON.stringify(report.issues[0].number)), { source: '3', target: '4' });
 });

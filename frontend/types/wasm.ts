@@ -10,6 +10,7 @@ import type {
 } from './domain.js';
 import type { MaskWasmExports } from './wasm-mask.js';
 import type { PdfWasmExports } from './wasm-pdf.js';
+import type { QualityJsonContract, QualityJsonOpCode } from './wasm-quality.js';
 import type { TranslationJsonContract, TranslationJsonOpCode } from './wasm-translation.js';
 
 export type WasmPtr = number;
@@ -761,7 +762,10 @@ export const PageJsonOp = {
   COMPOUND_GAPS: 11,
 } as const;
 
-export type PageJsonOpCode = (typeof PageJsonOp)[keyof typeof PageJsonOp] | TranslationJsonOpCode;
+export type PageJsonOpCode =
+  | (typeof PageJsonOp)[keyof typeof PageJsonOp]
+  | TranslationJsonOpCode
+  | QualityJsonOpCode;
 
 export interface LayoutPosition {
   index: number;
@@ -827,7 +831,7 @@ export interface NativeOcrAssignResult {
   texts?: string[];
 }
 
-export interface PageJsonContract extends TranslationJsonContract {
+export interface PageJsonContract extends TranslationJsonContract, QualityJsonContract {
   0: {
     req: { texts: string[]; language: TargetLanguage; instructions?: string };
     res: { from: string; to: string; texts: string[]; rows: Array<Array<string | number>> };

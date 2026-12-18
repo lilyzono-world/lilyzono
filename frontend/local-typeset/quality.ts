@@ -7,6 +7,7 @@ import { maybeById } from '../types/dom.js';
 import { checkProjectQuality, type QualityIssue, type QualityPage, type QualityReport } from './quality-check.js';
 import { loadSeriesStyle, normalizeSeriesStyleName, saveSeriesStyle, SERIES_STYLE_NAME_LIMIT } from './quality-presets.js';
 import { getPageEditor, type PageEditorHandle } from './session.js';
+import { editorCore, loadedEditorCore } from './wasm.js';
 
 const local = (vi: string, en: string) => getUiLanguage() === 'en' ? en : vi;
 const RESULT_IDS = ['local-typeset', 'manual-typeset'] as const;
@@ -25,7 +26,7 @@ interface StudioQualityPage extends QualityPage {
   handle?: PageEditorHandle;
 }
 
-function studioPages(files: readonly File[]): StudioQualityPage[] {
+function studioPages(files: readonly File[], withSnapshot = true): StudioQualityPage[] {
   const pages = files.map((file, pageIndex): StudioQualityPage => ({ pageIndex, file }));
   // Prefer the active result tree, but don't lose edits on other pages in the manual tree.
   const groups = RESULT_IDS.map(id => ({
@@ -39,7 +40,12 @@ function studioPages(files: readonly File[]): StudioQualityPage[] {
       if (!handle) continue;
       const slot = pages[handle.index];
       if (slot?.file === handle.file && !slot.handle) {
-        Object.assign(slot, { article, container, handle, editor: handle.getQualitySnapshot() });
+        Object.assign(slot, {
+          article,
+          container,
+          handle,
+          ...(withSnapshot ? { editor: handle.getQualitySnapshot() } : {}),
+        });
       }
     }
   }
@@ -157,6 +163,7 @@ export function setupQualityTools(): void {
 
   let last: { pages: StudioQualityPage[]; report: QualityReport } | undefined;
   let offset = 0;
+  let scanGeneration = 0;
   let notice: (() => string) | undefined;
   let styleNotice: (() => string) | undefined;
   const getSeries = () => normalizeSeriesStyleName(series.value ?? '') || normalizeSeriesStyleName(getActiveSeries());
@@ -205,6 +212,23 @@ export function setupQualityTools(): void {
   }
 
   function scanProject(): void {
+    const generation = ++scanGeneration;
+    if (!loadedEditorCore()) {
+      notice = () => local('Đang tải lõi xử lý…', 'Loading processing core…');
+      renderSummary();
+      void editorCore().then(
+        () => {
+          if (scanGeneration === generation) scanProject();
+        },
+        () => {
+          if (scanGeneration === generation) {
+            notice = () => local('Chưa kiểm tra được dự án. Bạn vẫn có thể xuất.', 'Quality check unavailable. Export can still continue.');
+            renderSummary();
+          }
+        },
+      );
+      return;
+    }
     const files = getWorkbenchSelection()?.files ?? [];
     const pages = studioPages(files);
     last = { pages, report: checkProjectQuality(pages, activeGlossary(getSeries())) };
@@ -282,7 +306,7 @@ export function setupQualityTools(): void {
   function usePreset(action: 'save' | 'apply'): void {
     const name = getSeries();
     const selection = getWorkbenchSelection();
-    const current = selection && studioPages(selection.files)[selection.index];
+    const current = selection && studioPages(selection.files, false)[selection.index];
     const handle = current && !current.article?.hidden ? current.handle : undefined;
     if (!name) styleNotice = () => local('Mở một bộ truyện hoặc nhập tên để lưu kiểu riêng.', 'Open a series or enter a name to use a series preset.');
     else if (!handle || editorState.processing) styleNotice = () => local('Mở trang trong bảng Lời thoại và đợi Studio xử lý xong.', 'Open the page in the Dialogue tab and wait until Studio is idle.');
@@ -332,6 +356,7 @@ export function setupQualityTools(): void {
       const files = getWorkbenchSelection()?.files ?? [];
       if (last.pages.length === files.length && last.pages.every((page, i) => page.file === files[i])) return;
       // Release prior article/file references instead of retaining closed projects.
+      scanGeneration++;
       last = undefined;
       offset = 0;
       notice = files.length ? () => local('Dự án đã thay đổi. Hãy kiểm tra lại.', 'Project changed. Recheck it.') : undefined;
