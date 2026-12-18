@@ -6,6 +6,9 @@
 
 pub mod cleanup;
 pub mod highres;
+pub mod lettering;
+pub mod ocr;
+pub mod quality;
 
 /// The image types this crate takes and returns.
 pub use image;

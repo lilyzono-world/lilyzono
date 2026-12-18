@@ -8,11 +8,21 @@ import type {
   TargetLanguage,
   TextAlign,
 } from './domain.js';
+import type { CleanupCoreExports, CleanupJsonContract, CleanupJsonOpCode } from './wasm-cleanup.js';
+import type { LetteringCoreExports, LetteringJsonContract, LetteringJsonOpCode } from './wasm-lettering.js';
+import type {
+  TranslationCoreExports,
+  TranslationJsonContract,
+  TranslationJsonOpCode,
+} from './wasm-translation.js';
 
 export type WasmPtr = number;
 export type WasmBool = number;
 
-export interface EditorCoreExports {
+export interface EditorCoreExports
+  extends CleanupCoreExports,
+    TranslationCoreExports,
+    LetteringCoreExports {
   readonly memory: WebAssembly.Memory;
   highres_page_input(len: number): WasmPtr;
   highres_input_band?(width: number, height: number, side: number, first: number, count: number): WasmPtr;
@@ -257,7 +267,11 @@ export const PageJsonOp = {
   FONT_PROFILE_DEFS: 9,
 } as const;
 
-export type PageJsonOpCode = (typeof PageJsonOp)[keyof typeof PageJsonOp];
+export type PageJsonOpCode =
+  | (typeof PageJsonOp)[keyof typeof PageJsonOp]
+  | CleanupJsonOpCode
+  | TranslationJsonOpCode
+  | LetteringJsonOpCode;
 
 export interface LayoutPosition {
   index: number;
@@ -323,7 +337,10 @@ export interface NativeOcrAssignResult {
   texts?: string[];
 }
 
-export interface PageJsonContract {
+export interface PageJsonContract
+  extends CleanupJsonContract,
+    TranslationJsonContract,
+    LetteringJsonContract {
   0: {
     req: { texts: string[]; language: TargetLanguage; instructions?: string };
     res: { from: string; to: string; texts: string[]; rows: Array<Array<string | number>> };

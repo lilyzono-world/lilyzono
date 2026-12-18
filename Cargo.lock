@@ -1536,6 +1536,7 @@ dependencies = [
  "lilyzono-pipeline",
  "lilyzono-psd",
  "lilyzono-script",
+ "lilyzono-translation",
  "serde_json",
  "zip 4.6.1",
 ]
@@ -1556,6 +1557,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lilyzono-reader"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lilyzono-script"
 version = "1.0.0"
 dependencies = [
@@ -1563,6 +1572,14 @@ dependencies = [
  "roxmltree",
  "serde",
  "zip 4.6.1",
+]
+
+[[package]]
+name = "lilyzono-translation"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
