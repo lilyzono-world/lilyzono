@@ -2,11 +2,14 @@
 //! glossary extraction, pronoun/series memory logic, and LLM prompt/response
 //! normalization. No browser, storage, or network runtime lives here.
 
+pub mod api_key;
 pub mod glossary_extract;
 pub mod japanese_evidence;
 pub mod jvr9_quality;
 pub mod jvr_manga;
 pub mod ops;
+pub mod pronoun_memory;
+pub mod series_memory;
 mod unicode;
 
 pub use ops::dispatch;

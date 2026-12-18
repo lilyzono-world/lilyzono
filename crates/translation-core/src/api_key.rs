@@ -1,0 +1,1101 @@
+use crate::{
+    jvr_manga::{
+        JvrPromptOptions, PageSummary, build_jvr_system_prompt, clean_jvr_translation_text,
+        detect_jvr_pronoun_drift, summarize_jvr_pronoun_lock,
+    },
+    pronoun_memory::{
+        ChapterPronounMemory, NormalizedBoxInput, SpeakerPair, StructuredMemoryUpdate,
+        TurnLineInput, extract_structured_memory, format_chapter_memory_prompt,
+    },
+    unicode::{
+        js_collapse_ws, js_is_whitespace, js_round, js_trim, js_utf16_len, nfc, utf16_slice,
+    },
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct NormalizedBoxOut {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MultilingualPromptInput {
+    pub source_lang: String,
+    pub language: String,
+    pub panels: String,
+    pub sfx_keys: Vec<String>,
+    pub pronoun_lock: Vec<String>,
+    pub chapter_glossary: Vec<String>,
+    #[serde(default)]
+    pub guide: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslateApiPromptRequest {
+    pub source_lang: String,
+    pub language: String,
+    pub panels: String,
+    pub sfx_keys: Vec<String>,
+    pub sfx_hints: Vec<String>,
+    pub pronoun_lock: Vec<String>,
+    pub ja_cues: Vec<String>,
+    pub chapter_glossary: Vec<String>,
+    #[serde(default)]
+    pub guide: String,
+    #[serde(default)]
+    pub memory_prompt: String,
+    pub learn_from_api: bool,
+    pub entries_count: usize,
+    pub keys: Vec<String>,
+    pub source_json: String,
+    pub has_annotated_image: bool,
+    #[serde(default)]
+    pub correction: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslateApiPromptResult {
+    pub base_system_with_metadata: String,
+    pub system: String,
+    pub user_payload: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisionRegionInput {
+    #[serde(default)]
+    pub ja: String,
+    #[serde(default)]
+    pub kind: String,
+    pub source: NormalizedBoxInput,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisionPromptRequest {
+    pub language: String,
+    pub source_lang: String,
+    #[serde(default)]
+    pub sfx_mode: Option<String>,
+    #[serde(default)]
+    pub guide: String,
+    pub learn_from_api: bool,
+    pub context_enabled: bool,
+    #[serde(default)]
+    pub pages: Vec<PageSummary>,
+    #[serde(default)]
+    pub chapter_memory: Option<ChapterPronounMemory>,
+    #[serde(default)]
+    pub page_index: Option<usize>,
+    #[serde(default)]
+    pub chapter_glossary: Vec<String>,
+    #[serde(default)]
+    pub detected_regions: Vec<VisionRegionInput>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisionPromptResult {
+    pub system: String,
+    pub user_prompt: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisionMappedRegionOut {
+    pub ja: String,
+    pub translation: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisionDiscoveryEntryOut {
+    pub kind: String,
+    pub ja: String,
+    pub translation: String,
+    pub source: NormalizedBoxOut,
+    pub room: NormalizedBoxOut,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisionRegionsResult {
+    pub entries: Vec<VisionMappedRegionOut>,
+    pub extras: Vec<VisionDiscoveryEntryOut>,
+    pub flat_src: Map<String, Value>,
+    pub flat_tr: Map<String, Value>,
+    pub speakers: Map<String, Value>,
+    pub drift: Option<String>,
+    pub metadata: StructuredMemoryUpdate,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ChapterOcrPageInput {
+    pub page: usize,
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterPronounPromptResult {
+    pub system: String,
+    pub user_text: String,
+}
+
+pub fn bubble_id(index: usize) -> String {
+    format!("B{:03}", index + 1)
+}
+
+fn is_hangul_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{ac00}'..='\u{d7a3}' | '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}'
+    )
+}
+
+fn is_kana_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{3041}'..='\u{3096}'
+            | '\u{30a1}'..='\u{30fa}'
+            | '\u{31f0}'..='\u{31ff}'
+            | '\u{ff66}'..='\u{ff9f}'
+    )
+}
+
+fn is_cjk_han_char(ch: char) -> bool {
+    matches!(ch, '\u{4e00}'..='\u{9fff}')
+}
+
+pub fn extract_json_object(raw: &str) -> Value {
+    let mut s = js_trim(raw);
+    if let Some(after_fence) = s.strip_prefix("```") {
+        let after_lang = if after_fence.len() >= 4 && after_fence[..4].eq_ignore_ascii_case("json")
+        {
+            &after_fence[4..]
+        } else {
+            after_fence
+        };
+        s = after_lang.trim_start_matches(js_is_whitespace);
+    }
+    if let Some(before_fence) = s.strip_suffix("```") {
+        s = before_fence.trim_end_matches(js_is_whitespace);
+    }
+    let stripped = js_trim(s);
+    if let Ok(val) = serde_json::from_str::<Value>(stripped) {
+        return val;
+    }
+    if let (Some(start), Some(end)) = (stripped.find('{'), stripped.rfind('}'))
+        && end > start
+        && let Ok(val) = serde_json::from_str::<Value>(&stripped[start..=end])
+    {
+        return val;
+    }
+    Value::Null
+}
+
+pub fn source_language_label(source_lang: &str) -> &'static str {
+    match source_lang {
+        "ko" => "Korean manhwa/webtoon",
+        "zh" => "Chinese manhua",
+        "auto" => "Japanese manga, Korean manhwa, or Chinese manhua",
+        _ => "Japanese manga",
+    }
+}
+
+pub fn build_multilingual_api_system_prompt(opts: &MultilingualPromptInput) -> String {
+    let source_label = source_language_label(&opts.source_lang);
+    let mut lines = Vec::new();
+    if opts.language == "vi" {
+        let style_hints = match opts.source_lang.as_str() {
+            "ko" => {
+                "Giữ văn phong manhwa/webtoon Hàn Quốc tự nhiên: xưng hô phù hợp (형/오빠 → anh, 누나/언니 → chị, 선배 → tiền bối/anh/chị, thầy/sư phụ, ngươi/ta hoặc đại từ đời thường); không để sót chữ Hangul hay đuôi -nim/-ssi thô."
+            }
+            "zh" => {
+                "Giữ văn phong manhua Trung Quốc tự nhiên (hiện đại dùng ngôi tự nhiên; cổ trang/tu tiên dùng sư phụ/sư huynh/tại hạ/các hạ/bản tọa/ngươi/ta và Hán-Việt mượt); tuyệt đối không để sót chữ Hán hay phiên âm pinyin thô."
+            }
+            _ => {
+                "Tự động nhận diện ngôn ngữ gốc (Nhật/Hàn/Trung) và dịch sang tiếng Việt tự nhiên, không để sót chữ gốc (Kana/Hangul/Hán tự)."
+            }
+        };
+        lines.push(format!(
+            "Bạn là dịch giả {source_label} sang tiếng Việt (Vietnamese). Dịch chính xác từng bóng thoại và hiệu ứng âm thanh trong JSON sang tiếng Việt tự nhiên, giữ nguyên khóa JSON."
+        ));
+        lines.push(style_hints.to_string());
+        lines.push(
+            "Dịch ngắn gọn vừa bóng thoại; dịch cả hiệu ứng âm thanh/chữ nền thành tiếng động tiếng Việt tự nhiên (RẦM, XOẸT, BỐP, THÌNH THỊCH, VÚT…).".to_string(),
+        );
+        if !opts.panels.is_empty() {
+            lines.push(opts.panels.clone());
+        }
+        if !opts.sfx_keys.is_empty() {
+            lines.push(format!(
+                "Khóa hiệu ứng âm thanh / chữ nền (SFX): {}.",
+                opts.sfx_keys.join(", ")
+            ));
+        }
+        lines.push(
+            "Chỉ trả về DUY NHẤT một JSON object hợp lệ khớp đúng khóa đầu vào, không giải thích hay markdown.".to_string(),
+        );
+        if !opts.pronoun_lock.is_empty() {
+            let body = opts
+                .pronoun_lock
+                .iter()
+                .map(|pair| format!("- {pair}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            lines.push(format!("[Xưng hô từ các trang trước]\n{body}"));
+        }
+        if !opts.chapter_glossary.is_empty() {
+            lines.push(format!(
+                "[Thuật ngữ lặp lại]\n{}",
+                opts.chapter_glossary.join("\n")
+            ));
+        }
+        if let Some(guide) = &opts.guide
+            && !guide.is_empty()
+        {
+            lines.push(format!("[Ràng buộc xưng hô & tên riêng]:\n{guide}"));
+        }
+    } else {
+        lines.push(format!(
+            "Translate {source_label} dialogue, narration and sound effects into natural English."
+        ));
+        lines.push(
+            "Preserve meaning, tone, uncertainty and the numbered JSON keys. Use panel grouping and earlier pages as context.".to_string(),
+        );
+        lines.push(
+            "Keep each balloon concise. Use the provided forms of address and names exactly."
+                .to_string(),
+        );
+        if !opts.panels.is_empty() {
+            lines.push(opts.panels.clone());
+        }
+        if !opts.sfx_keys.is_empty() {
+            lines.push(format!(
+                "Off-bubble sound effects or scene text keys: {}. Translate them as concise natural comic sound effects/captions.",
+                opts.sfx_keys.join(", ")
+            ));
+        }
+        lines.push(
+            "Return a valid JSON object mapping every input key to one translated string, with no remarks or markdown.".to_string(),
+        );
+        if !opts.chapter_glossary.is_empty() {
+            lines.push(format!(
+                "[Chapter recurring terms]\n{}",
+                opts.chapter_glossary.join("\n")
+            ));
+        }
+        if let Some(guide) = &opts.guide
+            && !guide.is_empty()
+        {
+            lines.push(format!(
+                "[Hard Constraint] Names, terms and forms of address:\n{guide}"
+            ));
+        }
+    }
+    lines.join("\n")
+}
+
+pub fn series_metadata_instruction(language: &str, vision: bool) -> String {
+    let schema = r#"{"characters":[{"name":"...","traits":"..."}],"relations":[{"speaker":"...","listener":"...","selfPronoun":"...","otherPronoun":"..."}],"terms":[{"source":"...","target":"..."}]}"#;
+    if language == "en" {
+        let extra = if vision {
+            ""
+        } else {
+            " If adding metadata, put all translation keys inside \"lines\"."
+        };
+        format!(
+            "Optional series reference fields on the top-level JSON object: {schema}. Include only reliably identified characters and relationships, and established names or recurring terms that appear in both the source and your translation. Do not guess or include dialogue as reference data.{extra}"
+        )
+    } else {
+        let extra = if vision {
+            ""
+        } else {
+            " Nếu thêm dữ liệu, đặt tất cả khóa bản dịch trong \"lines\"."
+        };
+        format!(
+            "Có thể thêm các trường tham chiếu bộ truyện vào JSON cấp cao nhất: {schema}. Chỉ ghi nhân vật, mối quan hệ có căn cứ và tên riêng hoặc thuật ngữ lặp lại xuất hiện trong cả bản gốc lẫn bản dịch. Không suy đoán hoặc ghi lời thoại làm tham chiếu.{extra}"
+        )
+    }
+}
+
+pub fn evidenced_metadata(
+    metadata: StructuredMemoryUpdate,
+    lines: &[TurnLineInput],
+) -> StructuredMemoryUpdate {
+    let translated: Vec<(&TurnLineInput, String, String)> = lines
+        .iter()
+        .filter(|line| !line.src.is_empty() && !line.tr.is_empty() && line.src != line.tr)
+        .map(|line| (line, nfc(&line.src), nfc(&line.tr).to_lowercase()))
+        .collect();
+    if translated.is_empty() {
+        return StructuredMemoryUpdate::default();
+    }
+    let terms = metadata
+        .terms
+        .into_iter()
+        .filter(|term| {
+            let src_needle = nfc(&term.source);
+            let tr_needle = nfc(&term.target).to_lowercase();
+            translated.iter().any(|(_, src_nfc, tr_nfc_lower)| {
+                src_nfc.contains(&src_needle) && tr_nfc_lower.contains(&tr_needle)
+            })
+        })
+        .collect();
+    StructuredMemoryUpdate {
+        characters: metadata.characters,
+        relations: metadata.relations,
+        terms,
+    }
+}
+
+fn build_vi_speaker_instruction(memory_prompt: &str) -> String {
+    let mut lines = vec![
+        "[Speaker & Pronoun Reasoning JSON]".to_string(),
+        "Trước khi dịch từng bóng thoại, hãy xác định ai nói với ai (\"sp\" → \"to\") và quan hệ giữa hai nhân vật để chọn đúng xưng hô tiếng Việt cho TỪNG CẶP nhân vật (cùng một trang có thể đổi cặp, ví dụ em–chị và tao–mày).".to_string(),
+        "Có thể trả JSON dạng có phân vai: {\"characters\":[{\"name\":\"...\",\"traits\":\"nam/nữ, vai vế\"}],\"relations\":[\"A → B: tự xưng / gọi\"],\"lines\":{\"B001\":{\"sp\":\"A\",\"to\":\"B\",\"tr\":\"...\"}}} (hoặc {\"B001\":\"...\"}), giữ ĐÚNG tất cả khóa B001.. ở mục lines.".to_string(),
+    ];
+    if !memory_prompt.is_empty() {
+        lines.push(memory_prompt.to_string());
+    }
+    lines.join("\n")
+}
+
+pub fn build_translate_api_prompts(req: &TranslateApiPromptRequest) -> TranslateApiPromptResult {
+    let vi = req.language == "vi";
+    let is_ja = req.source_lang == "ja";
+    let vi_speaker_instruction = if vi {
+        build_vi_speaker_instruction(&req.memory_prompt)
+    } else {
+        String::new()
+    };
+
+    let guide_opt = (!req.guide.is_empty()).then(|| req.guide.clone());
+    let base_system = if vi && is_ja {
+        let jvr = build_jvr_system_prompt(&JvrPromptOptions {
+            panels: req.panels.clone(),
+            sfx_keys: req.sfx_keys.clone(),
+            sfx_hints: req.sfx_hints.clone(),
+            pronoun_lock: req.pronoun_lock.clone(),
+            ja_cues: req.ja_cues.clone(),
+            chapter_glossary: req.chapter_glossary.clone(),
+            guide: guide_opt.clone(),
+            correction: None,
+        });
+        if vi_speaker_instruction.is_empty() {
+            jvr
+        } else {
+            format!("{jvr}\n{vi_speaker_instruction}")
+        }
+    } else if !is_ja {
+        let multi = build_multilingual_api_system_prompt(&MultilingualPromptInput {
+            source_lang: req.source_lang.clone(),
+            language: req.language.clone(),
+            panels: req.panels.clone(),
+            sfx_keys: req.sfx_keys.clone(),
+            pronoun_lock: if vi {
+                req.pronoun_lock.clone()
+            } else {
+                Vec::new()
+            },
+            chapter_glossary: req.chapter_glossary.clone(),
+            guide: guide_opt.clone(),
+        });
+        if vi_speaker_instruction.is_empty() {
+            multi
+        } else {
+            format!("{multi}\n{vi_speaker_instruction}")
+        }
+    } else {
+        let mut lines = vec![
+            "Translate Japanese manga dialogue, narration and sound effects into natural English.".to_string(),
+            "Preserve meaning, tone, uncertainty and the numbered JSON keys. Use the reading order and earlier pages as context.".to_string(),
+            "Keep each balloon concise. Use the provided forms of address and names exactly.".to_string(),
+            "When the relationship is unclear, use neutral wording. Never invent a speaker, gender or relationship.".to_string(),
+        ];
+        if !req.panels.is_empty() {
+            lines.push(req.panels.clone());
+        }
+        if !req.sfx_keys.is_empty() {
+            lines.push(format!(
+                "Off-bubble sound effects or scene text keys: {}. Translate them as concise natural manga sound effects/captions.",
+                req.sfx_keys.join(", ")
+            ));
+        }
+        lines.push(
+            "Return a valid JSON object mapping every input key to one translated string, with no remarks or markdown.".to_string(),
+        );
+        if !req.chapter_glossary.is_empty() {
+            lines.push(format!(
+                "[Chapter recurring terms]\n{}",
+                req.chapter_glossary.join("\n")
+            ));
+        }
+        if !req.guide.is_empty() {
+            lines.push(format!(
+                "[Hard Constraint] Names, terms and forms of address:\n{}",
+                req.guide
+            ));
+        }
+        lines.join("\n")
+    };
+
+    let metadata_prompt = if req.learn_from_api {
+        let mut m = format!("\n{}", series_metadata_instruction(&req.language, false));
+        if !vi && !req.memory_prompt.is_empty() {
+            m.push('\n');
+            m.push_str(&req.memory_prompt);
+        }
+        m
+    } else {
+        String::new()
+    };
+
+    let system = if !req.correction.is_empty() {
+        let corrected_base = if vi && is_ja {
+            let jvr = build_jvr_system_prompt(&JvrPromptOptions {
+                panels: req.panels.clone(),
+                sfx_keys: req.sfx_keys.clone(),
+                sfx_hints: req.sfx_hints.clone(),
+                pronoun_lock: req.pronoun_lock.clone(),
+                ja_cues: req.ja_cues.clone(),
+                chapter_glossary: req.chapter_glossary.clone(),
+                guide: guide_opt,
+                correction: Some(req.correction.clone()),
+            });
+            if vi_speaker_instruction.is_empty() {
+                jvr
+            } else {
+                format!("{jvr}\n{vi_speaker_instruction}")
+            }
+        } else {
+            format!(
+                "{base_system}\n[Correction]\nLần dịch trước bị lỗi cần sửa ngay: {}",
+                req.correction
+            )
+        };
+        format!("{corrected_base}{metadata_prompt}")
+    } else {
+        format!("{base_system}{metadata_prompt}")
+    };
+
+    let som_note = if req.has_annotated_image {
+        let mappings = req
+            .keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let matched_one_based = (0..req.entries_count)
+                    .find(|&idx| bubble_id(idx) == *k)
+                    .map(|idx| idx + 1)
+                    .unwrap_or(i + 1);
+                format!("{k}=[{matched_one_based}]")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "Ảnh đính kèm đã đánh khung đỏ [1]..[{}] tương ứng với {mappings}. Hãy nhìn mặt nhân vật, tuổi tác, giới tính và đuôi bóng thoại để chọn đúng người nói (\"sp\") và người nghe (\"to\").\n",
+            req.entries_count
+        )
+    } else {
+        String::new()
+    };
+
+    TranslateApiPromptResult {
+        base_system_with_metadata: format!("{base_system}{metadata_prompt}"),
+        system,
+        user_payload: format!("{som_note}{}", req.source_json),
+    }
+}
+
+fn clamp01(v: f64) -> f64 {
+    v.clamp(0.0, 1.0)
+}
+
+pub fn parse_normalized_box_from_1000(raw: &Value) -> Option<NormalizedBoxOut> {
+    let arr = raw.as_array()?;
+    if arr.len() != 4 {
+        return None;
+    }
+    let mut nums = [0.0f64; 4];
+    for (slot, val) in nums.iter_mut().zip(arr.iter()) {
+        let n = match val {
+            Value::Number(num) => num.as_f64()?,
+            Value::String(s) => {
+                let trimmed = js_trim(s);
+                if trimmed.is_empty() {
+                    0.0
+                } else {
+                    trimmed.parse::<f64>().ok()?
+                }
+            }
+            Value::Bool(b) => {
+                if *b {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            Value::Null => 0.0,
+            _ => return None,
+        };
+        if !n.is_finite() {
+            return None;
+        }
+        *slot = n;
+    }
+    let scale = if nums.iter().any(|&n| n > 1.001) {
+        1000.0
+    } else {
+        1.0
+    };
+    let top = clamp01(nums[0] / scale);
+    let left = clamp01(nums[1] / scale);
+    let bottom = clamp01(nums[2] / scale);
+    let right = clamp01(nums[3] / scale);
+    if right - left < 0.015 || bottom - top < 0.012 {
+        return None;
+    }
+    Some(NormalizedBoxOut {
+        left,
+        top,
+        right,
+        bottom,
+    })
+}
+
+pub fn inset_room_box(source: NormalizedBoxOut) -> NormalizedBoxOut {
+    let w = source.right - source.left;
+    let h = source.bottom - source.top;
+    let dx = (w * 0.06).min(0.015);
+    let dy = (h * 0.05).min(0.015);
+    NormalizedBoxOut {
+        left: source.left + dx,
+        top: source.top + dy,
+        right: (source.right - dx).max(source.left + dx + 0.005),
+        bottom: (source.bottom - dy).max(source.top + dy + 0.005),
+    }
+}
+
+pub fn iou_boxes(a: NormalizedBoxInput, b: NormalizedBoxOut) -> f64 {
+    let ix = (a.right.min(b.right) - a.left.max(b.left)).max(0.0);
+    let iy = (a.bottom.min(b.bottom) - a.top.max(b.top)).max(0.0);
+    let inter = ix * iy;
+    if inter == 0.0 {
+        return 0.0;
+    }
+    let area_a = ((a.right - a.left) * (a.bottom - a.top)).max(1e-6);
+    let area_b = ((b.right - b.left) * (b.bottom - b.top)).max(1e-6);
+    inter / (area_a + area_b - inter).max(1e-6)
+}
+
+pub fn format_vision_context_section(pages: &[PageSummary]) -> String {
+    let mut lines = Vec::new();
+    let start = pages.len().saturating_sub(2);
+    for page in &pages[start..] {
+        for entry in &page.entries {
+            let src = js_trim(&entry.ja);
+            let tr = js_trim(&entry.translation);
+            if !src.is_empty() && !tr.is_empty() {
+                lines.push(format!(
+                    "{} → {}",
+                    utf16_slice(src, 48),
+                    utf16_slice(tr, 64)
+                ));
+            }
+        }
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    let recent_start = lines.len().saturating_sub(10);
+    format!(
+        "[Recent chapter dialogue (maintain consistent names & pronouns)]\n{}",
+        lines[recent_start..].join("\n")
+    )
+}
+
+pub fn clean_vision_translation(raw: &str, language: &str, source_lang: &str) -> String {
+    let cleaned = if language == "vi" {
+        clean_jvr_translation_text(raw)
+    } else {
+        js_collapse_ws(raw)
+    };
+    if cleaned.is_empty() {
+        return String::new();
+    }
+    if cleaned
+        .chars()
+        .any(|c| is_kana_char(c) || is_hangul_char(c))
+    {
+        return String::new();
+    }
+    if (source_lang == "zh" || source_lang == "auto" || language == "vi")
+        && cleaned.chars().any(is_cjk_han_char)
+    {
+        return String::new();
+    }
+    cleaned
+}
+
+pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult {
+    let target_desc = if req.language == "en" {
+        "natural English"
+    } else {
+        "tự nhiên bằng tiếng Việt"
+    };
+    let source_desc = source_language_label(&req.source_lang);
+    let guide = js_trim(&req.guide);
+    let context_section = format_vision_context_section(&req.pages);
+    let memory_lang = if req.context_enabled {
+        req.language.as_str()
+    } else {
+        "vi"
+    };
+    let memory_section =
+        format_chapter_memory_prompt(req.chapter_memory.as_ref(), memory_lang, req.page_index);
+    let pronoun_lock = if req.language == "vi" {
+        summarize_jvr_pronoun_lock(&req.pages)
+    } else {
+        Vec::new()
+    };
+    let sfx_keep = req.sfx_mode.as_deref() == Some("keep");
+
+    let mut system_lines = vec![
+        format!(
+            "You are an expert {source_desc} comic reader and translator. Read text accurately directly from the comic image and translate it into {target_desc}."
+        ),
+        if req.language == "vi" {
+            match req.source_lang.as_str() {
+                "ko" => {
+                    "Dịch thoại manhwa/webtoon tự nhiên, xưng hô nhất quán theo từng cặp nhân vật, KHÔNG để sót chữ Hangul hoặc đuôi -nim/-ssi thô."
+                }
+                "zh" => {
+                    "Dịch thoại manhua tự nhiên (hiện đại hoặc Hán-Việt mượt cho cổ trang/tu tiên), KHÔNG để sót chữ Hán hay pinyin."
+                }
+                _ => {
+                    "Dịch tự nhiên sang tiếng Việt, nhất quán xưng hô theo từng cặp nhân vật, KHÔNG để sót chữ gốc (Kana/Hangul/Hán tự)."
+                }
+            }
+        } else {
+            "Keep dialogue concise, expressive, and natural for comic speech balloons."
+        }
+        .to_string(),
+        "Omit furigana/ruby annotations. If a box is decorative art, noise, or watermark with no real text, set \"src\":\"\" and \"tr\":\"\". ".to_string(),
+    ];
+
+    if !pronoun_lock.is_empty() {
+        system_lines.push(format!(
+            "[Active Pronoun Lock]\nGiữ đúng xưng hô: {}",
+            pronoun_lock.join(", ")
+        ));
+    }
+    if !memory_section.is_empty() {
+        system_lines.push(memory_section);
+    }
+    if !req.chapter_glossary.is_empty() {
+        system_lines.push(format!(
+            "[Chapter recurring terms]\n{}",
+            req.chapter_glossary.join("\n")
+        ));
+    }
+    if !guide.is_empty() {
+        system_lines.push(format!("[Mandatory Glossary & Pronouns]\n{guide}"));
+    }
+    if req.learn_from_api {
+        system_lines.push(series_metadata_instruction(&req.language, true));
+    }
+    if !context_section.is_empty() {
+        system_lines.push(context_section);
+    }
+
+    let user_prompt = if !req.detected_regions.is_empty() {
+        let mut lines = vec![
+            "Each numbered red box [1], [2]... on the image corresponds 1-to-1 with B001, B002... Look closely at characters, faces, and tail directions to assign accurate speaker (\"sp\") and listener (\"to\") pronouns:".to_string(),
+        ];
+        for (idx, entry) in req.detected_regions.iter().enumerate() {
+            let id = bubble_id(idx);
+            let ymin = js_round(entry.source.top * 1000.0) as i64;
+            let xmin = js_round(entry.source.left * 1000.0) as i64;
+            let ymax = js_round(entry.source.bottom * 1000.0) as i64;
+            let xmax = js_round(entry.source.right * 1000.0) as i64;
+            let kind_label = if entry.kind == "free_text" {
+                "sfx"
+            } else {
+                "dialogue"
+            };
+            lines.push(format!(
+                "[{}] {id} ({kind_label}): [{ymin}, {xmin}, {ymax}, {xmax}]",
+                idx + 1
+            ));
+        }
+        lines.push(String::new());
+        lines.push(
+            "Read the exact original text inside each numbered region and translate it."
+                .to_string(),
+        );
+        lines.push("Return ONLY valid JSON matching:".to_string());
+        if sfx_keep {
+            lines.push(r#"{"relations":["A → B: tự xưng / gọi"],"B001":{"sp":"A","to":"B","src":"original text","tr":"translated text"}}"#.to_string());
+            lines.push("Translate every key listed above. Do not add \"extra\".".to_string());
+        } else {
+            lines.push(r#"{"relations":["A → B: tự xưng / gọi"],"B001":{"sp":"A","to":"B","src":"original text","tr":"translated text"},"extra":[{"box":[ymin,xmin,ymax,xmax],"src":"original","tr":"translated"}]}"#.to_string());
+            lines.push("If clear borderless speech/narration text sits completely outside all numbered boxes above, include it in \"extra\" (at most 6 items); otherwise omit \"extra\".".to_string());
+        }
+        lines.join("\n")
+    } else {
+        [
+            format!(
+                "Detect all readable {source_desc} speech bubbles and narration boxes in this image, transcribe the original text in \"ja\", and translate it in \"translation\"."
+            ),
+            "Coordinates [ymin, xmin, ymax, xmax] MUST be integers from 0 to 1000 relative to the full image.".to_string(),
+            r#"Return ONLY valid JSON: {"relations":["A → B: xưng / gọi"],"bubbles":[{"sp":"A","to":"B","box":[ymin,xmin,ymax,xmax],"ja":"original","translation":"translated"}]}"#.to_string(),
+            "Return {\"bubbles\":[]} if there is no text.".to_string(),
+        ]
+        .join("\n")
+    };
+
+    VisionPromptResult {
+        system: system_lines.join("\n"),
+        user_prompt,
+    }
+}
+
+pub fn normalize_vision_regions(
+    obj: &Map<String, Value>,
+    detected_regions: &[VisionRegionInput],
+    language: &str,
+    source_lang: &str,
+    sfx_keep: bool,
+    guide: Option<&str>,
+    pages: &[PageSummary],
+) -> VisionRegionsResult {
+    let mut flat_tr = Map::new();
+    let mut flat_src = Map::new();
+    let mut speakers = Map::new();
+    let mut drift_tr_pairs = Vec::with_capacity(detected_regions.len());
+    let mut drift_src_pairs = Vec::with_capacity(detected_regions.len());
+    let mut entries = Vec::with_capacity(detected_regions.len());
+
+    for (idx, entry) in detected_regions.iter().enumerate() {
+        let key = bubble_id(idx);
+        let item = obj.get(&key);
+        let mut ja = entry.ja.clone();
+        let mut tr = String::new();
+        if let Some(s) = item.and_then(|v| v.as_str()) {
+            tr = s.to_string();
+        } else if let Some(rec) = item.and_then(|v| v.as_object()) {
+            if let Some(s) = rec.get("src").and_then(|v| v.as_str()) {
+                ja = js_trim(s).to_string();
+            } else if let Some(s) = rec.get("ja").and_then(|v| v.as_str()) {
+                ja = js_trim(s).to_string();
+            }
+            if let Some(s) = rec.get("tr").and_then(|v| v.as_str()) {
+                tr = s.to_string();
+            } else if let Some(s) = rec.get("translation").and_then(|v| v.as_str()) {
+                tr = s.to_string();
+            }
+            let sp = rec
+                .get("sp")
+                .and_then(|v| v.as_str())
+                .map(js_trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| utf16_slice(s, 36).to_string());
+            let to = rec
+                .get("to")
+                .and_then(|v| v.as_str())
+                .map(js_trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| utf16_slice(s, 36).to_string());
+            if sp.is_some() || to.is_some() {
+                speakers.insert(
+                    key.clone(),
+                    serde_json::to_value(SpeakerPair { sp, to }).unwrap_or(Value::Null),
+                );
+            }
+        }
+        let clean_tr = clean_vision_translation(&tr, language, source_lang);
+        let final_tr = if !clean_tr.is_empty() && clean_tr != ja {
+            clean_tr
+        } else {
+            String::new()
+        };
+        flat_src.insert(key.clone(), Value::String(ja.clone()));
+        flat_tr.insert(key.clone(), Value::String(final_tr.clone()));
+        drift_src_pairs.push((key.clone(), ja.clone()));
+        drift_tr_pairs.push((key, final_tr.clone()));
+        entries.push(VisionMappedRegionOut {
+            ja,
+            translation: final_tr,
+        });
+    }
+
+    let drift = if language == "vi" {
+        detect_jvr_pronoun_drift(pages, &drift_tr_pairs, &drift_src_pairs, guide)
+    } else {
+        None
+    };
+
+    let mut extras = Vec::new();
+    if !sfx_keep && let Some(extra_arr) = obj.get("extra").and_then(|v| v.as_array()) {
+        for raw_extra in extra_arr.iter().take(6) {
+            let Some(rec) = raw_extra.as_object() else {
+                continue;
+            };
+            let Some(raw_box) = rec.get("box") else {
+                continue;
+            };
+            let Some(b) = parse_normalized_box_from_1000(raw_box) else {
+                continue;
+            };
+            if detected_regions
+                .iter()
+                .any(|e| iou_boxes(e.source, b) >= 0.35)
+            {
+                continue;
+            }
+            let src_text = if let Some(s) = rec.get("src").and_then(|v| v.as_str()) {
+                js_trim(s).to_string()
+            } else if let Some(s) = rec.get("ja").and_then(|v| v.as_str()) {
+                js_trim(s).to_string()
+            } else {
+                String::new()
+            };
+            let tr_raw = rec
+                .get("tr")
+                .or_else(|| rec.get("translation"))
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let clean_tr = clean_vision_translation(tr_raw, language, source_lang);
+            if clean_tr.is_empty() {
+                continue;
+            }
+            extras.push(VisionDiscoveryEntryOut {
+                kind: "dialogue".to_string(),
+                ja: src_text,
+                translation: clean_tr,
+                source: b,
+                room: inset_room_box(b),
+            });
+        }
+    }
+
+    let metadata = extract_structured_memory(&Value::Object(obj.clone()));
+    VisionRegionsResult {
+        entries,
+        extras,
+        flat_src,
+        flat_tr,
+        speakers,
+        drift,
+        metadata,
+    }
+}
+
+pub fn normalize_vision_discovery(
+    obj: &Map<String, Value>,
+    language: &str,
+    source_lang: &str,
+) -> Vec<VisionDiscoveryEntryOut> {
+    let Some(bubbles) = obj.get("bubbles").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    for raw_bubble in bubbles.iter().take(48) {
+        let Some(rec) = raw_bubble.as_object() else {
+            continue;
+        };
+        let Some(raw_box) = rec.get("box") else {
+            continue;
+        };
+        let Some(b) = parse_normalized_box_from_1000(raw_box) else {
+            continue;
+        };
+        let ja = if let Some(s) = rec.get("ja").and_then(|v| v.as_str()) {
+            js_trim(s).to_string()
+        } else if let Some(s) = rec.get("src").and_then(|v| v.as_str()) {
+            js_trim(s).to_string()
+        } else {
+            String::new()
+        };
+        let tr_raw = rec
+            .get("translation")
+            .or_else(|| rec.get("tr"))
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let clean_tr = clean_vision_translation(tr_raw, language, source_lang);
+        if clean_tr.is_empty() && ja.is_empty() {
+            continue;
+        }
+        entries.push(VisionDiscoveryEntryOut {
+            kind: "dialogue".to_string(),
+            ja,
+            translation: clean_tr,
+            source: b,
+            room: inset_room_box(b),
+        });
+    }
+    entries
+}
+
+pub fn build_chapter_pronoun_analysis_prompt(
+    pages_ocr: &[ChapterOcrPageInput],
+    source_lang: &str,
+    language: &str,
+    guide: &str,
+) -> ChapterPronounPromptResult {
+    if language == "en" {
+        return ChapterPronounPromptResult {
+            system: String::new(),
+            user_text: String::new(),
+        };
+    }
+    let non_empty: Vec<&ChapterOcrPageInput> = pages_ocr
+        .iter()
+        .filter(|p| p.lines.iter().any(|l| !js_trim(l).is_empty()))
+        .collect();
+    if non_empty.is_empty() {
+        return ChapterPronounPromptResult {
+            system: String::new(),
+            user_text: String::new(),
+        };
+    }
+
+    let mut chunks = Vec::new();
+    let mut char_budget = 0usize;
+    for item in non_empty.into_iter().take(24) {
+        let line_text = item
+            .lines
+            .iter()
+            .map(|l| js_trim(l))
+            .filter(|l| !l.is_empty())
+            .take(30)
+            .collect::<Vec<_>>()
+            .join(" | ");
+        if line_text.is_empty() {
+            continue;
+        }
+        let row = format!("P{}: {line_text}", item.page + 1);
+        let row_len = js_utf16_len(&row);
+        if char_budget + row_len > 14_000 {
+            break;
+        }
+        chunks.push(row);
+        char_budget += row_len;
+    }
+    if chunks.is_empty() {
+        return ChapterPronounPromptResult {
+            system: String::new(),
+            user_text: String::new(),
+        };
+    }
+
+    let source_label = source_language_label(source_lang);
+    let trimmed_guide = js_trim(guide);
+    let mut system_lines = vec![
+        format!("Bạn là biên tập viên manga/manhwa/manhua ({source_label} → tiếng Việt)."),
+        "Đọc toàn bộ lời thoại OCR theo thứ tự trang dưới đây để xác định trước danh sách nhân vật (tên, giới tính, vai vế/đặc điểm) và bảng xưng hô tiếng Việt cố định giữa từng cặp nhân vật.".to_string(),
+        "Không dùng \"bạn\" hay \"tôi\" gượng gạo với người thân/bạn thân; tuân thủ tuyệt đối [Ràng buộc] nếu có.".to_string(),
+        r#"Chỉ trả về JSON hợp lệ dạng: {"characters":[{"name":"...","traits":"nam/nữ, vai vế"}],"relations":["Nhân vật A → Nhân vật B: tự xưng / gọi"]}."#.to_string(),
+    ];
+    if !trimmed_guide.is_empty() {
+        system_lines.push(format!("[Ràng buộc xưng hô & thuật ngữ]\n{trimmed_guide}"));
+    }
+
+    ChapterPronounPromptResult {
+        system: system_lines.join("\n"),
+        user_text: chunks.join("\n"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pronoun_memory::TranslationTerm;
+    use serde_json::json;
+
+    #[test]
+    fn extracts_fenced_and_embedded_json() {
+        assert_eq!(
+            extract_json_object("```json\n{\"B001\":\"Xin chào\"}\n```"),
+            json!({"B001": "Xin chào"})
+        );
+        assert_eq!(
+            extract_json_object("Here is result: {\"ok\": true} thanks"),
+            json!({"ok": true})
+        );
+        assert_eq!(extract_json_object("not json at all"), Value::Null);
+    }
+
+    #[test]
+    fn evidenced_metadata_matches_nfc_terms() {
+        let meta = StructuredMemoryUpdate {
+            characters: vec![],
+            relations: vec![],
+            terms: vec![
+                TranslationTerm {
+                    source: "凪".to_string(),
+                    target: "Ca\u{0301}nh".to_string(),
+                },
+                TranslationTerm {
+                    source: "嘘".to_string(),
+                    target: "fake".to_string(),
+                },
+            ],
+        };
+        let filtered = evidenced_metadata(
+            meta,
+            &[TurnLineInput {
+                sp: None,
+                to: None,
+                src: "凪はここ".to_string(),
+                tr: "Cánh ở đây.".to_string(),
+            }],
+        );
+        assert_eq!(filtered.terms.len(), 1);
+        assert_eq!(filtered.terms[0].source, "凪");
+    }
+
+    #[test]
+    fn chapter_pronoun_analysis_chunks_respecting_budget() {
+        let pages = vec![
+            ChapterOcrPageInput {
+                page: 0,
+                lines: vec![" 姉さん、待って！ ".to_string(), "".to_string()],
+            },
+            ChapterOcrPageInput {
+                page: 1,
+                lines: vec!["レン、早くしなさい".to_string()],
+            },
+        ];
+        let out = build_chapter_pronoun_analysis_prompt(&pages, "ja", "vi", "");
+        assert_eq!(
+            out.user_text,
+            "P1: 姉さん、待って！\nP2: レン、早くしなさい"
+        );
+        assert!(out.system.contains("Japanese manga → tiếng Việt"));
+    }
+
+    #[test]
+    fn normalizes_vision_discovery_and_cleans_leaked_scripts() {
+        let obj = serde_json::from_value::<Map<String, Value>>(json!({
+            "bubbles": [
+                {"box": [100, 200, 300, 500], "ja": "ソラ", "translation": "Sora"},
+                {"box": [100, 200, 300, 500], "ja": "ソラ", "translation": "ソラ"}
+            ]
+        }))
+        .unwrap();
+        let entries = normalize_vision_discovery(&obj, "vi", "ja");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].translation, "Sora");
+        assert_eq!(entries[1].translation, "");
+    }
+}

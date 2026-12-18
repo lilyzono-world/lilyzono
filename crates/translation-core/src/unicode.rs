@@ -41,6 +41,39 @@ pub fn js_utf16_len(s: &str) -> usize {
     s.chars().map(char::len_utf16).sum()
 }
 
+pub fn utf16_slice(s: &str, max_units: usize) -> &str {
+    let mut units = 0usize;
+    for (idx, ch) in s.char_indices() {
+        let len = ch.len_utf16();
+        if units + len > max_units {
+            return &s[..idx];
+        }
+        units += len;
+    }
+    s
+}
+
+pub fn js_collapse_ws(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut in_ws = false;
+    for ch in js_trim(s).chars() {
+        if js_is_whitespace(ch) {
+            if !in_ws {
+                out.push(' ');
+                in_ws = true;
+            }
+        } else {
+            out.push(ch);
+            in_ws = false;
+        }
+    }
+    out
+}
+
+pub fn js_round(v: f64) -> f64 {
+    (v + 0.5).floor()
+}
+
 pub fn is_letter(ch: char) -> bool {
     in_ranges(ch, L_RANGES)
 }
@@ -183,7 +216,6 @@ fn normalize_impl(s: &str, compat: bool) -> String {
     out.into_iter().filter_map(char::from_u32).collect()
 }
 
-#[allow(dead_code)]
 pub fn nfc(s: &str) -> String {
     normalize_impl(s, false)
 }
