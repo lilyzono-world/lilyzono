@@ -17,9 +17,9 @@ Both get the same results because they run the same code. Nothing here touches t
 - `ocr`: preparing MangaOCR's crops (the views a cleanup region is read in, dark ink on white from a mask, sound effects on a white square) and cleaning the text it returns.
 - `evidence`: checking whether OCR readings across views confirm Japanese dialogue, sound effects, white lettering or numeric captions.
 - `lettering`: Vietnamese two-syllable compound gap detection and phrase balancing for manga balloons.
-- `studio`: balloon contour extraction, display-lettering checks, SFX room lane geometry, region contrast sampling, room snapping, and layer-editor transform/paint bounds.
+- `studio`: balloon contour extraction, display-lettering checks, SFX room lane geometry, region contrast sampling, room snapping, layer-editor transform/paint bounds, block-ownership capture/extraction, and scene worker/project validation.
 
-The rest of the processing still in TypeScript (`frontend/local-typeset`, `frontend/translation`) moves here next: the rest of cleanup and lettering.
+Browser DOM/Canvas drawing, model execution, and storage stay in TypeScript (`frontend/`).
 
 ## Tests
 

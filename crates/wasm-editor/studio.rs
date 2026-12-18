@@ -11,6 +11,11 @@ struct State {
     text: Vec<u8>,
     output: Vec<f64>,
     rows: Vec<i32>,
+    capture_w: usize,
+    capture_h: usize,
+    capture_owners: Vec<i32>,
+    capture_layer: Vec<u8>,
+    capture_out: Vec<u8>,
 }
 
 thread_local! {
@@ -368,5 +373,265 @@ pub extern "C" fn studio_transformed_layer_bounds(
         s.output.clear();
         s.output.extend(bounds);
         s.output.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_alpha_crop_bounds(width: usize, height: usize) -> bool {
+    let found = with_rgba(|rgba| studio::alpha_crop_bounds(rgba, width, height));
+    let Some([x0, y0, x1, y1]) = found else {
+        return false;
+    };
+    STATE.with_borrow_mut(|s| {
+        s.output.clear();
+        s.output
+            .extend([x0 as f64, y0 as f64, x1 as f64, y1 as f64]);
+    });
+    true
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_capture_init(width: usize, height: usize) {
+    STATE.with_borrow_mut(|s| {
+        s.capture_w = width;
+        s.capture_h = height;
+        s.capture_owners.clear();
+        s.capture_owners.resize(width.saturating_mul(height), -1);
+        s.capture_layer.clear();
+        s.capture_out.clear();
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_capture_record(
+    index: i32,
+    box_left: i32,
+    box_top: i32,
+    patch_w: usize,
+    patch_h: usize,
+) {
+    with_rgba(|rgba| {
+        STATE.with_borrow_mut(|s| {
+            let (pw, ph) = (s.capture_w, s.capture_h);
+            studio::capture_record(
+                &mut s.capture_owners,
+                pw,
+                ph,
+                index,
+                box_left,
+                box_top,
+                rgba,
+                patch_w,
+                patch_h,
+            );
+        });
+    });
+}
+
+/// Computes owned bounding boxes from the uploaded layer RGBA (`prepare_rgba`)
+/// and snapshots the layer for block extraction. Returns `-1` on unowned pixel,
+/// otherwise the number of owned blocks (`[index, l, t, r, b]` in `studio_output`).
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_capture_finish_bounds() -> i32 {
+    with_rgba(|rgba| {
+        STATE.with_borrow_mut(|s| {
+            let (pw, ph) = (s.capture_w, s.capture_h);
+            let Some(bounds) = studio::capture_owner_bounds(&s.capture_owners, rgba, pw, ph) else {
+                return -1;
+            };
+            s.capture_layer.clear();
+            s.capture_layer.extend_from_slice(rgba);
+            s.output.clear();
+            for &(owner, [l, t, r, b]) in &bounds {
+                s.output
+                    .extend([f64::from(owner), l as f64, t as f64, r as f64, b as f64]);
+            }
+            bounds.len() as i32
+        })
+    })
+}
+
+/// Extracts `cleanup` followed by `mask` into `studio_capture_output` and
+/// returns the byte length of one patch (`(r - l) * (b - t) * 4`).
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_capture_extract_block(
+    index: i32,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+) -> usize {
+    STATE.with_borrow_mut(|s| {
+        let (clean, mask) = studio::capture_extract_block(
+            &s.capture_owners,
+            &s.capture_layer,
+            s.capture_w,
+            index,
+            [left, top, right, bottom],
+        );
+        let len = clean.len();
+        s.capture_out.clear();
+        s.capture_out.extend_from_slice(&clean);
+        s.capture_out.extend_from_slice(&mask);
+        len
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_capture_output() -> *const u8 {
+    STATE.with_borrow(|s| s.capture_out.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_capture_reset() {
+    STATE.with_borrow_mut(|s| {
+        s.capture_w = 0;
+        s.capture_h = 0;
+        s.capture_owners.clear();
+        s.capture_owners.shrink_to_fit();
+        s.capture_layer.clear();
+        s.capture_layer.shrink_to_fit();
+        s.capture_out.clear();
+        s.capture_out.shrink_to_fit();
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_highres_best_match(
+    el: f64,
+    et: f64,
+    er: f64,
+    eb: f64,
+    candidate_count: usize,
+) -> i32 {
+    STATE.with_borrow(|s| {
+        let Some(needed) = candidate_count.checked_mul(4) else {
+            return -1;
+        };
+        if s.input.len() < needed {
+            return -1;
+        }
+        let mut cands = Vec::with_capacity(candidate_count);
+        for c in s.input[..needed].chunks_exact(4) {
+            cands.push(Rect::new(c[0], c[1], c[2], c[3]));
+        }
+        studio::highres_best_match(Rect::new(el, et, er, eb), &cands).map_or(-1, |i| i as i32)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_scene_artwork_region_fits(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+) -> bool {
+    studio::scene_artwork_region_fits(Rect::new(left, top, right, bottom))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_scene_recover_linework_fits(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+) -> bool {
+    studio::scene_recover_linework_fits(Rect::new(left, top, right, bottom))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_scene_context_neighbor(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    selected_count: usize,
+) -> bool {
+    STATE.with_borrow(|s| {
+        let Some(needed) = selected_count.checked_mul(4) else {
+            return false;
+        };
+        if s.input.len() < needed {
+            return false;
+        }
+        let mut boxes = Vec::with_capacity(selected_count);
+        for c in s.input[..needed].chunks_exact(4) {
+            boxes.push(Rect::new(c[0], c[1], c[2], c[3]));
+        }
+        studio::scene_context_neighbor(Rect::new(left, top, right, bottom), &boxes)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_scene_dimensions_valid(version: f64, width: f64, height: f64) -> bool {
+    studio::scene_dimensions_valid(version, width, height)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_scene_asset_path_valid(path_len: usize, prefix_len: usize) -> bool {
+    STATE.with_borrow(|s| {
+        let Some(total) = path_len.checked_add(prefix_len) else {
+            return false;
+        };
+        if s.text.len() < total {
+            return false;
+        }
+        let Ok(path) = std::str::from_utf8(&s.text[..path_len]) else {
+            return false;
+        };
+        let Ok(prefix) = std::str::from_utf8(&s.text[path_len..total]) else {
+            return false;
+        };
+        studio::scene_asset_path_valid(path, prefix)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_scene_raster_box_valid(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    page_w: f64,
+    page_h: f64,
+) -> bool {
+    studio::scene_raster_box_valid(left, top, right, bottom, page_w, page_h)
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn studio_scene_block_meta_valid(
+    id_len: usize,
+    status_len: usize,
+    geom_len: usize,
+    has_mask: bool,
+    has_cleanup: bool,
+    has_paper: bool,
+    p0: f64,
+    p1: f64,
+    p2: f64,
+) -> bool {
+    STATE.with_borrow(|s| {
+        let Some(total) = id_len.checked_add(status_len) else {
+            return false;
+        };
+        if s.text.len() < total {
+            return false;
+        }
+        let Ok(id) = std::str::from_utf8(&s.text[..id_len]) else {
+            return false;
+        };
+        let Ok(status) = std::str::from_utf8(&s.text[id_len..total]) else {
+            return false;
+        };
+        studio::scene_block_meta_valid(
+            id,
+            geom_len,
+            status,
+            has_mask,
+            has_cleanup,
+            has_paper,
+            [p0, p1, p2],
+        )
     })
 }

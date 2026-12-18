@@ -1,7 +1,9 @@
 import { env } from 'onnxruntime-web';
 import { requireOffscreen2d } from '../types/dom.js';
 import { asPixelBox, type BlockRaster, type DialogueEntry, type ImageBlock, type ImageScene, type ProgressCallback } from '../types/domain.js';
+import { wasmF64, wasmU8 } from '../types/wasm.js';
 import { hasBlockGeometry, blockGeometry, sceneBlock, writableEntries } from './image-scene.js';
+import { editorCore, requireEditorCore } from './wasm.js';
 import { cleanupBoundaries, maskForGroup } from './cleanup-boundaries.js';
 import { maskBounds, traceMask } from './cleanup-mask.js';
 import { detectMask, inpaintMask, prepareLaMaForCleanup } from './cleanup.js';
@@ -24,17 +26,15 @@ async function cropRaster(canvas: OffscreenCanvas, left = 0, top = 0): Promise<B
   const ctx = requireOffscreen2d(canvas, { willReadFrequently: true });
   const { width, height } = canvas;
   const data = ctx.getImageData(0, 0, width, height).data;
-  let x0 = width, y0 = height, x1 = -1, y1 = -1;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    if (!data[(y * width + x) * 4 + 3]) continue;
-    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-  }
-  if (x1 < x0) return undefined;
-  const crop = new OffscreenCanvas(x1 - x0 + 1, y1 - y0 + 1);
+  const core = requireEditorCore();
+  wasmU8(core, core.prepare_rgba(width * height), data.length).set(data);
+  if (!core.studio_alpha_crop_bounds(width, height)) return undefined;
+  const [x0, y0, x1, y1] = wasmF64(core, core.studio_output(), 4).slice();
+  const crop = new OffscreenCanvas(x1 - x0, y1 - y0);
   try {
     requireOffscreen2d(crop).drawImage(canvas, -x0, -y0);
     return {
-      box: asPixelBox({ left: left + x0, top: top + y0, right: left + x1 + 1, bottom: top + y1 + 1 }),
+      box: asPixelBox({ left: left + x0, top: top + y0, right: left + x1, bottom: top + y1 }),
       blob: await crop.convertToBlob({ type: 'image/png' }),
     };
   } finally { crop.width = crop.height = 0; }
@@ -42,6 +42,7 @@ async function cropRaster(canvas: OffscreenCanvas, left = 0, top = 0): Promise<B
 
 /** Detection writes masks only. It never destroys original pixels or runs inpainting. */
 export async function detectSceneBlocks(input: SceneStageInput, progress: ProgressCallback, wasmPaths: typeof env.wasm.wasmPaths): Promise<ImageBlock[]> {
+  await editorCore();
   const { image, entries, scene, ids } = input;
   const selected = writableEntries(scene, entries, ids);
   if (!selected.length) return [];
@@ -61,13 +62,19 @@ export async function detectSceneBlocks(input: SceneStageInput, progress: Progre
     for (const entry of selected) {
       progress(`Đang tách mask từng khối ${blocks.length + 1}/${selected.length}…`);
       if (entry.layoutModel === 'koharu-highres' && !entry.polygon) {
-        const area = (b: typeof entry.source) => (b.right - b.left) * (b.bottom - b.top);
-        const match = highres.map(candidate => {
-          const a = entry.source, b = candidate.source;
-          const overlap = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-          return { candidate, score: overlap / Math.max(1e-9, area(a) + area(b) - overlap) };
-        }).sort((a, b) => b.score - a.score)[0];
-        const mask = match && match.score >= 0.5 ? match.candidate.layoutMask : undefined;
+        let matchedIdx = -1;
+        if (highres.length) {
+          const core = requireEditorCore();
+          const buf = wasmF64(core, core.prepare_studio_input(highres.length * 4), highres.length * 4);
+          for (let i = 0; i < highres.length; i++) {
+            const b = highres[i].source;
+            buf[i * 4] = b.left; buf[i * 4 + 1] = b.top; buf[i * 4 + 2] = b.right; buf[i * 4 + 3] = b.bottom;
+          }
+          matchedIdx = core.studio_highres_best_match(
+            entry.source.left, entry.source.top, entry.source.right, entry.source.bottom, highres.length,
+          );
+        }
+        const mask = matchedIdx >= 0 ? highres[matchedIdx].layoutMask : undefined;
         blocks.push({ id: entry.id!, geometry: blockGeometry(entry), mask, status: mask ? 'detected' : 'needs-mask' });
         continue;
       }
@@ -127,6 +134,7 @@ export async function detectSceneBlocks(input: SceneStageInput, progress: Progre
 
 /** Inpainting reads stored masks. Only selected, unlocked blocks receive new patches. */
 export async function inpaintSceneBlocks(input: SceneStageInput, progress: ProgressCallback, wasmPaths: typeof env.wasm.wasmPaths): Promise<ImageBlock[]> {
+  const core = await editorCore();
   const { scene, entries, ids, image, keepScreentone } = input;
   const selected = writableEntries(scene, entries, ids).map(entry => {
     const block = sceneBlock(scene, entry);
@@ -142,15 +150,17 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
   let output: ImageBitmap | undefined;
   try {
     // Include all valid masks as model context so neighboring glyphs are not sampled as background.
+    const selBuf = wasmF64(core, core.prepare_studio_input(selected.length * 4), selected.length * 4);
+    for (let i = 0; i < selected.length; i++) {
+      const area = selected[i].mask!.box;
+      selBuf[i * 4] = area.left; selBuf[i * 4 + 1] = area.top; selBuf[i * 4 + 2] = area.right; selBuf[i * 4 + 3] = area.bottom;
+    }
     for (const entry of entries) {
       const block = sceneBlock(scene, entry);
       if (!block?.mask || !hasBlockGeometry(block, entry)) continue;
       const box = block.mask.box;
       // Include neighbors in the target's LaMa context, not distant page regions.
-      if (!selected.some(target => {
-        const area = target.mask!.box;
-        return box.right > area.left - 256 && box.left < area.right + 256 && box.bottom > area.top - 256 && box.top < area.bottom + 256;
-      })) continue;
+      if (!core.studio_scene_context_neighbor(box.left, box.top, box.right, box.bottom, selected.length)) continue;
       const bmp = await createImageBitmap(block.mask.blob);
       try {
         if (block.paper) {
@@ -168,11 +178,10 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
       const artworkRegions = entries.flatMap(entry => {
         if (entry.kind !== 'dialogue' || entry.balloon || entry.polygon || entry.layoutModel !== 'koharu-highres') return [];
         const box = pixelBox(entry.source, scene.width, scene.height);
-        const w = box.right - box.left, h = box.bottom - box.top;
-        return Math.max(w, h) >= 240 && Math.min(w, h) >= 100 ? [box] : [];
+        return core.studio_scene_artwork_region_fits(box.left, box.top, box.right, box.bottom) ? [box] : [];
       });
       const recoverLinework = entries.some(entry => entry.kind === 'free_text' && entry.layoutModel === 'koharu-highres' &&
-        (entry.source.right - entry.source.left) * (entry.source.bottom - entry.source.top) >= 0.30);
+        Boolean(core.studio_scene_recover_linework_fits(entry.source.left, entry.source.top, entry.source.right, entry.source.bottom)));
       const result = await inpaintMask({
         image, mask, baseClean, keepScreentone, protectBorders: false, feather: false, artworkRegions, recoverLinework, cpuOnly: input.cpuOnly,
       }, progress, wasmPaths);
@@ -209,6 +218,7 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
 }
 
 export async function paintSceneMask(input: SceneStageInput & { mask: Blob }): Promise<ImageBlock[]> {
+  await editorCore();
   const targets = writableEntries(input.scene, input.entries, input.ids);
   if (targets.length !== 1) throw new Error('Chọn một vùng để lưu mask đang vẽ.');
   const bitmap = await createImageBitmap(input.mask);
@@ -222,6 +232,7 @@ export async function paintSceneMask(input: SceneStageInput & { mask: Blob }): P
 }
 
 export async function recognizeSceneBlocks(input: SceneStageInput & { sourceLang?: import('../types/domain.js').SourceLanguage }, progress: ProgressCallback): Promise<Array<{ id: string; text: string }>> {
+  await editorCore();
   const { recognizeRegions } = await import('../translation/manga-ocr.js');
   const { recognizeCjkRegions } = await import('../translation/cjk-ocr.js');
   const bitmap = await createImageBitmap(input.image);

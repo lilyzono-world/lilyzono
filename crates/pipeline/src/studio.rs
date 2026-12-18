@@ -13,6 +13,11 @@ const DISPLAY_LONG_RATIO: f64 = 0.12;
 const DISPLAY_ASPECT_RATIO: f64 = 1.65;
 const CONTRAST_DARK_LUMA: f64 = 120.0;
 const SFX_RULE_DARK_CHANNEL: u8 = 165;
+const HIGHRES_MATCH_MIN_IOU: f64 = 0.5;
+const SCENE_CONTEXT_RADIUS: f64 = 256.0;
+const SCENE_MAX_PIXELS: f64 = 64_000_000.0;
+const SCENE_MAX_ID_LEN: usize = 128;
+const SCENE_MAX_GEOMETRY_LEN: usize = 256_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ContourPatch {
@@ -451,6 +456,257 @@ pub fn transformed_layer_bounds(
     [x, y, (right - x).max(0.0), (bottom - y).max(0.0)]
 }
 
+/// Tight bounding box `[x0, y0, x1, y1]` of all pixels with non-zero alpha.
+pub fn alpha_crop_bounds(rgba: &[u8], width: usize, height: usize) -> Option<[usize; 4]> {
+    if rgba.len() < width.saturating_mul(height).saturating_mul(4) {
+        return None;
+    }
+    let mut x0 = width;
+    let mut y0 = height;
+    let mut x1 = 0usize;
+    let mut y1 = 0usize;
+    let mut any = false;
+    for y in 0..height {
+        let row_off = y * width;
+        for x in 0..width {
+            if rgba[(row_off + x) * 4 + 3] != 0 {
+                if !any {
+                    x0 = x;
+                    y0 = y;
+                    x1 = x;
+                    y1 = y;
+                    any = true;
+                } else {
+                    x0 = x0.min(x);
+                    y0 = y0.min(y);
+                    x1 = x1.max(x);
+                    y1 = y1.max(y);
+                }
+            }
+        }
+    }
+    any.then_some([x0, y0, x1 + 1, y1 + 1])
+}
+
+/// Stamps `index` into `owners` for every non-zero alpha pixel in a patch drawn
+/// at `(box_left, box_top)`.
+#[allow(clippy::too_many_arguments)]
+pub fn capture_record(
+    owners: &mut [i32],
+    page_w: usize,
+    page_h: usize,
+    index: i32,
+    box_left: i32,
+    box_top: i32,
+    patch_rgba: &[u8],
+    patch_w: usize,
+    patch_h: usize,
+) {
+    if owners.len() < page_w.saturating_mul(page_h)
+        || patch_rgba.len() < patch_w.saturating_mul(patch_h).saturating_mul(4)
+    {
+        return;
+    }
+    for y in 0..patch_h {
+        let py = box_top + y as i32;
+        if py < 0 || py >= page_h as i32 {
+            continue;
+        }
+        let pyu = py as usize;
+        for x in 0..patch_w {
+            let px = box_left + x as i32;
+            if px < 0 || px >= page_w as i32 {
+                continue;
+            }
+            if patch_rgba[(y * patch_w + x) * 4 + 3] != 0 {
+                owners[pyu * page_w + px as usize] = index;
+            }
+        }
+    }
+}
+
+/// Computes per-owner tight bounding boxes `[left, top, right, bottom]` in
+/// first-seen order over all painted pixels in `layer_rgba`. Returns `None`
+/// when a painted pixel has no owner (`owner < 0`).
+pub fn capture_owner_bounds(
+    owners: &[i32],
+    layer_rgba: &[u8],
+    page_w: usize,
+    page_h: usize,
+) -> Option<Vec<(i32, [usize; 4])>> {
+    if owners.len() < page_w.saturating_mul(page_h)
+        || layer_rgba.len() < page_w.saturating_mul(page_h).saturating_mul(4)
+    {
+        return None;
+    }
+    let mut order: Vec<(i32, [usize; 4])> = Vec::new();
+    let mut positions: std::collections::HashMap<i32, usize> = std::collections::HashMap::new();
+    for y in 0..page_h {
+        let row_off = y * page_w;
+        for x in 0..page_w {
+            let i = row_off + x;
+            if layer_rgba[i * 4 + 3] == 0 {
+                continue;
+            }
+            let owner = owners[i];
+            if owner < 0 {
+                return None;
+            }
+            if let Some(&pos) = positions.get(&owner) {
+                let b = &mut order[pos].1;
+                b[0] = b[0].min(x);
+                b[1] = b[1].min(y);
+                b[2] = b[2].max(x + 1);
+                b[3] = b[3].max(y + 1);
+            } else {
+                positions.insert(owner, order.len());
+                order.push((owner, [x, y, x + 1, y + 1]));
+            }
+        }
+    }
+    Some(order)
+}
+
+/// Extracts `(cleanup_rgba, mask_rgba)` for a single owned block `box_`
+/// (`[left, top, right, bottom]`).
+pub fn capture_extract_block(
+    owners: &[i32],
+    layer_rgba: &[u8],
+    page_w: usize,
+    index: i32,
+    box_: [usize; 4],
+) -> (Vec<u8>, Vec<u8>) {
+    let [left, top, right, bottom] = box_;
+    let pw = right.saturating_sub(left);
+    let ph = bottom.saturating_sub(top);
+    let len = pw.saturating_mul(ph).saturating_mul(4);
+    let mut cleanup = vec![0u8; len];
+    let mut mask = vec![0u8; len];
+    for y in 0..ph {
+        for x in 0..pw {
+            let src = (top + y) * page_w + left + x;
+            if owners.get(src).copied() != Some(index)
+                || layer_rgba.get(src * 4 + 3).copied().unwrap_or(0) == 0
+            {
+                continue;
+            }
+            let dst = (y * pw + x) * 4;
+            cleanup[dst..dst + 4].copy_from_slice(&layer_rgba[src * 4..src * 4 + 4]);
+            mask[dst..dst + 4].fill(255);
+        }
+    }
+    (cleanup, mask)
+}
+
+/// Finds the first candidate with highest IoU `>= 0.5` against `entry`.
+pub fn highres_best_match(entry: Rect, candidates: &[Rect]) -> Option<usize> {
+    let area = |r: Rect| (r.right - r.left) * (r.bottom - r.top);
+    let mut best_index = None;
+    let mut best_score = f64::NEG_INFINITY;
+    for (idx, &cand) in candidates.iter().enumerate() {
+        let overlap = (entry.right.min(cand.right) - entry.left.max(cand.left)).max(0.0)
+            * (entry.bottom.min(cand.bottom) - entry.top.max(cand.top)).max(0.0);
+        let denom = (area(entry) + area(cand) - overlap).max(1e-9);
+        let score = overlap / denom;
+        if score > best_score {
+            best_score = score;
+            best_index = Some(idx);
+        }
+    }
+    (best_score >= HIGHRES_MATCH_MIN_IOU)
+        .then_some(best_index)
+        .flatten()
+}
+
+pub fn scene_artwork_region_fits(box_: Rect) -> bool {
+    let w = box_.right - box_.left;
+    let h = box_.bottom - box_.top;
+    w.max(h) >= 240.0 && w.min(h) >= 100.0
+}
+
+pub fn scene_recover_linework_fits(source_norm: Rect) -> bool {
+    (source_norm.right - source_norm.left) * (source_norm.bottom - source_norm.top) >= 0.30
+}
+
+pub fn scene_context_neighbor(box_: Rect, selected_boxes: &[Rect]) -> bool {
+    selected_boxes.iter().any(|area| {
+        box_.right > area.left - SCENE_CONTEXT_RADIUS
+            && box_.left < area.right + SCENE_CONTEXT_RADIUS
+            && box_.bottom > area.top - SCENE_CONTEXT_RADIUS
+            && box_.top < area.bottom + SCENE_CONTEXT_RADIUS
+    })
+}
+
+pub fn scene_dimensions_valid(version: f64, width: f64, height: f64) -> bool {
+    version == 1.0
+        && width.is_finite()
+        && height.is_finite()
+        && width.fract() == 0.0
+        && height.fract() == 0.0
+        && width >= 1.0
+        && height >= 1.0
+        && width * height <= SCENE_MAX_PIXELS
+}
+
+pub fn scene_asset_path_valid(path: &str, prefix: &str) -> bool {
+    let Some(rest) = path
+        .strip_prefix(prefix)
+        .and_then(|s| s.strip_prefix("scene/"))
+    else {
+        return false;
+    };
+    let Some(digits) = rest.strip_suffix(".png") else {
+        return false;
+    };
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+pub fn scene_raster_box_valid(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    page_w: f64,
+    page_h: f64,
+) -> bool {
+    [left, top, right, bottom]
+        .iter()
+        .all(|v| v.is_finite() && v.fract() == 0.0)
+        && left >= 0.0
+        && top >= 0.0
+        && right <= page_w
+        && bottom <= page_h
+        && right > left
+        && bottom > top
+}
+
+pub fn scene_block_meta_valid(
+    id: &str,
+    geom_len: usize,
+    status: &str,
+    has_mask: bool,
+    has_cleanup: bool,
+    has_paper: bool,
+    paper: [f64; 3],
+) -> bool {
+    if id.is_empty()
+        || id.len() > SCENE_MAX_ID_LEN
+        || geom_len > SCENE_MAX_GEOMETRY_LEN
+        || !matches!(status, "detected" | "cleaned" | "needs-mask" | "original")
+        || (has_cleanup && !has_mask)
+    {
+        return false;
+    }
+    if has_paper
+        && !paper
+            .iter()
+            .all(|&n| n.is_finite() && (0.0..=255.0).contains(&n))
+    {
+        return false;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -590,5 +846,55 @@ mod tests {
             transformed_layer_bounds([0.0, 1.0, -1.0, 0.0, 50.0, 10.0], 20.0, 10.0, 100.0, 100.0),
             [40.0, 10.0, 10.0, 20.0]
         );
+    }
+
+    #[test]
+    fn capture_ownership_extraction_and_scene_validators_hold() {
+        let (pw, ph) = (10, 10);
+        let mut owners = vec![-1i32; pw * ph];
+        let mut patch0 = vec![0u8; 4 * 4 * 4];
+        for px in patch0.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&[255, 255, 255, 255]);
+        }
+        capture_record(&mut owners, pw, ph, 0, 1, 1, &patch0, 4, 4);
+        capture_record(&mut owners, pw, ph, 1, 3, 3, &patch0, 4, 4);
+        let mut layer = vec![0u8; pw * ph * 4];
+        for y in 1..7 {
+            for x in 1..7 {
+                if owners[y * pw + x] >= 0 {
+                    layer[(y * pw + x) * 4..((y * pw + x) * 4 + 4)]
+                        .copy_from_slice(&[100, 150, 200, 255]);
+                }
+            }
+        }
+        let bounds = capture_owner_bounds(&owners, &layer, pw, ph).expect("all pixels owned");
+        assert_eq!(bounds, vec![(0, [1, 1, 5, 5]), (1, [3, 3, 7, 7])]);
+        let (clean0, mask0) = capture_extract_block(&owners, &layer, pw, 0, bounds[0].1);
+        assert_eq!(clean0.len(), 4 * 4 * 4);
+        // Pixel (3,3) inside box0 was overwritten by owner 1 -> cleared in block 0.
+        assert_eq!(mask0[(2 * 4 + 2) * 4 + 3], 0);
+        assert_eq!(mask0[3], 255);
+        assert_eq!(alpha_crop_bounds(&mask0, 4, 4), Some([0, 0, 4, 4]));
+
+        assert!(scene_dimensions_valid(1.0, 100.0, 100.0));
+        assert!(!scene_dimensions_valid(1.0, f64::INFINITY, 100.0));
+        assert!(scene_asset_path_valid("pages/0/scene/12.png", "pages/0/"));
+        assert!(!scene_asset_path_valid("pages/1/scene/0.png", "pages/0/"));
+        assert!(scene_raster_box_valid(10.0, 10.0, 20.0, 30.0, 100.0, 100.0));
+        assert!(!scene_raster_box_valid(
+            10.0, 10.0, 101.0, 30.0, 100.0, 100.0
+        ));
+        assert!(scene_block_meta_valid(
+            "blk-1",
+            120,
+            "cleaned",
+            true,
+            true,
+            true,
+            [255.0, 255.0, 255.0]
+        ));
+        assert!(!scene_block_meta_valid(
+            "blk-1", 120, "cleaned", false, true, false, [0.0; 3]
+        ));
     }
 }

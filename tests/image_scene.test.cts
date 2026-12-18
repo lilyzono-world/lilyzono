@@ -1,10 +1,14 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
 const {buildSync}=require('esbuild');
 const {runInNewContext}=require('node:vm');
 const {webcrypto}=require('node:crypto');
-const bundle=buildSync({stdin:{contents:"export * from './frontend/local-typeset/image-scene.ts'; export * from './frontend/local-typeset/scene-project.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'iife',globalName:'api'}).outputFiles[0].text;
-const api=runInNewContext(bundle+';api',{crypto:webcrypto,Blob});
+const bundle=buildSync({stdin:{contents:"export * from './frontend/local-typeset/image-scene.ts'; export * from './frontend/local-typeset/scene-project.ts'; export { setEditorCore } from './frontend/local-typeset/wasm.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'iife',globalName:'api'}).outputFiles[0].text;
+const api=runInNewContext(bundle+';api',{crypto:webcrypto,Blob,TextEncoder,TextDecoder});
+const wasmBytes=readFileSync(join(__dirname,'../dist/site/assets/koharu-page.wasm'));
+api.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(wasmBytes),{canvas:{measure:()=>0}}).exports);
 const source={left:.1,top:.1,right:.3,bottom:.4};
 const entry={ja:'原文',translation:'Chào',source,room:source,kind:'dialogue'};
 const raster={box:{left:10,top:10,right:20,bottom:30},blob:new Blob(['mask'])};

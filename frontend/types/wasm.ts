@@ -558,6 +558,44 @@ export interface EditorCoreExports {
     pageW: number,
     pageH: number,
   ): WasmPtr;
+  studio_alpha_crop_bounds(width: number, height: number): WasmBool;
+  studio_capture_init(width: number, height: number): void;
+  studio_capture_record(index: number, boxLeft: number, boxTop: number, patchW: number, patchH: number): void;
+  studio_capture_finish_bounds(): number;
+  studio_capture_extract_block(index: number, left: number, top: number, right: number, bottom: number): number;
+  studio_capture_output(): WasmPtr;
+  studio_capture_reset(): void;
+  studio_highres_best_match(el: number, et: number, er: number, eb: number, candidateCount: number): number;
+  studio_scene_artwork_region_fits(left: number, top: number, right: number, bottom: number): WasmBool;
+  studio_scene_recover_linework_fits(left: number, top: number, right: number, bottom: number): WasmBool;
+  studio_scene_context_neighbor(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    selectedCount: number,
+  ): WasmBool;
+  studio_scene_dimensions_valid(version: number, width: number, height: number): WasmBool;
+  studio_scene_asset_path_valid(pathLen: number, prefixLen: number): WasmBool;
+  studio_scene_raster_box_valid(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    pageW: number,
+    pageH: number,
+  ): WasmBool;
+  studio_scene_block_meta_valid(
+    idLen: number,
+    statusLen: number,
+    geomLen: number,
+    hasMask: boolean | number,
+    hasCleanup: boolean | number,
+    hasPaper: boolean | number,
+    p0: number,
+    p1: number,
+    p2: number,
+  ): WasmBool;
 
   // Detection, glyphs, layout & OCR
   effect_is_line(
