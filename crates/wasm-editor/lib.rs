@@ -244,6 +244,7 @@ mod cleanup_ops;
 mod cleanup_panel;
 mod detection;
 mod enclosed_paper;
+mod evidence;
 mod font_profile;
 mod glyph_groups;
 mod glyph_mask;

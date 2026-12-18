@@ -1544,6 +1544,8 @@ dependencies = [
 name = "lilyzono-pipeline"
 version = "0.1.0"
 dependencies = [
+ "icu_normalizer",
+ "icu_properties",
  "image",
 ]
 

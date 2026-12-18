@@ -7,4 +7,6 @@ publish = false
 description = "Lilyzono's page processing, shared by Studio's WebAssembly core and the Windows app's native engine"
 
 [dependencies]
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
+icu_properties = { version = "2.4", default-features = false, features = ["compiled_data"] }
 image = { version = "0.25", default-features = false }

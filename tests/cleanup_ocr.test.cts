@@ -248,72 +248,17 @@ test('whiteInkView thresholds light pixels via WASM when initialized', () => {
   assert.deepEqual(Array.from(out.data), [255, 255, 255, 255, 0, 0, 0, 255]);
 });
 
-test('automatic cleanup requires consistent Japanese readings before authorizing a mask', () => {
+test('Japanese OCR evidence wrappers cross the WASM boundary with options and Unicode text', () => {
   const { app } = loadFrontend();
   const read = (text, confidence = .95) => ({ text, confidence });
   assert.equal(app.confirmedJapanese([read('ドキッ…'), read('どき')], 'free_text'), true);
-  assert.equal(app.confirmedJapanese([read('ドキ', .94), read('だぞ', .48)], 'free_text'), true);
-  assert.equal(app.confirmedJapanese([read('ドキ', .79), read('だぞ', .48)], 'free_text'), false);
-  assert.equal(app.confirmedJapanese([read('ギュ', .84), read('ギュ', .48)], 'free_text'), true);
-  assert.equal(app.confirmedJapanese([read('ギュ', .65), read('ギュ', .48)], 'free_text'), false);
-  assert.equal(app.confirmedJapanese([read('51'), read('51')], 'free_text'), false);
-  assert.equal(app.confirmedJapanese([read('...'), read('...')], 'dialogue'), false);
-  assert.equal(app.confirmedJapanese([read('東京'), read('東京')], 'free_text'), false);
-  assert.equal(app.confirmedJapanese([read('女子'), read('女子')], 'dialogue', { japanesePage: true }), true);
-  assert.equal(app.confirmedJapanese([read('女子', .88), read('女子')], 'dialogue', { japanesePage: true }), false);
-  assert.equal(app.confirmedJapanese([read('3人ですね'), read('3人ですね。')], 'dialogue'), true);
-  assert.equal(app.confirmedJapanese([read('ばっ', .69), read('ばっ', .84)], 'free_text'), true);
-  assert.equal(app.confirmedJapanese([read('ピッ', .83), read('!?')], 'free_text', { japanesePage: true, detected: true }), true);
-  const separated = [read('バサー', .27), read('バサバ', .43), read('じゃあ', .56)];
-  assert.equal(app.confirmedJapanese(separated, 'free_text'), false);
-  assert.equal(app.confirmedJapanese(separated, 'free_text', { separated: true }), true);
-  assert.equal(app.confirmedJapanese([read('もしかして', .36), read('......', .78), read('私はすごい', .44)], 'free_text'), false);
-  assert.equal(app.corroboratedOutlinedJapanese([read('!!', .72)], read('', 0), read('いや', .60)), false);
+  assert.equal(app.confirmedJapanese([read('......!', .97), read('⋮！', .96)], 'dialogue', { japanesePage: true, inBalloon: true }), true);
   assert.equal(app.corroboratedOutlinedJapanese([read('!!', .72)], read('!!?', .60), read('いや', .60)), true);
-  assert.equal(app.corroboratedOutlinedJapanese([read('!!', .72)], read('!!?', .60), read('!!', .89)), false);
-});
-
-test('punctuation-only cleanup needs a confirmed Japanese page and speech balloon', () => {
-  const { app } = loadFrontend();
-  const reads = [{ text: '......!', confidence: .97 }, { text: '⋮！', confidence: .96 }];
-  const options = { japanesePage: true, inBalloon: true };
-  assert.equal(app.confirmedJapanese(reads, 'dialogue', options), true);
-  assert.equal(app.confirmedJapanese(reads, 'dialogue', { ...options, inBalloon: false }), false);
-  assert.equal(app.confirmedJapanese(reads, 'dialogue', { ...options, japanesePage: false }), false);
-  assert.equal(app.confirmedJapanese(reads, 'free_text', options), false);
-  assert.equal(app.confirmedJapanese([reads[0], { ...reads[1], confidence: .45 }], 'dialogue', options), false);
-  assert.equal(app.confirmedJapanese([reads[0], { ...reads[1], text: '!?ッ' }], 'dialogue', options), false);
-});
-
-test('scene text verification tolerates individual OCR errors in a shared Japanese phrase', () => {
-  const { app } = loadFrontend();
-  const read = (text, confidence = .87) => ({ text, confidence });
-  const a = read('今の私の態度絶対よくなかったよ');
-  const b = read('今の私の態度絶対良くなかったよ');
-  assert.equal(app.corroboratedJapanesePhrase([a, b]), true);
-  assert.equal(app.corroboratedJapanesePhrase([a, { ...b, confidence: .43 }]), false);
-  assert.equal(app.corroboratedJapanesePhrase([read('それは、'), read('それは。')]), false);
-  assert.equal(app.corroboratedJapanesePhrase([a, read('それは私の番ですから')]), false);
-  assert.equal(app.corroboratedJapanesePhrase([read('原創漫畫人物登場'), read('原創漫畫人物登場')]), false);
-  const stylized = [read('パチポイ', .38), read('パチャポイ', .30)];
-  assert.equal(app.corroboratedJapaneseBlock(stylized, .37), true);
-  assert.equal(app.corroboratedJapaneseBlock(stylized, .27), false);
-  assert.equal(app.corroboratedJapaneseBlock([read('それは', .4), read('それは', .4)], .77), false);
-});
-
-test('scene OCR verifies stylized kana while preserving Latin labels and uncorroborated glyphs', () => {
-  const { app } = loadFrontend();
-  const read = (text, confidence) => ({ text, confidence });
-  const repeated = [read('ぬくぬく…', .63), read('あああ', .49)];
-  assert.equal(app.confirmedSceneJapanese(repeated, { japanesePage: true, support: .57, matched: true }), true);
-  assert.equal(app.confirmedSceneJapanese(repeated, { japanesePage: true, support: .57 }), false);
-  assert.equal(app.confirmedSceneJapanese([read('ガチャ', .97), read('ーガチャッ', .95)]), true);
-  assert.equal(app.confirmedSceneJapanese([read('bin', .97), read('bin', .95)], { japanesePage: true, support: .80 }), false);
-  assert.equal(app.confirmedSceneJapanese([read('漢字', .97), read('漢字', .96)]), false);
-  const isolated = [read('ン', .70), read('ン', .65)];
-  const options = { japanesePage: true, support: .30, matched: true };
-  assert.equal(app.confirmedSceneJapanese(isolated, options), false);
-  assert.equal(app.confirmedSceneJapanese(isolated, { ...options, isolatedEffect: true }), true);
+  assert.equal(app.corroboratedJapanesePhrase([read('今の私の態度絶対よくなかったよ', .87), read('今の私の態度絶対良くなかったよ', .87)]), true);
+  assert.equal(app.corroboratedJapaneseBlock([read('パチポイ', .38), read('パチャポイ', .30)], .37), true);
+  assert.equal(app.confirmedSceneJapanese([read('ザッ', .365), read('ザッ', .463)], { japanesePage: true, matched: true, sfx: true, support: .895 }), true);
+  assert.equal(app.confirmedWhiteJapanese([read('やっぱりそれは', .55), read('ああ、それは', .55), read('きゃあっ', .55)]), true);
+  assert.equal(app.numericCaptionEvidence([read('３周年イベントまであと７日', .6), read('3周年イベントまであと7日', .6)]), true);
 });
 
 test('a loose second box cannot use already confirmed lettering to remove nearby artwork', () => {
@@ -447,17 +392,6 @@ test('LaMa spatial declarations change in place without touching graph weights',
   assert.throws(() => app.allowLamaWindows(model), /Unexpected LaMa input dimensions/);
 });
 
-test('light ink script evidence needs three substantial kana readings and a shared phrase', () => {
-  const {app}=loadFrontend();
-  const read=(text,confidence=.55)=>({text,confidence});
-  assert.equal(app.confirmedWhiteJapanese([read('やっぱりそれは'),read('ああ、それは'),read('きゃあっ')]),true);
-  assert.equal(app.confirmedWhiteJapanese([read('あああ'),read('あああ'),read('あああ')]),false);
-  assert.equal(app.confirmedWhiteJapanese([read('...'),read('...'),read('...')]),false);
-  assert.equal(app.confirmedWhiteJapanese([read('やっぱりそれは'),read('ああ、それは')]),false);
-  assert.equal(app.confirmedWhiteJapanese([read('foo'),read('foo'),read('foobar')]),false);
-  assert.equal(app.confirmedWhiteJapanese([read('あいう'),read('かきく'),read('さしす')]),false);
-});
-
 test('white glyph mask excludes connected artwork at crop edges', () => {
   const pixels=new Uint8ClampedArray(100*100*4).fill(255);
   for(const [l,t,r,b] of [[15,15,25,30],[40,35,50,50],[60,65,70,80],[88,0,95,100]])
@@ -575,16 +509,10 @@ test('wide context uses aligned model dimensions including fixed-shape fallback'
   assert.deepEqual({...app.redrawInputSize({left:0,top:0,right:400,bottom:444},false)},{width:416,height:448});
 });
 
-test('mixed numeric captions require repeated OCR evidence before preserving their fragments',()=>{
- const {app}=loadFrontend();const read=(text,confidence=.6)=>({text,confidence});
- assert.equal(app.numericCaptionEvidence([read('３周年イベントまであと７日'),read('3周年イベントまであと7日')]),true);
- assert.equal(app.numericCaptionEvidence([read('3周年イベントまであと7日')]),false);
- assert.equal(app.numericCaptionEvidence([read('3周年イベントあと2日(', .73),read('3間年代にあと二日(', .46)]),true);
- assert.equal(app.numericCaptionEvidence([read('3周年イベント', .4),read('3周年イベント', .4)]),false);
- assert.equal(app.numericCaptionEvidence([read('3周年イベント'),read('4周年イベント')]),false);
- assert.equal(app.numericCaptionEvidence([read('1234'),read('1234')]),false);
- const source={left:10,top:10,right:210,bottom:150},word={left:30,top:40,right:80,bottom:60};
- assert.equal(app.fragmentOfUnverifiedCaption({source:word,sfx:true},[{source,kind:'free_text',index:0,preserveCaption:true}],new Set([0])),true);
+test('preserved unverified caption fragments stay intact even for SFX boxes', () => {
+  const { app } = loadFrontend();
+  const source = { left: 10, top: 10, right: 210, bottom: 150 }, word = { left: 30, top: 40, right: 80, bottom: 60 };
+  assert.equal(app.fragmentOfUnverifiedCaption({ source: word, sfx: true }, [{ source, kind: 'free_text', index: 0, preserveCaption: true }], new Set([0])), true);
 });
 
 test('wideContextRedrawWindows preserves panel isolation and expands context to >= 288px', () => {
@@ -785,19 +713,6 @@ test('includeIsolatedTextMarks skips debris fields and does not chain dot-to-dot
   resChain.drawMask(probe.getContext());
   assert.equal(probe.data[(21 * width + 35) * 4 + 3], 255);
   assert.equal(probe.data[(21 * width + 55) * 4 + 3], 0);
-});
-
-test('confirmedSceneJapanese accepts dual-detector high-support brush SFX and rejects low-support noise', () => {
-  const { app } = loadFrontend();
-  const reads = [{ text: 'ザッ', confidence: 0.365 }, { text: 'ザッ', confidence: 0.463 }];
-  assert.equal(
-    app.confirmedSceneJapanese(reads, { japanesePage: true, matched: true, sfx: true, support: 0.895 }),
-    true,
-  );
-  assert.equal(
-    app.confirmedSceneJapanese(reads, { japanesePage: true, matched: false, sfx: true, support: 0.3 }),
-    false,
-  );
 });
 
 test('elongatedStripChunks returns readable sub-windows for tall margin strips and skips normal boxes', () => {

@@ -288,6 +288,27 @@ export interface EditorCoreExports {
   ocr_effect_fits(width: number, height: number): WasmBool;
   ocr_masked_square(width: number, height: number): WasmPtr;
   ocr_plain_padding(width: number, height: number): number;
+  prepare_evidence_text(len: number): WasmPtr;
+  prepare_evidence_reads(count: number): WasmPtr;
+  corroborated_japanese_phrase(): WasmBool;
+  corroborated_japanese_block(score: number): WasmBool;
+  confirmed_scene_japanese(
+    japanesePage: boolean,
+    support: number,
+    matched: boolean,
+    isolatedEffect: boolean,
+    sfx: boolean,
+  ): WasmBool;
+  confirmed_japanese(
+    kind: number,
+    separated: boolean,
+    japanesePage: boolean,
+    detected: boolean,
+    inBalloon: boolean,
+  ): WasmBool;
+  corroborated_outlined_japanese(): WasmBool;
+  confirmed_white_japanese(): WasmBool;
+  numeric_caption_evidence(): WasmBool;
   sfx_panel_span(width: number, height: number, anchor: number): number;
 
   // Paint, LZP project, PSD & ZIP
