@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New `crates/engine`: the Windows app can run HighRes detection and LaMa cleanup itself with ONNX Runtime instead of in WebView2. Studio sends it tensors through `https://lilyzono-engine.localhost`, an address that only exists inside the app, and keeps using WebGPU or WASM in browsers or when the engine is unavailable. The app does not ship ONNX Runtime yet, so the engine stays off until a later release adds it.
+- New `crates/engine`: the Windows app can run HighRes detection and LaMa cleanup itself with ONNX Runtime instead of in WebView2. Studio sends it tensors through `https://lilyzono-engine.localhost`, an address that only exists inside the app, and keeps using WebGPU or WASM in browsers or when the engine is unavailable. The Windows package now includes ONNX Runtime 1.24.4 with DirectML (`onnxruntime.dll`, `DirectML.dll`, licenses in `licenses/`).
 - The 7,300-line frontend test file was split by topic (analytics, cleanup and OCR, Studio, reader, browser models, translation services, library and backup, site pages) with its shared setup in `tests/helpers/frontend-harness.cts`.
 
 ## [v0.6.1](https://github.com/lilyzono-world/lilyzono/tree/v0.6.1) — Faster on laptops with two GPUs

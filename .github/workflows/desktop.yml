@@ -19,6 +19,38 @@ jobs:
       - run: rustup update stable --no-self-update
       - run: cargo +stable test --locked --manifest-path desktop/Cargo.toml --release
       - run: cargo +stable build --locked --manifest-path desktop/Cargo.toml --release
+      # The engine (crates/engine) loads onnxruntime.dll from beside Lilyzono.exe.
+      # The DirectML build also has the CPU provider. Both packages are pinned by hash.
+      - name: Fetch ONNX Runtime and DirectML
+        shell: pwsh
+        run: |
+          $packages = @(
+            @{ id = 'microsoft.ml.onnxruntime.directml'; version = '1.24.4'; sha256 = '57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681'
+               files = [ordered]@{ 'runtimes/win-x64/native/onnxruntime.dll' = 'onnxruntime.dll'; 'LICENSE' = 'licenses/onnxruntime-LICENSE.txt'; 'ThirdPartyNotices.txt' = 'licenses/onnxruntime-ThirdPartyNotices.txt' } },
+            @{ id = 'microsoft.ai.directml'; version = '1.15.4'; sha256 = '4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9'
+               files = [ordered]@{ 'bin/x64-win/DirectML.dll' = 'DirectML.dll'; 'LICENSE.txt' = 'licenses/DirectML-LICENSE.txt'; 'ThirdPartyNotices.txt' = 'licenses/DirectML-ThirdPartyNotices.txt' } }
+          )
+          New-Item -ItemType Directory -Force engine-runtime/licenses | Out-Null
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          foreach ($p in $packages) {
+            $file = "$($p.id).$($p.version).nupkg"
+            Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$($p.id)/$($p.version)/$file" -OutFile $file
+            if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $p.sha256) { throw "$file does not match its pinned hash" }
+            $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $file))
+            try {
+              foreach ($entry in $p.files.GetEnumerator()) {
+                $item = $zip.GetEntry($entry.Key)
+                if (-not $item) { throw "$file has no $($entry.Key)" }
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($item, (Join-Path engine-runtime $entry.Value), $true)
+              }
+            } finally { $zip.Dispose() }
+          }
+      # Stand-in graphs through the engine on the DLL that ships, CPU provider.
+      - name: Test the engine with the bundled ONNX Runtime
+        shell: pwsh
+        run: |
+          $env:LILYZONO_TEST_ORT = (Resolve-Path engine-runtime/onnxruntime.dll).Path
+          cargo +stable test --locked --manifest-path crates/engine/Cargo.toml --release
       - name: Package Windows x64
         shell: pwsh
         run: |
@@ -27,7 +59,7 @@ jobs:
           $file = 'Lilyzono-Windows-x64.zip'
           python desktop/notices.py
           if ($LASTEXITCODE) { throw 'Could not collect dependency notices' }
-          Compress-Archive -Path desktop/target/release/Lilyzono.exe, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
+          Compress-Archive -Path desktop/target/release/Lilyzono.exe, engine-runtime/onnxruntime.dll, engine-runtime/DirectML.dll, engine-runtime/licenses, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $file" | Set-Content "$file.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v7
