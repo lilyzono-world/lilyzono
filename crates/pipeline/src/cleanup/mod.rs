@@ -7,9 +7,21 @@
 //! so a page cleans up the same as before.
 
 pub mod alpha;
+pub mod balloon;
 pub mod borders;
+pub mod enclosed_paper;
+pub mod glyph_groups;
+pub mod glyph_protection;
+pub mod ops;
+pub mod outlined;
+pub mod panel;
+pub mod paper;
+pub mod printed_ink;
+pub mod scene_ink;
+pub mod screentone;
 pub mod telea;
 pub mod tiles;
+pub mod tone;
 
 /// `Math.round`: halves go up, including negative ones (-2.5 → -2).
 pub(crate) fn js_round(value: f64) -> f64 {

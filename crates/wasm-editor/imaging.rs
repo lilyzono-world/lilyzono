@@ -29,7 +29,13 @@ pub extern "C" fn cleanup_balloon(
             || r > w
             || b > h
             || tile.rgba.len() != w.saturating_mul(h).saturating_mul(4)
-            || !super::enclosed_paper::interior(w, h, [l, t, r, b], &tile.rgba, &mut tile.mask)
+            || !lilyzono_pipeline::cleanup::enclosed_paper::interior(
+                w,
+                h,
+                [l, t, r, b],
+                &tile.rgba,
+                &mut tile.mask,
+            )
         {
             return std::ptr::null();
         }
@@ -58,9 +64,21 @@ pub extern "C" fn white_balloon_fill(
         }
         let rect = [left, top, right, bottom];
         let filled = if enclosed {
-            super::enclosed_paper::fill(width, height, rect, &tile.rgba, &mut tile.mask)
+            lilyzono_pipeline::cleanup::enclosed_paper::fill(
+                width,
+                height,
+                rect,
+                &tile.rgba,
+                &mut tile.mask,
+            )
         } else {
-            super::balloon::white_lettering(width, height, &tile.rgba, rect, &mut tile.mask)
+            lilyzono_pipeline::cleanup::balloon::white_lettering(
+                width,
+                height,
+                &tile.rgba,
+                rect,
+                &mut tile.mask,
+            )
         };
         if !filled {
             return std::ptr::null();
@@ -84,7 +102,7 @@ pub extern "C" fn dark_balloon_fill(
             || right > width
             || bottom > height
             || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
-            || !super::enclosed_paper::fill_dark(
+            || !lilyzono_pipeline::cleanup::enclosed_paper::fill_dark(
                 width,
                 height,
                 [left, top, right, bottom],
@@ -114,7 +132,7 @@ pub extern "C" fn white_margin_fill(
             || right > width
             || bottom > height
             || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
-            || !super::balloon::margin_lettering(
+            || !lilyzono_pipeline::cleanup::balloon::margin_lettering(
                 width,
                 height,
                 &tile.rgba,
@@ -144,7 +162,12 @@ pub extern "C" fn scene_outline(
         && bottom <= height
         && with_rgba(|rgba| {
             rgba.len() == width.saturating_mul(height).saturating_mul(4)
-                && super::balloon::has_outline(width, height, rgba, [left, top, right, bottom])
+                && lilyzono_pipeline::cleanup::balloon::has_outline(
+                    width,
+                    height,
+                    rgba,
+                    [left, top, right, bottom],
+                )
         })
 }
 
@@ -205,7 +228,13 @@ pub extern "C" fn paper_fill(width: usize, height: usize, tolerance: f64) -> *co
             || height == 0
             || tile.rgba.len() != len
             || tile.mask.len() != len
-            || !super::paper::fill(width, height, &mut tile.rgba, &tile.mask, tolerance)
+            || !lilyzono_pipeline::cleanup::paper::fill(
+                width,
+                height,
+                &mut tile.rgba,
+                &tile.mask,
+                tolerance,
+            )
         {
             return std::ptr::null();
         }
@@ -221,7 +250,12 @@ pub extern "C" fn separate_flat_ink(width: usize, height: usize) -> *const u8 {
             || height == 0
             || tile.rgba.len() != length
             || tile.mask.len() != length
-            || !super::paper::separate_flat_ink(width, height, &mut tile.rgba, &mut tile.mask)
+            || !lilyzono_pipeline::cleanup::paper::separate_flat_ink(
+                width,
+                height,
+                &mut tile.rgba,
+                &mut tile.mask,
+            )
         {
             return std::ptr::null();
         }
@@ -237,7 +271,12 @@ pub extern "C" fn screentone_fill(width: usize, height: usize) -> *const u8 {
             || height == 0
             || tile.rgba.len() != length
             || tile.mask.len() != length
-            || !super::screentone::fill(width, height, &mut tile.rgba, &tile.mask)
+            || !lilyzono_pipeline::cleanup::screentone::fill(
+                width,
+                height,
+                &mut tile.rgba,
+                &tile.mask,
+            )
         {
             return std::ptr::null();
         }
@@ -261,7 +300,7 @@ pub extern "C" fn balloon_fill(
             || right > width
             || bottom > height
             || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
-            || !super::balloon::restore(
+            || !lilyzono_pipeline::cleanup::balloon::restore(
                 width,
                 height,
                 [left, top, right, bottom],
@@ -291,7 +330,7 @@ pub extern "C" fn isolated_balloon_fill(
             || r > width
             || b > height
             || tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
-            || !super::balloon::isolated_paper(
+            || !lilyzono_pipeline::cleanup::balloon::isolated_paper(
                 width,
                 height,
                 [l, t, r, b],
@@ -309,7 +348,12 @@ pub extern "C" fn isolated_balloon_fill(
 pub extern "C" fn isolated_scene_ink(width: usize, height: usize) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
         if tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
-            || !super::scene_ink::mask(width, height, &tile.rgba, &mut tile.mask)
+            || !lilyzono_pipeline::cleanup::scene_ink::mask(
+                width,
+                height,
+                &tile.rgba,
+                &mut tile.mask,
+            )
         {
             return std::ptr::null();
         }
@@ -344,7 +388,7 @@ pub extern "C" fn tight_scene_mask(
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        super::glyph_protection::tight_scene_mask(
+        lilyzono_pipeline::cleanup::glyph_protection::tight_scene_mask(
             width,
             height,
             &tile.rgba,
@@ -363,7 +407,7 @@ pub extern "C" fn tighten_mask_on_page(width: usize, height: usize, core_radius:
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        super::glyph_protection::tighten_mask_on_page(
+        lilyzono_pipeline::cleanup::glyph_protection::tighten_mask_on_page(
             width,
             height,
             &tile.rgba,
@@ -386,7 +430,9 @@ pub extern "C" fn match_inpaint_tone(width: usize, height: usize) -> *const u8 {
             return std::ptr::null();
         }
         let (original, drawn) = tile.rgba.split_at_mut(len);
-        super::tone::match_patch_tone(width, height, original, drawn, &tile.mask);
+        lilyzono_pipeline::cleanup::tone::match_patch_tone(
+            width, height, original, drawn, &tile.mask,
+        );
         drawn.as_ptr()
     })
 }
@@ -398,7 +444,7 @@ pub extern "C" fn complete_outlined_glyphs(width: usize, height: usize) -> *cons
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        super::glyph_protection::complete_outlined_glyphs(
+        lilyzono_pipeline::cleanup::glyph_protection::complete_outlined_glyphs(
             width,
             height,
             &tile.rgba,
@@ -415,9 +461,19 @@ fn refine_glyph_mask(width: usize, height: usize, radius: u8) -> *const u8 {
             return std::ptr::null();
         }
         if radius > 0 {
-            super::glyph_protection::include_outline(width, height, &mut tile.mask, radius);
+            lilyzono_pipeline::cleanup::glyph_protection::include_outline(
+                width,
+                height,
+                &mut tile.mask,
+                radius,
+            );
         }
-        let protected = super::glyph_protection::protect(width, height, &tile.rgba, &mut tile.mask);
+        let protected = lilyzono_pipeline::cleanup::glyph_protection::protect(
+            width,
+            height,
+            &tile.rgba,
+            &mut tile.mask,
+        );
         if radius > 0 || protected {
             tile.mask.as_ptr()
         } else {
@@ -475,53 +531,17 @@ pub extern "C" fn decoded_pixels() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn glyph_mask(width: usize, height: usize, stride: usize) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
-        if width == 0
-            || height == 0
-            || width > stride
-            || height.saturating_mul(stride) > tile.tensor.len()
-        {
-            return std::ptr::null();
+        if lilyzono_pipeline::cleanup::ops::glyph_mask(
+            &tile.tensor,
+            width,
+            height,
+            stride,
+            &mut tile.rgba,
+        ) {
+            tile.rgba.as_ptr()
+        } else {
+            std::ptr::null()
         }
-        let samples = &tile.tensor[..height * stride];
-        let logits = samples.iter().any(|&p| !(0.0..=1.0).contains(&p));
-        let cutoff = |probability: f32| {
-            if logits {
-                (probability / (1.0 - probability)).ln()
-            } else {
-                probability
-            }
-        };
-        let strong = cutoff(0.49);
-        let weak = cutoff(0.26);
-        let nearby = |mask: &[bool], x: usize, y: usize| {
-            (y.saturating_sub(1)..=(y + 1).min(height - 1)).any(|row| {
-                (x.saturating_sub(1)..=(x + 1).min(width - 1))
-                    .any(|column| mask[row * width + column])
-            })
-        };
-        let mut accepted: Vec<_> = samples
-            .chunks_exact(stride)
-            .flat_map(|row| row[..width].iter().map(|&value| value >= strong))
-            .collect();
-        let mut grown = accepted.clone();
-        for _ in 0..2 {
-            for y in 0..height {
-                for x in 0..width {
-                    let index = y * width + x;
-                    grown[index] = accepted[index]
-                        || (samples[y * stride + x] >= weak && nearby(&accepted, x, y));
-                }
-            }
-            std::mem::swap(&mut accepted, &mut grown);
-        }
-        tile.rgba.resize(width * height * 4, 0);
-        for y in 0..height {
-            for x in 0..width {
-                let ink = nearby(&accepted, x, y);
-                tile.rgba[(y * width + x) * 4 + 3] = if ink { 255 } else { 0 };
-            }
-        }
-        tile.rgba.as_ptr()
     })
 }
 
@@ -547,10 +567,20 @@ pub extern "C" fn printed_ink_mask(width: usize, height: usize, kind: u32) -> *c
     TILE.with_borrow_mut(|tile| {
         if tile.rgba.len() != width.saturating_mul(height).saturating_mul(4)
             || !(match kind {
-                3 | 4 => {
-                    super::outlined::mask(width, height, &tile.rgba, &mut tile.mask, kind == 4)
-                }
-                _ => super::printed_ink::mask(width, height, &tile.rgba, &mut tile.mask, kind),
+                3 | 4 => lilyzono_pipeline::cleanup::outlined::mask(
+                    width,
+                    height,
+                    &tile.rgba,
+                    &mut tile.mask,
+                    kind == 4,
+                ),
+                _ => lilyzono_pipeline::cleanup::printed_ink::mask(
+                    width,
+                    height,
+                    &tile.rgba,
+                    &mut tile.mask,
+                    kind,
+                ),
             })
         {
             return std::ptr::null();
@@ -566,7 +596,7 @@ pub extern "C" fn supported_caption_alpha(pixels: usize) -> *const u8 {
         if pixels == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        if super::cleanup_ops::supported_caption_alpha(&mut tile.rgba, &tile.mask) {
+        if lilyzono_pipeline::cleanup::ops::supported_caption_alpha(&mut tile.rgba, &tile.mask) {
             tile.rgba.as_ptr()
         } else {
             std::ptr::null()
@@ -588,7 +618,7 @@ pub extern "C" fn include_caption_ellipses(
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        super::cleanup_ops::include_caption_ellipses(
+        lilyzono_pipeline::cleanup::ops::include_caption_ellipses(
             &mut tile.mask,
             &tile.rgba,
             width,
@@ -614,7 +644,7 @@ pub extern "C" fn include_isolated_text_marks(
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        if super::cleanup_ops::include_isolated_text_marks(
+        if lilyzono_pipeline::cleanup::ops::include_isolated_text_marks(
             &mut tile.rgba,
             &mut tile.mask,
             width,
@@ -644,7 +674,7 @@ pub extern "C" fn complete_scene_strokes(
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        if super::cleanup_ops::complete_scene_strokes(
+        if lilyzono_pipeline::cleanup::ops::complete_scene_strokes(
             &tile.rgba,
             &mut tile.mask,
             width,
@@ -671,7 +701,7 @@ pub extern "C" fn white_letter_mask(width: usize, height: usize, has_anchor: boo
         } else if tile.mask.len() != len {
             return std::ptr::null();
         }
-        if super::cleanup_ops::white_letter_mask(
+        if lilyzono_pipeline::cleanup::ops::white_letter_mask(
             &tile.rgba,
             &mut tile.mask,
             width,
@@ -699,7 +729,7 @@ pub extern "C" fn complete_letter_keylines(
         if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
             return std::ptr::null();
         }
-        if super::cleanup_ops::complete_letter_keylines(
+        if lilyzono_pipeline::cleanup::ops::complete_letter_keylines(
             &tile.rgba,
             &mut tile.mask,
             width,
@@ -725,7 +755,9 @@ pub extern "C" fn continue_background_bands(width: usize, height: usize) -> *con
             return std::ptr::null();
         }
         let (original, painted) = tile.rgba.split_at_mut(len);
-        super::cleanup_ops::continue_background_bands(original, painted, &tile.mask, width, height);
+        lilyzono_pipeline::cleanup::ops::continue_background_bands(
+            original, painted, &tile.mask, width, height,
+        );
         painted.as_ptr()
     })
 }
@@ -742,7 +774,7 @@ pub extern "C" fn seam_error(width: usize, height: usize) -> f64 {
             return 0.0;
         }
         let (original, painted) = tile.rgba.split_at(len);
-        super::cleanup_ops::seam_error(original, painted, &tile.mask, width, height)
+        lilyzono_pipeline::cleanup::ops::seam_error(original, painted, &tile.mask, width, height)
     })
 }
 
@@ -787,7 +819,7 @@ pub extern "C" fn retained_ink(width: usize, height: usize, skipped: bool) -> us
             .iter()
             .map(|px| u8::from(px[3] >= 128))
             .collect();
-        super::cleanup_ops::retained_ink(
+        lilyzono_pipeline::cleanup::ops::retained_ink(
             original,
             current,
             &previous_alpha,
@@ -808,7 +840,7 @@ pub extern "C" fn white_ink_threshold(pixels: usize) -> *const u8 {
         if pixels == 0 || tile.rgba.len() != len {
             return std::ptr::null();
         }
-        super::cleanup_ops::white_ink_threshold(&mut tile.rgba);
+        lilyzono_pipeline::cleanup::ops::white_ink_threshold(&mut tile.rgba);
         tile.rgba.as_ptr()
     })
 }
@@ -835,7 +867,7 @@ pub extern "C" fn confirmed_mask(width: usize, height: usize, has_support: bool)
         let evidence = tile.mask[..area].to_vec();
         if has_support {
             let (image, support) = tile.rgba.split_at_mut(len);
-            super::cleanup_ops::confirmed_mask(
+            lilyzono_pipeline::cleanup::ops::confirmed_mask(
                 image,
                 &evidence,
                 Some(&support[..len]),
@@ -844,7 +876,7 @@ pub extern "C" fn confirmed_mask(width: usize, height: usize, has_support: bool)
                 height,
             )
         } else {
-            super::cleanup_ops::confirmed_mask(
+            lilyzono_pipeline::cleanup::ops::confirmed_mask(
                 &mut tile.rgba[..len],
                 &evidence,
                 None,
@@ -864,7 +896,7 @@ pub extern "C" fn prune_weak_prototype_components(width: usize, height: usize) -
             return std::ptr::null();
         }
         tile.mask.resize(area, 0);
-        super::cleanup_ops::prune_weak_prototype_components(
+        lilyzono_pipeline::cleanup::ops::prune_weak_prototype_components(
             &tile.tensor[..area],
             &mut tile.mask[..area],
             width,
@@ -882,7 +914,7 @@ pub extern "C" fn dilate_scene_seed(width: usize, height: usize, grow: usize) ->
             return std::ptr::null();
         }
         tile.rgba.resize(area.saturating_mul(4), 0);
-        super::cleanup_ops::dilate_scene_seed(
+        lilyzono_pipeline::cleanup::ops::dilate_scene_seed(
             &tile.mask[..area],
             &mut tile.rgba,
             width,
@@ -996,4 +1028,26 @@ pub extern "C" fn vertical_bands(width: usize, height: usize, max_side: usize) -
 #[unsafe(no_mangle)]
 pub extern "C" fn vertical_bands_ptr() -> *const f64 {
     BANDS.with_borrow(|out| out.as_ptr())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wasm_tile_boundary_roundtrip_works() {
+        let rgba_ptr = prepare_rgba(2);
+        // SAFETY: buffer was just resized to 2 * 4 bytes.
+        let rgba = unsafe { std::slice::from_raw_parts_mut(rgba_ptr, 8) };
+        rgba.copy_from_slice(&[240, 240, 240, 123, 241, 240, 240, 200]);
+
+        let out_ptr = white_ink_threshold(2);
+        assert!(!out_ptr.is_null());
+        // SAFETY: out_ptr points to tile.rgba with length 8.
+        let out = unsafe { std::slice::from_raw_parts(out_ptr, 8) };
+        assert_eq!(out, &[255, 255, 255, 123, 0, 0, 0, 200]);
+
+        // Mismatched sizes return null across the boundary.
+        assert!(paper_fill(2, 1, 5.0).is_null());
+    }
 }
