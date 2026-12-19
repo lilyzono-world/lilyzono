@@ -17,13 +17,13 @@ export function connectStudioReading(next: StudioReading): void {
   studio = next;
 }
 
-/** Read is pressed while pages are open in Studio: the page alone, without the editing panels. */
+/** Read is pressed in Studio: the page alone, or the open-file panel, without the editing panels. */
 export function isStudioReading(): boolean {
   return studioReading;
 }
 
 export function setStudioReading(reading: boolean, { focusTab = false, track = false }: { focusTab?: boolean; track?: boolean } = {}): void {
-  const next = reading && currentMode === 'edit' && Boolean(studio?.hasPages());
+  const next = reading && currentMode === 'edit';
   const changed = next !== studioReading;
   studioReading = next;
   syncModeDom(currentMode);
@@ -102,7 +102,10 @@ export function setupAppMode(): void {
   const readTab = maybeById('mode-read-tab');
   const editTab = maybeById('mode-edit-tab');
   const choose = (mode: AppMode, focusTab = false): void => {
-    if (currentMode === 'edit' && (studioReading || studio?.hasPages())) {
+    // The library, opened from the logo, has Read selected too. Read there goes back to the open pages.
+    const leaveLibrary = currentMode === 'read' && mode === 'read' && studio?.hasPages() && maybeById('chapter-reader')?.hidden !== false;
+    if (leaveLibrary) setAppMode('edit');
+    if (currentMode === 'edit') {
       setStudioReading(mode === 'read', { focusTab, track: true });
     } else {
       setAppMode(mode, { focusTab, track: true });

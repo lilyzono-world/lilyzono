@@ -305,7 +305,7 @@ test('setupAppMode defaults to read mode, switches to edit on tab click, and res
   assert.equal(hashEnv.events('page_view')[0].page_title, 'Lilyzono – Studio');
 });
 
-test('Read shows the open Studio pages, and the library when there are none', () => {
+test('Read in Studio never opens the library, and leaves it for the open pages', () => {
   const { app, fields } = loadFrontend({ document: { body: { dataset: {} } } });
   let pages = 0;
   const changes = [];
@@ -315,10 +315,18 @@ test('Read shows the open Studio pages, and the library when there are none', ()
 
   editTab.click();
   readTab.click();
-  assert.equal(app.getAppMode(), 'read', 'no pages: the library');
+  assert.equal(app.getAppMode(), 'edit', 'no pages: still Studio');
+  assert.equal(app.isStudioReading(), true);
+
+  app.setAppMode('read');
+  readTab.click();
+  assert.equal(app.getAppMode(), 'read', 'in the library without open pages there is nothing to go back to');
 
   pages = 2;
-  editTab.click();
+  fields.set('chapter-reader', Object.assign(mockElement(), { hidden: false }));
+  readTab.click();
+  assert.equal(app.getAppMode(), 'read', 'a chapter being read stays open');
+  fields.get('chapter-reader').hidden = true;
   readTab.click();
   assert.equal(app.getAppMode(), 'edit');
   assert.equal(app.isStudioReading(), true);
@@ -332,7 +340,7 @@ test('Read shows the open Studio pages, and the library when there are none', ()
   app.setAppMode('read');
   assert.equal(app.getAppMode(), 'read', 'what the logo does: the library');
   assert.equal(app.isStudioReading(), false);
-  assert.deepEqual(changes, [true, false, true, false]);
+  assert.deepEqual(changes, [true, false, true, false, true, false]);
 });
 
 test('Studio and sample deep links open the editor without claiming unrelated hash routes', () => {
