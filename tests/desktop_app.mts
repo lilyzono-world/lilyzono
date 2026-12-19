@@ -35,7 +35,12 @@ async function page(port: number): Promise<void> {
   addEventListener('error', event => { if (!event.message.startsWith('ResizeObserver loop')) void tell('error', { message: event.message, at: `${event.filename}:${event.lineno}` }); });
   addEventListener('unhandledrejection', event => { void tell('error', { message: String(event.reason) }); });
   addEventListener('securitypolicyviolation', event => { void tell('blocked', { uri: event.blockedURI, rule: event.violatedDirective }); });
+  // A promise a browser never settles must not stop the test without a word.
+  const soon = <T,>(what: string, value: Promise<T>): Promise<T | undefined> => Promise.race([
+    value, sleep(20000).then(() => { void tell('stuck', { what }); return undefined; }),
+  ]);
   try {
+    await tell('script', { state: document.readyState, agent: navigator.userAgent });
     if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, { once: true }));
     if (localStorage.getItem('lilyzono.ui.lang') !== 'vi') {
       localStorage.setItem('lilyzono.ui.lang', 'vi');
@@ -43,12 +48,13 @@ async function page(port: number): Promise<void> {
       return;
     }
     await sleep(1500);
-    await document.fonts.ready;
+    await soon('fonts', document.fonts.ready);
     await tell('open', {
-      secure: isSecureContext, isolated: crossOriginIsolated, webgpu: Boolean(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null)),
+      secure: isSecureContext, isolated: crossOriginIsolated, webgpu: Boolean(navigator.gpu && await soon('gpu', navigator.gpu.requestAdapter().catch(() => null))),
       cores: navigator.hardwareConcurrency, agent: navigator.userAgent, shell: document.documentElement.dataset.shell,
       fonts: [...document.fonts].filter(font => font.status === 'loaded').length, size: `${innerWidth}x${innerHeight}`,
-      models: (await caches.keys()).length, databases: (await indexedDB.databases?.())?.map(d => d.name),
+      models: (await soon('caches', caches.keys()))?.length,
+      databases: (await soon('databases', indexedDB.databases()))?.map(d => d.name),
     });
     const second = localStorage.getItem('app-test') === 'done';
     if (second) {
@@ -161,9 +167,14 @@ async function start(program: string, name: string): Promise<Report[]> {
         const { step } = reports[seen++];
         if (step === 'open' || step === 'picture') picture(`${name}-${step}.png`);
         if (step === 'question') {
-          await new Promise(done => setTimeout(done, 1500));
+          // Longer than the ten seconds after which WebKit ends a request.
+          await new Promise(done => setTimeout(done, 12000));
           picture(`${name}-question.png`);
-          execFileSync('osascript', ['-e', 'tell application "System Events" to key code 36']);
+          // A notification of the system can take the focus, and with it the key.
+          for (let i = 0; i < 10 && seen === reports.length; i++) {
+            execFileSync('osascript', ['-e', 'tell application "System Events" to key code 36']);
+            await new Promise(done => setTimeout(done, 2000));
+          }
         }
         if (step === 'end') return reports.slice(first);
         if (step === 'failed') throw new Error('The page gave up');

@@ -14,8 +14,12 @@ use lilyzono_engine::{Engine, Request};
 use std::{
     error::Error,
     io::Read,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, Mutex, OnceLock,
+        mpsc::{self, Receiver, RecvTimeoutError},
+    },
     thread,
+    time::Duration,
 };
 use tiny_http::{Header, Method, Response, Server};
 
@@ -31,14 +35,53 @@ pub type Ask = Box<dyn Fn(String) -> bool + Send + Sync>;
 
 /// wry leaves `window.confirm` unanswered on macOS, which reads as "no", so the
 /// app asks instead. The request blocks the page as the browser's dialog does.
+/// WebKit gives up on such a request after ten seconds, so the page asks again
+/// while the answer is `wait`.
 const ASK: &str = "/_ask";
-const ASK_SCRIPT: &str = "window.confirm = question => {
-  const request = new XMLHttpRequest();
-  request.open('POST', '/_ask', false);
-  request.send(String(question ?? ''));
-  return request.responseText === 'yes';
-};
+const ASK_SCRIPT: &str = "{
+  let asked = Date.now();
+  window.confirm = question => {
+    const id = ++asked;
+    for (;;) {
+      const request = new XMLHttpRequest();
+      request.open('POST', `/_ask?${id}`, false);
+      request.send(String(question ?? ''));
+      if (request.responseText !== 'wait') return request.responseText === 'yes';
+    }
+  };
+}
 ";
+const ASK_WAIT: Duration = Duration::from_secs(5);
+
+/// The question on screen: its number and where the answer arrives.
+type Asked = Mutex<Option<(String, Receiver<bool>)>>;
+static ASKED: Asked = Mutex::new(None);
+
+fn ask_once(
+    asked: &Asked,
+    ask: &Arc<OnceLock<Ask>>,
+    id: &str,
+    question: String,
+    wait: Duration,
+) -> &'static str {
+    // Only the page's one thread asks, so nothing else waits for the lock.
+    let mut asked = asked.lock().unwrap_or_else(|e| e.into_inner());
+    if asked.as_ref().is_none_or(|(current, _)| current != id) {
+        let (answer, receiver) = mpsc::channel();
+        let ask = Arc::clone(ask);
+        thread::spawn(move || {
+            let _ = answer.send(ask.get().is_some_and(|ask| ask(question)));
+        });
+        *asked = Some((id.to_owned(), receiver));
+    }
+    let answer = match asked.as_ref().map(|(_, r)| r.recv_timeout(wait)) {
+        Some(Err(RecvTimeoutError::Timeout)) => return "wait",
+        Some(Ok(true)) => "yes",
+        _ => "no",
+    };
+    *asked = None;
+    answer
+}
 
 type Reply = (u16, Vec<(String, String)>, Vec<u8>);
 
@@ -63,8 +106,7 @@ pub fn start(
             let ask = Arc::clone(&ask);
             // Inference takes seconds; other requests must not wait for it.
             thread::spawn(move || {
-                let (status, headers, body) =
-                    answer(&mut request, &site, &files, &native, ask.get());
+                let (status, headers, body) = answer(&mut request, &site, &files, &native, &ask);
                 let mut response = Response::from_data(body).with_status_code(status);
                 for (name, value) in headers {
                     if let Ok(header) = Header::from_bytes(name, value) {
@@ -84,7 +126,7 @@ fn answer(
     site: &str,
     files: &studio::Studio,
     native: &Arc<Engine>,
-    ask: Option<&Ask>,
+    ask: &Arc<OnceLock<Ask>>,
 ) -> Reply {
     let header = |name: &'static str| {
         request
@@ -103,14 +145,15 @@ fn answer(
     }
     let url = request.url().to_owned();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
-    if path == ASK
-        && let Some(ask) = ask
-    {
+    if path == ASK && ask.get().is_some() {
         let mut question = String::new();
         // Anything but a readable question counts as "no".
         let read = request.as_reader().take(4096).read_to_string(&mut question);
-        let yes = read.is_ok() && ask(question);
-        return (200, Vec::new(), if yes { "yes" } else { "no" }.into());
+        let reply = match read {
+            Ok(_) => ask_once(&ASKED, ask, query, question, ASK_WAIT),
+            Err(_) => "no",
+        };
+        return (200, Vec::new(), reply.into());
     }
     if path == "/_ask.js" {
         let kind = ("Content-Type".into(), "text/javascript".into());
@@ -137,7 +180,7 @@ fn answer(
         return (405, Vec::new(), b"Method not allowed".to_vec());
     }
     let mut reply = page(files, site, path, query);
-    if ask.is_some() && reply.body.starts_with(b"<!") {
+    if ask.get().is_some() && reply.body.starts_with(b"<!") {
         let html = String::from_utf8_lossy(&reply.body);
         reply.body = html
             .replacen("<head>", "<head><script src=\"/_ask.js\"></script>", 1)
@@ -269,6 +312,25 @@ mod tests {
     }
 
     #[test]
+    fn a_slow_answer_is_waited_for() {
+        let (answer, asked) = mpsc::channel::<bool>();
+        let asked = Mutex::new(asked);
+        let ask: Arc<OnceLock<Ask>> = Arc::new(OnceLock::new());
+        let shown = Asked::default();
+        let show = move |_| asked.lock().unwrap().recv().unwrap();
+        assert!(ask.set(Box::new(show)).is_ok());
+        let once = |id, wait| ask_once(&shown, &ask, id, "?".into(), Duration::from_millis(wait));
+        assert_eq!(once("slow", 20), "wait");
+        assert_eq!(once("slow", 20), "wait");
+        answer.send(true).unwrap();
+        // One dialog answered both requests; a new question gets its own.
+        assert_eq!(once("slow", 5000), "yes");
+        assert_eq!(once("next", 20), "wait");
+        answer.send(false).unwrap();
+        assert_eq!(once("next", 5000), "no");
+    }
+
+    #[test]
     fn studio_and_the_engine_share_one_address() {
         let pack = std::env::temp_dir().join(format!("lilyzono-server-{}", std::process::id()));
         let mut zip = zip::ZipWriter::new(File::create(&pack).unwrap());
@@ -337,8 +399,8 @@ mod tests {
         );
         // `send` ends with a line break. Left unread it would reset the connection.
         let question = "Content-Length: 8\r\n\r\nClose?";
-        assert_eq!(send(&site, "POST", "/_ask", question).2, b"yes");
-        assert_eq!(send(&site, "POST", "/_ask", empty).2, b"no");
+        assert_eq!(send(&site, "POST", "/_ask?server-1", question).2, b"yes");
+        assert_eq!(send(&site, "POST", "/_ask?server-2", empty).2, b"no");
         std::fs::remove_file(pack).unwrap();
     }
 }
