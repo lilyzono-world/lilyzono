@@ -288,3 +288,39 @@ test('bindServiceWorkerUpdates stays hidden on first visit and reveals update ba
   returning.dismissBtn.click();
   assert.equal(returning.banner.hidden, true);
 });
+
+test('two PDFs imported at the same time keep their own pages', async () => {
+  const { mod } = loadPdfTools({
+    OffscreenCanvas: class {
+      constructor(width) { this.width = width; }
+      getContext() { return { putImageData() {} }; }
+      // Encoding a page takes time in a browser, which is when another import could start.
+      convertToBlob() { return new Promise(done => setTimeout(() => done(new Blob([String(this.width)], { type: 'image/png' })), 5)); }
+    },
+  });
+  const enc = new TextEncoder();
+  const pdf = async (name, width) => {
+    const raw = new Uint8Array(deflateSync(new Uint8Array(width * 2 * 3)));
+    const image = id => [
+      enc.encode(`${id} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${raw.byteLength} >>\nstream\n`),
+      raw,
+      enc.encode('\nendstream\nendobj\n'),
+    ];
+    return new File([concatBytes([
+      enc.encode('%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>\nendobj\n'),
+      enc.encode('3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /XObject << /A 5 0 R >> >> >>\nendobj\n'),
+      enc.encode('4 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /XObject << /B 6 0 R >> >> >>\nendobj\n'),
+      ...image(5), ...image(6),
+      enc.encode('trailer\n<< /Root 1 0 R >>\n%%EOF\n'),
+    ])], name, { type: 'application/pdf' });
+  };
+  const [first, broken, second] = await Promise.allSettled([
+    mod.readPdfImageArchive(await pdf('a.pdf', 2), 10),
+    mod.readPdfImageArchive(new File(['not a pdf'], 'b.pdf'), 10),
+    mod.readPdfImageArchive(await pdf('c.pdf', 3), 10),
+  ]);
+  const widths = result => Promise.all(Array.from(result.value, page => page.text()));
+  assert.deepEqual(await widths(first), ['2', '2']);
+  assert.match(broken.reason.message, /không phải PDF hợp lệ/);
+  assert.deepEqual(await widths(second), ['3', '3']);
+});

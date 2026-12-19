@@ -30,8 +30,17 @@ async function encodeRgbaToPng(rgba: Uint8ClampedArray<ArrayBuffer>, width: numb
   throw new Error('Môi trường không hỗ trợ giải mã ảnh raster từ PDF.');
 }
 
-/** Extract comic page images (JPEG / Flate raster) from an unencrypted PDF via Rust/WASM. */
-export async function readPdfImageArchive(file: File, maxPages = 50): Promise<File[]> {
+// The core keeps one open PDF, and encoding a page as PNG yields between pages.
+let lastImport: Promise<unknown> = Promise.resolve();
+
+/** Extract comic page images from an unencrypted PDF. Imports run one after another. */
+export function readPdfImageArchive(file: File, maxPages = 50): Promise<File[]> {
+  const pages = lastImport.then(() => extractPages(file, maxPages));
+  lastImport = pages.catch(() => {});
+  return pages;
+}
+
+async function extractPages(file: File, maxPages: number): Promise<File[]> {
   if (file.size > MAX_PDF_BYTES) {
     throw new Error('Tệp PDF vượt giới hạn 250 MB.');
   }
