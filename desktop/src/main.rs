@@ -149,15 +149,17 @@ mod desktop {
 
     /// After an update the new version is started with the old one's id and
     /// waits for it to exit. Only the Windows app updates itself.
-    #[cfg(windows)]
     fn finish_update() {
+        #[cfg(windows)]
         if let Some(pid) = env::args().find_map(|arg| {
             arg.strip_prefix(AFTER_UPDATE)
                 .and_then(|p| p.parse::<u32>().ok())
         }) {
             platform::wait_for(pid);
         }
-        if let Some(dir) = platform::install_dir() {
+        if cfg!(windows)
+            && let Some(dir) = platform::install_dir()
+        {
             install::cleanup(&dir);
         }
     }
@@ -295,7 +297,6 @@ mod desktop {
     }
 
     pub fn run() -> Result<(), Box<dyn Error>> {
-        #[cfg(windows)]
         finish_update();
         let home = platform::home()?;
         let data = home.join(if cfg!(windows) { "WebView2" } else { "WebKit" });
