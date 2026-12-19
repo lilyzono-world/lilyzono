@@ -284,6 +284,21 @@ fn balloon_share(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Rect
     }
     let source = rect(&item["source"])?.scale(w, h);
     let saved = rect(&item["room"])?.scale(w, h);
+    let share = own_part(entries, index, w, h)?;
+    let matches = |frame: Rect| {
+        (saved.left - frame.left).abs() <= 2.0
+            && (saved.right - frame.right).abs() <= 2.0
+            && (saved.top - frame.top).abs() <= 2.0
+            && (saved.bottom - frame.bottom).abs() <= 2.0
+    };
+    // Older projects store only the frame, so preserve frames that were already edited.
+    (matches(share.hug(source)) || matches(share)).then_some(share)
+}
+
+/// The part of a line's balloon that is its own, when other lines are in it too.
+fn own_part(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Rect> {
+    let item = &entries[index];
+    let source = rect(&item["source"])?.scale(w, h);
     let mut share = rect(&item["balloon"])?.scale(w, h);
     if source.area() <= 0.0 || share.overlap(source) < source.area() * 0.85 {
         return None;
@@ -296,17 +311,57 @@ fn balloon_share(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Rect
             share.share_with(source.center(), neighbor.scale(w, h).center());
         }
     }
-    let matches = |frame: Rect| {
-        (saved.left - frame.left).abs() <= 2.0
-            && (saved.right - frame.right).abs() <= 2.0
-            && (saved.top - frame.top).abs() <= 2.0
-            && (saved.bottom - frame.bottom).abs() <= 2.0
-    };
-    // Older projects store only the frame, so preserve frames that were already edited.
-    if share.area() > 0.0 && (matches(share.hug(source)) || matches(share)) {
-        return Some(share);
+    (share.area() > 0.0).then_some(share)
+}
+
+/// A box the user moved, put back in the balloon it came from. Its text is set
+/// there and then shown where the box is, so moving a box changes neither the
+/// size nor the lines.
+#[derive(Clone, Copy)]
+struct Home {
+    room: Rect,
+    /// From there to where the box is now.
+    shift: [f64; 2],
+    /// The box is still as large as when the balloon was first lettered.
+    whole: bool,
+    /// The box is no larger than the balloon.
+    inside: bool,
+}
+
+fn home(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Home> {
+    let item = &entries[index];
+    if item["kind"] != "dialogue" || item["manual"] == true || item["roomEdited"] != true {
+        return None;
     }
-    None
+    let room = rect(&item["room"])?.scale(w, h);
+    let balloon = rect(&item["balloon"])?.scale(w, h);
+    if room.area() <= 0.0 || balloon.area() <= 0.0 {
+        return None;
+    }
+    let share = own_part(entries, index, w, h);
+    let place = share.unwrap_or(balloon);
+    let fits =
+        |frame: Rect| room.width() <= frame.width() + 2.0 && room.height() <= frame.height() + 2.0;
+    let whole = share.is_some_and(|share| {
+        fits(share) && room.width() >= share.width() - 2.0 && room.height() >= share.height() - 2.0
+    });
+    let (to, from) = (room.center(), place.center());
+    let shift = [to.0 - from.0, to.1 - from.1];
+    Some(Home {
+        room: if whole {
+            place
+        } else {
+            Rect {
+                left: room.left - shift[0],
+                top: room.top - shift[1],
+                right: room.right - shift[0],
+                bottom: room.bottom - shift[1],
+            }
+        },
+        shift,
+        whole,
+        inside: fits(balloon),
+    })
 }
 
 impl Rect {
@@ -551,7 +606,35 @@ pub fn layout(input: &Value) -> Option<Value> {
         .iter()
         .map(|item| left_balloon(item, false))
         .collect();
-    let result = layout_with(input, &shares, &outside)?;
+    let homes: Vec<_> = (0..entries.len()).map(|i| home(entries, i, w, h)).collect();
+    let mut moved: Vec<_> = homes
+        .iter()
+        .zip(&outside)
+        .map(|(home, &out)| home.filter(|home| home.whole || out && home.inside))
+        .collect();
+    let mut result = layout_with(input, &shares, &outside, &moved)?;
+    // A resized box still in its balloon follows the outline where it is, unless
+    // that makes the text smaller than in the middle of the balloon.
+    let resized: Vec<_> = (0..entries.len())
+        .filter(|&i| homes[i].is_some() && moved[i].is_none() && !outside[i])
+        .collect();
+    if !resized.is_empty() {
+        let mut centred = moved.clone();
+        for &i in &resized {
+            centred[i] = homes[i];
+        }
+        let other = layout_with(input, &shares, &outside, &centred)?;
+        let mut changed = false;
+        for &i in &resized {
+            if size_of(&other, i) > size_of(&result, i) {
+                moved[i] = homes[i];
+                changed = true;
+            }
+        }
+        if changed {
+            result = layout_with(input, &shares, &outside, &moved)?;
+        }
+    }
     // A balloon share can be harder to fill than the assigned room (contour
     // notches, a neighbour's half). Never leave a cleaned balloon empty for it:
     // fit those entries in their assigned room instead. Likewise a box dragged
@@ -571,16 +654,30 @@ pub fn layout(input: &Value) -> Option<Value> {
         {
             retry = true;
         }
+        if moved[i].take().is_some() {
+            retry = true;
+        }
         if !outside[i] && left_balloon(&entries[i], true) {
             outside[i] = true;
             retry = true;
         }
     }
     if retry {
-        layout_with(input, &shares, &outside)
+        layout_with(input, &shares, &outside, &moved)
     } else {
         Some(result)
     }
+}
+
+/// The font size a line was given, or 0 when it did not fit.
+fn size_of(result: &Value, index: usize) -> u64 {
+    result["positions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|position| position["index"] == index)
+        .and_then(|position| position["size"].as_u64())
+        .unwrap_or(0)
 }
 
 /// Whether the user dragged this line's box out of its balloon, so that the
@@ -709,7 +806,12 @@ fn place_caption(
     })
 }
 
-fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Option<Value> {
+fn layout_with(
+    input: &Value,
+    shares: &[Option<Rect>],
+    outside: &[bool],
+    moved: &[Option<Home>],
+) -> Option<Value> {
     let w = input["width"].as_f64()?;
     let h = input["height"].as_f64()?;
     let entries = input["entries"].as_array()?;
@@ -730,13 +832,21 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
             continue;
         }
         let [x, y, r, b] = pixels(&item["room"], w, h)?;
-        let saved_room = Rect {
-            left: x,
-            top: y,
-            right: r,
-            bottom: b,
+        let saved_room = moved[index].map_or(
+            Rect {
+                left: x,
+                top: y,
+                right: r,
+                bottom: b,
+            },
+            |home| home.room,
+        );
+        let share = match moved[index] {
+            Some(home) => home.whole.then_some(home.room),
+            None => shares[index],
         };
-        let room = shares[index].unwrap_or(saved_room);
+        let in_balloon = !outside[index] || moved[index].is_some();
+        let room = share.unwrap_or(saved_room);
         let [sx, sy, sr, sb] = pixels(&item["source"], w, h)?;
         let dialogue = item["kind"] == "dialogue";
         let style = LetteringStyle::new(&item["style"], font);
@@ -768,14 +878,14 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
             size_limit.unwrap_or_else(|| automatic_size(item, w, sr - sx, sb - sy, dialogue));
         let legacy_limit = limit;
         if fitted_dialogue {
-            limit = if shares[index].is_some() {
+            limit = if share.is_some() {
                 (w / 20.0).max(limit * 1.35)
             } else {
                 (w / 28.0).max(limit * 1.25)
             }
             .clamp(9.0, 300.0);
         }
-        let balloon = shares[index].is_some();
+        let balloon = share.is_some();
         let vi_ellipse = input["language"] == "vi"
             && item["shape"].is_null()
             && dialogue
@@ -794,11 +904,11 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
         let compact = dialogue && !english && item["manual"] != true && style.size.is_none();
         let enclosure = rect(&item["balloon"])
             .map(|r| r.scale(w, h))
-            .filter(|r| item["manual"] != true && !outside[index] && r.area() > 0.0);
-        let contour = if outside[index] {
-            &Value::Null
-        } else {
+            .filter(|r| item["manual"] != true && in_balloon && r.area() > 0.0);
+        let contour = if in_balloon {
             &input["balloonContours"][index]
+        } else {
+            &Value::Null
         };
         let bounds = dialogue.then(|| {
             Bounds::new(
@@ -988,7 +1098,9 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
         if caption && entries[index]["roomEdited"] != true {
             rooms[index] = Some(frame);
         }
-        let (left, top, width, height) = (frame.left, frame.top, frame.width(), frame.height());
+        let [dx, dy] = moved[index].map_or([0.0; 2], |home| home.shift);
+        let (left, top) = (frame.left + dx, frame.top + dy);
+        let (width, height) = (frame.width(), frame.height());
         let leading = size as f64 * style.leading;
         let stroke = style
             .stroke
@@ -1203,6 +1315,54 @@ mod tests {
         );
         let (x, y) = center(&second["positions"][0]);
         assert!((x - 430.0).abs() <= 2.0 && (y - 580.0).abs() <= 2.0);
+    }
+
+    /// A line in an oval balloon of 200 x 200 pixels, its box `by` off and `width` wide.
+    fn in_balloon(by: [f64; 2], width: f64, edited: bool) -> Value {
+        json!({
+            "kind": "dialogue", "ja": "終電だ。まだ間に合う。", "translation": "Chuyến cuối. Vẫn còn kịp.",
+            "source": {"left": 0.25, "top": 0.25, "right": 0.35, "bottom": 0.35},
+            "balloon": {"left": 0.2, "top": 0.2, "right": 0.4, "bottom": 0.4},
+            "room": {"left": 0.3 - width / 2.0 + by[0], "right": 0.3 + width / 2.0 + by[0],
+                "top": 0.2 + by[1], "bottom": 0.4 + by[1]},
+            "roomEdited": edited, "style": {"mangaVi": true}
+        })
+    }
+
+    #[test]
+    fn a_moved_balloon_box_keeps_its_size_and_lines() {
+        let first = run(&[in_balloon([0.0; 2], 0.2, false)]);
+        let home = &first["positions"][0];
+        assert!(home["size"].as_u64().unwrap() > 12);
+        for by in [
+            [0.003, 0.0],
+            [-0.05, 0.04],
+            [0.09, 0.09],
+            [0.11, 0.0],
+            [0.4, 0.5],
+        ] {
+            let result = run(&[in_balloon(by, 0.2, true)]);
+            let position = &result["positions"][0];
+            assert_eq!(position["size"], home["size"], "{by:?}");
+            assert_eq!(position["lines"], home["lines"], "{by:?}");
+            let ((x, y), (hx, hy)) = (center(position), center(home));
+            assert!((x - hx - by[0] * 1000.0).abs() < 1e-6, "{by:?}");
+            assert!((y - hy - by[1] * 1000.0).abs() < 1e-6, "{by:?}");
+            // The box stays where the user put it.
+            assert!(result["dialogueRooms"][0].is_null());
+        }
+    }
+
+    #[test]
+    fn a_resized_balloon_box_is_not_shrunk_by_the_edge() {
+        let size = |by, width| size_of(&run(&[in_balloon(by, width, true)]), 0);
+        let narrow = size([0.0; 2], 0.12);
+        assert!(narrow > 0 && narrow < size([0.0; 2], 0.2));
+        for by in [[0.08, 0.0], [0.09, 0.05], [0.15, 0.0]] {
+            assert!(size(by, 0.12) >= narrow, "{by:?}");
+        }
+        // Outside the balloon a larger box still gives larger text.
+        assert!(size([0.4, 0.4], 0.35) > size([0.4, 0.4], 0.2));
     }
 
     #[test]

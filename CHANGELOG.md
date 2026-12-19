@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Moving a balloon's text box keeps the size and line breaks of its text. Before, a box dragged partly out of the balloon had its text refitted to the part still inside, which could make it tiny. A box that was also resized is not shrunk by the edge either.
 - Dragging the page's own picture over the canvas no longer adds it as a new page, and the page list keeps the open page highlighted after a command has run.
 - The guide is practiced in Studio itself instead of on a drawing of it. It adds a practice page, rings the button for each of seven steps (detect, clean, type, typeset, move a box, save, read) and moves on when the step is done. Open pages are kept, and a waiting draft is asked about first. The separate lessons on opening files and on the library are gone.
 - The note under the text removal mode in Settings says the app works without an NVIDIA card, that the card only adds speed and not quality, and gives measured times. The browser version keeps its own note about choosing the GPU for Chrome or Edge. Both are now translated to English.
