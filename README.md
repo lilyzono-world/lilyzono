@@ -8,7 +8,7 @@
 
 Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Tìm chữ, xóa chữ và dàn chữ chạy ngay trên máy bạn. Ảnh hoặc lời thoại chỉ rời khỏi máy khi bạn chọn bộ dịch trực tuyến.
 
-**Máy yếu hay không có NVIDIA vẫn dùng được.** Máy yếu chỉ chạy chậm hơn, chất lượng không thay đổi. Card NVIDIA chỉ góp phần tăng tốc; xem [thời gian đo](#ví-dụ-và-tốc-độ).
+**Máy yếu hay không có NVIDIA vẫn dùng được.** Khi quét, xóa và dàn chữ, máy yếu chỉ chạy chậm hơn, chất lượng không thay đổi vì app dùng cùng mô hình. Card NVIDIA chỉ góp phần tăng tốc; xem [thời gian đo](#ví-dụ-và-tốc-độ). Riêng [model dịch chạy trên máy](#bộ-dịch) cần đủ RAM; máy ít RAM thì chọn model nhẹ hơn hoặc dịch trực tuyến.
 
 App mở được khi không có mạng. Tìm chữ và xóa chữ chạy bằng GPU (DirectML, hoặc CUDA với card NVIDIA) hoặc CPU. Bấm **Cập nhật** là app tự tải và cài bản mới. Cách cài ở [bên dưới](#cài-app-windows).
 
