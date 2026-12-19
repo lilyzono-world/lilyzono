@@ -19,9 +19,9 @@ Lilyzono reads, translates, cleans and letters manga pages. Text detection, clea
 | --- | --- | --- |
 | ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with Vietnamese dialogue](docs/images/example-lettered.webp) |
 
-The page shown is the project's own artwork, run through app 0.9.3; the Vietnamese lines were typed in.
+The three images come from app 0.9.3 with sound effects kept; the Vietnamese lines were typed in. The page is shown with permission and is not covered by this repository's license.
 
-Time for one 1411 × 2000 manga page with 7 lines of dialogue:
+Time for this page (1411 × 2000, 7 lines of dialogue):
 
 | Step | With NVIDIA | Without NVIDIA |
 | --- | --- | --- |
