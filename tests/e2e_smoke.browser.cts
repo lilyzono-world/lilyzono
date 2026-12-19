@@ -19,21 +19,15 @@ const { createHash } = require('node:crypto');
     const { port } = server.address();
     const baseUrl = `http://127.0.0.1:${port}`;
 
-    // 1. Verify SEO / PWA endpoints over live HTTP with Cloudflare production headers
+    // 1. The page headers the app sends
     const rootRes = await fetch(`${baseUrl}/`);
     assert.equal(rootRes.status, 200);
     assert.equal(rootRes.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.equal(rootRes.headers.get('cross-origin-embedder-policy'), 'credentialless');
     assert.ok(rootRes.headers.get('content-security-policy'), 'Missing CSP header on /');
 
-    for (const staticPath of ['/sw.js', '/robots.txt', '/sitemap.xml', '/manifest.webmanifest', '/assets/og-preview.png']) {
-      const r = await fetch(`${baseUrl}${staticPath}`);
-      assert.equal(r.status, 200, `Expected HTTP 200 on ${staticPath}, got ${r.status}`);
-      if (staticPath === '/assets/og-preview.png') {
-        const bytes = Buffer.from(await r.arrayBuffer());
-        assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-      }
-    }
+    const worker = await fetch(`${baseUrl}/sw.js`);
+    assert.equal(worker.status, 200);
 
     // 2. Launch real headless Chromium and attach CDP WebSocket
     let debugPort;
@@ -166,18 +160,15 @@ const { createHash } = require('node:crypto');
         if (shellKey) {
           const c = await caches.open(shellKey);
           const rootHit = await c.match('./');
-          const manifestHit = await c.match('./manifest.webmanifest');
           const logoHit = brand?.currentSrc && await c.match(brand.currentSrc);
-          precacheOk = Boolean(rootHit?.ok && manifestHit?.ok && logoHit?.ok);
+          precacheOk = Boolean(rootHit?.ok && logoHit?.ok);
         }
       }
       return {
         isolated: Boolean(window.crossOriginIsolated),
         lang: document.documentElement.lang,
-        ogImage: document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '',
         brandUrl: brand?.currentSrc || '',
         brandWidth: brand?.naturalWidth || 0,
-        canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '',
         swState,
         precacheOk,
         cacheKeys,
@@ -185,9 +176,7 @@ const { createHash } = require('node:crypto');
     })()`);
     assert.equal(envCheck.isolated, true, 'Expected window.crossOriginIsolated === true');
     assert.equal(envCheck.lang, 'vi');
-    assert.equal(envCheck.canonical, 'https://lilyzono.pages.dev/');
     const brandingVersion = name => createHash('sha256').update(readFileSync(path.join(DOCS_DIR, 'assets', name))).digest('hex').slice(0, 8);
-    assert.equal(envCheck.ogImage, `https://lilyzono.pages.dev/assets/og-preview.png?v=${brandingVersion('og-preview.png')}`);
     assert.equal(envCheck.brandUrl, `${baseUrl}/assets/icon.png?v=${brandingVersion('icon.png')}`);
     assert.equal(envCheck.brandWidth, 256, 'Expected the new header logo to decode');
     assert.equal(envCheck.swState, 'activated', `Expected activated service worker, got ${envCheck.swState}`);
@@ -1513,13 +1502,12 @@ const { createHash } = require('node:crypto');
     await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.hidden === false && !location.hash`), 'Explicit guide link opens once without leaving a reload trigger');
     await cdp.evaluate(`document.querySelector('#quick-guide .guide-close').click()`);
 
-    // Old sample bookmarks now open the personal library, including those with the #read hash.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    await cdp.send('Page.navigate', { url: `${baseUrl}/read/index.html#read` });
+    await cdp.send('Page.navigate', { url: `${baseUrl}/#library` });
     const libraryReady = () => cdp.evaluate(`location.pathname === '/' && location.hash === '#library' &&
       document.querySelector('#home-tab-library')?.getAttribute('aria-selected') === 'true' &&
       document.querySelector('#home-panel-library')?.hidden === false`);
-    await waitFor(libraryReady, 'Retired sample opens the personal library');
+    await waitFor(libraryReady, 'The library link opens the personal library');
     assert.deepEqual(readerSampleRequests, [], 'No sample pages are requested');
     assert.equal(await cdp.evaluate(`document.querySelectorAll('#home-tab-library').length === 1 &&
       !document.querySelector('a[href^="/read/"]') && !document.querySelector('#shelf-grid')`), true);

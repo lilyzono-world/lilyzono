@@ -7,7 +7,7 @@ import { assembleScans, encodeScan, readScanReplacement, scanFile, scanMetrics, 
 import { setupScanControls, showCrop } from './scan-pro-controls.js';
 import type { ScanRegion } from './scan-pro.js';
 import { extractScanVideo } from './scan-video.js';
-import { loadScreenshots, readScreenshotClipboard, takeSharedScreenshots } from './scan-screenshots.js';
+import { loadScreenshots, readScreenshotClipboard } from './scan-screenshots.js';
 import { loadedReaderCore, readerCoreReady } from './reader-wasm.js';
 
 type Phase = 'idle' | 'importing' | 'asking' | 'live' | 'paused' | 'saving' | 'review' | 'joining';
@@ -32,8 +32,7 @@ export function setupChapterScan(deps: {
   const name = find<HTMLInputElement>('name');
   const total = find<HTMLInputElement>('total');
   const hd = find<HTMLInputElement>('hd');
-  const rights = find<HTMLInputElement>('rights'), importShared = button('import-shared');
-  let sharedTicket: string | undefined;
+  const rights = find<HTMLInputElement>('rights');
   const list = find('pages'), preview = find<HTMLImageElement>('preview-img');
   const status = find('status'), notice = find('notice');
   const layout = button('layout'), settings = button('settings'), options = find('options');
@@ -209,8 +208,6 @@ export function setupChapterScan(deps: {
     pick.disabled = button('pick-video').disabled = !idle || noImport;
     insert.disabled = !review || noImport;
     paste.disabled = noImport;
-    importShared.hidden = rights.disabled || !sharedTicket;
-    importShared.disabled = noImport || !sharedTicket;
   }
   function clearRights(): void {
     rights.checked = false;
@@ -312,7 +309,6 @@ export function setupChapterScan(deps: {
   }
   function reset(): void {
     session++; fileRequest++;
-    sharedTicket = undefined;
     clearRights();
     importing?.abort(); importing = undefined;
     videoOpen = false;
@@ -698,22 +694,8 @@ export function setupChapterScan(deps: {
     void receiveImages(async () => files, bi('Không đọc được ảnh đã dán.', 'Cannot read the pasted image.'));
   });
   function route(): void {
-    const ticket = window.location.hash.match(/^#scan-share=([0-9a-f]{32}|invalid)$/)?.[1];
-    if (!ticket && window.location.hash !== '#scan') return;
-    if (ticket) history.replaceState(history.state, '', location.pathname + location.search + '#scan');
-    show();
-    // Strip the one-use ticket immediately, but do not request the images from
-    // the service worker until the user confirms and chooses to import them.
-    if (ticket) { sharedTicket = ticket; clearRights(); }
+    if (window.location.hash === '#scan') show();
   }
-  importShared.onclick = () => {
-    const ticket = sharedTicket;
-    if (!ticket) return;
-    void receiveImages(() => {
-      sharedTicket = undefined;
-      return takeSharedScreenshots(ticket);
-    }, bi('Ảnh chia sẻ không hợp lệ hoặc đã hết hạn. Hãy chọn ảnh chụp từ máy.', 'Shared images are invalid or expired. Choose screenshots from this device.'));
-  };
   share.onclick = button('add').onclick = () => { void start(); };
   button('rescan').onclick = () => { if (phase === 'review') void start(true); };
   button('cancel-rescan').onclick = () => { if (replacing) void finishScan(); };

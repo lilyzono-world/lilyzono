@@ -1298,29 +1298,6 @@ fn layout_with(
     Some(json!({"positions":positions,"layers":layers,"overflow":overflow,"dialogueRooms":rooms}))
 }
 
-pub fn balance_manga_vi_json(input: &Value) -> Option<Value> {
-    let text = input["text"].as_str()?;
-    let lines: Vec<String> = input["lines"]
-        .as_array()?
-        .iter()
-        .map(|line| line.as_str().map(String::from))
-        .collect::<Option<Vec<_>>>()?;
-    let available = input["available"].as_f64().unwrap_or(f64::NAN);
-    let row_widths: Option<Vec<f64>> = match &input["rowWidths"] {
-        Value::Null => None,
-        Value::Array(arr) => Some(arr.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()),
-        _ => return Some(json!(lines)),
-    };
-    let balanced = lilyzono_pipeline::lettering::balance_manga_vi(
-        text,
-        &lines,
-        |line| advance(line, 0, 0),
-        available,
-        row_widths.as_deref(),
-    );
-    Some(json!(balanced))
-}
-
 pub fn compound_gaps_json(input: &Value) -> Option<Value> {
     let text = input["text"].as_str()?;
     Some(json!(lilyzono_pipeline::lettering::compound_gaps(text)))

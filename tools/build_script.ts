@@ -1,5 +1,4 @@
-// Builds one standalone TypeScript script that no bundler handles: the Apps Script
-// backend, or a page script of the Windows app (desktop/build.rs calls this).
+// Builds one page script of the Windows app (desktop/build.rs calls this).
 // Needs Node.js only, not `npm ci`.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';

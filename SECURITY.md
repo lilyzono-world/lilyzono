@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Only the latest release of Lilyzono Core and Lilyzono Desktop receives fixes. Please reproduce the problem on the newest [release](https://github.com/lilyzono-world/lilyzono/releases) or on `main` before reporting.
+Only the latest release of Lilyzono Desktop receives fixes. Please reproduce the problem on the newest [release](https://github.com/lilyzono-world/lilyzono/releases) or on `main` before reporting.
 
 ## Reporting a vulnerability
 
 Please **do not open a public issue**. Report privately through [GitHub security advisories](https://github.com/lilyzono-world/lilyzono/security/advisories/new) with:
 
-- the affected component (engine, demo, Windows app) and version or commit,
+- the affected component (engine, Studio, Windows app) and version or commit,
 - steps or a minimal file that reproduces the issue,
 - the impact you expect (for example code execution, data exposure, a crash on a crafted image).
 

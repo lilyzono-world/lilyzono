@@ -1,5 +1,5 @@
 //! Image recovery bounds, raster header checks, tiling, bilateral/high-pass cleanup,
-//! and embedded 2x super-resolution neural predictor (`reader-enhance-pixels.ts` + `reader-enhance-model.ts`).
+//! and embedded 2x super-resolution neural predictor.
 
 pub const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_SIDE: usize = 16384;
@@ -29,7 +29,7 @@ pub enum HeaderError {
     UnsupportedHeader,
 }
 
-// Embedded 2x luminance super-resolution network weights (from reader-enhance-model.ts).
+// Embedded 2x luminance super-resolution network weights.
 const FIRST: [f32; 96] = [
     -0.620014, -0.771012, 0.215803, -0.537437, 0.699414, -0.089021, 0.429962, 0.233854, -0.815845,
     -0.829663, -0.027122, -0.731849, -0.811458, -0.084032, -1.009668, -0.41161, 0.307163,

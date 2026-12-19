@@ -6,7 +6,7 @@ This repository is for the Lilyzono Windows app only. Studio runs in WebView2 fr
 
 - Node.js 22.18+ (tools run TypeScript directly, and building the Windows app needs it on `PATH`); CI uses Node.js 22.
 - Stable Rust with edition 2024 and the `wasm32-unknown-unknown` target.
-- A C/C++ toolchain for the server and libclang for [native](native/README.md). On Windows with a GNU host, MinGW (`gcc.exe`, `dlltool.exe`) must be on `PATH`.
+- A C/C++ toolchain. On Windows with a GNU host, MinGW (`gcc.exe`, `dlltool.exe`) must be on `PATH`.
 - Chrome, Chromium or Edge for browser tests (`npm ci` does not install one; set `CHROME_PATH` if it is not in the default location).
 
 ```sh
@@ -23,9 +23,8 @@ On PowerShell, call `npm.cmd` if the shell picks the PowerShell shim; no executi
 
 ## Where things go
 
-- Hand-written Studio assets (HTML pages, CSS, icons, fonts, license texts, `_headers`, `_redirects`) live in [site/](site/). `npm run build:web` copies them to `dist/site/` and adds hashed bundles, workers, the service worker and vendor runtimes. **Never commit `dist/`**; edit sources in [frontend/](frontend/) and [site/](site/).
-- The public engine API is [frontend/core/](frontend/core/); keep it working when you change shared modules in `frontend/local-typeset/` or `frontend/translation/` (`tests/typeset.test.cts` and `tests/restore.test.cts` cover it). Try it with `npm run build:demo && npm run start:demo`.
-- The repository has no JavaScript sources: write TypeScript or Rust. Scripts that no bundler handles (the Apps Script backend, the maintenance access page, the Windows app's pages) are TypeScript files whose types are removed by [tools/strip_types.ts](tools/strip_types.ts).
+- Hand-written Studio assets (CSS, icons, fonts, license texts, `_headers`) live in [site/](site/). `npm run build:web` copies them to `dist/site/` and adds hashed bundles, workers, the service worker and vendor runtimes. **Never commit `dist/`**; edit sources in [frontend/](frontend/) and [site/](site/).
+- The repository has no JavaScript sources: write TypeScript or Rust. Scripts that no bundler handles (the Windows app's own pages) are TypeScript files whose types are removed by [tools/strip_types.ts](tools/strip_types.ts).
 - [desktop/](desktop/) hosts Studio in WebView2. [docs/](docs/) contains developer documentation.
 
 ## Check your change
@@ -39,7 +38,6 @@ cargo test --locked --release -p lilyzono-desktop  # Windows host changes
 npm run test:e2e-browser                   # UI changes; also test:scene-browser, test:typeset-browser
 cargo run --locked -p xtask -- wasm-budget # after a build: size limits of the two WASM files
 cargo test --locked --workspace           # every crate in the root workspace, or -p <crate>
-cargo test --locked --release --manifest-path native/Cargo.toml -j 2
 ```
 
 `cargo run --locked -p xtask -- lang-report` counts the lines of Rust and TypeScript.
@@ -69,6 +67,5 @@ If a real credential was exposed, revoke or rotate it immediately and contact th
 
 - Merging into `main` does not publish an app update. Test the packaged executable and `studio.pack` together before tagging a release.
 - Versions follow [Semantic Versioning](https://semver.org/). `package.json`, `desktop/Cargo.toml` (with the root `Cargo.lock`) and the changelog carry the same version. Pushing a `vX.Y.Z` tag builds the Windows app and publishes a GitHub Release with its SHA-256 checksum.
-- The Native backend is not offered as a separate download. It is being moved into the Windows app as an optional component; [tools/package_native.py](tools/package_native.py) builds its archive into `dist/downloads/`.
 
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately ([SECURITY.md](SECURITY.md)).

@@ -45,18 +45,3 @@ export async function loadScreenshots(files: File[], slots: number, bytes: numbe
   ].filter(Boolean).join(' ');
   return { images, warning };
 }
-
-/** The installed app receives a one-use, short-lived ticket in the fragment.
- * No URL fetch fallback: if the worker lost it, let the user pick images again. */
-export function takeSharedScreenshots(ticket: string): Promise<File[]> {
-  const worker = navigator.serviceWorker?.controller;
-  if (!worker || !/^[0-9a-f]{32}$/.test(ticket)) return Promise.resolve([]);
-  return new Promise(resolve => {
-    const { port1, port2 } = new MessageChannel();
-    const finish = (files: File[]) => { clearTimeout(timer); port1.close(); resolve(files); };
-    const timer = setTimeout(() => finish([]), 5000);
-    port1.onmessage = ({ data }) => finish(Array.isArray(data) ? data.filter(file => file instanceof File) : []);
-    port1.onmessageerror = () => finish([]);
-    try { worker.postMessage({ type: 'take-scan', ticket }, [port2]); } catch { finish([]); }
-  });
-}

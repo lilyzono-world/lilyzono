@@ -83,7 +83,7 @@ git clone https://github.com/lilyzono-world/lilyzono.git
 cd lilyzono
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run build        # Rust sang WASM, rồi website vào dist/site/
+npm run build        # Rust sang WASM, rồi Studio vào dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
@@ -95,7 +95,7 @@ node tools/build_desktop.ts   # target/release/Lilyzono.exe và studio.pack
 
 ## Mã nguồn
 
-Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu. Studio trên web và app Windows dùng chung mã Rust.
+Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu. Studio và engine của app dùng chung mã Rust.
 
 | Thư mục | Nội dung |
 | --- | --- |
@@ -104,10 +104,10 @@ Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu.
 | [crates/engine](crates/engine/) | Chạy model tìm chữ và xóa chữ trong app Windows bằng ONNX Runtime |
 | [crates/](crates/) | Thư viện khác: trình đọc, quy tắc dịch, PSD, tệp lời thoại, lệnh build |
 | [desktop/](desktop/) | App Windows |
-| [frontend/](frontend/), [site/](site/) | Giao diện viết bằng TypeScript và tệp tĩnh của website |
+| [frontend/](frontend/), [site/](site/) | Giao diện Studio viết bằng TypeScript và các tệp tĩnh của nó |
 | [tests/](tests/), [tools/](tools/) | Test và script build |
 
-Xem đầy đủ ở [bản đồ thư mục](docs/architecture/repository-layout.md); tài liệu kỹ thuật khác nằm trong [docs/](docs/README.md). Phần tìm chữ, xóa chữ và dàn chữ cũng dùng được trong trang web của bạn: xem [API engine](docs/engine.md).
+Xem đầy đủ ở [bản đồ thư mục](docs/architecture/repository-layout.md); tài liệu kỹ thuật khác nằm trong [docs/](docs/README.md).
 
 ## Đóng góp
 

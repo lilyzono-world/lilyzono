@@ -366,50 +366,7 @@ module.exports = async function testReaderFullscreen(cdp) {
     document.getElementById('chapter-reader').dataset.translationState === 'none'`), 'untranslated mobile originals');
   console.log('✓ Phone: no display capture, PNG and WebP screenshots, touch controls and original-only review');
 
-  // Simulate the multipart navigation dispatched by an installed share target.
-  // Only a synthetic fixture on the local test origin; never use OS screen sharing.
-  // An installed app is launched after registration. The initial test document
-  // may still be uncontrolled even though the worker has already activated.
-  const needsLaunch = await cdp.evaluate(`(async () => {
-    await navigator.serviceWorker.ready;
-    return !navigator.serviceWorker.controller;
-  })()`);
-  if (needsLaunch) {
-    const launched = new Promise(resolve => cdp.on('Page.loadEventFired', resolve));
-    await cdp.send('Page.reload', {});
-    await launched;
-  }
-  try {
-    await waitFor(() => cdp.evaluate(`navigator.serviceWorker.controller?.state === 'activated'`), 'active share handler');
-  } catch (err) {
-    console.error('Share handler state', await cdp.evaluate(`(async () => {
-      const reg = await navigator.serviceWorker.getRegistration();
-      return [reg?.installing?.state, reg?.waiting?.state, reg?.active?.state, navigator.serviceWorker.controller?.state];
-    })()`));
-    throw err;
-  }
-  const loaded = new Promise(resolve => cdp.on('Page.loadEventFired', resolve));
-  await cdp.evaluate(`(async () => {
-    const canvas = new OffscreenCanvas(640, 1040);
-    canvas.getContext('2d').fillRect(32, 30, 400, 890);
-    const files = new DataTransfer();
-    files.items.add(new File([await canvas.convertToBlob()], 'shared.png', { type: 'image/png' }));
-    const form = document.createElement('form');
-    form.action = '/share-scan'; form.method = 'post'; form.enctype = 'multipart/form-data';
-    const input = document.createElement('input'); input.type = 'file'; input.name = 'screenshots'; input.files = files.files;
-    form.append(input); document.body.append(form); form.submit();
-  })()`);
-  await loaded;
-  await waitFor(() => cdp.evaluate(`!!document.querySelector('#chapter-scan[open] #scan-import-shared:not([hidden])')`), 'pending shared screenshots');
-  assert.ok(await cdp.evaluate(`location.hash === '#scan' && !location.search &&
-    !document.getElementById('scan-rights').checked && document.getElementById('scan-import-shared').disabled &&
-    !document.querySelector('#scan-pages img')`), 'The ticket is removed from the URL but not imported without confirmation');
-  await cdp.evaluate(`document.getElementById('scan-rights').click(); document.getElementById('scan-import-shared').click()`);
-  await waitFor(() => cdp.evaluate(`document.querySelector('#chapter-scan[open][data-phase="review"] #scan-pages img')?.naturalHeight === 1040`), 'share target screenshot');
-  assert.ok(await cdp.evaluate(`location.hash === '#scan' && !location.search && document.getElementById('chapter-reader').hidden &&
-    document.getElementById('scan-import-shared').hidden && !document.getElementById('scan-rights').checked &&
-    document.getElementById('scan-add').disabled && document.getElementById('scan-rescan').disabled`),
-    'The one-use ticket is consumed; add and rescan require fresh confirmation');
-  console.log('✓ Installed share target: multipart image reaches review without a translation or a persistent URL');
+  await cdp.evaluate(`location.hash = '#scan'`);
+  await waitFor(() => cdp.evaluate(`!!document.querySelector('#chapter-scan[open]')`), 'scanner opened');
   await require('./scan_sources.browser.cts')(cdp);
 };

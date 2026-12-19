@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { existsSync, readFileSync, readdirSync } = require('node:fs');
+const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
@@ -7,16 +7,10 @@ const { runInNewContext } = require('node:vm');
 const docs = join(__dirname, '../dist/site');
 const read = path => readFileSync(join(docs, path), 'utf8');
 
-test('Reader keeps one library and retires the sample route', () => {
+test('Reader keeps one library', () => {
   const main = read('index.html');
-  const retired = read('read/index.html');
   assert.equal(main.match(/id="home-tab-library"/g)?.length, 1);
   assert.doesNotMatch(main, /Tủ minh họa|Đọc thử|reader_sample_open|shelf-grid|href="\/read\//i);
-  assert.match(retired, /http-equiv="refresh" content="0; url=\/#library"/);
-  assert.match(retired, /href="\/#library"/);
-  assert.doesNotMatch(retired, /<script|<img/);
-  assert.deepEqual(readdirSync(join(docs, 'read')), ['index.html']);
-  assert.equal(existsSync(join(docs, 'read/img')), false);
   assert.doesNotMatch(main, /<link[^>]*pre(?:load|fetch)[^>]*studio-sample/i);
 });
 
@@ -51,46 +45,6 @@ test('offline library includes the full static module graph without preloading t
   check(entry);
   assert.ok(visited.size > 1);
   assert.ok(urls.every(path => !/\.wasm$|reader-review-trial-|index-page-|\/wllama\//.test(path)));
-});
-
-test('installed mobile scan accepts images only, never forwards POST, and hands each batch off once', async () => {
-  const manifest = JSON.parse(read('manifest.webmanifest'));
-  assert.deepEqual(manifest.share_target, { action: './share-scan', method: 'POST', enctype: 'multipart/form-data',
-    params: { files: [{ name: 'screenshots', accept: ['image/png', 'image/jpeg', 'image/webp'] }] } });
-  const origin = 'https://lilyzono.example', listeners = new Map();
-  const timers = [];
-  runInNewContext(read('sw.js'), {
-    URL, File, crypto: require('node:crypto').webcrypto, Response, setTimeout: fn => timers.push(fn),
-    self: { location: { origin }, addEventListener: (key, fn) => listeners.set(key, fn) },
-    fetch: () => assert.fail('no network transfer'),
-  });
-  const post = async files => {
-    let result;
-    const request = { url: origin + '/share-scan', method: 'POST', mode: 'navigate', headers: new Headers(),
-      formData: async () => ({ getAll: key => key === 'screenshots' ? files : [] }) };
-    listeners.get('fetch')({ request, respondWith: value => { result = value; } });
-    const redirect = await result;
-    assert.equal(redirect.status, 303);
-    const dest = new URL(redirect.headers.get('location'));
-    assert.equal(dest.origin + dest.pathname + dest.search, origin + '/');
-    return dest.hash.slice('#scan-share='.length);
-  };
-  const receive = (ticket, site = origin) => {
-    let result;
-    listeners.get('message')({ origin: site, data: { type: 'take-scan', ticket }, ports: [{ postMessage: v => { result = v; } }] });
-    return result;
-  };
-  const file = new File(['fixture'], 'private-name.png', { type: 'image/png' });
-  assert.equal(await post(['https://example.test/']), 'invalid');
-  assert.equal(await post([new File(['x'], 'x.svg', { type: 'image/svg+xml' })]), 'invalid');
-  const first = await post([file]), second = await post([file, file]);
-  assert.match(first, /^[0-9a-f]{32}$/); assert.notEqual(first, second);
-  assert.equal(receive(first, 'https://other.example'), undefined);
-  assert.equal(receive(first)[0], file);
-  assert.equal(receive(first).length, 0);
-  assert.equal(receive(second).length, 2);
-  const last = await post([file]); timers.at(-1)();
-  assert.equal(receive(last).length, 0);
 });
 
 test('the generated service worker keeps legacy redirects separate from the app shell', async () => {

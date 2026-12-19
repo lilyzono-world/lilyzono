@@ -453,22 +453,6 @@ pub extern "C" fn enhance_recover(
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn enhance_predict() -> *const f32 {
-    F32_IN.with_borrow(|input| {
-        let mut patch = [0.0f32; 8];
-        if input.len() >= 8 {
-            patch.copy_from_slice(&input[..8]);
-        }
-        let pred = enhance::predict_subpixels(&patch);
-        F32_OUT.with_borrow_mut(|out| {
-            out.clear();
-            out.extend_from_slice(&pred);
-            out.as_ptr()
-        })
-    })
-}
-
 // ---- Chapter Scan Matcher & Seams ----
 
 #[unsafe(no_mangle)]

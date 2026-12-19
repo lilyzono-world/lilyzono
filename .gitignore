@@ -2,7 +2,6 @@ __pycache__/
 *.pyc
 .venv/
 /node_modules/
-/.wrangler/
 models/*.onnx
 output/
 vidu/
@@ -21,7 +20,7 @@ semantic-score-cache.tmp
 /fonts/typeset/
 target/
 
-# Build output: website (dist/site), engine demo (dist/demo), release packages
+# Build output: Studio (dist/site) and release packages
 /dist/
 
 # Local credentials and authentication settings

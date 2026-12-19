@@ -1,6 +1,5 @@
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
-const { existsSync, readFileSync } = require('node:fs');
+const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
@@ -328,7 +327,7 @@ test('QR TS SVG renderer and matrix capacity guard cross the WASM boundary', () 
   assert.equal(mod.encodeQrMatrix('A'.repeat(2500)), null);
 });
 
-test('Service Worker stays lean on App Shell and manifest.webmanifest provides complete PWA icons', () => {
+test('Service Worker stays lean on App Shell', () => {
   const swPath = join(__dirname, '../dist/site/sw.js');
   const swText = readFileSync(swPath, 'utf8');
   const precacheMatch = swText.match(/const PRECACHE_URLS = (\[[\s\S]*?\]);/);
@@ -336,19 +335,6 @@ test('Service Worker stays lean on App Shell and manifest.webmanifest provides c
   const precacheUrls = JSON.parse(precacheMatch[1]);
   assert.ok(precacheUrls.some(u => u.includes('assets/bundles/app-') && u.endsWith('.min.css')));
   assert.ok(precacheUrls.some(u => u.includes('assets/bundles/lilyzono-') && u.endsWith('.js')));
-  for (const size of [192, 512]) {
-    const icon = `assets/icon-${size}.png`;
-    const version = createHash('sha256').update(readFileSync(join(__dirname, '../dist/site', icon))).digest('hex').slice(0, 8);
-    assert.ok(precacheUrls.includes(`./${icon}?v=${version}`), `Missing versioned ${icon} in shell cache`);
-  }
   assert.equal(precacheUrls.some(u => u.includes('koharu-page.wasm')), false, 'Heavy WASM must be cached on demand, not eagerly precached');
   assert.equal(precacheUrls.some(u => u.includes('ja-en-worker.js')), false, 'Heavy worker JS must be cached on demand, not eagerly precached');
-
-  const manifest = JSON.parse(readFileSync(join(__dirname, '../dist/site/manifest.webmanifest'), 'utf8'));
-  const sizes = manifest.icons.map(i => i.sizes);
-  assert.ok(sizes.includes('192x192'));
-  assert.ok(sizes.includes('512x512'));
-  assert.ok(manifest.icons.some(i => i.purpose === 'maskable'));
-  assert.ok(existsSync(join(__dirname, '../dist/site/assets/icon-192.png')));
-  assert.ok(existsSync(join(__dirname, '../dist/site/assets/icon-512.png')));
 });

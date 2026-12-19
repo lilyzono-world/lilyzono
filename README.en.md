@@ -83,7 +83,7 @@ git clone https://github.com/lilyzono-world/lilyzono.git
 cd lilyzono
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run build        # Rust to WASM, then the website into dist/site/
+npm run build        # Rust to WASM, then Studio into dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
@@ -95,7 +95,7 @@ node tools/build_desktop.ts   # target/release/Lilyzono.exe and studio.pack
 
 ## How the code is arranged
 
-Rust does the processing; TypeScript draws the interface and passes data to it. The web Studio and the Windows app share the same Rust code.
+Rust does the processing; TypeScript draws the interface and passes data to it. Studio and the app's engine share the same Rust code.
 
 | Path | Contents |
 | --- | --- |
@@ -104,10 +104,10 @@ Rust does the processing; TypeScript draws the interface and passes data to it. 
 | [crates/engine](crates/engine/) | Detection and cleanup models in the Windows app, with ONNX Runtime |
 | [crates/](crates/) | Other libraries: reader, translation rules, PSD, scripts, build tasks |
 | [desktop/](desktop/) | The Windows app |
-| [frontend/](frontend/), [site/](site/) | Interface in TypeScript, and the static files of the website |
+| [frontend/](frontend/), [site/](site/) | The Studio interface in TypeScript, and its static files |
 | [tests/](tests/), [tools/](tools/) | Tests and build scripts |
 
-The full map is in [docs/architecture/repository-layout.md](docs/architecture/repository-layout.md), and the other technical documents are listed in [docs/](docs/README.md). The detection, cleanup and lettering code can also be used in your own page: see the [engine API](docs/engine.md).
+The full map is in [docs/architecture/repository-layout.md](docs/architecture/repository-layout.md), and the other technical documents are listed in [docs/](docs/README.md).
 
 ## Contributing
 

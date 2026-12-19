@@ -36,7 +36,6 @@ export interface ReaderCoreExports extends ReaderScanExports, ScanReviewExports 
   enhance_check_header(total_size: number): number;
   enhance_strips(w: number, h: number, scale: number): number;
   enhance_recover(w: number, h: number, scale: number, denoise: number, sharpen: number, tones: number): number;
-  enhance_predict(): WasmPtr;
 
   scan_is_empty(): number;
   scan_same(): number;

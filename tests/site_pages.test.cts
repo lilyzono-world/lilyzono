@@ -1,28 +1,15 @@
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
 const { existsSync, readdirSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { bundle, loadFrontend } = require('./helpers/frontend-harness.cts');
 
-test('docs/_headers limits immutable caching to hashed bundles/chunks/versioned paths and docs/index.html links live hashed bundles', () => {
-  const { existsSync } = require('node:fs');
-  const headersRaw = readFileSync(join(__dirname, '../dist/site/_headers'), 'utf8');
-  const blocks = headersRaw.trim().split(/\r?\n\r?\n/);
-  const allowedImmutable = new Set(['/assets/bundles/*', '/assets/chunks/*', '/assets/wllama/4.0.0/*']);
-  for (const block of blocks) {
-    const lines = block.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    const route = lines[0];
-    if (lines.some(line => /\bimmutable\b/i.test(line))) {
-      assert.ok(allowedImmutable.has(route), `Disallowed immutable cache header on mutable route: ${route}`);
-    }
-  }
-
+test('the main page links the hashed bundles', () => {
   const indexHtml = readFileSync(join(__dirname, '../dist/site/index.html'), 'utf8');
   const cssMatch = indexHtml.match(/href="(assets\/bundles\/app-[^"]+\.min\.css)"/);
   const jsMatch = indexHtml.match(/src="(assets\/bundles\/lilyzono-[^"]+\.js)"/);
-  assert.ok(cssMatch, 'docs/index.html must reference content-hashed CSS bundle');
-  assert.ok(jsMatch, 'docs/index.html must reference content-hashed JS bundle');
+  assert.ok(cssMatch, 'index.html must reference content-hashed CSS bundle');
+  assert.ok(jsMatch, 'index.html must reference content-hashed JS bundle');
   assert.equal(existsSync(join(__dirname, '../dist/site', cssMatch[1])), true);
   assert.equal(existsSync(join(__dirname, '../dist/site', jsMatch[1])), true);
 });
@@ -52,7 +39,7 @@ test('header links to the public Lilyzono guide and feedback repo in a separate 
   assert.match(link, /<span>Feedback<\/span>/);
 });
 
-test('footer links only to the disclaimer and retired notices still redirect', () => {
+test('footer links only to the disclaimer', () => {
   const docs = join(__dirname, '../dist/site');
   const index = readFileSync(join(docs, 'index.html'), 'utf8');
   const footer = index.match(/<footer class="site-footer">[\s\S]*?<\/footer>/)?.[0] ?? '';
@@ -61,10 +48,6 @@ test('footer links only to the disclaimer and retired notices still redirect', (
   assert.ok(!readdirSync(docs).includes('dmca-validation.html'));
   assert.doesNotMatch(index, /footer_notices|footer\.notices|Thông tin kỹ thuật|notices\.html/);
   assert.ok(!readdirSync(docs).includes('notices.html'));
-  const redirects = readFileSync(join(docs, '_redirects'), 'utf8').split(/\r?\n/);
-  for (const path of ['/notices', '/notices.html', '/notices/']) {
-    assert.ok(redirects.includes(`${path} /disclaimer 301`), `Missing redirect for ${path}`);
-  }
 });
 
 test('Studio license page preserves all licenses without the technical overview', () => {
@@ -251,7 +234,7 @@ test('i18n tf, onUiLanguageChange, all HTML data-i18n keys, and live DialogueIns
   assert.equal(created.find(n => n.dataset?.gaButton === 'dialogue_add')?.textContent, 'Thêm vùng chữ');
 });
 
-test('modularized raw/local-files helpers and SEO / offline PWA artifacts are complete', async () => {
+test('modularized raw/local-files helpers and the offline shell are complete', async () => {
   const { app } = loadFrontend({ atob: b64 => Buffer.from(b64, 'base64').toString('binary'), File, Blob });
 
   // 1. local-files helpers + catalog re-exports
@@ -279,46 +262,10 @@ test('modularized raw/local-files helpers and SEO / offline PWA artifacts are co
   assert.equal(unpacked.bundles[0].entries[0].filename, 'page2.png');
   assert.equal(unpacked.bundles[0].entries[1].filename, 'page10.png');
 
-  // 2. SEO + PWA generated files in docs/
-  const robots = readFileSync(join(__dirname, '../dist/site/robots.txt'), 'utf8');
-  assert.match(robots, /Sitemap:\s*https:\/\/lilyzono\.pages\.dev\/sitemap\.xml/);
-
-  const sitemap = readFileSync(join(__dirname, '../dist/site/sitemap.xml'), 'utf8');
-  assert.match(sitemap, /https:\/\/lilyzono\.pages\.dev\//);
-  assert.match(sitemap, /https:\/\/lilyzono\.pages\.dev\/disclaimer\.html/);
-
-  const manifest = JSON.parse(readFileSync(join(__dirname, '../dist/site/manifest.webmanifest'), 'utf8'));
-  assert.equal(manifest.id, './');
-  assert.ok(Array.isArray(manifest.categories) && manifest.categories.includes('utilities'));
-  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
-
-  const ogPng = readFileSync(join(__dirname, '../dist/site/assets/og-preview.png'));
-  assert.equal(ogPng.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-  assert.equal(ogPng.subarray(12, 16).toString('ascii'), 'IHDR');
-  assert.equal(ogPng.readUInt32BE(16), 1200);
-  assert.equal(ogPng.readUInt32BE(20), 630);
-
-  const indexHtml = readFileSync(join(__dirname, '../dist/site/index.html'), 'utf8');
-  assert.match(indexHtml, /<link rel="canonical" href="https:\/\/lilyzono\.pages\.dev\/" \/>/);
-  const ogVersion = createHash('sha256').update(ogPng).digest('hex').slice(0, 8);
-  assert.ok(indexHtml.includes(`<meta property="og:image" content="https://lilyzono.pages.dev/assets/og-preview.png?v=${ogVersion}" />`));
-  assert.match(indexHtml, /<meta name="twitter:card" content="summary_large_image" \/>/);
-
+  // 2. Generated service worker
   const sw = readFileSync(join(__dirname, '../dist/site/sw.js'), 'utf8');
   assert.match(sw, /const CACHE_NAME = "lilyzono-shell-[a-f0-9]+"/);
   assert.match(sw, /PRECACHE_URLS = \[/);
   assert.match(sw, /url\.pathname\.startsWith\('\/api\/'\)/);
   assert.match(sw, /key\.startsWith\(SHELL_PREFIX\) && key !== CACHE_NAME/);
-
-  // 3. Secondary HTML SEO tags
-  for (const [fileName, expectedUrl] of [
-    ['disclaimer.html', 'https://lilyzono.pages.dev/disclaimer.html'],
-    ['software-licenses.html', 'https://lilyzono.pages.dev/software-licenses.html'],
-    ['local-typeset.html', 'https://lilyzono.pages.dev/local-typeset.html'],
-  ]) {
-    const html = readFileSync(join(__dirname, '../dist/site', fileName), 'utf8');
-    assert.ok(html.includes(`<link rel="canonical" href="${expectedUrl}" />`), `Missing canonical on ${fileName}`);
-    assert.ok(html.includes('https://lilyzono.pages.dev/assets/og-preview.png'), `Missing og:image on ${fileName}`);
-    assert.ok(html.includes('name="twitter:card"'), `Missing twitter:card on ${fileName}`);
-  }
 });

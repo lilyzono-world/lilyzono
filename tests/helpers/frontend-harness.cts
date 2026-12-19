@@ -138,7 +138,6 @@ const bundle = bundleFrontend(`
   export { requireEditorCore } from './local-typeset/wasm.js';
   export { finishSceneText, loadSceneVocabulary, nextToken } from './translation/scene-ocr.js';
   export { assignMultilangNativeText } from './translation/native-ocr.js';
-  export { onRequestPost as translateQwenRequest } from '../functions/api/translate/ja-en.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
 
 function mockElement() {

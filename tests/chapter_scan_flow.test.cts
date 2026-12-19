@@ -211,26 +211,6 @@ function screenshot(seed, width = 600) {
   return new File([header.buffer], 'screenshot.png', { type: 'image/png' });
 }
 
-test('an incoming share ticket replaces prior consent and waits for an explicit import before requesting files', async () => {
-  const { ctrl, dialog, navigator, navigate, decoded } = scanner('unsupported');
-  const ticket = 'a'.repeat(32), messages = [];
-  navigator.serviceWorker = { controller: { postMessage(message, [port]) {
-    messages.push(message.ticket); port.postMessage([screenshot(5)]);
-  } } };
-  confirmRights(ctrl);
-  assert.equal(navigate('#scan-share=' + ticket), '#scan');
-  assert.equal(ctrl('import-shared').hidden, false);
-  assert.equal(ctrl('import-shared').disabled, true);
-  ctrl('import-shared').onclick();
-  confirmRights(ctrl);
-  assert.deepEqual(messages, []);
-  ctrl('import-shared').click(); await tick();
-  assert.deepEqual(messages, [ticket]);
-  assert.equal(dialog.dataset.phase, 'review'); assert.equal(decoded.length, 1);
-  assert.equal(ctrl('rights').checked, false);
-  assert.equal(ctrl('import-shared').hidden, true);
-});
-
 test('cancelling a file picker revokes confirmation and late file selections are not processed', async () => {
   const { ctrl, dialog, decoded } = scanner();
   const input = ctrl('images'); input.hidden = true;
