@@ -17,6 +17,19 @@ export function isDesktopShell(): boolean {
 
 export function setupAppShell(): void {
   if (!isDesktopShell()) return;
+  const translate = maybeById<HTMLButtonElement>('window-translate');
+  if (translate) {
+    translate.hidden = false;
+    translate.addEventListener('click', async () => {
+      translate.disabled = true;
+      try {
+        const { openWindowReader } = await import('./raw/window-reader.js');
+        openWindowReader();
+      } finally {
+        translate.disabled = false;
+      }
+    });
+  }
   setupScopeSwitch();
   labelToolShortcuts();
   mirrorDocumentTitle();

@@ -1,0 +1,21 @@
+<dialog id="window-reader" aria-labelledby="window-heading">
+  <div class="window-commands">
+    <strong id="window-heading" data-i18n="window.title">Dịch cửa sổ</strong>
+    <button type="button" class="btn btn-ghost" id="window-close" data-ga-button="window_close" data-i18n="window.close">Đóng</button>
+  </div>
+  <p data-i18n="window.local">Nhật → Việt · OCR và JVR Lite trên máy. Lần đầu có thể tải vài GB dữ liệu model.</p>
+  <p id="window-help" data-i18n="window.help">Mở truyện trong cửa sổ riêng. Nếu đổi tab, tab mới cũng được chia sẻ. Hãy khoanh riêng vùng truyện trước khi dịch.</p>
+  <div class="window-stage" hidden>
+    <canvas id="window-preview"></canvas>
+    <img id="window-result" alt="" hidden />
+  </div>
+  <p id="window-message" role="status"></p>
+  <div class="window-commands">
+    <button type="button" id="window-choose" data-ga-button="window_choose" class="btn btn-primary" data-i18n="window.choose">Chọn cửa sổ</button>
+    <button type="button" id="window-start" data-ga-button="window_start" class="btn btn-primary" data-i18n="window.start" hidden>Bắt đầu dịch</button>
+    <button type="button" id="window-pause" data-ga-button="window_pause" class="btn btn-ghost" hidden></button>
+    <button type="button" id="window-original" data-ga-button="window_original" class="btn btn-ghost" hidden></button>
+    <button type="button" id="window-crop" data-ga-button="window_crop" class="btn btn-ghost" data-i18n="window.crop" hidden>Chọn lại vùng</button>
+    <button type="button" id="window-stop" data-ga-button="window_stop" class="btn btn-ghost" data-i18n="window.stop" hidden>Dừng chia sẻ</button>
+  </div>
+</dialog>

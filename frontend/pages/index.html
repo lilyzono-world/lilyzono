@@ -49,6 +49,7 @@
         <input type="file" id="layer-file" accept=".psd,.psb,.png,.jpg,.jpeg,.webp,image/vnd.adobe.photoshop" hidden />
       </div>
       <div class="header-actions">
+        <button id="window-translate" data-ga-button="window_translate" class="btn btn-ghost" hidden type="button" aria-haspopup="dialog" aria-controls="window-reader" data-i18n="window.title">Dịch cửa sổ</button>
         <button type="button" id="reader-mode-pill" class="reader-mode-pill" data-read-only title="Đổi cách dịch" data-i18n-title="header.modePillTitle" data-ga-button="reader_mode_pill">Google Dịch</button>
         <div id="model-picker" class="model-picker" data-edit-only>
           <button type="button" id="model-picker-toggle" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-picker-panel" title="Chọn model dịch" data-i18n-title="studio.pickerTitle" data-ga-button="model_picker_open">
@@ -210,6 +211,7 @@
     </div>
   </div>
 
+  <!-- include: window-reader -->
   <!-- include: chapter-scan -->
   <!-- include: layer-editor -->
 
