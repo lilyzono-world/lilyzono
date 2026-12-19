@@ -1,6 +1,6 @@
 # Release history
 
-## Unreleased
+## [v0.9.3](https://github.com/lilyzono-world/lilyzono/tree/v0.9.3) — Two-tab Settings and full-screen reading
 
 - Read, pressed in Studio, shows the page alone on black instead of opening the library: the panels and tools are hidden, and the file name, page number and page buttons are in the middle of the header. Edit or Esc goes back. The library is opened from the logo or File → Library.
 - Settings has two tabs. API Key holds the provider, the key with three setup steps, the connection test, the model and the languages; choosing JVR, an on-device model or your own translation in the header shows that setup there instead. Text removal holds the sound effect, reading direction and cleanup choices.
