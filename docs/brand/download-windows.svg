@@ -1,31 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="236" viewBox="0 0 1120 236" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="260" viewBox="0 0 1340 260" role="img" aria-labelledby="title desc">
   <title id="title">Download Lilyzono for Windows</title>
-  <desc id="desc">Two comic panels show a greeting in English and Vietnamese.</desc>
+  <desc id="desc">The Lilyzono logo, a download button, and two comic panels with a greeting in English and Vietnamese.</desc>
   <defs>
-    <pattern id="tone" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
-      <circle cx="4.5" cy="4.5" r="1.8" fill="#152e2b"/>
+    <linearGradient id="lily" gradientUnits="userSpaceOnUse" color-interpolation="sRGB" x1="51" y1="242" x2="352" y2="151"><stop offset="0" stop-color="#9F72FF"/><stop offset="0.27" stop-color="#A391FF"/><stop offset="0.48" stop-color="#7F95FF"/><stop offset="0.7" stop-color="#50B5F9"/><stop offset="1" stop-color="#56F1E9"/></linearGradient>
+    <linearGradient id="bar" x1="0" x2="1"><stop offset="0" stop-color="#9F72FF"/><stop offset="0.5" stop-color="#7F95FF"/><stop offset="1" stop-color="#56F1E9"/></linearGradient>
+    <pattern id="tone" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+      <circle cx="5" cy="5" r="1.9" fill="#080E20"/>
     </pattern>
-    <clipPath id="frame"><rect width="1120" height="236" rx="20"/></clipPath>
+    <clipPath id="frame"><rect width="1340" height="260" rx="22"/></clipPath>
   </defs>
   <g clip-path="url(#frame)" font-family="Arial, Helvetica, sans-serif">
-    <rect width="1120" height="236" fill="#152e2b"/>
-    <path fill="#ffda6c" d="M690 0H1120V236H620Z"/>
-    <path fill="url(#tone)" opacity=".45" d="M690 0H1120V236H620Z"/>
-    <path fill="#bae8ca" d="M901 0H1120V236H811Z"/>
-    <path fill="#12634f" opacity=".6" d="M904 0h18l23 75zm113 0h12l-33 70zm103 19v21l-70 40zm0 79v7l-57 5zm0 63v17l-77-33zm-16 75h-22l-64-76zm-134 0h-8l8-61zm-111 0h-18l76-77z"/>
-    <path stroke="#152e2b" stroke-width="10" d="M901 0l-90 236"/>
-    <text x="53" y="74" font-size="34" font-weight="800" letter-spacing="-1" fill="#ffda6c">Lilyzono</text>
-    <rect x="50" y="96" width="538" height="90" rx="20" fill="#bae8ca"/>
-    <path d="M91 117v34m-15-14l15 15 15-15M74 166h34" stroke="#152e2b" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    <text x="128" y="156" font-size="42" font-weight="800" letter-spacing="-1" textLength="436" lengthAdjust="spacingAndGlyphs" fill="#152e2b">Download for Windows</text>
-    <text x="54" y="217" font-size="19" fill="#fffdf4">Windows 10 / 11 x64 · ZIP</text>
-    <g fill="#fffdf4" stroke="#152e2b" stroke-width="5" stroke-linejoin="round">
-      <path d="M712 151C640 106 675 28 757 28C862 28 872 154 763 160L704 198Z"/>
-      <path d="M1012 175C1119 143 1105 30 981 30C857 30 826 166 950 180L1027 212Z"/>
+    <rect width="1340" height="260" fill="#080E20"/>
+    <!-- docs/brand/logo.svg -->
+    <g transform="translate(4 1) scale(.68)">
+<g><g fill="url(#lily)">
+<path d="M 43.000 184.000 L 98.000 207.000 C 132.000 242.000 158.000 286.000 187.000 318.000 C 146.000 312.000 105.000 290.000 79.000 255.000 C 64.000 234.000 53.000 210.000 43.000 184.000 Z"/>
+<path d="M 76.000 102.000 L 134.000 129.000 C 163.000 158.000 168.000 209.000 184.000 271.000 C 155.000 254.000 135.000 233.000 119.000 211.000 C 96.000 181.000 91.000 143.000 76.000 102.000 Z"/>
+<path d="M 200.000 47.000 L 233.000 130.000 C 235.000 168.000 223.000 204.000 200.000 255.000 C 177.000 204.000 165.000 168.000 167.000 130.000 Z"/>
+<path d="M 324.000 102.000 L 266.000 129.000 C 237.000 158.000 232.000 209.000 216.000 271.000 C 245.000 254.000 265.000 233.000 281.000 211.000 C 304.000 181.000 309.000 143.000 324.000 102.000 Z"/>
+<path d="M 357.000 184.000 L 302.000 207.000 C 268.000 242.000 242.000 286.000 213.000 318.000 C 254.000 312.000 295.000 290.000 321.000 255.000 C 336.000 234.000 347.000 210.000 357.000 184.000 Z"/>
+<path d="M 161.000 298.000 L 176.000 310.000 L 166.000 332.000 L 154.000 332.000 L 154.000 319.000 Z"/>
+<path d="M 239.000 298.000 L 224.000 310.000 L 234.000 332.000 L 246.000 332.000 L 246.000 319.000 Z"/>
+<path d="M 218.264 297.237 L 217.888 298.405 L 217.437 299.546 L 216.914 300.655 L 216.320 301.729 L 215.658 302.762 L 214.931 303.750 L 214.142 304.689 L 213.294 305.575 L 212.390 306.405 L 211.434 307.174 L 210.431 307.880 L 209.385 308.520 L 208.299 309.092 L 207.179 309.592 L 206.029 310.018 L 204.853 310.370 L 203.658 310.645 L 202.447 310.842 L 201.226 310.960 L 200.000 311.000 L 198.774 310.960 L 197.553 310.842 L 196.342 310.645 L 195.147 310.370 L 193.971 310.018 L 192.821 309.592 L 191.701 309.092 L 190.615 308.520 L 189.569 307.880 L 188.566 307.174 L 187.610 306.405 L 186.706 305.575 L 185.858 304.689 L 185.069 303.750 L 184.342 302.762 L 183.680 301.729 L 183.086 300.655 L 182.563 299.546 L 182.112 298.405 L 181.736 297.237 L 187.504 295.583 L 187.761 296.382 L 188.069 297.163 L 188.427 297.922 L 188.834 298.657 L 189.286 299.363 L 189.784 300.039 L 190.324 300.682 L 190.904 301.288 L 191.523 301.856 L 192.176 302.382 L 192.863 302.865 L 193.579 303.303 L 194.322 303.694 L 195.088 304.036 L 195.875 304.328 L 196.679 304.569 L 197.497 304.757 L 198.326 304.892 L 199.161 304.973 L 200.000 305.000 L 200.839 304.973 L 201.674 304.892 L 202.503 304.757 L 203.321 304.569 L 204.125 304.328 L 204.912 304.036 L 205.678 303.694 L 206.421 303.303 L 207.137 302.865 L 207.824 302.382 L 208.477 301.856 L 209.096 301.288 L 209.676 300.682 L 210.216 300.039 L 210.714 299.363 L 211.166 298.657 L 211.573 297.922 L 211.931 297.163 L 212.239 296.382 L 212.496 295.583 Z"/>
+<path d="M 181.736 286.763 L 182.112 285.595 L 182.563 284.454 L 183.086 283.345 L 183.680 282.271 L 184.342 281.238 L 185.069 280.250 L 185.858 279.311 L 186.706 278.425 L 187.610 277.595 L 188.566 276.826 L 189.569 276.120 L 190.615 275.480 L 191.701 274.908 L 192.821 274.408 L 193.971 273.982 L 195.147 273.630 L 196.342 273.355 L 197.553 273.158 L 198.774 273.040 L 200.000 273.000 L 201.226 273.040 L 202.447 273.158 L 203.658 273.355 L 204.853 273.630 L 206.029 273.982 L 207.179 274.408 L 208.299 274.908 L 209.385 275.480 L 210.431 276.120 L 211.434 276.826 L 212.390 277.595 L 213.294 278.425 L 214.142 279.311 L 214.931 280.250 L 215.658 281.238 L 216.320 282.271 L 216.914 283.345 L 217.437 284.454 L 217.888 285.595 L 218.264 286.763 L 212.496 288.417 L 212.239 287.618 L 211.931 286.837 L 211.573 286.078 L 211.166 285.343 L 210.714 284.637 L 210.216 283.961 L 209.676 283.318 L 209.096 282.712 L 208.477 282.144 L 207.824 281.618 L 207.137 281.135 L 206.421 280.697 L 205.678 280.306 L 204.912 279.964 L 204.125 279.672 L 203.321 279.431 L 202.503 279.243 L 201.674 279.108 L 200.839 279.027 L 200.000 279.000 L 199.161 279.027 L 198.326 279.108 L 197.497 279.243 L 196.679 279.431 L 195.875 279.672 L 195.088 279.964 L 194.322 280.306 L 193.579 280.697 L 192.863 281.135 L 192.176 281.618 L 191.523 282.144 L 190.904 282.712 L 190.324 283.318 L 189.784 283.961 L 189.286 284.637 L 188.834 285.343 L 188.427 286.078 L 188.069 286.837 L 187.761 287.618 L 187.504 288.417 Z"/>
+</g><circle cx="200" cy="292" r="7" fill="#6EF5EE" opacity="1"/></g>
     </g>
-    <g font-size="35" font-weight="900" font-style="italic" fill="#152e2b" text-anchor="middle">
-      <text x="757" y="106" font-size="31" transform="rotate(-5 757 106)">HELLO!</text>
-      <text x="975" y="99" transform="rotate(4 975 99)">XIN<tspan x="975" dy="39">CHÀO!</tspan></text>
+    <text x="276" y="80" font-size="52" font-weight="800" letter-spacing="-1.5" fill="#FFFFFF">Lilyzono</text>
+    <rect x="274" y="102" width="530" height="88" rx="20" fill="url(#bar)"/>
+    <path d="M314 122v34m-15-14l15 15 15-15M297 171h34" stroke="#080E20" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <text x="350" y="161" font-size="43" font-weight="800" letter-spacing="-1" textLength="430" lengthAdjust="spacingAndGlyphs" fill="#080E20">Download for Windows</text>
+    <text x="278" y="225" font-size="21" fill="#B9C4F5">Windows 10 / 11 x64 · ZIP</text>
+    <g transform="translate(110 0) scale(1.1017)">
+      <path fill="#A391FF" d="M690 0H1120V236H640Z"/>
+      <path fill="url(#tone)" opacity=".38" d="M690 0H1120V236H640Z"/>
+      <path fill="#56D9F1" d="M901 0H1120V236H811Z"/>
+      <path fill="#2C6FD6" opacity=".55" d="M904 0h18l23 75zm113 0h12l-33 70zm103 19v21l-70 40zm0 79v7l-57 5zm0 63v17l-77-33zm-16 75h-22l-64-76zm-134 0h-8l8-61zm-111 0h-18l76-77z"/>
+      <path stroke="#080E20" stroke-width="10" d="M901 0l-90 236"/>
+      <g fill="#FFFFFF" stroke="#080E20" stroke-width="5" stroke-linejoin="round">
+        <path d="M716 151C646 106 681 28 762 28C864 28 874 154 767 160L708 198Z"/>
+        <path d="M1012 175C1119 143 1105 30 981 30C857 30 826 166 950 180L1027 212Z"/>
+      </g>
+      <g font-weight="900" font-style="italic" fill="#080E20" text-anchor="middle">
+        <text x="763" y="106" font-size="31" transform="rotate(-5 763 106)">HELLO!</text>
+        <text x="975" y="99" font-size="35" transform="rotate(4 975 99)">XIN<tspan x="975" dy="39">CHÀO!</tspan></text>
+      </g>
     </g>
   </g>
 </svg>
