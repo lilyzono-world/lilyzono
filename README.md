@@ -6,47 +6,91 @@
 
 [![Open Lilyzono Web — translate and letter manga in your browser](docs/brand/lilyzono-web.svg)](https://lilyzono.pages.dev/)
 
-Lilyzono is a tool for reading, translating, cleaning and lettering manga pages. Detection, cleanup and lettering run locally with WebGPU or WebAssembly. Pages leave your device only if you choose an online translator.
+Lilyzono reads, translates, cleans and letters manga pages. Text detection, cleanup and lettering run on your own device. A page or its text leaves the device only when you choose an online translator.
 
-- [Lilyzono Web](https://lilyzono.pages.dev/): reader, chapter scan, OCR, translation (Google, your own API key, Index-Translate 9B and Hy-MT3 on device, JVR for Japanese to Vietnamese), cleanup, lettering, PNG/PSD/ZIP export.
-- [Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest): carries the Studio, opens it in a WebView2 window with its own profile, with or without an internet connection, and checks for new versions. See [desktop/](desktop/README.md).
-- [Engine](docs/engine.md): detection, cleanup and lettering as a small browser API, with a demo page.
+| | |
+| --- | --- |
+| **[Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest)** | Carries the Studio, so it opens without a connection. Runs detection and cleanup on the GPU (DirectML, or CUDA on NVIDIA cards) or the CPU. Updates itself when you press **Update**. |
+| **[Lilyzono Web](https://lilyzono.pages.dev/)** | The same Studio and a chapter reader in the browser, with WebGPU or WebAssembly. Nothing to install. |
 
-User guide (Vietnamese): [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md).
+## What it does
+
+1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP).
+2. **Scan** the page: finds balloons, free text and sound effects, and reads the source text.
+3. **Clean** the original text and restore the artwork behind it.
+4. **Translate**, or type and paste your own lines (TXT, DOCX, XLSX).
+5. **Typeset** the translation into the page and adjust it.
+6. **Export** PNG, PSD with separate layers, CBZ, PDF or ZIP, or save the project as LZP and continue later.
+
+**Translate & Typeset** runs the whole chain, for one page or for all of them.
+
+In the Studio:
+
+- The **Dialogue** tab lists every line with its number, source text and translation. Both are edited in place, and the numbers match the boxes on the page.
+- Selecting a line opens a style bar over the page: font, size, colours, outline, direction, alignment and spacing.
+- Boxes can be moved and resized on the page. The text follows its box while you drag.
+- **Layers** holds the image layers, with brush, eraser and clone stamp.
+- The translation model is chosen at the top of the window. Provider, API key and other options are in **Settings**.
+
+## Translators
+
+| Translator | Runs | Needs |
+| --- | --- | --- |
+| Google Translate | Online | Nothing, no key |
+| Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude or any OpenAI-compatible server | Online | Your own API key |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 (Japanese → Vietnamese) | On your device | 4.2, 6.7 or 15.8 GB download; 8, 12 or 24 GB RAM |
+| Hy-MT3 1.8B (Japanese → Vietnamese or English) | On your device | About 1.4 GB download, 8 GB RAM |
+| Index-Translate 9B | On your device | 5.8 GB download, 16 GB RAM |
+
+Models download once, on first use, and are not part of this repository.
+
+## Install the Windows app
+
+1. Download `Lilyzono-Windows-x64.zip` from the [latest release](https://github.com/lilyzono-world/lilyzono/releases/latest).
+2. Extract the whole ZIP and open `Lilyzono.exe`.
+
+It needs Windows 10 or 11 x64 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The builds are not code-signed, so Windows may warn at the first start; each release has a SHA-256 file to check the ZIP against. More in [desktop/README.md](desktop/README.md).
+
+User guide (Vietnamese): [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md). Changes in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Build from source
 
-Install Node.js 22.18+ and stable Rust via rustup.
+Install Node.js 22.18 or later and stable Rust through rustup.
 
 ```sh
 git clone https://github.com/lilyzono-world/lilyzono.git
 cd lilyzono
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run build        # WASM engine + website into dist/site/
+npm run build        # Rust to WASM, then the website into dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
-`cargo run --release -- desktop` serves the same build through the local Rust server. The Windows app is built with `node tools/build_desktop.ts` after `npm run build`.
+After `npm run build`, build the Windows app with:
 
-## Repository layout
+```sh
+node tools/build_desktop.ts   # target/release/Lilyzono.exe and studio.pack
+```
+
+## How the code is arranged
+
+Rust does the processing; TypeScript draws the interface and passes data to it. The web Studio and the Windows app share the same Rust code.
 
 | Path | Contents |
 | --- | --- |
-| [frontend/](frontend/) | TypeScript for the Studio and reader. [core/](frontend/core/) is the public engine API, [local-typeset/](frontend/local-typeset/) cleanup and lettering, [translation/](frontend/translation/) OCR, detection and translators. |
-| [crates/](crates/) | Rust libraries: [pipeline](crates/pipeline/) (cleanup, OCR, detections, lettering, PDF, quality, LZP projects), [wasm-editor](crates/wasm-editor/) (Studio WASM), [reader-core](crates/reader-core/) & [wasm-reader](crates/wasm-reader/) (reader & scan WASM), [translation-core](crates/translation-core/), [js-text](crates/js-text/), [engine](crates/engine/), [psd](crates/psd/), [script-core](crates/script-core/), [xtask](crates/xtask/). |
-| [server/](server/src/) | Rust HTTP server, local desktop mode and CLI tools. |
-| [desktop/](desktop/) | Windows app (tao + wry WebView2). |
-| [native/](native/) | LibTorch model backend, to become an optional component of the Windows app. |
-| [site/](site/) | Hand-written static files of the website. The build assembles them with the bundles in `dist/site/` (not committed). |
-| [functions/](functions/) | Cloudflare Pages Functions. |
-| [demo/](demo/) | Standalone engine demo. |
-| [tests/](tests/), [tools/](tools/) | Node test suite and build scripts. |
-| [docs/](docs/README.md) | Architecture, guides and research notes. |
+| [crates/pipeline](crates/pipeline/) | Page processing: detection results, OCR, cleanup, lettering, PDF and projects |
+| [crates/wasm-editor](crates/wasm-editor/), [crates/wasm-reader](crates/wasm-reader/) | The Rust code compiled to WebAssembly for the Studio and the reader |
+| [crates/engine](crates/engine/) | Detection and cleanup models in the Windows app, with ONNX Runtime |
+| [crates/](crates/) | Other libraries: reader, translation rules, PSD, scripts, build tasks |
+| [desktop/](desktop/) | The Windows app |
+| [frontend/](frontend/), [site/](site/) | Interface in TypeScript, and the static files of the website |
+| [tests/](tests/), [tools/](tools/) | Tests and build scripts |
+
+The full map is in [docs/architecture/repository-layout.md](docs/architecture/repository-layout.md), and the other technical documents are listed in [docs/](docs/README.md). The detection, cleanup and lettering code can also be used in your own page: see the [engine API](docs/engine.md).
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), use the [issue forms](https://github.com/lilyzono-world/lilyzono/issues/new/choose) and report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Bug reports, ideas and pull requests are welcome, in English or Vietnamese. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [issue forms](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

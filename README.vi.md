@@ -6,13 +6,52 @@
 
 [![Mở Lilyzono Web](docs/brand/lilyzono-web.svg)](https://lilyzono.pages.dev/)
 
-Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Phát hiện chữ, xóa chữ và dàn chữ chạy trên máy bằng WebGPU hoặc WebAssembly. Ảnh chỉ rời khỏi máy khi bạn chọn bộ dịch trực tuyến.
+Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Tìm chữ, xóa chữ và dàn chữ chạy ngay trên máy bạn. Ảnh hoặc lời thoại chỉ rời khỏi máy khi bạn chọn bộ dịch trực tuyến.
 
-- [Lilyzono Web](https://lilyzono.pages.dev/): đọc truyện, quét chương, OCR, dịch (Google, API Key riêng, Index-Translate 9B và Hy-MT3 trên máy, JVR Nhật → Việt), xóa chữ, dàn chữ, xuất PNG/PSD/ZIP.
-- [App Windows](https://github.com/lilyzono-world/lilyzono/releases/latest): mở Studio trong cửa sổ WebView2 với hồ sơ riêng và tự kiểm tra bản mới. Xem [desktop/](desktop/README.md).
-- [Engine](docs/engine.md): phát hiện chữ, xóa chữ và dàn chữ dưới dạng API trình duyệt, kèm trang demo.
+| | |
+| --- | --- |
+| **[App Windows](https://github.com/lilyzono-world/lilyzono/releases/latest)** | Có sẵn Studio nên mở được khi không có mạng. Tìm chữ và xóa chữ chạy bằng GPU (DirectML, hoặc CUDA với card NVIDIA) hoặc CPU. Bấm **Cập nhật** là app tự tải và cài bản mới. |
+| **[Lilyzono Web](https://lilyzono.pages.dev/)** | Cùng Studio đó và trình đọc chương, chạy trong trình duyệt bằng WebGPU hoặc WebAssembly. Không cần cài. |
 
-Hướng dẫn sử dụng: [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md).
+## Làm được gì
+
+1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP).
+2. **Quét thoại**: tìm bóng thoại, chữ ngoài bóng và chữ hiệu ứng, rồi đọc chữ gốc.
+3. **Xóa chữ** gốc và phục hồi nét vẽ phía sau.
+4. **Dịch**, hoặc tự gõ, dán bản dịch có sẵn (TXT, DOCX, XLSX).
+5. **Dàn chữ** bản dịch vào trang rồi chỉnh lại.
+6. **Xuất** PNG, PSD tách lớp, CBZ, PDF hoặc ZIP, hay lưu dự án LZP để làm tiếp.
+
+**Dịch và dàn chữ** chạy liền các bước, cho một trang hoặc mọi trang.
+
+Trong Studio:
+
+- Tab **Lời thoại** liệt kê từng câu với số thứ tự, chữ gốc và bản dịch. Sửa ngay tại chỗ, số khớp với khung trên trang.
+- Chọn một câu thì thanh chỉnh chữ hiện trên trang: font, cỡ, màu, viền, hướng chữ, căn lề và khoảng cách.
+- Kéo và đổi cỡ khung ngay trên trang. Chữ đi theo khung trong lúc kéo.
+- Tab **Lớp** giữ các lớp ảnh, có cọ, tẩy và đóng dấu sao chép.
+- Chọn model dịch ở phía trên cửa sổ. Nhà cung cấp, API Key và các tùy chọn khác nằm trong tab **Cấu hình**.
+
+## Bộ dịch
+
+| Bộ dịch | Chạy ở đâu | Cần gì |
+| --- | --- | --- |
+| Google Dịch | Trực tuyến | Không cần key |
+| Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc máy chủ tương thích OpenAI | Trực tuyến | API Key của bạn |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 (Nhật → Việt) | Trên máy | Tải 4,2, 6,7 hoặc 15,8 GB; RAM 8, 12 hoặc 24 GB |
+| Hy-MT3 1.8B (Nhật → Việt hoặc Anh) | Trên máy | Tải khoảng 1,4 GB, RAM 8 GB |
+| Index-Translate 9B | Trên máy | Tải 5,8 GB, RAM 16 GB |
+
+Model tải một lần khi dùng lần đầu và không nằm trong repo này.
+
+## Cài app Windows
+
+1. Tải `Lilyzono-Windows-x64.zip` ở [bản phát hành mới nhất](https://github.com/lilyzono-world/lilyzono/releases/latest).
+2. Giải nén toàn bộ rồi mở `Lilyzono.exe`.
+
+App cần Windows 10 hoặc 11 x64 và [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Bản phát hành chưa ký số nên Windows có thể cảnh báo ở lần mở đầu; mỗi bản có tệp SHA-256 để đối chiếu. Xem thêm [desktop/README.md](desktop/README.md).
+
+Hướng dẫn sử dụng: [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md). Thay đổi của từng bản: [CHANGELOG.md](CHANGELOG.md).
 
 ## Dựng từ mã nguồn
 
@@ -23,17 +62,35 @@ git clone https://github.com/lilyzono-world/lilyzono.git
 cd lilyzono
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run build        # engine WASM + website vào dist/site/
+npm run build        # Rust sang WASM, rồi website vào dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
-`cargo run --release -- desktop` chạy bản build qua máy chủ Rust trên máy. App Windows dựng bằng `cargo build --release -p lilyzono-desktop`.
+Sau `npm run build`, dựng app Windows bằng:
 
-Xem [bản đồ thư mục](docs/architecture/repository-layout.md) và [hướng dẫn đóng góp](CONTRIBUTING.md).
+```sh
+node tools/build_desktop.ts   # target/release/Lilyzono.exe và studio.pack
+```
+
+## Mã nguồn
+
+Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu. Studio trên web và app Windows dùng chung mã Rust.
+
+| Thư mục | Nội dung |
+| --- | --- |
+| [crates/pipeline](crates/pipeline/) | Xử lý trang: kết quả tìm chữ, OCR, xóa chữ, dàn chữ, PDF và dự án |
+| [crates/wasm-editor](crates/wasm-editor/), [crates/wasm-reader](crates/wasm-reader/) | Mã Rust biên dịch sang WebAssembly cho Studio và trình đọc |
+| [crates/engine](crates/engine/) | Chạy model tìm chữ và xóa chữ trong app Windows bằng ONNX Runtime |
+| [crates/](crates/) | Thư viện khác: trình đọc, quy tắc dịch, PSD, tệp lời thoại, lệnh build |
+| [desktop/](desktop/) | App Windows |
+| [frontend/](frontend/), [site/](site/) | Giao diện viết bằng TypeScript và tệp tĩnh của website |
+| [tests/](tests/), [tools/](tools/) | Test và script build |
+
+Xem đầy đủ ở [bản đồ thư mục](docs/architecture/repository-layout.md); tài liệu kỹ thuật khác nằm trong [docs/](docs/README.md). Phần tìm chữ, xóa chữ và dàn chữ cũng dùng được trong trang web của bạn: xem [API engine](docs/engine.md).
 
 ## Đóng góp
 
-Báo lỗi hoặc góp ý qua [issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Lỗ hổng bảo mật xin báo riêng theo [chính sách bảo mật](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).
+Báo lỗi, góp ý và pull request đều được chào đón, bằng tiếng Việt hoặc tiếng Anh. Bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md) và [mẫu issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Lỗ hổng bảo mật xin báo riêng theo [chính sách bảo mật](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).
 
 ## Giấy phép
 
