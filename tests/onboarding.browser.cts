@@ -1,86 +1,81 @@
 const { assert, waitFor } = require('./helpers/browser-support.cts');
 
+const visible = `document.querySelector('#quick-guide')?.hidden === false`;
+const hidden = `document.querySelector('#quick-guide')?.hidden === true`;
+const press = label => `(() => {
+  const button = [...document.querySelectorAll('#quick-guide .guide-actions button')].find(item => item.textContent === '${label}');
+  if (!button) throw Error('Missing ${label}');
+  button.click();
+})()`;
+
 // Called by the Chromium smoke test before any navigation or Reader input.
-module.exports = async function onboarding(cdp) {
-  await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.open &&
-    document.querySelector('#quick-guide .guide-hero img')?.naturalWidth > 0`), 'First visit shows the illustrated quick guide');
-  const checkSkip = async () => {
+async function onboarding(cdp) {
+  await waitFor(() => cdp.evaluate(visible), 'First visit shows the guide card');
+  const checkCard = async () => {
     const state = await cdp.evaluate(`(() => {
-      const guide = document.querySelector('#quick-guide');
-      const skip = guide.querySelector('#guide-skip');
-      const scroll = guide.querySelector('.guide-scroll');
-      const before = skip.getBoundingClientRect();
-      scroll.scrollTop = scroll.scrollHeight;
-      const r = skip.getBoundingClientRect();
-      const x = r.left + r.width / 2, y = r.top + r.height / 2;
-      return { label: skip.textContent, height: r.height, width: r.width, x, y,
-        pinned: before.top === r.top && r.top >= 0 && r.bottom <= innerHeight,
-        tappable: skip.contains(document.elementFromPoint(x,y)), color: getComputedStyle(skip).backgroundColor,
-        fits: scroll.scrollWidth <= scroll.clientWidth + 1 && guide.scrollWidth <= guide.clientWidth + 1 };
+      const card = document.querySelector('#quick-guide');
+      const inside = el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; };
+      const buttons = [...card.querySelectorAll('button')];
+      return { fits: inside(card) && card.scrollWidth <= card.clientWidth + 1,
+        tappable: buttons.length === 3 && buttons.every(button => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        }) };
     })()`);
-    assert.equal(state.label, 'Bỏ qua');
-    assert.equal(state.color, 'rgb(255, 202, 85)');
-    assert.ok(state.height >= 44 && state.width >= 100 && state.pinned && state.tappable && state.fits, JSON.stringify(state));
-    return state;
+    assert.deepEqual(state, { fits: true, tappable: true });
   };
-  await checkSkip();
-  // Reload the first visit without ever pressing Skip or completing a lesson.
+  await checkCard();
+  // Reload the first visit without answering the card.
   assert.equal(await cdp.evaluate(`localStorage.getItem('lilyzono.guide.seen')`), '1');
   const reloaded = new Promise(resolve => cdp.on('Page.loadEventFired', resolve));
   await cdp.send('Page.reload');
   await reloaded;
-  await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.open === false`), 'Reload does not repeat the welcome dialog');
+  await waitFor(() => cdp.evaluate(hidden), 'Reload does not repeat the guide');
   await cdp.evaluate(`document.querySelector('#open-guide').click()`);
-  await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.open`), 'Manual reopening remains available');
+  await waitFor(() => cdp.evaluate(visible), 'Manual reopening remains available');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 500, deviceScaleFactor: 1, mobile: true });
-  const {x,y} = await checkSkip();
-  for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', {type, x, y, button:'left', clickCount:1});
-  await waitFor(() => cdp.evaluate(`!document.querySelector('#quick-guide').open && localStorage.getItem('lilyzono.guide.seen') === '1'`), 'A single tap skips the entire guide');
-  const practice = await cdp.evaluate(`(() => {
-    const dialog = document.querySelector('#quick-guide');
-    const item = selector => dialog.querySelector(selector);
-    const result = [];
-    const open = () => document.querySelector('#open-guide').click();
-    const click = selector => item(selector).click();
-    const before = document.querySelector('[data-home-tab][aria-selected=true]')?.id;
-    open();
-    for (const [topic, count] of [['read',4],['studio',5],['find',4]]) {
-      click('[data-topic=' + topic + ']');
-      for (let i = 0; i < count; ++i) {
-        const scroll = item('.guide-scroll');
-        if (scroll.scrollWidth > scroll.clientWidth + 1) throw Error('Horizontal overflow in ' + topic + ' ' + i);
-        if (item('#guide-skip').textContent !== 'Bỏ qua') throw Error('Missing Skip in '+topic);
-        if (topic === 'find') {
-          const actions = ['Tủ truyện', '☆ Yêu thích', 'Yêu thích', 'Đọc tiếp'];
-          if (item('.guide-target').textContent.trim() !== actions[i]) throw Error('Unexpected local Library action at step ' + i);
-        }
-        if (topic === 'studio' && i === 3) {
-          const edit = item('#guide-dialogue');
-          edit.value = ' ';
-          edit.dispatchEvent(new Event('input'));
-          if (!item('.guide-primary').disabled) throw Error('Empty dialogue accepted');
-          edit.value = '<strong>Đi!</strong>';
-          edit.dispatchEvent(new Event('input'));
-          if (item('.guide-bubble').textContent !== edit.value || item('.guide-bubble strong')) throw Error('Invalid practice text');
-          click('.guide-primary');
-        } else click('.guide-target');
-      }
-      if (topic === 'read') {
-        click('#guide-compare');
-        if (item('.guide-bubble').lang !== 'ja') throw Error('Original not shown');
-        click('#guide-compare');
-        if (!item('.guide-bubble').textContent.includes('Vẫn còn kịp')) throw Error('Translation not shown');
-      }
-      result.push(item('#guide-skip').textContent);
-      click('footer .guide-link');
-    }
-    if (before !== document.querySelector('[data-home-tab][aria-selected=true]')?.id || document.body.dataset.appMode !== 'read') throw Error('Practice changed the active workspace');
-    return result;
-  })()`);
-  assert.deepEqual(practice, ['Đóng','Đóng','Đóng']);
-  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await waitFor(() => cdp.evaluate(`!document.querySelector('#quick-guide').open`), 'Escape dismisses the guide');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  await checkCard();
+  await cdp.evaluate(press('Để sau'));
+  assert.ok(await cdp.evaluate(hidden), 'Later closes the card');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+
+  await cdp.evaluate(`document.querySelector('#open-guide').click(); ${press('Bắt đầu')}`);
+  await waitFor(() => cdp.evaluate(`document.body.dataset.appMode === 'edit' &&
+    document.querySelectorAll('#file-list .page-select').length === 1 &&
+    document.querySelector('#quick-guide .guide-count').textContent === 'Bước 1/7'`), 'Practice opens its page in the real Studio');
+  // The browser layout has Detect only in the menu bar; the ring goes from the menu to its entry.
+  const ringOn = element => `(() => {
+    const target = ${element}, ring = document.querySelector('#guide-ring');
+    if (!target || ring.hidden) return false;
+    const a = target.getBoundingClientRect(), b = ring.getBoundingClientRect();
+    return a.width > 0 && Math.abs(a.left - 4 - b.left) < 1 && Math.abs(a.top - 4 - b.top) < 1;
+  })()`;
+  const menu = `[...document.querySelectorAll('#desk-menus details')][1]`;
+  await waitFor(() => cdp.evaluate(ringOn(`${menu}.querySelector('summary')`)), 'The ring marks the menu that holds the command');
+  await cdp.evaluate(`${menu}.querySelector('summary').click()`);
+  await waitFor(() => cdp.evaluate(ringOn(`[...${menu}.querySelectorAll('button')].find(item => item.textContent === 'Quét thoại')`)), 'Then the command itself');
+  await cdp.evaluate(`${menu}.querySelector('summary').click()`);
+  await cdp.evaluate(`document.querySelector('#quick-guide h2').focus()`);
+  for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await waitFor(() => cdp.evaluate(hidden), 'Escape closes the guide');
+
+  await cdp.evaluate(`document.querySelector('#file-list .page-close').click()`);
+  await waitFor(() => cdp.evaluate(`!document.querySelector('#file-list .page-select')`), 'The practice page can be closed');
+  await cdp.evaluate(`document.querySelector('#brand-home').click()`);
   await cdp.send('Emulation.clearDeviceMetricsOverride');
-  console.log('✓ Guide: first visit, pinned one-tap Skip, all 13 practice steps and keyboard dismissal.');
-};
+  console.log('✓ Guide: first visit, small screen, practice page in Studio, ring on the real control and keyboard dismissal.');
+}
+
+/** With a project open, practice adds its page and ends when that page is closed. */
+async function practiceBesideProject(cdp, count) {
+  await cdp.evaluate(press('Bắt đầu'));
+  await waitFor(() => cdp.evaluate(`document.querySelectorAll('#file-list .page-select').length === ${count + 1} &&
+    document.querySelectorAll('#file-list .page-select')[${count}].getAttribute('aria-current') === 'page' &&
+    document.querySelector('#quick-guide .guide-count').textContent === 'Bước 1/7'`), 'The practice page joins the open project');
+  await cdp.evaluate(`document.querySelectorAll('#file-list .page-close')[${count}].click()`);
+  await waitFor(() => cdp.evaluate(`${hidden} && document.querySelectorAll('#file-list .page-select').length === ${count}`),
+    'Closing the practice page ends the guide and leaves the project');
+}
+
+module.exports = { onboarding, practiceBesideProject };

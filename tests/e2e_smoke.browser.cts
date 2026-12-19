@@ -107,7 +107,7 @@ const { createHash } = require('node:crypto');
     });
     await cdp.send('Page.navigate', { url: `${baseUrl}/` });
     await loadDone;
-    await require('./onboarding.browser.cts')(cdp);
+    await require('./onboarding.browser.cts').onboarding(cdp);
     const assertLocalHome = async () => {
       assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('[data-home-tab]')].map(tab => tab.id)`),
         ['home-tab-local', 'home-tab-library']);
@@ -210,9 +210,9 @@ const { createHash } = require('node:crypto');
     assert.equal(await cdp.evaluate(`document.querySelector('#join-discord').getAttribute('aria-label')`), 'Join Lilyzono on Discord');
     assert.ok(await cdp.evaluate(`(() => {
       document.querySelector('#open-guide').click();
-      const skip = document.querySelector('#guide-skip');
-      const english = skip.textContent === 'Skip' && document.querySelector('#guide-heading').textContent.includes('Welcome');
-      skip.click();
+      const english = document.querySelector('#guide-heading').textContent === 'Practice in the app' &&
+        document.querySelector('#quick-guide .guide-actions .btn-primary').textContent === 'Start';
+      document.querySelector('#quick-guide .guide-close').click();
       return english;
     })()`), 'Quick guide uses the selected UI language');
 
@@ -1498,17 +1498,10 @@ const { createHash } = require('node:crypto');
     // the requested URL even after the app strips the query at startup.
     await waitFor(() => cdp.evaluate(`performance.getEntriesByType('navigation')[0]?.name === '${returnUrl}' &&
       document.readyState === 'complete' && !!document.querySelector('#quick-guide')`), 'Return visit initialized');
-    assert.ok(await cdp.evaluate(`!location.hash && document.querySelector('#quick-guide')?.open === false`), 'Guide does not reopen after Skip');
+    assert.ok(await cdp.evaluate(`!location.hash && document.querySelector('#quick-guide')?.hidden === true`), 'Guide does not reopen on its own');
     await cdp.evaluate(`location.hash = '#guide'`);
-    await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.open && !location.hash`), 'Explicit guide link opens once without leaving a reload trigger');
-    assert.ok(await cdp.evaluate(`(() => {
-      const guide = document.querySelector('#quick-guide');
-      guide.querySelector('[data-topic=read]').click();
-      for (let n = 0; n < 4; n++) guide.querySelector('.guide-primary').click();
-      guide.querySelector('.guide-primary').click();
-      return !guide.open && !location.hash && document.querySelector('#home-tab-local').getAttribute('aria-selected') === 'true' &&
-        document.querySelector('#reader-open-files').classList.contains('guide-spotlight');
-    })()`), 'Explicit handoff focuses the actual file control, without opening the file chooser');
+    await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.hidden === false && !location.hash`), 'Explicit guide link opens once without leaving a reload trigger');
+    await cdp.evaluate(`document.querySelector('#quick-guide .guide-close').click()`);
 
     // Old sample bookmarks now open the personal library, including those with the #read hash.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -1637,15 +1630,14 @@ const { createHash } = require('node:crypto');
       document.querySelector('#studio-quality-panel').textContent.includes('4 trang')`), 'Studio quality review scans all pages, not just the current one');
 
     assert.ok(await cdp.evaluate(`(() => {
-      const dialog = document.querySelector('#quick-guide');
-      if (dialog.open) return false;
+      const card = document.querySelector('#quick-guide');
+      if (!card.hidden) return false;
       const help = [...document.querySelectorAll('#desk-menus details')].at(-1);
       help.querySelector('summary').click();
       [...help.querySelectorAll('button')].find(button => button.textContent === 'Hướng dẫn')?.click();
-      const available = dialog.open;
-      document.querySelector('#guide-skip').click();
-      return available && !dialog.open && document.querySelectorAll('#file-list .page-select').length === 4;
-    })()`), 'Studio Help reopens the guide without touching the active project');
+      return !card.hidden && document.querySelectorAll('#file-list .page-select').length === 4;
+    })()`), 'Studio Help opens the guide without touching the active project');
+    await require('./onboarding.browser.cts').practiceBesideProject(cdp, 4);
     assertLocalRequests();
     assert.deepEqual(downloadAttempts, [], 'Tests must inspect exports in memory, never start actual file downloads');
     assert.deepEqual(runtimeErrors, [], `Unexpected Runtime exceptions: ${runtimeErrors.join(' | ')}`);

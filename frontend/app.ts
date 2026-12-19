@@ -76,7 +76,7 @@ function bootstrap(): void {
   setupModelPicker();
   setupStudioSample();
   registerServiceWorker();
-  setupOnboarding();
+  setupOnboarding(acceptFiles);
 }
 
 function setupStudioSample(): void {

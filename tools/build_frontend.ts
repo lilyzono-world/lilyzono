@@ -281,7 +281,6 @@ const precacheUrls = [
   ...[...shellChunks].sort().map(path => `./${path}`),
   `./assets/theme.js?v=${assetHash('assets/theme.js')}`,
   './assets/analytics.js',
-  './assets/guide-train.svg',
   './assets/ComicNeue-Bold.ttf',
   './assets/ShantellSans-SemiBold.ttf',
   `./${brandUrl('assets/icon.png')}`,

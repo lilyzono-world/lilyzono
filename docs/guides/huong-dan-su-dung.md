@@ -6,7 +6,7 @@
 
 ## Dùng trên web
 
-Chưa có tệp? Mở [Hướng dẫn nhanh](https://lilyzono.pages.dev/#guide) để thử dịch một trang, sửa lời thoại và sắp xếp Tủ truyện bằng truyện mẫu. Hướng dẫn tự mở lần đầu trên trang chủ. Bấm **Bỏ qua** hoặc `Esc` để đóng, rồi mở lại bằng **Hướng dẫn** trên thanh đầu trang hoặc **Trợ giúp → Hướng dẫn** trong Studio.
+Chưa có tệp? Mở [Hướng dẫn nhanh](https://lilyzono.pages.dev/#guide) để thực hành trên một trang tập ngay trong Studio: quét thoại, xóa chữ, gõ bản dịch, dàn chữ, dời khung, lưu và đọc. Mỗi bước khoanh nút cần bấm và tự sang bước sau khi bạn làm xong. Trang tập được thêm vào cạnh các trang đang mở. Hướng dẫn tự mở lần đầu trên trang chủ. Bấm **Để sau** hoặc `Esc` để đóng, rồi mở lại bằng **Hướng dẫn** trên thanh đầu trang hoặc **Trợ giúp → Hướng dẫn** trong Studio.
 
 ### Đọc và dịch
 

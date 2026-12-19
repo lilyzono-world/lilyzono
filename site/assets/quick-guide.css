@@ -1,4 +1,3 @@
-/* The first-run lesson is a contained native dialog. Only its middle panel scrolls. */
 .studio :is(#open-guide, #about-feedback, #open-translator-config) { display: inline-flex; gap: 6px; align-items: center; justify-content: center; white-space: nowrap; }
 .studio #about-feedback { flex: none; min-width: 34px; }
 @media (max-width: 1140px) {
@@ -27,142 +26,32 @@
   #open-guide span { display: none; }
   .studio .header-inner .project-tools { grid-area: 3 / 1 / auto / -1; }
 }
-html:has(#quick-guide[open]) { overflow: hidden; }
+/* Practice guide: a card beside the real control, and a ring around it. */
 #quick-guide {
-  --guide-gutter: clamp(15px, 4vw, 25px);
-  color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong);
-  margin: auto; padding: 0; border-radius: 22px; box-shadow: 0 26px 90px #050b2380;
-  width: min(660px, calc(100vw - 28px)); max-width: none;
-  max-height: calc(100vh - 32px); max-height: min(840px, calc(100dvh - 32px));
-  font: 400 .9rem/1.55 var(--sans); overflow: hidden; overscroll-behavior: contain;
+  position: fixed; z-index: 120; width: min(330px, calc(100vw - 16px)); padding: 14px 16px 16px;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--accent); border-radius: 12px;
+  box-shadow: 0 14px 44px #050b2366; font: 400 .88rem/1.5 var(--sans);
 }
-#quick-guide[open] { display: flex; flex-direction: column; }
-#quick-guide::backdrop { background: #070f27a8; backdrop-filter: blur(4px); }
-#quick-guide .guide-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; }
-#quick-guide .guide-row, #quick-guide .guide-actions, #quick-guide .guide-minihead,
-#quick-guide .guide-tabs, #quick-guide .guide-search { display: flex; align-items: center; gap: 10px; }
-#quick-guide .guide-row { justify-content: space-between; }
-#quick-guide > header, #quick-guide > footer { flex-shrink: 0; padding: 11px var(--guide-gutter); }
-#quick-guide > header { border-bottom: 1px solid var(--line); }
-#quick-guide > footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; }
-#quick-guide > footer > span { margin-inline: auto; text-align: center; }
-#quick-guide .guide-title { font: 750 1.05rem/1.3 var(--display); letter-spacing: -.02em; }
-#quick-guide button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 44px; padding: 8px 13px; border: 1px solid transparent; border-radius: 11px;
-  font: 650 .86rem/1.35 var(--sans); color: var(--ink); background: transparent; cursor: pointer;
-}
-#quick-guide button:disabled { opacity: .55; cursor: default; }
-#quick-guide button:focus-visible, #quick-guide input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-#quick-guide svg { width: 19px; height: 19px; flex: none; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-/* Visible at every step, independent of the blue lesson target or the current theme. */
-#quick-guide .guide-skip {
-  flex: none; min-width: 114px; min-height: 46px; padding-inline: 19px; border-radius: 99px;
-  font-size: .95rem; font-weight: 800; color: #291900; background: #ffca55;
-  border-color: #db951a; box-shadow: inset 0 1px 0 #fff8, 0 2px 5px #9a62052b;
-}
-#quick-guide .guide-skip:hover { background: #ffdb83; border-color: #c48512; }
-#quick-guide .guide-skip svg { width: 18px; height: 18px; fill: currentColor; stroke-width: 1.4; }
-#quick-guide .guide-skip:active { background: #ffbc31; }
-#quick-guide h2, #quick-guide h3 { color: inherit; font: 750 1.65rem/1.22 var(--display); letter-spacing: -.03em; }
+#quick-guide[hidden], #guide-ring[hidden] { display: none; }
+#quick-guide .guide-count { color: var(--accent); font-size: .78rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+#quick-guide h2 { margin: 2px 0 4px; font: 700 1.05rem/1.35 var(--display); color: inherit; text-wrap: balance; }
 #quick-guide h2:focus { outline: none; }
-#quick-guide h3 { font-size: 1.14rem; margin-bottom: 4px; }
-#quick-guide .guide-hero {
-  position: relative; isolation: isolate; display: flex; align-items: center; overflow: hidden;
-  min-height: 184px; color: #fafbff; background: #182044;
+#quick-guide p { margin: 0; color: var(--muted); text-wrap: pretty; }
+#quick-guide .guide-close {
+  position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; border: 0; border-radius: 8px;
+  color: var(--muted); background: transparent; font: 400 1.2rem/1 var(--sans); cursor: pointer;
 }
-#quick-guide .guide-panorama { width: 100%; height: 100%; object-fit: cover; display: block; }
-#quick-guide .guide-hero img { position: absolute; inset: 0 0 0 auto; z-index: -2; width: 71%; object-position: 75% 61%; }
-#quick-guide .guide-hero::after {
-  content: ''; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg,#182044 0%,#20264d 29%,#252b54a1 51%,transparent 76%);
+#quick-guide .guide-close:hover { color: var(--ink); background: var(--muted-surface); }
+#quick-guide .guide-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#quick-guide .guide-actions:empty { display: none; }
+#quick-guide .guide-actions .btn { min-height: 36px; padding: 6px 12px; font-size: .84rem; }
+#quick-guide .guide-actions .btn-ghost { border: 1px solid var(--line-strong); }
+#quick-guide button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#guide-ring {
+  position: fixed; z-index: 119; pointer-events: none; border: 2px solid var(--accent); border-radius: 10px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent);
 }
-#quick-guide .guide-welcome { width: 60%; padding: 22px 0 22px var(--guide-gutter); }
-#quick-guide .guide-welcome h2 { font-size: clamp(1.55rem, 5.2vw, 2.15rem); line-height: 1.14; max-width: 14ch; text-wrap: balance; }
-#quick-guide .guide-welcome p { margin-top: 12px; max-width: 29ch; color: #e6ebff; text-wrap: pretty; }
-#quick-guide .guide-choices { padding: 20px var(--guide-gutter) 22px; display: grid; gap: 10px; }
-#quick-guide .guide-choice {
-  min-width: 0; justify-content: flex-start; gap: 14px; text-align: left; border-color: var(--line-strong);
-  border-radius: 15px; padding: 14px; background: var(--surface);
-}
-#quick-guide .guide-icon { --tone: #4783fb; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; flex: none; color: color-mix(in srgb, var(--tone) 80%, var(--ink)); background: color-mix(in srgb, var(--tone) 14%, var(--surface)); }
-#quick-guide [data-topic="studio"] .guide-icon { --tone: #9466f1; }
-#quick-guide [data-topic="find"] .guide-icon { --tone: #0fa495; }
-#quick-guide .guide-icon svg { width: 24px; height: 24px; }
-#quick-guide .guide-copy { flex: 1; display: grid; gap: 4px; min-width: 0; }
-#quick-guide .guide-copy strong { font-weight: 720; font-size: .98rem; line-height: 1.35; letter-spacing: -.014em; }
-#quick-guide .guide-copy span { font-size: .82rem; color: var(--muted); font-weight: 450; line-height: 1.45; }
-#quick-guide :is(.guide-count,.guide-done) { color: var(--muted); white-space: nowrap; font-size: .78rem; font-weight: 550; }
-#quick-guide .guide-done { color: var(--success); }
-#quick-guide .guide-choice:hover, #quick-guide button.guide-book:hover { background: var(--info-bg); border-color: var(--accent); }
-#quick-guide .guide-lesson { padding: 10px var(--guide-gutter) 20px; }
-#quick-guide .guide-lesson > .guide-row { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-#quick-guide .guide-lesson > .guide-row > span { white-space: nowrap; }
-#quick-guide .guide-progress { display: flex; gap: 6px; margin: 3px 0 16px; }
-#quick-guide .guide-progress span { height: 4px; border-radius: 10px; background: var(--line-strong); flex: 1; }
-#quick-guide .guide-progress .active { background: var(--accent); }
-#quick-guide .guide-lesson > p { color: var(--muted); margin-top: 7px; text-wrap: pretty; }
-#quick-guide .guide-sample { margin-top: 16px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 15px; overflow: hidden; }
-#quick-guide .guide-minihead { padding: 10px 16px; background: var(--surface); color: var(--muted); font-size: .82rem; font-weight: 600; border-bottom: 1px solid var(--line); min-height: 48px; }
-#quick-guide .guide-minihead strong { margin-right: auto; color: var(--ink); }
-#quick-guide .guide-selected { color: var(--accent); font-weight: 750; }
-#quick-guide .guide-tabs { justify-content: center; gap: clamp(7px, 3vw, 24px); line-height: 1.3; font-size: .82rem; color: var(--muted); font-weight: 600; padding: 15px 6px 3px; }
-#quick-guide .guide-tabs .guide-selected { border-bottom: 2px solid currentColor; padding-block: 6px; }
-#quick-guide .guide-body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 190px; padding: 18px 16px 22px; }
-#quick-guide .guide-body > * { max-width: 100%; }
-#quick-guide .guide-actions { justify-content: center; flex-wrap: wrap; gap: 14px; font-size: .82rem; }
-#quick-guide .guide-search { width: min(100%, 410px); gap: 16px; }
-#quick-guide .guide-search > span { padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; flex: 1; }
-#quick-guide .guide-link { color: var(--muted); padding-inline: 6px; font-size: .82rem; }
-#quick-guide .guide-alt { background: var(--surface); border-color: var(--line-strong); }
-#quick-guide :is(.guide-link,.guide-alt):hover { color: var(--ink); background: var(--muted-surface); }
-#quick-guide :is(.guide-primary,.guide-target) { color: #fff; background: #245dd2; }
-#quick-guide :is(.guide-primary,.guide-target):hover { background: #174ab4; }
-#quick-guide .guide-target, .guide-spotlight { outline: 2px solid var(--accent) !important; outline-offset: 4px; }
-#quick-guide .guide-target:focus-visible { outline-color: var(--ink) !important; }
-#quick-guide .guide-tip { color: var(--muted); font-size: .82rem; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); }
-#quick-guide .guide-drop { padding: 20px 12px; border: 1px dashed var(--line-strong); width: 435px; background: var(--surface); border-radius: 13px; text-align: center; display: grid; justify-items: center; gap: 14px; }
-#quick-guide .guide-drop > svg { width: 30px; height: 30px; color: var(--accent); }
-#quick-guide .guide-banner, #quick-guide .guide-art { position: relative; overflow: hidden; border-radius: 10px; width: 410px; background: #202549; }
-#quick-guide .guide-banner { height: 125px; }
-#quick-guide .guide-banner img { object-position: 60% 62%; }
-#quick-guide .guide-banner strong { position: absolute; inset: auto 0 0; color: white; font: 750 1.2rem/1.2 var(--display); padding: 30px 16px 14px; background: linear-gradient(transparent,#131936d9); }
-#quick-guide .guide-book { border-radius: 12px; width: 410px; display: flex; align-items: center; gap: 15px; padding: 11px; background: var(--surface); color: var(--ink); text-align: left; border: 1px solid var(--line); }
-#quick-guide .guide-cover { width: 78px; height: 102px; flex: none; object-fit: cover; object-position: 90% center; border-radius: 5px 9px 9px 5px; box-shadow: 1px 2px 4px #17214126; }
-#quick-guide .guide-art { aspect-ratio: 1.9; border: 3px solid #202139; }
-#quick-guide .guide-bubble { position: absolute; top: 7%; left: 4%; width: 48%; height: 54%; border: 2px solid #171c32; background: #fff; color: #1a1e31; border-radius: 50%; text-align: center; font: italic 750 clamp(.88rem,3vw,1.15rem)/1.2 var(--sans); display: grid; place-items: center; padding: 3% 4%; overflow-wrap: anywhere; text-wrap: balance; box-shadow: 1px 2px #1d2146; }
-#quick-guide .guide-bubble.long { font-size: .82rem; }
-#quick-guide .guide-editor { width: 410px; display: flex; align-items: end; gap: 12px; }
-#quick-guide .guide-editor label { flex: 1; min-width: 0; font-size: .82rem; font-weight: 600; }
-#quick-guide .guide-editor input { display: block; width: 100%; min-width: 0; margin-top: 5px; padding: 10px; color: var(--ink); font-size: 1rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 9px; }
-@media (max-width: 540px) {
-  #quick-guide { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); border-radius: 17px; }
-  #quick-guide > header, #quick-guide > footer { padding-block: 9px; }
-  #quick-guide .guide-choice { gap: 10px; padding: 12px 10px; }
-  #quick-guide .guide-choices { gap: 9px; padding-block: 16px; }
-  #quick-guide .guide-icon { width: 38px; height: 38px; }
-  #quick-guide .guide-count, #quick-guide .guide-done { display: none; }
-  #quick-guide .guide-copy strong { font-size: .92rem; }
-  #quick-guide .guide-hero { min-height: 162px; }
-  #quick-guide .guide-hero img { width: 100%; object-position: 63% center; }
-  #quick-guide .guide-hero::after { background: linear-gradient(90deg,#182044 0%,#20264ddb 31%,#20264d91 57%,transparent 81%); }
-  #quick-guide .guide-welcome { width: 66%; padding-block: 15px; }
-  #quick-guide .guide-welcome p { font-size: .8rem; margin-top: 9px; }
-  #quick-guide h2 { font-size: 1.35rem; }
-  #quick-guide .guide-body { padding: 16px 12px 18px; min-height: 155px; }
-  #quick-guide .guide-art { aspect-ratio: 1.6; }
-  #quick-guide .guide-art img { object-position: 70% center; }
-  #quick-guide .guide-sample button { padding: 8px; font-size: .78rem; }
-  #quick-guide .guide-minihead, #quick-guide .guide-tabs { font-size: .77rem; text-align: center; }
-  #quick-guide .guide-minihead { padding-inline: 10px; }
-  #quick-guide .guide-tip { padding: 11px 12px; }
-  #quick-guide .guide-editor .guide-actions { gap: 0; flex-direction: column; font-size: .75rem; }
-  #quick-guide .guide-bubble.long { font-size: .75rem; }
-  #quick-guide .guide-drop { padding: 15px 9px; }
-  #quick-guide .guide-drop .guide-actions { gap: 12px; }
-}
-@media (max-height: 460px) {
-  #quick-guide { max-height: calc(100dvh - 8px); }
-  #quick-guide > header, #quick-guide > footer { padding-block: 5px; }
-  #quick-guide .guide-hero { min-height: 132px; }
+@media (pointer: coarse) {
+  #quick-guide .guide-close { width: 44px; height: 44px; }
+  #quick-guide .guide-actions .btn { min-height: 44px; }
 }
