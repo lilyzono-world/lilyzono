@@ -7,6 +7,7 @@ import {
   type Processor,
   RawImage,
   Tensor,
+  env,
 } from '@huggingface/transformers';
 import { isolatedSceneInk } from '../local-typeset/automatic-mask.js';
 import { pixelBox } from '../local-typeset/geometry.js';
@@ -36,6 +37,7 @@ import {
   type OcrPixels,
 } from './ocr-crops.js';
 import { whiteCanvas } from './ocr-image.js';
+import { pinnedFetch } from './pinned-fetch.js';
 
 const OCR = 'kimchireader/manga-ocr-onnx-q8';
 const OCR_REVISION = '8e15f1319f1ed70b9560a39f42340dd19ee49f92';
@@ -55,6 +57,7 @@ interface OcrPipeline {
 let ocr: OcrPipeline | undefined;
 
 async function loadOCR(): Promise<OcrPipeline> {
+  env.fetch = pinnedFetch(OCR, OCR_REVISION, env.cacheKey);
   const files = { revision: OCR_REVISION };
   const [processor, tokenizer, model] = await Promise.all([
     AutoProcessor.from_pretrained(OCR, files),
