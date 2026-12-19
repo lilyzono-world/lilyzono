@@ -805,6 +805,9 @@ pub struct RenderEntryMeta<'a> {
     pub label: Option<u64>,
     pub outlined_effect: bool,
     pub ja: &'a str,
+    /// Size of the printed characters in pixels, when it was read from the
+    /// picture because `ja` is empty.
+    pub printed: Option<f64>,
     pub source_box: Option<Rect>,
 }
 
@@ -839,6 +842,9 @@ pub fn classify_render_entries(
             && entry
                 .font_role
                 .is_none_or(|role| role == "normal" || role == "sfx")
+            && entry
+                .printed
+                .is_none_or(|size| crate::studio::is_display_size(size, width, height))
             && entry.source_box.is_some_and(|box_norm| {
                 let force_sfx = entry.kind == "free_text"
                     || entry.label == Some(1)
@@ -1136,6 +1142,7 @@ mod tests {
                 label: None,
                 outlined_effect: false,
                 ja: "大発見！！",
+                printed: None,
                 source_box: Some(col),
             },
             RenderEntryMeta {
@@ -1149,6 +1156,7 @@ mod tests {
                 label: None,
                 outlined_effect: false,
                 ja: "こんにちは",
+                printed: None,
                 source_box: Some(small),
             },
         ];

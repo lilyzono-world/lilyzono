@@ -508,6 +508,7 @@ fn classify_render_entries_json(value: &Value) -> Option<Value> {
             label: entry["label"].as_u64(),
             outlined_effect: entry["outlinedEffect"].as_bool().unwrap_or(false),
             ja: entry["ja"].as_str().unwrap_or(""),
+            printed: entry["printed"].as_f64(),
             source_box,
         });
     }

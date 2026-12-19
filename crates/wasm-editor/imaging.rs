@@ -1014,6 +1014,27 @@ pub extern "C" fn balloon_paper_covers() -> bool {
     })
 }
 
+/// Size of the characters printed in the uploaded crop, or 0 when unknown.
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_printed_cell(
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+) -> f64 {
+    TILE.with_borrow(|tile| {
+        lilyzono_pipeline::lettering::caption::printed_cell(
+            &tile.rgba,
+            width,
+            height,
+            [left, top, right, bottom],
+        )
+        .unwrap_or(0.0)
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn telea_smooth_boundary(width: usize, height: usize, max_grad: f64) -> bool {
     TILE.with_borrow(|tile| {

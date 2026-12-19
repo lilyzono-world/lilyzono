@@ -722,7 +722,20 @@ fn is_caption(item: &Value) -> bool {
         && item["manual"] != true
 }
 
-/// Letters a caption at its printed size, over the printed text. A box the user
+/// Vietnamese speech or thought printed on the picture at the size of ordinary
+/// dialogue, without a balloon.
+fn is_note(item: &Value, language: &Value) -> bool {
+    language == "vi"
+        && item["kind"] == "dialogue"
+        && item["style"]["displayLettering"] != true
+        && item["style"]["vertical"] != true
+        && item["style"]["size"].is_null()
+        && item["shape"].is_null()
+        && item["balloon"].is_null()
+        && item["manual"] != true
+}
+
+/// Letters a caption or a note at its printed size, over the printed text. A box the user
 /// moved or resized keeps its place and its width.
 fn place_caption(
     entries: &[Value],
@@ -730,8 +743,17 @@ fn place_caption(
     lettering: &Lettering,
     w: f64,
     h: f64,
+    language: &Value,
 ) -> Option<Placed> {
     let item = &entries[index];
+    let display = is_caption(item);
+    let alike = |entry: &Value| {
+        if display {
+            is_caption(entry)
+        } else {
+            is_note(entry, language)
+        }
+    };
     let area = |value: &Value| {
         let [left, top, right, bottom] = pixels(value, w, h)?;
         (right > left && bottom > top).then(|| Area::new(left, top, right, bottom))
@@ -743,6 +765,9 @@ fn place_caption(
                 .is_some_and(|text| !text.trim().is_empty())
     };
     let printed = |entry: &Value| {
+        if let Some(size) = entry["printed"].as_f64() {
+            return Some(size);
+        }
         let area = area(&entry["layoutSource"]).or_else(|| area(&entry["source"]))?;
         Some(caption::printed_size(
             area.right - area.left,
@@ -754,10 +779,15 @@ fn place_caption(
     // Captions in one panel share the size of the smallest, so none drowns the art.
     let size = entries
         .iter()
-        .filter(|entry| entry["panel"] == item["panel"] && is_caption(entry) && drawn(entry))
+        .filter(|entry| entry["panel"] == item["panel"] && alike(entry) && drawn(entry))
         .filter_map(printed)
         .fold(printed(item)?, f64::min);
-    let target = caption::target_size(size);
+    let target = if display {
+        caption::target_size(size)
+    } else {
+        // Dialogue size: what was read from a few dots or a torn line is not trusted.
+        size.clamp(w / 56.0, w / 32.0)
+    };
     let fit = |width, height| {
         caption::fit_caption(
             lettering.text,
@@ -783,7 +813,7 @@ fn place_caption(
             // Nothing is drawn for an empty line, so it takes no room.
             .filter(|&(other, entry)| other != index && drawn(entry))
             .filter_map(|(_, entry)| {
-                let caption = is_caption(entry);
+                let caption = is_caption(entry) || is_note(entry, language);
                 let area = area(&entry["balloon"]).or_else(|| area(&entry["source"]))?;
                 Some(caption::Neighbor { area, caption })
             })
@@ -792,18 +822,41 @@ fn place_caption(
         // Turned on its side at most, so the block stays over the printed text.
         let reach = width.max(height).max(4.0 * target);
         // Fewer, longer lines can pass between neighbours that a tall block meets.
-        let mut best: Option<(caption::CaptionFit, (f64, f64))> = None;
-        for share in [1.0, 0.75, 0.5] {
-            let band = height * share;
-            let span = caption::caption_span(source, band, panel, &neighbors);
-            if let Some(found) = fit(reach.min(span.1 - span.0), band)
-                && (share == 1.0 || found.height <= band)
-                && best.as_ref().is_none_or(|(kept, _)| found.size > kept.size)
-            {
-                best = Some((found, span));
+        let widest = |reach: f64| {
+            let mut best: Option<(caption::CaptionFit, (f64, f64))> = None;
+            for share in [1.0, 0.75, 0.5] {
+                let band = height * share;
+                let span = caption::caption_span(source, band, panel, &neighbors);
+                if let Some(found) = fit(reach.min(span.1 - span.0), band)
+                    && (share == 1.0 || found.height <= band)
+                    && best.as_ref().is_none_or(|(kept, _)| found.size > kept.size)
+                {
+                    best = Some((found, span));
+                }
             }
-        }
-        let (found, span) = best?;
+            best
+        };
+        let (found, span) = if display {
+            widest(reach)?
+        } else {
+            // A note stands beside a face or a figure: smaller letters come
+            // before lines that run over the picture next to it.
+            let beside = (width * 1.25).max(4.0 * target).min(reach);
+            match widest(beside) {
+                Some(fit) if f64::from(fit.0.size) >= target * 0.8 => fit,
+                narrow => {
+                    let wide = widest(reach);
+                    let size = |fit: &Option<(caption::CaptionFit, _)>| {
+                        fit.as_ref().map_or(0, |(fit, _)| fit.size)
+                    };
+                    if size(&wide) > size(&narrow) {
+                        wide
+                    } else {
+                        narrow
+                    }?
+                }
+            }
+        };
         let frame =
             caption::caption_frame(source, panel, span, found.width.ceil(), found.height.ceil());
         (found, frame)
@@ -962,8 +1015,8 @@ fn layout_with(
                 Vec::new()
             },
         };
-        let caption = if is_caption(item) {
-            place_caption(entries, index, &lettering, w, h)
+        let caption = if is_caption(item) || is_note(item, &input["language"]) {
+            place_caption(entries, index, &lettering, w, h, &input["language"])
         } else {
             None
         };
@@ -1125,12 +1178,16 @@ fn layout_with(
                     Some((size as f64 * 0.16).clamp(2.0, 12.0))
                 } else if entries[index]["kind"] == "free_text" {
                     Some((size as f64 * 0.25).clamp(3.0, 12.0))
+                } else if entries[index]["balloon"].is_null() {
+                    // Text on the picture, which may be dark, is outlined as in print.
+                    Some((size as f64 * 0.16).clamp(2.0, 12.0))
                 } else {
                     (!dialogue || outlined).then_some((size as f64 * 0.13).max(1.0))
                 }
             })
             .filter(|&value| value > 0.0);
-        let stroke_fill = if outlined
+        let on_picture = dialogue && entries[index]["balloon"].is_null();
+        let stroke_fill = if (outlined || on_picture)
             && entries[index]["style"]["strokeFill"].is_null()
             && (u16::from(style.fill[0]) * 3
                 + u16::from(style.fill[1]) * 6
@@ -1331,6 +1388,53 @@ mod tests {
         );
         let (x, y) = center(&second["positions"][0]);
         assert!((x - 430.0).abs() <= 2.0 && (y - 580.0).abs() <= 2.0);
+    }
+
+    /// A thought in two columns of 18 px characters beside a face, on a page
+    /// of 800 x 1100 pixels, without its Japanese text.
+    fn note(printed: Value) -> Value {
+        json!({
+            "kind": "dialogue", "ja": "", "printed": printed,
+            "translation": "Bình thường cũng hơi ngại mà…",
+            "source": {"left": 0.8, "top": 0.4, "right": 0.86, "bottom": 0.58},
+            "room": {"left": 0.8, "top": 0.4, "right": 0.86, "bottom": 0.58},
+            "style": {"mangaVi": true, "leading": 1.31}
+        })
+    }
+
+    fn run_page(entry: Value) -> Value {
+        layout(&json!({
+            "width": 800, "height": 1100, "language": "vi", "font": "Arial", "entries": [entry]
+        }))
+        .unwrap()["positions"][0]
+            .clone()
+    }
+
+    #[test]
+    fn a_note_on_the_picture_stays_small_beside_the_print() {
+        let position = run_page(note(json!(18.0)));
+        let size = position["size"].as_f64().unwrap();
+        assert!((14.0..=18.0).contains(&size), "{size}");
+        let (x, _) = center(&position);
+        assert!((x - 664.0).abs() <= 1.0, "{x}");
+        // Four characters of print is as far as it spreads.
+        assert!(position["box"]["width"].as_f64().unwrap() <= 4.0 * 18.0 + 1.0);
+    }
+
+    #[test]
+    fn text_on_the_picture_is_outlined_unless_the_user_chose() {
+        let position = run_page(note(json!(18.0)));
+        assert!(position["stroke"].as_f64().unwrap() >= 2.0);
+        assert_eq!(position["strokeFill"], json!([255, 255, 255]));
+        let mut plain = note(json!(18.0));
+        plain["style"]["stroke"] = json!(0);
+        plain["style"]["fill"] = json!([255, 255, 255]);
+        let position = run_page(plain);
+        assert!(position["stroke"].is_null());
+        assert_eq!(position["fill"], json!([255, 255, 255]));
+        let mut balloon = note(Value::Null);
+        balloon["balloon"] = json!({"left": 0.75, "top": 0.35, "right": 0.91, "bottom": 0.63});
+        assert!(run_page(balloon)["stroke"].is_null());
     }
 
     /// A line in an oval balloon of 200 x 200 pixels, its box `by` off and `width` wide.

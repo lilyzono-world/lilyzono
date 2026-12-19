@@ -141,6 +141,11 @@ pub fn invert_rgb_in_place(rgba: &mut [u8]) {
     }
 }
 
+/// Whether printed characters of `size` pixels are large enough for display lettering.
+pub fn is_display_size(size: f64, width: f64, height: f64) -> bool {
+    size >= DISPLAY_SHORT_RATIO * width.min(height)
+}
+
 /// Decides whether an unboxed entry qualifies for automatic display lettering
 /// based on pixel dimensions, Unicode glyph pitch (`[\p{L}\p{N}]`), and aspect.
 pub fn is_display_lettering(

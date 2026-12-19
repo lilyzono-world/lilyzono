@@ -91,8 +91,9 @@ test('typeset reads original contours before painting WildWords dialogue on a fu
 test('manual, edited, styled and English dialogue keep their casing and overrides', async () => {
   const { api, fills } = browser({ installed: false });
   for (const changes of [{ manual: true }, { roomEdited: true }, { fontRole: 'thought' }, { shape: 'block' }]) {
-    await api.typeset(original, [{ ...dialogue, ...changes }]);
-    assert.equal(fills.at(-1).text, dialogue.translation);
+    const { positions: [pos] } = await api.typeset(original, [{ ...dialogue, ...changes }]);
+    assert.equal(pos.lines.join(' '), dialogue.translation);
+    assert.equal(fills.at(-1).text, pos.lines.at(-1));
   }
   await api.typeset(original, [{ ...dialogue, translation: 'Wait here' }], { language: 'en' });
   assert.equal(fills.at(-1).text, 'Wait here');
@@ -113,7 +114,7 @@ test('a missing preset uses a fallback; imported font bytes stay local and retai
   const { positions: [pos] } = await api.typeset(original, [dialogue], { font: face.family });
   assert.equal(pos.font, face.family);
   assert.equal(pos.leading, 1.31 * pos.size);
-  assert.equal(fills.at(-1).text, 'ĐỢI TỚ NHÉ!');
+  assert.equal(pos.lines.join(' '), 'ĐỢI TỚ NHÉ!');
 });
 
 test('vertical and curved lettering keep graphemes, RGB tuples, tracking, stroke and gradient', async () => {
@@ -182,7 +183,9 @@ test('display detection ignores balloons, small glyphs, long passages and manual
       { layoutSource: { ...column, right: .24 } }]) {
     const { positions: [pos] } = await api.typeset(original, [{ ...display, room, ...changes }]);
     assert.notEqual(pos.font, '000 ObelixPro TB');
-    assert.equal(pos.stroke, null);
+    // Dialogue on the picture has an outline of its own, unless it was turned off.
+    if (changes.balloon || changes.style) assert.equal(pos.stroke, null);
+    else assert.ok(pos.stroke >= 2);
   }
 });
 

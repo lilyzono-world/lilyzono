@@ -4,7 +4,7 @@
 //! narrower than a Vietnamese word of the same height, so the lines may reach
 //! past the column, but not into another panel or another line of text.
 
-use crate::cleanup::windows::Rect;
+use crate::cleanup::{luma, windows::Rect};
 
 /// Space kept clear next to panel borders and neighbouring text, in pixels.
 const MARGIN: f64 = 6.0;
@@ -50,6 +50,71 @@ pub fn printed_size(width: f64, height: f64, text: &str) -> f64 {
         .map(f64::from)
         .map(|lines| (short / lines).min(long * lines / cells))
         .fold(0.0, f64::max)
+}
+
+/// [`printed_size`] read from the picture, for text nobody has read yet: the
+/// widest column (or row) of strokes inside a box of `width` × `height` whose
+/// crop in `rgba` has `margin` more pixels on each side. `None` when no strokes
+/// are found, as with light text or letters too heavy to tell from the art.
+///
+/// Strokes are dark, thin and next to white; a dark background is not thin.
+pub fn printed_cell(rgba: &[u8], width: usize, height: usize, margin: [usize; 4]) -> Option<f64> {
+    /// Half the thickness at which dark is background, not a stroke.
+    const THICK: usize = 4;
+    /// Ink is this share of a glyph cell: printed characters do not touch.
+    const CELL: f64 = 1.2;
+    let [left, top, right, bottom] = margin;
+    let (w, h) = (width + left + right, height + top + bottom);
+    if width == 0 || height == 0 || rgba.len() != w * h * 4 {
+        return None;
+    }
+    let grow = |mut mask: Vec<bool>, steps: usize| {
+        for _ in 0..steps {
+            mask = (0..w * h)
+                .map(|i| {
+                    let (x, y) = (i % w, i / w);
+                    mask[i]
+                        || x > 0 && mask[i - 1]
+                        || x + 1 < w && mask[i + 1]
+                        || y > 0 && mask[i - w]
+                        || y + 1 < h && mask[i + w]
+                })
+                .collect();
+        }
+        mask
+    };
+    let light: Vec<f64> = (0..w * h).map(|i| luma(rgba, i * 4)).collect();
+    let dark: Vec<bool> = light.iter().map(|&v| v < 110.0).collect();
+    let thin = grow(dark.iter().map(|&dark| !dark).collect(), THICK);
+    let thick = grow(thin.iter().map(|&thin| !thin).collect(), THICK + 1);
+    let near_white = grow(light.iter().map(|&v| v >= 200.0).collect(), 3);
+    let ink = |x: usize, y: usize| {
+        let i = (y + top) * w + x + left;
+        dark[i] && !thick[i] && near_white[i]
+    };
+    // Columns, or rows in a box that is clearly wider than tall.
+    let rows = height * 2 < width;
+    let (across, along) = if rows {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let filled: Vec<usize> = (0..across)
+        .map(|a| {
+            (0..along)
+                .filter(|&b| if rows { ink(b, a) } else { ink(a, b) })
+                .count()
+        })
+        .collect();
+    let mut sorted = filled.clone();
+    sorted.sort_unstable();
+    let full = sorted[(across - 1) * 4 / 5];
+    let widest = filled
+        .split(|&count| count == 0 || count * 4 <= full)
+        .map(<[usize]>::len)
+        .max()
+        .unwrap_or(0);
+    (widest > 0).then(|| (widest as f64 * CELL).min(across as f64))
 }
 
 /// Font size whose capitals look as tall as printed characters of `printed`.
@@ -233,6 +298,38 @@ mod tests {
         // A printed row is measured the same way.
         assert_eq!(printed_size(423.0, 81.0, "《聖騎士》スキル"), 423.0 / 7.0);
         assert_eq!(printed_size(30.0, 60.0, ""), 30.0);
+    }
+
+    #[test]
+    fn columns_are_told_apart_in_the_picture() {
+        // Two columns of 12 px characters drawn with 2 px strokes and a white
+        // outline, on white paper to the left and solid black to the right.
+        let (w, h) = (48, 104);
+        let mut rgba = vec![255u8; w * h * 4];
+        let mut put = |x: usize, y: usize, v: u8| rgba[(y * w + x) * 4..][..3].fill(v);
+        for y in 0..h {
+            for x in 44..w {
+                put(x, y, 0);
+            }
+        }
+        for column in [6, 26] {
+            for cell in 0..6 {
+                let top = 5 + cell * 16;
+                for k in 0..12 {
+                    for t in 0..2 {
+                        put(column + k, top + t, 10);
+                        put(column + k, top + 10 + t, 10);
+                        put(column + t, top + k, 10);
+                        put(column + 10 + t, top + k, 10);
+                    }
+                }
+            }
+        }
+        let cell = printed_cell(&rgba, 40, 96, [4; 4]).unwrap();
+        assert!((12.0..17.0).contains(&cell), "{cell}");
+        // Nothing but paper, or a crop of the wrong size.
+        assert_eq!(printed_cell(&vec![255; 48 * 104 * 4], 40, 96, [4; 4]), None);
+        assert_eq!(printed_cell(&rgba, 41, 96, [4; 4]), None);
     }
 
     #[test]

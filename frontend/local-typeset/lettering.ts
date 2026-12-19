@@ -204,6 +204,7 @@ async function layOutPage(
   layered: boolean,
   language: TargetLanguage,
   image: Blob,
+  printed: ReadonlyArray<number | null>,
 ): Promise<LayoutResult & { expandedRooms?: Map<DialogueEntry, NormalizedBox> }> {
   if (!entries.length) return { positions: [], layers: [], overflow: [] };
   const { width, height } = context.canvas;
@@ -213,7 +214,7 @@ async function layOutPage(
     fitLayout(
       core,
       {
-        entries: regions,
+        entries: regions.map((region, index) => (printed[index] ? { ...region, printed: printed[index] } : region)),
         width,
         height,
         uniform,
@@ -247,6 +248,18 @@ async function layOutPage(
   } finally {
     overlay.close();
   }
+}
+
+/** Size of the characters printed on the page where nobody has read them yet, in pixels. */
+function printedSize(core: EditorCoreExports, page: CanvasRenderingContext2D, entry: DialogueEntry): number | null {
+  if (entry.kind !== 'dialogue' || entry.balloon || entry.manual || entry.ja?.trim()) return null;
+  const { width, height } = page.canvas;
+  const box = pixelBox(entry.layoutSource ?? entry.source, width, height);
+  const around = pixelBox(entry.layoutSource ?? entry.source, width, height, 4);
+  const { data } = page.getImageData(around.left, around.top, around.right - around.left, around.bottom - around.top);
+  wasmU8(core, core.prepare_rgba(data.length / 4), data.length).set(data);
+  return core.studio_printed_cell(box.right - box.left, box.bottom - box.top, box.left - around.left, box.top - around.top,
+    around.right - box.right, around.bottom - box.bottom) || null;
 }
 
 export async function renderPage(
@@ -303,9 +316,10 @@ export async function renderPage(
     raw.close();
   }
 
+  const printed = entries.map(entry => printedSize(core, context, entry));
   // Classify original entries before applying render-only dialogue and role defaults.
   const classification = pageJson(core, LetteringJsonOp.CLASSIFY_RENDER_ENTRIES, {
-    entries: entries.map(entry => ({
+    entries: entries.map((entry, index) => ({
       kind: entry.kind,
       manual: Boolean(entry.manual),
       roomEdited: Boolean(entry.roomEdited),
@@ -316,6 +330,7 @@ export async function renderPage(
       label: typeof entry.label === 'number' ? entry.label : null,
       outlinedEffect: entry.outlinedEffect === true,
       ja: entry.ja ?? '',
+      printed: printed[index],
       sourceBox: entry.layoutSource ?? entry.source ?? null,
     })),
     width: preview.width,
@@ -415,6 +430,7 @@ export async function renderPage(
     layered,
     language,
     image,
+    printed,
   );
   if (expandedRooms && printable !== entries) {
     printable.forEach((entry, index) => {
