@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Read, pressed while pages are open in Studio, shows the page alone on black: the panels and tools are hidden, and the file name, page number and page buttons are in the middle of the header. Edit or Esc goes back. The library is opened from the logo or File → Library.
+- Muse Glimmer 1.5 30B can be chosen as a translation model with an OpenRouter key.
 
 ## [v0.9.2](https://github.com/lilyzono-world/lilyzono/tree/v0.9.2) — Dialogue list and text style bar
 

@@ -1,6 +1,6 @@
 import { readApiKeyConfigFromDom } from '../editor/shared-settings.js';
 import { translateGoogleText } from '../local-typeset/providers.js';
-import { API_PROVIDERS, prefersCompletionTokensField } from '../translation/api-providers.js';
+import { API_PROVIDERS, prefersCompletionTokensField, reasoningField } from '../translation/api-providers.js';
 import type { ApiKeyConfig, DetectedLayoutEntry, SourceLanguage, TargetLanguage } from '../types/domain.js';
 
 export { readSfxModeFromDom, readSourceLangFromDom } from '../editor/shared-settings.js';
@@ -57,7 +57,7 @@ async function apiTrial(input: TrialInput, signal: AbortSignal): Promise<string[
     url.pathname = path.endsWith('/chat/completions') ? path : `${path}/chat/completions`;
     endpoint = url.href;
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    body = { model, ...(prefersCompletionTokensField(provider, model) ? { max_completion_tokens: 4096 } : { max_tokens: 4096 }),
+    body = { model, ...(prefersCompletionTokensField(provider, model) ? { max_completion_tokens: 4096 } : { max_tokens: 4096 }), ...reasoningField(provider, model),
       messages: [{ role: 'system', content: system }, { role: 'user', content: text }] };
   }
   const controller = new AbortController();

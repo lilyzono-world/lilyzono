@@ -46,6 +46,7 @@ export const API_PROVIDERS: Record<
       { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o mini' },
       { id: 'deepseek/deepseek-chat-v3-0324', label: 'DeepSeek V3' },
       { id: 'anthropic/claude-sonnet-4', label: 'Claude Sonnet 4' },
+      { id: 'meta/muse-glimmer-1.5', label: 'Muse Glimmer 1.5 30B' },
     ],
   },
   deepseek: {
@@ -140,6 +141,11 @@ export function isLocalApiBaseUrl(raw?: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Muse Glimmer 1.5 always reasons. The lowest effort keeps a page within the request's time and token limits. */
+export function reasoningField(provider: ApiKeyProvider, model: string): { reasoning?: { effort: 'low' } } {
+  return provider === 'openrouter' && model.trim().startsWith('meta/muse-glimmer-1.5') ? { reasoning: { effort: 'low' } } : {};
 }
 
 export function prefersCompletionTokensField(provider: ApiKeyProvider, model: string): boolean {

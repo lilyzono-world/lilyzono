@@ -127,7 +127,7 @@ const bundle = bundleFrontend(`
   export { inferenceWeights } from './local-typeset/inference-weights.js';
   export { BROWSER_MODELS, browserChat, inspectBrowserModels, installBrowserModel, clearBrowserModelCache, abortBrowserModelDownload } from './translation/browser-llm.js';
   export { parseSourceLanguage, readSourceLangFromDom } from './editor/shared-settings.js';
-  export { isVisionCapableApiConfig } from './translation/api-providers.js';
+  export { isVisionCapableApiConfig, reasoningField } from './translation/api-providers.js';
   export { translatePageWithVisionApi, VisionUnsupportedError } from './translation/api-key.js';
   export {
     decodeLine,

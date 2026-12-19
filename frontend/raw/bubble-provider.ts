@@ -1,5 +1,5 @@
 import { lockedTargetForModel, parseLocalModel, readApiKeyConfigFromDom, readSelectedJvrModel, readSourceLangFromDom } from '../editor/shared-settings.js';
-import { API_PROVIDERS, parseApiKeyProvider, prefersCompletionTokensField } from '../translation/api-providers.js';
+import { API_PROVIDERS, parseApiKeyProvider, prefersCompletionTokensField, reasoningField } from '../translation/api-providers.js';
 import { asNormalizedBox, type ApiKeyConfig, type ApiKeyProvider, type LocalTranslationMode, type ReadingOrder, type SourceLanguage, type TargetLanguage } from '../types/domain.js';
 
 export const MAX_BUBBLE_TEXT = 600;
@@ -130,6 +130,7 @@ async function apiBubble(text: string, settings: BubbleLanguages, config: ApiKey
       ...(prefersCompletionTokensField(config.provider, config.model)
         ? { max_completion_tokens: MAX_OUTPUT_TOKENS }
         : { max_tokens: MAX_OUTPUT_TOKENS }),
+      ...reasoningField(config.provider, config.model),
       messages: [{ role: 'system', content: system }, { role: 'user', content }],
     };
   }

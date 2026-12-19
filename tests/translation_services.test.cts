@@ -1201,6 +1201,9 @@ test('Vision API translates Korean/Chinese across Gemini, Claude, OpenAI, falls 
   assert.equal(app.isVisionCapableApiConfig({ provider: 'claude', model: 'claude-sonnet-4-20250514' }), true);
   assert.equal(app.isVisionCapableApiConfig({ provider: 'openai', model: 'gpt-4o-mini' }), true);
   assert.equal(app.isVisionCapableApiConfig({ provider: 'openrouter', model: 'deepseek/deepseek-chat-v3-0324' }), false);
+  assert.equal(app.isVisionCapableApiConfig({ provider: 'openrouter', model: 'meta/muse-glimmer-1.5' }), true);
+  assert.equal(app.reasoningField('openrouter', 'meta/muse-glimmer-1.5').reasoning.effort, 'low');
+  assert.equal('reasoning' in app.reasoningField('openrouter', 'google/gemini-2.5-flash'), false);
   assert.equal(app.isVisionCapableApiConfig({ provider: 'deepseek', model: 'deepseek-chat' }), false);
   assert.equal(app.isVisionCapableApiConfig({ provider: 'groq', model: 'llama-3.3-70b-versatile' }), false);
 

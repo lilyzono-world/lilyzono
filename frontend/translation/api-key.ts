@@ -20,6 +20,7 @@ import {
   migrateDeprecatedApiModel,
   parseApiKeyProvider,
   prefersCompletionTokensField,
+  reasoningField,
   validateApiBaseUrl,
   validateApiKeyConfig,
 } from './api-providers.js';
@@ -399,6 +400,7 @@ async function callOpenAiCompatible(
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(omitTemperature ? {} : { temperature: 0.2 }),
+      ...reasoningField(config.provider, config.model),
       ...(useResponseFormat ? { response_format: { type: 'json_object' } } : {}),
       messages: buildMessages(withImg),
     }));
@@ -980,6 +982,7 @@ async function callVisionApi(
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(omitTemperature ? {} : { temperature: 0.2 }),
+      ...reasoningField(config.provider, config.model),
       ...(useResponseFormat ? { response_format: { type: 'json_object' } } : {}),
       messages,
     }));
