@@ -326,8 +326,6 @@ export interface TypesetSettings {
   target?: TargetLanguage;
   guide?: string;
   instructions?: string;
-  /** Explicit local memory scope for this job. The empty string disables per-series memory. */
-  series?: string;
   keepScreentone?: boolean;
   cleanupStrategy?: CleanupStrategy;
   readingOrder?: ReadingOrder;

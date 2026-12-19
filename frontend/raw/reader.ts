@@ -67,7 +67,6 @@ interface ReaderPage {
 
 export interface ReaderTranslateOptions {
   scope?: ReaderScope;
-  seriesName?: string;
   translationModel?: LocalTranslationMode;
   apiKeyConfig?: ApiKeyConfig;
   guide: string;
@@ -1980,7 +1979,6 @@ export function createChapterReader(requestTranslation?: (scope: ReaderScope) =>
   async function translate(options: ReaderTranslateOptions): Promise<void> {
     if (activeTranslating || restoring || !history) return;
     const nextScope = options.scope ?? 'chapter';
-    const series = options.seriesName || history.title;
     const displayTranslation = showingTranslation;
     if (activeVariant && activeVariant !== options.variant) clearTranslation(true);
     scope = nextScope;
@@ -2135,7 +2133,7 @@ export function createChapterReader(requestTranslation?: (scope: ReaderScope) =>
                 .map(([, state]) => state);
               abort?.signal.throwIfAborted();
               const output = await translateWithApiKey(regions, {
-                language: options.target, sourceLang, instructions: options.guide, series, progress: onProgress,
+                language: options.target, sourceLang, instructions: options.guide, progress: onProgress,
                 config: api, pageIndex: page.index, chapterMemory: typeset.getChapterMemory?.(),
                 pages: previousPages,
               });
@@ -2162,7 +2160,6 @@ export function createChapterReader(requestTranslation?: (scope: ReaderScope) =>
             translationModel: options.local ? options.translationModel : undefined,
             apiKeyConfig: api,
             instructions: options.guide,
-            series,
             prefetchedRegions,
             onRecognized,
             provider: textOnlyProvider ?? (options.local || api ? undefined : localProvider),

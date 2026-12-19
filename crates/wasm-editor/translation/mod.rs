@@ -1,6 +1,5 @@
 mod bergamot;
 mod glossary;
-mod series_store;
 
 use serde_json::json;
 use std::cell::RefCell;
@@ -23,9 +22,6 @@ pub extern "C" fn json_pointer() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn page_json(operation: u32) -> usize {
     JSON.with_borrow_mut(|buffer| {
-        if (75..=89).contains(&operation) {
-            return series_store::page_json(operation, buffer);
-        }
         let result = std::str::from_utf8(buffer)
             .ok()
             .and_then(lilyzono_js_text::parse_json)

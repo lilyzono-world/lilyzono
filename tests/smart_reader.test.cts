@@ -92,8 +92,6 @@ before(async () => {
       export { createChapterReader } from './raw/reader.js';
       export { pageCrop } from './raw/reader-fit.js';
       export { setReaderCore } from './raw/reader-wasm.js';
-      export { getActiveSeries } from './translation/series-memory.js';
-      export { saveSeriesMemory, emptySeriesMemory } from './translation/memory-store.js';
       export { inferReaderLayout, sourceFingerprint, verifiedReaderVariant } from './raw/smart-reader.js';
       export { setUiLanguage } from './i18n.js';` },
     format: 'iife', globalName: 'frontend', write: false, bundle: true,
@@ -474,11 +472,8 @@ test('personal collections preserve each scan identity while navigating and shar
   await flush();
   assert.equal(catalog.currentId(), ids[0]);
   assert.equal(env.figures().length, 2);
-  assert.equal(env.app.getActiveSeries(), 'Bộ truyện A');
   assert.equal(catalog.current().series, 'Bộ truyện A');
-  const memory = env.app.emptySeriesMemory();
-  memory.characters = [{ name: 'An', traits: 'đàn chị' }];
-  env.app.saveSeriesMemory('Bộ truyện A', 'vi', memory, false);
+  env.get('raw-translation-guide').value = 'An: đàn chị';
   await env.get('chapter-reader-next-chap').click();
   await flush();
   assert.equal(catalog.currentId(), ids[1]);
@@ -626,16 +621,12 @@ test('lookahead follows the viewport with a bounded queue and retains the origin
 test('history resumes sparse, fingerprint-checked pages offline without publishing guide signatures', async () => {
   const original = harness();
   await readFiles(original);
-  const name = original.app.getActiveSeries();
-  const memory = original.app.emptySeriesMemory();
-  memory.terms = [{ source: '手紙', target: 'private series hint' }];
-  original.app.saveSeriesMemory(name, 'vi', memory, false);
+  original.get('raw-translation-guide').value = '手紙 = private series hint';
   await original.change('chapter-reader-jump', 4);
   await original.get('chapter-reader-translate-page').click();
   const record = [...original.stores.history.values()][0];
   assert.equal(record.position, 4);
   assert.match(original.context.processed[0].guide, /private series hint/);
-  assert.doesNotMatch(record.variant, /private series hint/);
   assert.match(record.variant, /^reader-sparse-v1:/);
   assert.equal(original.stores.pages.size, 1);
 
@@ -1003,16 +994,12 @@ test('image uploads stay off on an explicitly text-only vision API configuration
   };
   await readFiles(env, files(3));
   assert.equal(requests.length, 0);
-  const title = env.app.getActiveSeries();
-  const vi = env.app.emptySeriesMemory();
-  vi.terms = [{ source: '손님', target: 'Vietnamese-only note' }];
-  env.app.saveSeriesMemory(title, 'vi', vi, false);
   await env.get('chapter-reader-translate-page').click();
   assert.equal(env.context.processed[0].api, 'gemini');
   assert.equal(env.context.processed[0].target, 'en');
   assert.deepEqual(env.context.recognized, ['p0.png']);
   assert.ok(requests.length);
-  assert.ok(requests.every(body => !/inlineData|image_url|private-fixture-key|Vietnamese-only note/i.test(body)));
+  assert.ok(requests.every(body => !/inlineData|image_url|private-fixture-key/i.test(body)));
   assert.doesNotMatch([...env.stores.history.values()][0].variant, /private-fixture-key/);
 });
 

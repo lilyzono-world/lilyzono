@@ -9,7 +9,6 @@ import { setStatus, setStatusProgress } from '../status.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { abortBrowserModelDownload } from '../translation/browser-llm.js';
 import { detectLayout, readJapaneseLayout } from '../translation/japanese-page.js';
-import { getActiveSeries, seriesGuide } from '../translation/series-memory.js';
 import {
   analyzeChapterPronounsWithApiKey,
   encodeBlobForVision,
@@ -243,7 +242,6 @@ function processSettings(
   mode: TranslationMode,
   stage: ProcessStage,
   pageCount: number,
-  series?: string,
 ): DeviceJob['settings'] {
   // Standalone image and lettering jobs must not consult the selected translator.
   const localModel = stage !== 'full' ? undefined : mode === 'jvr' ? readSelectedJvrModel() : mode === 'local'
@@ -252,7 +250,6 @@ function processSettings(
   const guide = stage === 'full' ? maybeById<HTMLInputElement | HTMLTextAreaElement>(`${mode}-guide`)?.value.trim() ?? '' : '';
   const targetMode = stage === 'full' ? mode : 'file';
   const target = lockedTarget ?? ((maybeById<HTMLSelectElement>(`${targetMode}-target`)?.value || 'vi') as TargetLanguage);
-  const contextSeries = stage === 'full' && mode !== 'file' ? series ?? getActiveSeries() : '';
   return {
     translationModel: localModel,
     apiKeyConfig: stage === 'full' && mode === 'api' ? readApiKeyConfigFromDom() : undefined,
@@ -262,8 +259,7 @@ function processSettings(
     sfxMode: readSfxModeFromDom(),
     sourceLang: readSourceLangFromDom(),
     target,
-    guide: contextSeries ? seriesGuide(guide, contextSeries, target) : guide,
-    series: contextSeries,
+    guide,
     pageCount,
     surface: 'editor',
     onDetection: surface => trackEvent('lilyzono_text_detection', { surface, page_count: 1 }),
@@ -278,7 +274,7 @@ function processSignature(
   return JSON.stringify([
     targets,
     stage === 'cleanup' || stage === 'detect' ? common : [
-      ...common, stage === 'full' ? mode : stage, settings.target, settings.guide, settings.series, settings.translationModel,
+      ...common, stage === 'full' ? mode : stage, settings.target, settings.guide, settings.translationModel,
       api ? [api.provider, api.model, api.baseUrl ?? null, api.sendImage !== false, Boolean(api.chapterPrepass)] : null,
       settings.translationModel ? 'browser-llm-v1' : null,
       script,
@@ -313,7 +309,7 @@ async function prefetchChapter(
     try {
       const mem = await analyzeChapterPronounsWithApiKey(ocrPages, {
         config, sourceLang: settings.sourceLang, language: settings.target, instructions: settings.guide,
-        progress, series: settings.series,
+        progress,
       });
       session.seedChapterMemory?.(mem);
       progress(tf('dyn.process.prepassDone', 'Đã khóa {chars} nhân vật & {rels} cặp xưng hô cho cả chương.', {
@@ -333,7 +329,6 @@ function pageSettings(
       translationModel: settings.translationModel,
       apiKeyConfig: settings.apiKeyConfig,
       instructions: settings.guide,
-      series: settings.series,
       translationFeature: mode === 'free' ? 'translate_google' : mode === 'api' ? 'translate_api_key' : undefined,
       prefetchedRegions,
     } : {}),
@@ -349,8 +344,6 @@ function pageSettings(
   };
 }
 
-// Scope API calls to the batch series, even if that series has no saved guide. The interactive
-// session's default API path otherwise falls back to the unrelated active Studio series.
 function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSession, index: number): TranslationProvider | undefined {
   const config = settings.apiKeyConfig;
   if (!config) return undefined;
@@ -362,7 +355,6 @@ function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSessi
     const options = {
       config, language: settings.target, sourceLang, instructions: settings.guide, progress,
       pages: await session.exportPages(), chapterMemory: session.getChapterMemory?.(), pageIndex: index,
-      series: settings.series,
     };
     if (config.sendImage !== false && sourceLang !== 'ja' && isVisionCapableApiConfig(config)) {
       const visionImage = await encodeBlobForVision(image);
@@ -387,14 +379,13 @@ function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSessi
 }
 
 /** The short-lived plan owns the provider, never the queue, the autosave sessions or deviceJob. */
-export async function prepareStudioBatch(files: File[], series: string, stage: BatchStage): Promise<BatchPlan> {
-  if (series && stage === 'full') await editorCore();
+export async function prepareStudioBatch(files: File[], stage: BatchStage): Promise<BatchPlan> {
   const mode = state.translationMode;
   if (stage === 'full' && mode === 'file') {
     throw new Error('Batch requires a translation provider');
   }
   const targets = files.map((_, i) => i);
-  const settings = processSettings(mode, stage, files.length, series);
+  const settings = processSettings(mode, stage, files.length);
   const provider = stage === 'full' && mode === 'free' ? googleProvider(settings) : undefined;
   const reportFeature = createFeatureRun();
   return {
@@ -481,7 +472,6 @@ export async function runEditorProcess({
       const usesScript = stage === 'typeset' || (stage === 'full' && mode === 'file');
       const scriptFile = usesScript ? field<HTMLInputElement>('translation-file').files?.[0] : undefined;
       const scriptText = usesScript ? field<HTMLTextAreaElement>('translation-text').value : '';
-      if (getActiveSeries()) await editorCore();
       const settings = processSettings(mode, stage, targets.length);
       const resultMode = stage === 'full' ? mode : stage;
       const signature = processSignature(settings, mode, stage, targets, scriptFile ? null : scriptText);
@@ -638,7 +628,7 @@ export async function retranslateEntries(
     lockedTarget ?? ((maybeById<HTMLSelectElement>(`${mode}-target`)?.value || 'vi') as TargetLanguage);
   const baseGuide = maybeById<HTMLInputElement | HTMLTextAreaElement>(`${mode}-guide`)?.value.trim() ?? '';
   await editorCore();
-  const guide = seriesGuide([baseGuide, extraInstruction?.trim()].filter(Boolean).join('\n'), undefined, target);
+  const guide = [baseGuide, extraInstruction?.trim()].filter(Boolean).join('\n');
 
   if (mode === 'free') {
     const out: string[] = entries.map(entry => entry.translation);
@@ -701,8 +691,8 @@ export async function retranslateEntries(
     );
   }
 
-  const { translateWithSeriesAi } = await import('../translation/memory-translation.js');
-  const result = await translateWithSeriesAi(recognized, {
+  const { translateIndexPage } = await import('../translation/index-page.js');
+  const result = await translateIndexPage(recognized, {
     language: target,
     sourceLang,
     instructions: guide,

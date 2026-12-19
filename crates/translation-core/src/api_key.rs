@@ -1,6 +1,5 @@
 use crate::text::{
-    collapse_whitespace, is_js_whitespace, js_round, js_trim, nfc, parse_json, utf16_len,
-    utf16_slice,
+    collapse_whitespace, is_js_whitespace, js_round, js_trim, parse_json, utf16_len, utf16_slice,
 };
 use crate::{
     jvr_manga::{
@@ -8,7 +7,7 @@ use crate::{
         detect_jvr_pronoun_drift, summarize_jvr_pronoun_lock,
     },
     pronoun_memory::{
-        ChapterPronounMemory, NormalizedBox, SpeakerPair, StructuredMemoryUpdate, TurnLineInput,
+        ChapterPronounMemory, NormalizedBox, SpeakerPair, StructuredMemoryUpdate,
         extract_structured_memory, format_chapter_memory_prompt,
     },
 };
@@ -43,7 +42,6 @@ pub struct TranslateApiPromptRequest {
     pub guide: String,
     #[serde(default)]
     pub memory_prompt: String,
-    pub learn_from_api: bool,
     pub entries_count: usize,
     pub keys: Vec<String>,
     pub source_json: String,
@@ -55,7 +53,6 @@ pub struct TranslateApiPromptRequest {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranslateApiPromptResult {
-    pub base_system_with_metadata: String,
     pub system: String,
     pub user_payload: String,
 }
@@ -79,8 +76,6 @@ pub struct VisionPromptRequest {
     pub sfx_mode: Option<String>,
     #[serde(default)]
     pub guide: String,
-    pub learn_from_api: bool,
-    pub context_enabled: bool,
     #[serde(default)]
     pub pages: Vec<PageSummary>,
     #[serde(default)]
@@ -297,59 +292,6 @@ pub fn build_multilingual_api_system_prompt(opts: &MultilingualPromptInput) -> S
     lines.join("\n")
 }
 
-pub fn series_metadata_instruction(language: &str, vision: bool) -> String {
-    let schema = r#"{"characters":[{"name":"...","traits":"..."}],"relations":[{"speaker":"...","listener":"...","selfPronoun":"...","otherPronoun":"..."}],"terms":[{"source":"...","target":"..."}]}"#;
-    if language == "en" {
-        let extra = if vision {
-            ""
-        } else {
-            " If adding metadata, put all translation keys inside \"lines\"."
-        };
-        format!(
-            "Optional series reference fields on the top-level JSON object: {schema}. Include only reliably identified characters and relationships, and established names or recurring terms that appear in both the source and your translation. Do not guess or include dialogue as reference data.{extra}"
-        )
-    } else {
-        let extra = if vision {
-            ""
-        } else {
-            " Nếu thêm dữ liệu, đặt tất cả khóa bản dịch trong \"lines\"."
-        };
-        format!(
-            "Có thể thêm các trường tham chiếu bộ truyện vào JSON cấp cao nhất: {schema}. Chỉ ghi nhân vật, mối quan hệ có căn cứ và tên riêng hoặc thuật ngữ lặp lại xuất hiện trong cả bản gốc lẫn bản dịch. Không suy đoán hoặc ghi lời thoại làm tham chiếu.{extra}"
-        )
-    }
-}
-
-pub fn evidenced_metadata(
-    metadata: StructuredMemoryUpdate,
-    lines: &[TurnLineInput],
-) -> StructuredMemoryUpdate {
-    let translated: Vec<_> = lines
-        .iter()
-        .filter(|line| !line.src.is_empty() && !line.tr.is_empty() && line.src != line.tr)
-        .map(|line| (nfc(&line.src), nfc(&line.tr).to_lowercase()))
-        .collect();
-    if translated.is_empty() {
-        return StructuredMemoryUpdate::default();
-    }
-    let terms = metadata
-        .terms
-        .into_iter()
-        .filter(|term| {
-            let src_needle = nfc(&term.source);
-            let tr_needle = nfc(&term.target).to_lowercase();
-            translated.iter().any(|(src_nfc, tr_nfc_lower)| {
-                src_nfc.contains(&*src_needle) && tr_nfc_lower.contains(&tr_needle)
-            })
-        })
-        .collect();
-    StructuredMemoryUpdate {
-        characters: metadata.characters,
-        relations: metadata.relations,
-        terms,
-    }
-}
-
 fn build_vi_speaker_instruction(memory_prompt: &str) -> String {
     let mut lines = vec![
         "[Speaker & Pronoun Reasoning JSON]".to_string(),
@@ -441,19 +383,8 @@ pub fn build_translate_api_prompts(req: &TranslateApiPromptRequest) -> Translate
         lines.join("\n")
     };
 
-    let metadata_prompt = if req.learn_from_api {
-        let mut m = format!("\n{}", series_metadata_instruction(&req.language, false));
-        if !vi && !req.memory_prompt.is_empty() {
-            m.push('\n');
-            m.push_str(&req.memory_prompt);
-        }
-        m
-    } else {
-        String::new()
-    };
-
     let system = if !req.correction.is_empty() {
-        let corrected_base = if vi && is_ja {
+        if vi && is_ja {
             let jvr = build_jvr_system_prompt(&JvrPromptOptions {
                 panels: req.panels.clone(),
                 sfx_keys: req.sfx_keys.clone(),
@@ -474,10 +405,9 @@ pub fn build_translate_api_prompts(req: &TranslateApiPromptRequest) -> Translate
                 "{base_system}\n[Correction]\nLần dịch trước bị lỗi cần sửa ngay: {}",
                 req.correction
             )
-        };
-        format!("{corrected_base}{metadata_prompt}")
+        }
     } else {
-        format!("{base_system}{metadata_prompt}")
+        base_system
     };
 
     let som_note = if req.has_annotated_image {
@@ -503,7 +433,6 @@ pub fn build_translate_api_prompts(req: &TranslateApiPromptRequest) -> Translate
     };
 
     TranslateApiPromptResult {
-        base_system_with_metadata: format!("{base_system}{metadata_prompt}"),
         system,
         user_payload: format!("{som_note}{}", req.source_json),
     }
@@ -648,13 +577,8 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
     let source_desc = source_language_label(&req.source_lang);
     let guide = js_trim(&req.guide);
     let context_section = format_vision_context_section(&req.pages);
-    let memory_lang = if req.context_enabled {
-        req.language.as_str()
-    } else {
-        "vi"
-    };
     let memory_section =
-        format_chapter_memory_prompt(req.chapter_memory.as_ref(), memory_lang, req.page_index);
+        format_chapter_memory_prompt(req.chapter_memory.as_ref(), "vi", req.page_index);
     let pronoun_lock = if req.language == "vi" {
         summarize_jvr_pronoun_lock(&req.pages)
     } else {
@@ -702,9 +626,6 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
     }
     if !guide.is_empty() {
         system_lines.push(format!("[Mandatory Glossary & Pronouns]\n{guide}"));
-    }
-    if req.learn_from_api {
-        system_lines.push(series_metadata_instruction(&req.language, true));
     }
     if !context_section.is_empty() {
         system_lines.push(context_section);
@@ -1001,7 +922,6 @@ pub fn build_chapter_pronoun_analysis_prompt(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pronoun_memory::TranslationTerm;
     use serde_json::json;
 
     #[test]
@@ -1015,35 +935,6 @@ mod tests {
             json!({"ok": true})
         );
         assert_eq!(extract_json_object("not json at all"), Value::Null);
-    }
-
-    #[test]
-    fn evidenced_metadata_matches_nfc_terms() {
-        let meta = StructuredMemoryUpdate {
-            characters: vec![],
-            relations: vec![],
-            terms: vec![
-                TranslationTerm {
-                    source: "凪".to_string(),
-                    target: "Ca\u{0301}nh".to_string(),
-                },
-                TranslationTerm {
-                    source: "嘘".to_string(),
-                    target: "fake".to_string(),
-                },
-            ],
-        };
-        let filtered = evidenced_metadata(
-            meta,
-            &[TurnLineInput {
-                sp: None,
-                to: None,
-                src: "凪はここ".to_string(),
-                tr: "Cánh ở đây.".to_string(),
-            }],
-        );
-        assert_eq!(filtered.terms.len(), 1);
-        assert_eq!(filtered.terms[0].source, "凪");
     }
 
     #[test]

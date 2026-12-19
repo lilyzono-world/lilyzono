@@ -10,8 +10,6 @@ export type BatchIssue = 'archive' | 'pages' | 'settings' | 'changed' | 'process
 export interface BatchSource {
   label: string;
   path: string;
-  /** An empty name means no matching series guide (not the active Studio series). */
-  series: string;
   input: { archive: File } | { images: File[] };
 }
 
@@ -19,7 +17,6 @@ export interface BatchChapter {
   readonly id: number;
   readonly label: string;
   readonly path: string;
-  readonly series: string;
   readonly status: BatchStatus;
   readonly pageCount: number;
   readonly done: number;
@@ -37,28 +34,6 @@ export interface BatchPlan {
 const archiveName = /\.(?:cbz|zip|pdf)$/i;
 const imageName = /\.(?:png|jpe?g|webp|gif|avif)$/i;
 const pagesFolder = /^(?:pages?|images?|scans?|trang|ảnh|part\s+\d+)$/iu;
-const numbered = /(?:^|[\s_.\-–—\[(])(?:ch(?:ap(?:ter)?)?|vol(?:ume)?|ep(?:isode)?|ch(?:ương|uong)|t[ậa]p|c)\.?[\s_.\-–—]*\d|#\s*\d/iu;
-const numberSuffix = /(?:^|[\s_.\-–—\[(])\d+(?:\.\d+)?(?:\s*[-–—]\s*\d+(?:\.\d+)?)?[\])]?$|^\d+(?:\.\d+)?\s*[-–—:].*$/u;
-
-function seriesTitle(name: string, parent = false): string {
-  const stem = name.replace(archiveName, '').normalize('NFC').trim();
-  const marker = stem.search(numbered);
-  const base = marker < 0 ? stem : stem.slice(0, marker);
-  // Keep title numbers in parent series folders (e.g. “Area 88”), but not a bare chapter number.
-  const title = parent && !/^\d/u.test(base) ? base : base.replace(numberSuffix, '');
-  return title.replace(/[\s_.\-–—\[(]+$/u, '').trim();
-}
-
-function seriesFrom(label: string, folders: string[], isFolder = false): string {
-  const own = seriesTitle(label);
-  if (own && !pagesFolder.test(own) && (!isFolder || own !== label.trim())) return own;
-  for (const folder of [...folders].reverse()) {
-    const candidate = seriesTitle(folder, true);
-    if (candidate && !pagesFolder.test(candidate)) return candidate;
-  }
-  return pagesFolder.test(own) ? '' : own;
-}
-
 const byName = (a: string, b: string): number => naturalNames.compare(a, b) || a.localeCompare(b, 'vi');
 
 /** Natural ordering within each selection. An archive is one chapter; images group by chapter directory. */
@@ -73,7 +48,7 @@ export function groupStudioBatch(
     const folders = parts.slice(0, -1);
     if (archiveName.test(file.name)) {
       sources.push({
-        label: file.name.replace(archiveName, ''), path: parts.join('/'), series: seriesFrom(file.name, folders),
+        label: file.name.replace(archiveName, ''), path: parts.join('/'),
         input: { archive: file },
       });
     } else if (imageName.test(file.name) || /^(?:image\/(?:png|jpe?g|webp))$/i.test(file.type)) {
@@ -84,7 +59,7 @@ export function groupStudioBatch(
       let group = groups.get(path);
       if (!group) {
         const label = folders[chapter] ?? '';
-        const source: BatchSource = { label, path, series: seriesFrom(label, folders.slice(0, chapter), true), input: { images: [] } };
+        const source: BatchSource = { label, path, input: { images: [] } };
         group = { source, images: [] };
         groups.set(path, group);
         sources.push(source);
@@ -101,7 +76,7 @@ export function groupStudioBatch(
 interface BatchServices {
   createSession(): TypesetSession;
   readArchive(file: File, limit: number): Promise<File[]>;
-  prepare(files: File[], series: string, stage: BatchStage): BatchPlan | Promise<BatchPlan>;
+  prepare(files: File[], stage: BatchStage): BatchPlan | Promise<BatchPlan>;
   stopDownload(): void;
   update(): void;
   progress(message: string): void;
@@ -134,9 +109,9 @@ export function createStudioBatchQueue(services: BatchServices) {
     get stopping(): boolean { return stopping; },
     add(sources: readonly BatchSource[]): void {
       if (busy) return;
-      for (const { label, path, series, input } of sources) {
+      for (const { label, path, input } of sources) {
         chapters.push({
-          id: nextId++, label, path, series, input, status: 'pending',
+          id: nextId++, label, path, input, status: 'pending',
           pageCount: 'images' in input ? input.images.length : 0, done: 0,
         });
       }
@@ -202,7 +177,7 @@ export function createStudioBatchQueue(services: BatchServices) {
 
           let plan: BatchPlan;
           try {
-            plan = await services.prepare(files, row.series, stage);
+            plan = await services.prepare(files, stage);
           } catch {
             setIssue(row, 'settings');
             break;

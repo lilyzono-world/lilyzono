@@ -1,8 +1,5 @@
 //! Unicode classes used by the JavaScript patterns these rules were ported from.
 
-use std::borrow::Cow;
-
-use icu_normalizer::ComposingNormalizerBorrowed;
 use icu_properties::CodePointMapData;
 use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
 
@@ -18,8 +15,4 @@ pub fn is_letter(ch: char) -> bool {
 /// `\p{Lu}`
 pub fn is_upper_letter(ch: char) -> bool {
     CodePointMapData::<GeneralCategory>::new().get(ch) == GeneralCategory::UppercaseLetter
-}
-
-pub fn nfc(text: &str) -> Cow<'_, str> {
-    ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }

@@ -215,7 +215,7 @@ test('per-chapter anchor scales with viewport and restores individual zoom and p
 
 // Run the reader controller against a synthetic session to verify that the
 // toolbar invokes the existing split implementation rather than replacing DOM.
-test('toolbar, chapter identity, series override, split mode and history work across a reopen', async () => {
+test('toolbar, chapter identity, split mode and history work across a reopen', async () => {
   const { readFileSync } = require('node:fs');
   const { join } = require('node:path');
   const { transformSync } = require('esbuild');
@@ -231,13 +231,12 @@ test('toolbar, chapter identity, series override, split mode and history work ac
   for (const [, id] of html.matchAll(/id="([\w-]+)"/g)) nodes.set(id, doc.createElement('div'));
   const get = id => nodes.get(`chapter-reader-${id}`);
   const noop = () => {};
-  const modes = [], writes = [], series = [];
+  const modes = [], writes = [];
   page.actions = { prepend: noop };
   page.setViewMode = async mode => { page.viewMode = mode; modes.push(mode); };
   const session = {
     reset: noop, lastPage: () => ({}),
     async append(file, options, target) {
-      series.push(options.series);
       target.append(frame);
       Object.defineProperty(target, 'childElementCount', { get: () => target.children.length });
     },
@@ -271,8 +270,7 @@ test('toolbar, chapter identity, series override, split mode and history work ac
   get('advanced-toggle').click();
   assert.equal(get('advanced').hidden, false);
   assert.equal(get('advanced-toggle').getAttribute('aria-expanded'), 'true');
-  await reader.translate({ local: true, variant: 'test', seriesName: 'Shared' });
-  assert.deepEqual(series, ['Shared']);
+  await reader.translate({ local: true, variant: 'test' });
   assert.equal(reader.translationComplete, true);
   get('compare').click();
   await flush();

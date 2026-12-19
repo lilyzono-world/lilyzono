@@ -92,7 +92,7 @@ const uiBundle = bundleFrontend(`
   export { editorCore, setEditorCore } from './local-typeset/wasm.js';
   export { setUiLanguage } from './i18n.js';
   export { editorState } from './editor/state.js';
-`, ['../editor/workbench.js', './session.js', '../translation/series-memory.js', '../editor/glossary-presets.js']);
+`, ['../editor/workbench.js', './session.js', '../editor/glossary-presets.js']);
 
 function harness({ preloadCore = true, fetch: customFetch } = {}) {
   let focused;
@@ -167,7 +167,6 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
       showWorkbenchResults: root => calls.push(`group:${root.id}`),
     },
     './session.js': { getPageEditor: article => handles.get(article) },
-    '../translation/series-memory.js': { getActiveSeries: () => 'Sora' },
     '../editor/glossary-presets.js': { findGlossaryPresetByName: () => undefined, loadGlossaryPresets: () => [] },
   };
   const storage = memoryStorage();
@@ -266,19 +265,19 @@ test('export advisory is read-only and does not block, open the panel, or steal 
   assert.equal(h.calls.length, 0);
 });
 
-test('series style controls use the live page editor, plus a manual series override', () => {
+test('series style controls use the live page editor and the typed series name', () => {
   const h = harness();
   h.addHandle(h.local, 0, edited([entry('', 'A word')], { layoutPending: true }));
   h.ui.setupQualityTools();
   h.ids('studio-quality-open').click();
-  h.ids('studio-style-capture').click();
   const input = h.ids('studio-style-series');
-  assert.equal(input.placeholder, 'Sora');
+  input.value = 'Sora';
+  h.ids('studio-style-capture').click();
   assert.equal(core.loadSeriesStyle('Sora', h.storage).font, 'Lora');
   input.value = 'Other';
   h.ids('studio-style-apply').click();
   assert.deepEqual(h.calls, ['capture:0']);
-  input.value = '';
+  input.value = 'Sora';
   h.ids('studio-style-apply').click();
   assert.deepEqual(h.calls.at(-1), ['apply', 0, { font: 'Lora', style: { uppercase: true, fill: [10, 20, 30] } }]);
   h.ui.editorState.processing = true;

@@ -75,7 +75,7 @@ module.exports = async function testReaderFullscreen(cdp) {
   })()`);
   for (const family of ['000 AnimeAce3 [TeddyBear]', '00 CE Scriptorama Markdown JF', 'MTO augie']) assert.ok(fonts.includes(family), fonts);
   console.log('✓ Reader uses Studio role fonts:', fonts);
-  assert.ok(await cdp.evaluate(`['chapter-reader-extras','chapter-series-memory','reader-save-original',
+  assert.ok(await cdp.evaluate(`['chapter-reader-extras','reader-save-original',
     'reader-review','reader-enhance-open'].every(key => document.getElementById(key)?.getClientRects().length)`), 'advanced tools reachable');
   await cdp.evaluate(`document.getElementById('reader-enhance-open').click()`);
   const ready = `document.querySelector('#reader-enhance-dialog[open] [data-ga-button="enhance_run"]:enabled') != null`;

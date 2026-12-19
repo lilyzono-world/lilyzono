@@ -2072,7 +2072,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         language,
         sourceLang,
         instructions,
-        series = '',
         provider,
         translationModel = 'index-translate-9b',
         apiKeyConfig,
@@ -2205,7 +2204,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
                 sourceLang: effectiveSourceLang,
                 sfxMode,
                 instructions,
-                series,
                 progress,
                 pages: contextPages,
                 config: apiKeyConfig,
@@ -2246,7 +2244,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
             language,
             sourceLang: effectiveSourceLang,
             instructions,
-            series,
             progress,
             pages: contextPages,
             config: apiKeyConfig,
@@ -2289,7 +2286,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
             language,
             sourceLang: effectiveSourceLang,
             instructions,
-            series,
             progress,
             pages: contextPages,
             config: apiKeyConfig,
@@ -2298,12 +2294,11 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
             pageIndex: pageIndex ?? pages.length,
           });
         } else {
-          const { translateWithSeriesAi } = await import('../translation/memory-translation.js');
-          page.translated = await translateWithSeriesAi(page.recognized!, {
+          const { translateIndexPage } = await import('../translation/index-page.js');
+          page.translated = await translateIndexPage(page.recognized!, {
             language,
             sourceLang: effectiveSourceLang,
             instructions,
-            series,
             progress,
             pages: contextPages,
             translationModel,

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The Dialogue tab is now the list of lines on the page: number, source text and translation, both edited in place. Sound effects are labelled. Text style and page tools are behind one closed row below the list.
+- Removed series memory (the form, and the notes it added to translation prompts). Notes saved earlier stay in the app's storage but are no longer read. The guide field and the glossary still reach the translator.
 
 ## [v0.9.1](https://github.com/lilyzono-world/lilyzono/tree/v0.9.1) — Scanned text is kept
 

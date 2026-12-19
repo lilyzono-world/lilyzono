@@ -2,7 +2,6 @@ import { findGlossaryPresetByName, loadGlossaryPresets } from '../editor/glossar
 import { editorState } from '../editor/state.js';
 import { getWorkbenchSelection, showWorkbenchResults } from '../editor/workbench.js';
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
-import { getActiveSeries } from '../translation/series-memory.js';
 import { maybeById } from '../types/dom.js';
 import { checkProjectQuality, type QualityIssue, type QualityPage, type QualityReport } from './quality-check.js';
 import { loadSeriesStyle, normalizeSeriesStyleName, saveSeriesStyle, SERIES_STYLE_NAME_LIMIT } from './quality-presets.js';
@@ -166,10 +165,10 @@ export function setupQualityTools(): void {
   let scanGeneration = 0;
   let notice: (() => string) | undefined;
   let styleNotice: (() => string) | undefined;
-  const getSeries = () => normalizeSeriesStyleName(series.value ?? '') || normalizeSeriesStyleName(getActiveSeries());
+  const getSeries = () => normalizeSeriesStyleName(series.value ?? '');
 
   function updateSeriesHint(): void {
-    series.placeholder = getActiveSeries() || local('Nhập tên bộ truyện', 'Type a series name');
+    series.placeholder = local('Nhập tên bộ truyện', 'Type a series name');
   }
 
   function selectIssue(page: StudioQualityPage, issue: QualityIssue): void {

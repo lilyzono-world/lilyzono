@@ -21,7 +21,6 @@ import { updateWorkbenchFiles } from '../editor/workbench.js';
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
 import { CLEANUP_REVISION, CPU_MODE, defaultCleanupStrategy, LIGHT_CLEANUP, NVIDIA_MODE, processingMode } from '../local-typeset/cleanup-version.js';
 import { WorkerCancelledError } from '../translation/japanese-page.js';
-import { seriesGuide, setActiveSeries } from '../translation/series-memory.js';
 import { byId, maybeById } from '../types/dom.js';
 import { type ApiKeyConfig, type CleanupStrategy, type ReadingOrder, type TargetLanguage } from '../types/domain.js';
 import {
@@ -1085,7 +1084,6 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
     const chapter = chapters.value;
     const seriesTitle = reopening?.title || currentSeriesTitle() || manga;
     const id = chapterId(manga, chapter);
-    const seriesName = extensions.series?.(id) || seriesTitle;
     const chosenProvider = provider.value;
     if (job && (id !== job.id || job.paused || chosenProvider === 'file' || queueSettings().signature !== job.signature)) return;
     if (withTranslation) lastCleanup = cleanupOnly;
@@ -1115,8 +1113,6 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
       if (opening) {
         const saved = reopening ?? (await readChapterHistory(id).catch(() => undefined));
         if (seq !== activeReadSeq) return;
-        if (loadedEditorCore()) setActiveSeries(seriesName);
-        else if (seriesName) void editorCore().then(() => { if (seq === activeReadSeq) setActiveSeries(seriesName); }, () => {});
         const bundle = loadedBundles.get(entryKey(manga, chapter));
         const scanned = Boolean((bundle && scanBundles.has(bundle)) || (saved && isScannedChapter(saved)));
         if (readerRename) readerRename.hidden = !scanned;
@@ -1137,23 +1133,19 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
         return;
       }
 
-      if (seriesName) await editorCore();
-      if (seq !== activeReadSeq) return;
       if (job && (job.paused || job.signature !== queueSettings().signature)) return;
       // Always open and retain originals, including scans made before the user
       // has configured an API. Only the batch queue asks for a cost estimate.
       if (chosenProvider !== provider.value) return;
       if (api) apiKeyConfig = readApiKeyConfigFromDom();
-      setActiveSeries(seriesName);
       const chosenModel = jvr ? readSelectedJvrModel() : local
         ? parseLocalModel(localModel?.value || byId<HTMLSelectElement>('local-model').value)
         : 'index-translate-9b';
       const language: TargetLanguage = cleanupOnly ? 'vi'
         : (onDevice ? lockedTargetForModel(chosenModel) : null) ?? ((target.value || 'vi') as TargetLanguage);
-      const baseGuide = cleanupOnly ? '' : guide.value.trim();
       const settings = {
         translationModel: cleanupOnly ? undefined : chosenModel,
-        guide: cleanupOnly ? baseGuide : seriesGuide(baseGuide, seriesName, language),
+        guide: cleanupOnly ? '' : guide.value.trim(),
         sourceLang: readSourceLangFromDom(),
         target: language,
         readingOrder: (byId<HTMLSelectElement>('reading-order').value || 'rtl') as ReadingOrder,
@@ -1164,13 +1156,10 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
       const apiVariant = apiKeyConfig ? [apiKeyConfig.provider, await sourceFingerprint(new Blob([JSON.stringify([
         apiKeyConfig.model, apiKeyConfig.baseUrl ?? null, apiKeyConfig.sendImage !== false,
       ])]))] : null;
-      // Do not persist per-series notes that may have been enabled only for this tab.
-      const cacheGuide = settings.guide === baseGuide ? baseGuide
-        : `series-sha256:${await sourceFingerprint(new Blob([settings.guide])) ?? ''}`;
       if (seq !== activeReadSeq) return;
       const signature = JSON.stringify([
         cleanupOnly ? 'cleanup' : chosenProvider,
-        { ...settings, guide: cacheGuide },
+        settings,
         onDevice ? settings.translationModel : null,
         apiVariant,
         ...(onDevice ? ['browser-llm-v1'] : []),
@@ -1181,7 +1170,6 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
       if (job && (job.paused || job.signature !== queueSettings().signature)) return;
       await reader.translate({
         ...settings,
-        seriesName,
         cleanupStrategy,
         apiKeyConfig,
         cleanupOnly,

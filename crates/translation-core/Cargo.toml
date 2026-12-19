@@ -7,7 +7,6 @@ publish = false
 description = "Lilyzono's translation prompts, reply checks, glossary and forms-of-address memory"
 
 [dependencies]
-icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 icu_properties = { version = "2.4", default-features = false, features = ["compiled_data"] }
 lilyzono-js-text = { path = "../js-text" }
 regex-lite = "0.1"

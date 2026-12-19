@@ -75,8 +75,8 @@ function queueFixture(overrides = {}, app = load()) {
       extracted.push(file.name);
       return [image(`${file.name}-1.png`), image(`${file.name}-2.png`)];
     },
-    prepare(files, series, stage) {
-      plans.push([series, stage]);
+    prepare(files, stage) {
+      plans.push(stage);
       return {
         signature,
         async run(session, stopping, onPage) {
@@ -100,7 +100,7 @@ function queueFixture(overrides = {}, app = load()) {
 }
 const statuses = queue => Array.from(queue.chapters, row => row.status);
 
-test('natural order, chapter folders and series inference are independent of the active Studio document', () => {
+test('natural order and chapter folders are independent of the active Studio document', () => {
   const app = load();
   const groups = app.groupStudioBatch([
     archive('Stone Chapter 10.cbz'), archive('Stone Chapter 2.zip'), archive('Chapter 99 - Extra.cbz'),
@@ -112,9 +112,8 @@ test('natural order, chapter folders and series inference are independent of the
     image('1.png', 'Story 86/Prologue/pages/1.png'),
     new File(['note'], 'notes.txt'),
   ]);
-  assert.deepEqual(Array.from(groups, row => [row.label, row.series]), [
-    ['Chương 2', 'Bộ Truyện'], ['Chương 10', 'Bộ Truyện'], ['Chapter 99 - Extra', ''],
-    ['Stone Chapter 2', 'Stone'], ['Stone Chapter 10', 'Stone'], ['Aftermath', 'Story 86'], ['Prologue', 'Story 86'],
+  assert.deepEqual(Array.from(groups, row => row.label), [
+    'Chương 2', 'Chương 10', 'Chapter 99 - Extra', 'Stone Chapter 2', 'Stone Chapter 10', 'Aftermath', 'Prologue',
   ]);
   assert.deepEqual(Array.from(groups[0].input.images, f => f.name), ['2.jpg', '10.jpg']);
   assert.equal(groups[3].input.archive.name, 'Stone Chapter 2.zip');
@@ -141,7 +140,7 @@ test('the queue extracts archives lazily, runs one chapter at a time, and keeps 
   await running;
   assert.deepEqual(statuses(f.queue), ['completed', 'completed']);
   assert.deepEqual(f.visited, ['Stone 2.zip-1.png', 'Stone 2.zip-2.png', 'Stone 10.cbz-1.png', 'Stone 10.cbz-2.png']);
-  assert.deepEqual(f.plans, [['Stone', 'full'], ['Stone', 'full']]);
+  assert.deepEqual(f.plans, ['full', 'full']);
   assert.equal(f.sessions, 1);
   assert.equal(f.queue.chapters[0].result.length, 2);
   assert.equal(await f.queue.chapters[0].result[0].output.text(), 'rendered:Stone 2.zip-1.png');
@@ -317,8 +316,7 @@ function batchUiFixture() {
     export { editorState } from './editor/state.js';
     export { setUiLanguage } from './i18n.js';
     export { setEditorCore } from './local-typeset/wasm.js';
-  `, ['../translation/series-memory.js', '../local-typeset/session.js']);
-  const guides = [];
+  `, ['../local-typeset/session.js']);
   const sessions = [];
   const downloads = [];
   function node(tag) {
@@ -358,9 +356,6 @@ function batchUiFixture() {
   const app = load(bundle, {
     document: { body, createElement: node, getElementById: get, addEventListener() {} },
     require(name) {
-      if (name === '../translation/series-memory.js') return {
-        seriesGuide(guide, series, target) { guides.push([guide, series, target]); return `${guide} · ${series || 'active series'}`; },
-      };
       if (name === '../local-typeset/session.js') return {
         createTypesetSession(options) {
           const pages = [];
@@ -385,11 +380,11 @@ function batchUiFixture() {
       throw new Error(`Unexpected import: ${name}`);
     },
   });
-  return { app, get, add, body, all, guides, sessions, downloads };
+  return { app, get, add, body, all, sessions, downloads };
 }
 
 test('Studio batch mounts once, switches language, and only uses a detached session after opt-in', async () => {
-  const { app, get, body, all, guides, sessions, downloads } = batchUiFixture();
+  const { app, get, body, all, sessions, downloads } = batchUiFixture();
   wasm(app);
   const studioFiles = [image('my-existing-project.png')];
   const pausedJob = { provider: 'local' };
@@ -415,8 +410,7 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   assert.equal(sessions.length, 3);
   assert.equal(sessions[2].options, undefined); // No workspace autosave callback.
   assert.equal(sessions[0].calls.length + sessions[1].calls.length, 0);
-  assert.deepEqual(guides, [['Prefer concise text.', 'Stone', 'vi'], ['Prefer concise text.', 'Stone', 'vi']]);
-  assert.equal(sessions[2].calls[0][1].instructions, 'Prefer concise text. · Stone');
+  assert.equal(sessions[2].calls[0][1].instructions, 'Prefer concise text.');
   assert.equal(app.editorState.files, studioFiles);
   assert.equal(app.editorState.translationJob, pausedJob);
   assert.equal(app.editorState.resultMode, 'local');
@@ -428,14 +422,14 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
 });
 
 test('Studio cleanup never reads or forwards JVR settings, even for a non-Japanese page', async () => {
-  const { app, add, get, guides } = batchUiFixture();
+  const { app, add, get } = batchUiFixture();
   app.editorState.translationMode = 'jvr';
   get('source-lang').value = 'ko';
   for (const id of ['jvr-model', 'jvr-guide', 'jvr-target']) {
     add(id);
     Object.defineProperty(get(id), 'value', { get() { throw new Error(`Unexpected access to ${id}`); } });
   }
-  const plan = await app.prepareStudioBatch([image('page.png')], 'Stone', 'cleanup');
+  const plan = await app.prepareStudioBatch([image('page.png')], 'cleanup');
   const session = {
     completed: 0,
     async appendCleanup(_file, settings) {
@@ -448,11 +442,10 @@ test('Studio cleanup never reads or forwards JVR settings, even for a non-Japane
   };
   await plan.run(session, () => false, () => {}, () => {});
   assert.equal(session.completed, 1);
-  assert.deepEqual(guides, []);
 });
 
-test('batch signs the effective series settings without credentials and honors text-only API selection', async () => {
-  const { app, add, get, guides } = batchUiFixture();
+test('batch signs its settings without credentials and honors text-only API selection', async () => {
+  const { app, add, get } = batchUiFixture();
   wasm(app);
   app.editorState.translationMode = 'api';
   add('api-provider', 'gemini');
@@ -465,9 +458,9 @@ test('batch signs the effective series settings without credentials and honors t
   get('api-send-image').checked = false;
   get('source-lang').value = 'ko';
   const files = [image('page.png')];
-  const plan = await app.prepareStudioBatch(files, 'Stone', 'full');
+  const plan = await app.prepareStudioBatch(files, 'full');
   assert.equal(plan.signature.includes(secret), false);
-  assert.match(plan.signature, /Keep character names · Stone/);
+  assert.match(plan.signature, /Keep character names/);
   const session = {
     completed: 0,
     async append(_file, settings, results) {
@@ -479,9 +472,6 @@ test('batch signs the effective series settings without credentials and honors t
     },
   };
   await plan.run(session, () => false, () => {}, () => {});
-  const noSeries = await app.prepareStudioBatch(files, '', 'full');
-  assert.doesNotMatch(noSeries.signature, /active series|Stone/);
-  assert.deepEqual(guides, [['Keep character names', 'Stone', 'en']]);
 });
 
 test('retranslating a restored page loads the core before reading a plain guide', async () => {

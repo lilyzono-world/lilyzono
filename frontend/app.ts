@@ -21,7 +21,6 @@ import { setupReaderQueue } from './raw/reader-queue.js';
 import { setupReaderReview } from './raw/reader-review.js';
 import { setupOfflineReader } from './raw/offline.js';
 import { setStatus } from './status.js';
-import { setupSeriesMemory } from './translation/series-memory.js';
 import { byId, maybeById } from './types/dom.js';
 
 function bootstrap(): void {
@@ -66,7 +65,6 @@ function bootstrap(): void {
   setupReaderFiles(reader);
   setupReaderReview(reader);
   setupReaderEnhance(reader);
-  setupSeriesMemory();
   setupBubbleTranslation();
   setupOfflineReader();
   setupStudioBatch();

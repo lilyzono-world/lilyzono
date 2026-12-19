@@ -133,7 +133,6 @@ const cssBuild = await build({
       "@import './assets/library-plus.css';",
       "@import './assets/smart-reader.css';",
       "@import './assets/bubble-translate.css';",
-      "@import './assets/series-memory.css';",
       "@import './assets/offline.css';",
       "@import './assets/studio-batch.css';",
       "@import './assets/studio-quality.css';",

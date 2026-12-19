@@ -2,8 +2,8 @@ use crate::{
     api_key::{
         ChapterOcrPageInput, TranslateApiPromptRequest, VisionPromptRequest, VisionRegionInput,
         build_chapter_pronoun_analysis_prompt, build_translate_api_prompts,
-        build_vision_api_prompts, evidenced_metadata, extract_json_object,
-        normalize_vision_discovery, normalize_vision_regions,
+        build_vision_api_prompts, extract_json_object, normalize_vision_discovery,
+        normalize_vision_regions,
     },
     glossary_extract::{GlossaryEntryInput, extract_glossary_suggestions},
     jvr_manga::{
@@ -15,13 +15,12 @@ use crate::{
     },
     jvr9_quality::{Jvr9Row, build_jvr9_block_prompt, parse_jvr9_numbered, plan_jvr9},
     pronoun_memory::{
-        ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox,
-        StructuredMemoryUpdate, TranslationTerm, TurnLineInput, append_pronoun_pair_to_guide,
-        compute_som_badge_rect, extract_structured_api_lines, extract_structured_memory,
-        format_chapter_memory_prompt, merge_chapter_memory, parse_character_profile,
-        parse_relation_entry, parse_translation_term, previous_chapter_page_indices,
+        ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox, TurnLineInput,
+        append_pronoun_pair_to_guide, compute_som_badge_rect, extract_structured_api_lines,
+        extract_structured_memory, format_chapter_memory_prompt, merge_chapter_memory,
+        parse_character_profile, parse_relation_entry, parse_translation_term,
+        previous_chapter_page_indices,
     },
-    series_memory::{format_series_memory_fields, parse_series_memory_fields},
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -213,35 +212,8 @@ struct PronounAppendGuideReq {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum SeriesMemoryFieldsReq {
-    #[serde(rename_all = "camelCase")]
-    Parse {
-        register: String,
-        learn_from_api: bool,
-        characters_text: String,
-        relations_text: String,
-        terms_text: String,
-    },
-    Format {
-        #[serde(default)]
-        characters: Vec<CharacterProfile>,
-        #[serde(default)]
-        relations: Vec<CharacterRelation>,
-        #[serde(default)]
-        terms: Vec<TranslationTerm>,
-    },
-}
-
-#[derive(Deserialize)]
 struct ApiExtractJsonReq {
     raw: String,
-}
-
-#[derive(Deserialize)]
-struct ApiEvidencedMetadataReq {
-    metadata: StructuredMemoryUpdate,
-    lines: Vec<TurnLineInput>,
 }
 
 #[derive(Deserialize)]
@@ -447,46 +419,9 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
                 )
             }))
         }
-        38 => {
-            let req: SeriesMemoryFieldsReq = serde_json::from_value(value.clone()).ok()?;
-            match req {
-                SeriesMemoryFieldsReq::Parse {
-                    register,
-                    learn_from_api,
-                    characters_text,
-                    relations_text,
-                    terms_text,
-                } => match parse_series_memory_fields(
-                    &register,
-                    learn_from_api,
-                    &characters_text,
-                    &relations_text,
-                    &terms_text,
-                ) {
-                    Some(fields) => Some(json!({ "valid": true, "fields": fields })),
-                    None => Some(json!({ "valid": false })),
-                },
-                SeriesMemoryFieldsReq::Format {
-                    characters,
-                    relations,
-                    terms,
-                } => Some(
-                    serde_json::to_value(format_series_memory_fields(
-                        &characters,
-                        &relations,
-                        &terms,
-                    ))
-                    .ok()?,
-                ),
-            }
-        }
         39 => {
             let req: ApiExtractJsonReq = serde_json::from_value(value.clone()).ok()?;
             Some(json!({ "value": extract_json_object(&req.raw) }))
-        }
-        40 => {
-            let req: ApiEvidencedMetadataReq = serde_json::from_value(value.clone()).ok()?;
-            Some(json!({ "metadata": evidenced_metadata(req.metadata, &req.lines) }))
         }
         41 => {
             let req: TranslateApiPromptRequest = serde_json::from_value(value.clone()).ok()?;

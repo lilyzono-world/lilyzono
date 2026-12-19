@@ -16,8 +16,6 @@ import type { QualityJsonContract, QualityJsonOpCode } from './wasm-quality.js';
 import type {
   EditorRulesExports,
   FontNamesExports,
-  SeriesMemoryJsonContract,
-  SeriesMemoryJsonOpCode,
 } from './wasm-rules.js';
 import type { TranslationJsonContract, TranslationJsonOpCode } from './wasm-translation.js';
 
@@ -781,8 +779,7 @@ export type PageJsonOpCode =
   | TranslationJsonOpCode
   | QualityJsonOpCode
   | LetteringJsonOpCode
-  | ProjectJsonOpCode
-  | SeriesMemoryJsonOpCode;
+  | ProjectJsonOpCode;
 
 export interface LayoutPosition {
   index: number;
@@ -852,8 +849,7 @@ export interface PageJsonContract
   extends TranslationJsonContract,
     QualityJsonContract,
     LetteringJsonContract,
-    ProjectJsonContract,
-    SeriesMemoryJsonContract {
+    ProjectJsonContract {
   0: {
     req: { texts: string[]; language: TargetLanguage; instructions?: string };
     res: { from: string; to: string; texts: string[]; rows: Array<Array<string | number>> };

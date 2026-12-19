@@ -1,61 +1,6 @@
 import { type TargetLanguage } from './domain.js';
 import { type WasmCore, type WasmPtr, wasmMemory, wasmU8 } from './wasm.js';
 
-export const SeriesMemoryJsonOp = {
-  SERIES_NORMALIZE: 75,
-  SERIES_SANITIZE: 76,
-  SERIES_UNPACK_GUIDE: 77,
-  SERIES_RENDER_GUIDE: 78,
-  SERIES_CONTAINS_SECRET: 79,
-  SERIES_REMEMBER: 80,
-} as const;
-
-export type SeriesMemoryJsonOpCode =
-  (typeof SeriesMemoryJsonOp)[keyof typeof SeriesMemoryJsonOp];
-
-export interface SeriesMemoryDataContract {
-  register: 'natural' | 'literal' | 'historical' | 'school' | 'xianxia';
-  learnFromApi: boolean;
-  characters: Array<{ name: string; traits?: string }>;
-  relations: Array<{ speaker: string; listener: string; selfPronoun: string; otherPronoun: string; note?: string }>;
-  terms: Array<{ source: string; target: string }>;
-}
-
-export interface SeriesMemoryJsonContract {
-  75: {
-    req: { name: string };
-    res: { name: string };
-  };
-  76: {
-    req: Record<string, unknown>;
-    res: SeriesMemoryDataContract;
-  };
-  77: {
-    req: { guide: string };
-    res: { base: string; series?: string };
-  };
-  78: {
-    req: { base: string; memory: SeriesMemoryDataContract; language: TargetLanguage; name?: string };
-    res: { guide: string };
-  };
-  79: {
-    req: { text: string; secret: string };
-    res: { matched: boolean };
-  };
-  80: {
-    req: {
-      previous: SeriesMemoryDataContract;
-      update: {
-        characters: ReadonlyArray<object>;
-        relations: ReadonlyArray<object>;
-        terms: ReadonlyArray<object>;
-      };
-      secret: string;
-    };
-    res: { memory: SeriesMemoryDataContract | null };
-  };
-}
-
 export interface EditorRulesExports {
   native_ocr_f64_input(len: number): WasmPtr;
   native_ocr_lens_input(len: number): WasmPtr;

@@ -18,9 +18,7 @@ export const TranslationJsonOp = {
   PRONOUN_FORMAT_PROMPT: 35,
   PRONOUN_SOM_BADGE: 36,
   PRONOUN_APPEND_GUIDE: 37,
-  SERIES_MEMORY_FIELDS: 38,
   API_EXTRACT_JSON: 39,
-  API_EVIDENCED_METADATA: 40,
   API_BUILD_TRANSLATE_PROMPT: 41,
   API_BUILD_VISION_PROMPTS: 42,
   API_NORMALIZE_VISION: 43,
@@ -182,43 +180,9 @@ export interface TranslationJsonContract {
     };
     res: { guide: string };
   };
-  38: {
-    req:
-      | {
-          kind: 'parse';
-          register: string;
-          learnFromApi: boolean;
-          charactersText: string;
-          relationsText: string;
-          termsText: string;
-        }
-      | {
-          kind: 'format';
-          characters: unknown[];
-          relations: unknown[];
-          terms: unknown[];
-        };
-    res: {
-      valid?: boolean;
-      fields?: {
-        register: string;
-        learnFromApi: boolean;
-        characters: unknown[];
-        relations: unknown[];
-        terms: unknown[];
-      };
-      charactersText?: string;
-      relationsText?: string;
-      termsText?: string;
-    };
-  };
   39: {
     req: { raw: string };
     res: { value: unknown };
-  };
-  40: {
-    req: { metadata: unknown; lines: Array<{ src: string; tr: string }> };
-    res: { metadata: unknown };
   };
   41: {
     req: {
@@ -232,7 +196,6 @@ export interface TranslationJsonContract {
       chapterGlossary: string[];
       guide: string;
       memoryPrompt: string;
-      learnFromApi: boolean;
       entriesCount: number;
       keys: string[];
       sourceJson: string;
@@ -240,7 +203,6 @@ export interface TranslationJsonContract {
       correction: string;
     };
     res: {
-      baseSystemWithMetadata: string;
       system: string;
       userPayload: string;
     };
@@ -251,8 +213,6 @@ export interface TranslationJsonContract {
       sourceLang: string;
       sfxMode?: string;
       guide: string;
-      learnFromApi: boolean;
-      contextEnabled: boolean;
       pages: ReadonlyArray<WasmPageSummary>;
       chapterMemory?: unknown;
       pageIndex?: number;

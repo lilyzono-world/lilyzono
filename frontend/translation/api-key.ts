@@ -48,7 +48,6 @@ import {
   type StructuredMemoryUpdate,
 } from './pronoun-memory.js';
 import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
-import { beginSeriesTranslation } from './memory-store.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
 
 export {
@@ -680,45 +679,6 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
   }
 }
 
-type ApiMetadata = Pick<StructuredApiExtraction, 'characters' | 'relations' | 'terms' | 'speakers'>;
-type CachedApiTranslation = { translations: Record<string, string>; metadata: ApiMetadata | null };
-
-function apiCacheRoute(config: ApiKeyConfig): string | null {
-  if (config.provider === 'gemini') {
-    const { model, endpoint } = geminiRoute(config);
-    return JSON.stringify([config.provider, config.model, model, geminiUrl(endpoint, model)]);
-  }
-  const endpoint = config.provider === 'claude'
-    ? 'https://api.anthropic.com/v1/messages'
-    : openAiEndpointFromConfig(config);
-  if (config.provider === 'custom') {
-    const url = new URL(endpoint);
-    if (url.username || url.password || url.search || url.hash) return null;
-  }
-  return JSON.stringify([config.provider, config.model, endpoint]);
-}
-
-async function translationImageId(image: EncodedVisionImage | null): Promise<string | undefined> {
-  if (!image) return 'text';
-  try {
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(image.base64));
-    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-    return `${image.mimeType}:${image.width}x${image.height}:${hash}`;
-  } catch {
-    return undefined;
-  }
-}
-
-function evidencedMetadata(
-  metadata: StructuredMemoryUpdate,
-  lines: ReadonlyArray<{ src: string; tr: string }>,
-): StructuredMemoryUpdate {
-  return pageJson(requireEditorCore(), TranslationJsonOp.API_EVIDENCED_METADATA, {
-    metadata,
-    lines: [...lines],
-  }).metadata as StructuredMemoryUpdate;
-}
-
 export async function translateWithApiKey(
   entries: DetectedLayoutEntry[],
   options: {
@@ -731,7 +691,6 @@ export async function translateWithApiKey(
     image?: Blob;
     chapterMemory?: ChapterPronounMemory;
     pageIndex?: number;
-    series?: string;
   },
 ) {
   const sourceLang: SourceLanguage = options.sourceLang ?? 'ja';
@@ -741,8 +700,7 @@ export async function translateWithApiKey(
   if (!keys.length) return { entries: entries.map(entry => ({ ...entry, translation: '' })) };
   await editorCore();
 
-  const context = beginSeriesTranslation(options.instructions ?? '', options.language, options.series);
-  const guide = context.guide.trim();
+  const guide = (options.instructions ?? '').trim();
   const chapterGlossary = extractChapterGlossary(options.pages, false, sourceLang);
   const panels = panelGroupSummary(entries);
   const sfxKeys = entries.flatMap((entry, index) =>
@@ -750,10 +708,10 @@ export async function translateWithApiKey(
   );
   const vi = options.language === 'vi';
   const isJa = sourceLang === 'ja';
-  const memoryPrompt = vi || context.learnFromApi
+  const memoryPrompt = vi
     ? pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_FORMAT_PROMPT, {
         memory: options.chapterMemory,
-        language: context.enabled ? options.language : 'vi',
+        language: 'vi',
         ...(options.pageIndex !== undefined ? { pageIndex: options.pageIndex } : {}),
       }).prompt
     : '';
@@ -783,7 +741,6 @@ export async function translateWithApiKey(
     chapterGlossary,
     guide,
     memoryPrompt,
-    learnFromApi: context.learnFromApi,
     entriesCount: entries.length,
     keys,
     sourceJson,
@@ -792,22 +749,12 @@ export async function translateWithApiKey(
   };
   const initialPrompt = pageJson(requireEditorCore(), TranslationJsonOp.API_BUILD_TRANSLATE_PROMPT, promptReq);
   const providerLabel = API_PROVIDERS[config.provider].label.split(' ')[0];
-  const imageId = context.enabled ? await translationImageId(annotatedImage) : undefined;
-  const route = imageId ? apiCacheRoute(config) : null;
-  const cache = route && imageId ? context.cache<CachedApiTranslation>([
-    'api-ocr', route, sourceLang, imageId, initialPrompt.baseSystemWithMetadata, initialPrompt.userPayload,
-    JSON.stringify(turns.map(turn => [turn.input, turn.output])),
-  ], config.apiKey) : null;
-  const hit = cache?.read();
-  const cached = hit && (!vi || !isJa || !detectJvrPronounDrift(options.pages, hit.translations, source, guide)) ? hit : undefined;
-
   let correction = '';
   let withHistory = true;
   let fallbackCandidate: Record<string, string> | undefined;
   let fallbackExtracted: ReturnType<typeof extractStructuredApiLines> = null;
-  let finalTranslations = cached?.translations;
-  let finalExtracted: ApiMetadata | null = cached?.metadata ?? null;
-  let cacheableResult = false;
+  let finalTranslations: Record<string, string> | undefined;
+  let finalExtracted: ReturnType<typeof extractStructuredApiLines> = null;
 
   for (let attempt = 0; !finalTranslations && attempt < 2; attempt++) {
     options.progress(
@@ -860,7 +807,6 @@ export async function translateWithApiKey(
     }
     finalTranslations = translations;
     finalExtracted = extracted;
-    cacheableResult = attempt === 0;
     break;
   }
 
@@ -869,31 +815,18 @@ export async function translateWithApiKey(
   if (finalTranslations) {
     const translations = finalTranslations;
     const metadata = finalExtracted;
-    if (cache && cacheableResult && route === apiCacheRoute(config)) {
-      cache.write({ translations, metadata: metadata && {
-        speakers: metadata.speakers,
-        characters: metadata.characters,
-        relations: metadata.relations,
-        terms: metadata.terms,
-      } });
-    }
-    if (options.chapterMemory || (context.learnFromApi && metadata)) {
+    if (options.chapterMemory) {
       const turnLines = keys.map(key => ({
         sp: metadata?.speakers[key]?.sp,
         to: metadata?.speakers[key]?.to,
         src: source[key] ?? '',
         tr: translations[key] ?? '',
       }));
-      if (options.chapterMemory) {
-        mergeChapterMemory(
-          options.chapterMemory,
-          { characters: metadata?.characters, relations: metadata?.relations, lines: turnLines },
-          options.pageIndex ?? options.pages.length,
-        );
-      }
-      if (context.learnFromApi && metadata && cacheableResult) {
-        context.remember(evidencedMetadata(metadata, turnLines), config.apiKey);
-      }
+      mergeChapterMemory(
+        options.chapterMemory,
+        { characters: metadata?.characters, relations: metadata?.relations, lines: turnLines },
+        options.pageIndex ?? options.pages.length,
+      );
     }
     return {
       entries: entries.map((entry, index) => {
@@ -1092,14 +1025,12 @@ export async function translatePageWithVisionApi(options: {
   config: ApiKeyConfig;
   chapterMemory?: ChapterPronounMemory;
   pageIndex?: number;
-  series?: string;
 }): Promise<{ entries: DialogueEntry[] }> {
   const config = validateApiKeyConfig(options.config);
   if (config.sendImage === false) {
     throw new VisionUnsupportedError('Vision API cần ảnh, nhưng tùy chọn gửi ảnh đã tắt.');
   }
   await editorCore();
-  const context = beginSeriesTranslation(options.instructions ?? '', options.language, options.series);
   const hasRegions = options.detectedRegions.length > 0;
   const encoded = options.visionImage
     ?? (hasRegions
@@ -1113,7 +1044,7 @@ export async function translatePageWithVisionApi(options: {
   const providerLabel = API_PROVIDERS[config.provider].label.split(' ')[0];
   options.progress(`Vision ${providerLabel} (${config.model}) đang đọc và dịch trang…`);
 
-  const guide = context.guide.trim();
+  const guide = (options.instructions ?? '').trim();
   const chapterGlossary = extractChapterGlossary(options.pages, false, options.sourceLang);
   const sfxKeep = options.sfxMode === 'keep';
   const { system: visionSystem, userPrompt } = pageJson(
@@ -1124,8 +1055,6 @@ export async function translatePageWithVisionApi(options: {
       sourceLang: options.sourceLang,
       sfxMode: options.sfxMode,
       guide,
-      learnFromApi: context.learnFromApi,
-      contextEnabled: context.enabled,
       pages: options.pages,
       chapterMemory: options.chapterMemory,
       ...(options.pageIndex !== undefined ? { pageIndex: options.pageIndex } : {}),
@@ -1176,7 +1105,7 @@ export async function translatePageWithVisionApi(options: {
       translation: (mapped.entries[idx]?.translation as string | undefined) ?? '',
     }));
 
-    if (options.chapterMemory || context.learnFromApi) {
+    if (options.chapterMemory) {
       const metadata = (mapped.metadata ?? { characters: [], relations: [], terms: [] }) as StructuredMemoryUpdate;
       const speakers = mapped.speakers ?? {};
       const flatSrc = mapped.flatSrc ?? {};
@@ -1190,14 +1119,11 @@ export async function translatePageWithVisionApi(options: {
           tr: flatTr[key] ?? '',
         };
       });
-      if (options.chapterMemory) {
-        mergeChapterMemory(
-          options.chapterMemory,
-          { characters: metadata.characters, relations: metadata.relations, lines: turnLines },
-          options.pageIndex ?? options.pages.length,
-        );
-      }
-      if (context.learnFromApi) context.remember(evidencedMetadata(metadata, turnLines), config.apiKey);
+      mergeChapterMemory(
+        options.chapterMemory,
+        { characters: metadata.characters, relations: metadata.relations, lines: turnLines },
+        options.pageIndex ?? options.pages.length,
+      );
     }
 
     for (const extra of mapped.extras ?? []) {
@@ -1212,11 +1138,6 @@ export async function translatePageWithVisionApi(options: {
     language: options.language,
     sourceLang: options.sourceLang,
   }).entries as unknown as DialogueEntry[];
-  if (context.learnFromApi) {
-    context.remember(evidencedMetadata(extractStructuredMemory(obj), entries.map(entry => ({
-      src: entry.ja, tr: entry.translation,
-    }))), config.apiKey);
-  }
   return { entries };
 }
 
@@ -1232,7 +1153,6 @@ export async function analyzeChapterPronounsWithApiKey(
     language?: TargetLanguage;
     instructions?: string;
     progress?: ProgressCallback;
-    series?: string;
   },
 ): Promise<ChapterPronounMemory> {
   const memory = createChapterMemory();
@@ -1241,7 +1161,7 @@ export async function analyzeChapterPronounsWithApiKey(
 
   const config = validateApiKeyConfig(options.config);
   await editorCore();
-  const guide = beginSeriesTranslation(options.instructions ?? '', 'vi', options.series).guide.trim();
+  const guide = (options.instructions ?? '').trim();
   const { system, userText } = pageJson(
     requireEditorCore(),
     TranslationJsonOp.API_CHAPTER_PRONOUN_ANALYSIS,
