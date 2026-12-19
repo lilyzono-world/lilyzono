@@ -70,19 +70,8 @@ const bundle = bundleFrontend(`
   } from './raw/backup.js';
   export { groupArchiveSeriesName, inferSharedSeriesTitle, setupLocalReader, setupRawDownload } from './raw/catalog.js';
   export { setupFollowedLibraryUi } from './raw/library-ui.js';
+  export { getTitleMonogram } from './raw/library-presentation.js';
   export { dataUrlToImageFile, unpackLocalFileBundles } from './raw/local-files.js';
-  export {
-    buildOfficialSearchLinks,
-    classifyOfficialLinks,
-    cleanFullSynopsis,
-    cleanSynopsis,
-    fetchOfficialAutocomplete,
-    fetchTrendingOfficialManga,
-    getTitleMonogram,
-    sanitizeOfficialUrl,
-    searchOfficialManga,
-    searchOfficialMangaAdvanced,
-  } from './raw/official-directory.js';
   export {
     incrementChapterLabel,
     loadFollowedManga,
@@ -91,12 +80,6 @@ const bundle = bundleFrontend(`
     toggleFollowManga,
     updateFollowedChapter,
   } from './raw/official-library.js';
-  export {
-    damerauLevenshtein,
-    normalizeSearchText,
-    resolveLocalTitleSuggestions,
-    suggestCorrectedQuery,
-  } from './raw/official-search-intel.js';
   export {
     EN_UI_STRINGS,
     applyUiLanguage,

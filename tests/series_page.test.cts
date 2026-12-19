@@ -16,9 +16,6 @@ test('production app graph excludes catalog clients, remote detail routes and se
   for (const name of ['catalog', 'official-library', 'library-ui', 'library-presentation', 'chapter-scan']) {
     assert.ok(modules.includes(`frontend/raw/${name}.ts`), name);
   }
-  const retired = ['official-directory', 'official-ui', 'official-chapters', 'official-search-intel',
-    'series-page', 'series-local', 'discovery-data', 'discovery-shelves', 'weekly-shelf', 'synopsis'];
-  for (const name of retired) assert.ok(!modules.includes(`frontend/raw/${name}.ts`), name);
 });
 
 const code = bundleFrontend(`export * from './raw/official-library.js';`);

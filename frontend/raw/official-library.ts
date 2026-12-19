@@ -1,10 +1,32 @@
-import {
-  type OfficialMangaItem,
-  type OfficialReadLink,
-} from './official-directory.js';
 import { isReadingStatus, notifyLibraryChanged, type LibraryChange, type ReadingStatus } from './library-shelves.js';
 
 export type { ReadingStatus } from './library-shelves.js';
+
+export interface OfficialReadLink {
+  label: string;
+  url: string;
+  region: 'jp' | 'global';
+  kind: 'direct' | 'search';
+}
+
+export interface OfficialMangaItem {
+  id: number;
+  title: string;
+  nativeTitle: string;
+  subtitle: string;
+  synonyms: string[];
+  coverUrl: string;
+  status: string;
+  chapters: number | null;
+  score: number | null;
+  genres: string[];
+  countryOfOrigin?: string;
+  format?: string;
+  synopsis: string;
+  fullSynopsis: string;
+  directLinks: OfficialReadLink[];
+  searchLinks: OfficialReadLink[];
+}
 
 export interface FollowedMangaEntry {
   id: number;

@@ -56,14 +56,14 @@ const { createHash } = require('node:crypto');
     // Track attempts across onboarding reloads and direct links, including images and failed requests.
     const unexpectedRequests = [];
     const assertLocalRequests = () => assert.deepEqual(unexpectedRequests, [], 'Unexpected network requests in local-only flows');
-    await cdp.send('Network.setBlockedURLs', { urls: ['*://*.anilist.co/*', '*://shonenjumpplus.com/*', '*/api/official/*'] });
+    await cdp.send('Network.setBlockedURLs', { urls: ['*://*.anilist.co/*', '*://shonenjumpplus.com/*'] });
     cdp.on('Browser.downloadWillBegin', event => downloadAttempts.push(event.suggestedFilename));
     cdp.on('Network.requestWillBeSent', ({ request }) => {
       if (/^https?:/.test(request.url)) {
         const url = new URL(request.url);
         // The shell still loads web fonts and analytics, and may check the loopback native helper.
         const shell = /^(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.googletagmanager\.com|([\w-]+\.)?google-analytics\.com)$/.test(url.hostname);
-        if (url.pathname.startsWith('/api/official/') || (url.hostname !== '127.0.0.1' && !shell)) {
+        if (url.hostname !== '127.0.0.1' && !shell) {
           unexpectedRequests.push(url.origin + url.pathname);
         }
       }

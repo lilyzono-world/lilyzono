@@ -1,6 +1,6 @@
 import { t } from '../i18n.js';
 import { comicKind } from './library-presentation.js';
-import type { OfficialMangaItem } from './official-directory.js';
+import type { OfficialMangaItem } from './official-library.js';
 
 export function renderComicKind(el: HTMLElement, item: Pick<OfficialMangaItem, 'countryOfOrigin' | 'format'>): void {
   const kind = document.createElement('span');

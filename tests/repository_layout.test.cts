@@ -101,7 +101,6 @@ test('Cloudflare public output and routes stay at their established locations', 
     'site/styles.css',
     'functions/[[retiredAsset]].ts',
     'functions/api/translate/ja-en.ts',
-    'functions/api/official/chapters.ts',
   ]) assertFile(file);
 });
 
