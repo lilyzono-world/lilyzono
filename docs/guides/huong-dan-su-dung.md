@@ -2,7 +2,7 @@
 
 **Lilyzono** giúp bạn đọc, dịch, xóa chữ và dàn chữ trên tệp truyện cá nhân ngay trong trình duyệt. Ứng dụng không còn tích hợp AniList hay cung cấp danh mục truyện công khai.
 
-[Mở Lilyzono](https://lilyzono.pages.dev/) · [Trang dự án](../../README.vi.md) · [Góp ý và báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose)
+[Mở Lilyzono](https://lilyzono.pages.dev/) · [Trang dự án](../../README.md) · [Góp ý và báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose)
 
 ## Dùng trên web
 

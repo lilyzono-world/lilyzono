@@ -107,7 +107,7 @@ test('Cloudflare public output and routes stay at their established locations', 
 test('developer navigation has no broken local documentation links', () => {
   for (const document of [
     'README.md',
-    'README.vi.md',
+    'README.en.md',
     'CONTRIBUTING.md',
     'NOTICE.md',
     'docs/README.md',

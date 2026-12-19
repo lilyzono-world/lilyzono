@@ -1,0 +1,119 @@
+# Lilyzono
+
+[![CI](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
+
+[Tiếng Việt](README.md) · **English**
+
+[![Open Lilyzono Web — translate and letter manga in your browser](docs/brand/lilyzono-web.svg)](https://lilyzono.pages.dev/)
+
+Lilyzono reads, translates, cleans and letters manga pages. Text detection, cleanup and lettering run on your own device. A page or its text leaves the device only when you choose an online translator.
+
+| | |
+| --- | --- |
+| **[Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest)** | Carries the Studio, so it opens without a connection. Runs detection and cleanup on the GPU (DirectML, or CUDA on NVIDIA cards) or the CPU. Updates itself when you press **Update**. |
+| **[Lilyzono Web](https://lilyzono.pages.dev/)** | The same Studio and a chapter reader in the browser, with WebGPU or WebAssembly. Nothing to install. |
+
+## Example and speed
+
+| Original | Text removed | Lettered |
+| --- | --- | --- |
+| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with Vietnamese dialogue](docs/images/example-lettered.webp) |
+
+The page shown is the project's own artwork, run through app 0.9.3; the Vietnamese lines were typed in.
+
+Time for one 1411 × 2000 manga page with 7 lines of dialogue:
+
+| Step | With NVIDIA | Without NVIDIA |
+| --- | --- | --- |
+| Scan (find and read text) | 7.4 s | 26.5 s |
+| Clean | 2.1 s | 8.7 s |
+| Typeset | 0.2 s | 0.2 s |
+| **All three** | **9.8 s** | **35.3 s** |
+| First page after opening the app | 12.0 s | 47.2 s |
+
+Translation with an API key is not included: it depends on the provider, the model and the connection.
+
+Measured in the Windows app 0.9.3 on a laptop with an RTX 4060 8 GB, a Core i7-13650HX and 24 GB RAM. The table holds the median of the three pages after the first. The NVIDIA column uses DirectML, without the CUDA pack. The other column is the same computer with **Without NVIDIA** selected and the GPU turned off, without the CPU acceleration pack.
+
+## What it does
+
+1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP).
+2. **Scan** the page: finds balloons, free text and sound effects, and reads the source text.
+3. **Clean** the original text and restore the artwork behind it.
+4. **Translate**, or type and paste your own lines (TXT, DOCX, XLSX).
+5. **Typeset** the translation into the page and adjust it.
+6. **Export** PNG, PSD with separate layers, CBZ, PDF or ZIP, or save the project as LZP and continue later.
+
+**Translate & Typeset** runs the whole chain, for one page or for all of them.
+
+In the Studio:
+
+- The **Dialogue** tab lists every line with its number, source text and translation. Both are edited in place, and the numbers match the boxes on the page.
+- Selecting a line opens a style bar over the page: font, size, colours, outline, direction, alignment and spacing.
+- Boxes can be moved and resized on the page. The text follows its box while you drag.
+- **Layers** holds the image layers, with brush, eraser and clone stamp.
+- The translation model is chosen at the top of the window. **Settings** has two tabs: **API Key** for the provider and key, and text removal.
+
+## Translators
+
+| Translator | Runs | Needs |
+| --- | --- | --- |
+| Google Translate | Online | Nothing, no key |
+| Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude or any OpenAI-compatible server | Online | Your own API key |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 (Japanese → Vietnamese) | On your device | 4.2, 6.7 or 15.8 GB download; 8, 12 or 24 GB RAM |
+| Hy-MT3 1.8B (Japanese → Vietnamese or English) | On your device | About 1.4 GB download, 8 GB RAM |
+| Index-Translate 9B | On your device | 5.8 GB download, 16 GB RAM |
+
+Models download once, on first use, and are not part of this repository.
+
+## Install the Windows app
+
+1. Download `Lilyzono-Windows-x64.zip` from the [latest release](https://github.com/lilyzono-world/lilyzono/releases/latest).
+2. Extract the whole ZIP and open `Lilyzono.exe`.
+
+It needs Windows 10 or 11 x64 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The builds are not code-signed, so Windows may warn at the first start; each release has a SHA-256 file to check the ZIP against. More in [desktop/README.md](desktop/README.md).
+
+User guide (Vietnamese): [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md). Changes in each version: [CHANGELOG.md](CHANGELOG.md).
+
+## Build from source
+
+Install Node.js 22.18 or later and stable Rust through rustup.
+
+```sh
+git clone https://github.com/lilyzono-world/lilyzono.git
+cd lilyzono
+rustup target add wasm32-unknown-unknown
+npm ci
+npm run build        # Rust to WASM, then the website into dist/site/
+npm start            # http://127.0.0.1:4173/
+```
+
+After `npm run build`, build the Windows app with:
+
+```sh
+node tools/build_desktop.ts   # target/release/Lilyzono.exe and studio.pack
+```
+
+## How the code is arranged
+
+Rust does the processing; TypeScript draws the interface and passes data to it. The web Studio and the Windows app share the same Rust code.
+
+| Path | Contents |
+| --- | --- |
+| [crates/pipeline](crates/pipeline/) | Page processing: detection results, OCR, cleanup, lettering, PDF and projects |
+| [crates/wasm-editor](crates/wasm-editor/), [crates/wasm-reader](crates/wasm-reader/) | The Rust code compiled to WebAssembly for the Studio and the reader |
+| [crates/engine](crates/engine/) | Detection and cleanup models in the Windows app, with ONNX Runtime |
+| [crates/](crates/) | Other libraries: reader, translation rules, PSD, scripts, build tasks |
+| [desktop/](desktop/) | The Windows app |
+| [frontend/](frontend/), [site/](site/) | Interface in TypeScript, and the static files of the website |
+| [tests/](tests/), [tools/](tools/) | Tests and build scripts |
+
+The full map is in [docs/architecture/repository-layout.md](docs/architecture/repository-layout.md), and the other technical documents are listed in [docs/](docs/README.md). The detection, cleanup and lettering code can also be used in your own page: see the [engine API](docs/engine.md).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome, in English or Vietnamese. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [issue forms](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+[Apache License 2.0](LICENSE) for original Lilyzono code. Third-party code, models, fonts and trademarks keep their own terms: see [NOTICE.md](NOTICE.md) and [site/licenses](site/licenses/). This independent project is not sponsored by NVIDIA or any publisher. Only process works you have the right to use.
