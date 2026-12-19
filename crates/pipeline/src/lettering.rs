@@ -431,4 +431,5 @@ mod tests {
 }
 
 pub mod caption;
+pub mod lobe;
 pub mod render;

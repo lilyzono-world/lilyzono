@@ -94,6 +94,7 @@ export interface EditorCoreExports
   mask_erode(width: number, height: number, radius: number): WasmPtr;
   mask_guard_borders(width: number, height: number): WasmPtr;
   mask_halo_dilation(width: number, height: number, base: number, extra: number): WasmPtr;
+  mask_cover_outline(width: number, height: number, reach: number): WasmPtr;
   telea_smooth_boundary(width: number, height: number, maxGrad: number): WasmBool;
   telea_fill(width: number, height: number, radius: number): WasmPtr;
   vertical_bands(width: number, height: number, maxSide: number): number;
@@ -496,6 +497,8 @@ export interface EditorCoreExports
     b: number,
     x: number,
     y: number,
+    pageW: number,
+    pageH: number,
   ): number;
   studio_contour_rows(w: number, h: number, x: number, y: number): number;
   studio_is_display_lettering(
@@ -842,6 +845,8 @@ export interface LayoutResult {
 export interface BalloonContour {
   top: number;
   rows: Array<[number, number]>;
+  /** The line's own part of the balloon in page pixels; the text goes in its middle. */
+  room?: { left: number; top: number; right: number; bottom: number };
 }
 
 export interface FontDefinition {

@@ -3,10 +3,11 @@ import { inferenceWeights } from '../local-typeset/inference-weights.js';
 import { editorCore } from '../local-typeset/wasm.js';
 import { relativeBox, letteringRooms } from '../local-typeset/geometry.js';
 import { requireOffscreen2d } from '../types/dom.js';
-import type { DetectedLayoutEntry } from '../types/domain.js';
+import type { BlockRaster, DetectedLayoutEntry } from '../types/domain.js';
 import { visionThreads } from './vision-runtime.js';
 import { inferenceGpuDevice, isNvidia } from './gpu-device.js';
 import { completeLetterKeylines } from '../local-typeset/letter-keylines.js';
+import { coverOutline, maskInkBounds } from '../local-typeset/mask-ops.js';
 import { useHighResMaskMatmul } from './highres-mask-matmul.js';
 import { HIGHRES_MASK_SIDE, HIGHRES_SIDE, loadHighResPage, prepareHighResInput } from './highres-input.js';
 import { decodeEngineLayout, finishHighResLayout, planHighResLayout, projectHighResMask, type HighResLayout } from './highres-layout.js';
@@ -154,6 +155,7 @@ async function detectPage(data: HighResRequest): Promise<void> {
         patch.width = patch.height = 0;
       } else entry.layoutMask = { box: b, blob: await mask.convertToBlob({ type: 'image/png' }) };
       mask.width = mask.height = 0;
+      if (!d.balloon) entry.layoutMask = await includeOutline(ctx, entry.layoutMask);
     }
     const info = device?.adapterInfo;
     const totalMs = performance.now() - began;
@@ -169,6 +171,26 @@ async function detectPage(data: HighResRequest): Promise<void> {
     if (canvas) canvas.width = canvas.height = 0;
     core?.highres_release();
   }
+}
+
+/** Text on the picture is often printed with a white outline, which has to go with it. */
+async function includeOutline(page: OffscreenCanvasRenderingContext2D, { box, blob }: BlockRaster): Promise<BlockRaster> {
+  const reach = Math.round(Math.max(6, Math.min(16, page.canvas.width / 100)));
+  const room = reach * 2 + 2;
+  const left = Math.max(0, box.left - room), top = Math.max(0, box.top - room);
+  const width = Math.min(page.canvas.width, box.right + room) - left, height = Math.min(page.canvas.height, box.bottom + room) - top;
+  const canvas = new OffscreenCanvas(width, height);
+  const target = requireOffscreen2d(canvas, { willReadFrequently: true });
+  const bitmap = await createImageBitmap(blob);
+  try { target.drawImage(bitmap, box.left - left, box.top - top); } finally { bitmap.close(); }
+  const mask = target.getImageData(0, 0, width, height);
+  mask.data.set(coverOutline(page.getImageData(left, top, width, height).data, mask.data, width, height, reach));
+  const bounds = maskInkBounds(mask.data, width, height, left, top) ?? box;
+  canvas.width = bounds.right - bounds.left; canvas.height = bounds.bottom - bounds.top;
+  target.putImageData(mask, left - bounds.left, top - bounds.top);
+  const covered = { box: bounds, blob: await canvas.convertToBlob({ type: 'image/png' }) };
+  canvas.width = canvas.height = 0;
+  return covered;
 }
 
 async function releaseModel(): Promise<void> {

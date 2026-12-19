@@ -24,6 +24,7 @@
 .lettering-moving { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .lettering-moving canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .lettering-frame.editing { cursor: crosshair; touch-action: none; user-select: none; }
+.lettering-frame.over-box:not(.painting, .mask-editing) { cursor: move; }
 .lettering-guides, .lettering-outline { position: absolute; pointer-events: none; }
 .lettering-guides { inset: 0; z-index: 2; }
 .lettering-guide {
@@ -285,17 +286,14 @@
 .canvas-board > .text-style-bar {
   position: absolute;
   z-index: 5;
-  bottom: 12px;
-  left: 50%;
   width: min(600px, calc(100% - 2 * var(--rail-width) - 4 * var(--rail-inset)));
-  max-height: calc(100% - 24px);
-  transform: translateX(-50%);
+  max-height: calc(100% - 20px);
   box-shadow: 0 10px 28px var(--studio-shadow);
 }
 .canvas-board > .text-style-bar > .text-style-more { min-height: 0; max-height: 300px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.canvas-board > .text-style-bar.is-top { top: 12px; bottom: auto; }
+.canvas-board:has(.lettering-frame.dragging) > .text-style-bar { visibility: hidden; }
 @media (max-width: 760px) {
-  .canvas-board > .text-style-bar { position: static; flex: none; width: auto; max-height: 60%; overflow: auto; transform: none; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .canvas-board > .text-style-bar { position: static; flex: none; width: auto; max-height: 60%; overflow: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
   .canvas-board > .text-style-bar > .text-style-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .canvas-board > .text-style-bar .text-style-group { flex: none; height: 40px; }
   .canvas-board > .text-style-bar .text-style-group :is(button, select, .text-style-toggle > span) { height: 34px; min-width: 34px; }

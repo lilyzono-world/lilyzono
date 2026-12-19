@@ -139,9 +139,72 @@ pub fn halo_dilation(
     cur
 }
 
+/// Grows a mask over the white outline printed around lettering on a dark or
+/// toned picture. What is left of such an outline is copied into the repaired
+/// background as a white blot. `reach` is the widest outline in pixels.
+///
+/// White that goes on further than that is paper and is left alone, as is
+/// everything within `reach` of it.
+pub fn cover_outline(
+    page: &[u8],
+    mask: &[u8],
+    width: usize,
+    height: usize,
+    reach: usize,
+) -> Vec<u8> {
+    let mut out = mask.to_vec();
+    let total = width * height;
+    if total == 0 || page.len() < total * 4 || mask.len() < total * 4 {
+        return out;
+    }
+    let white: Vec<bool> = (0..total)
+        .map(|i| mask[i * 4 + 3] < 16 && luma(page, i * 4) >= 200.0)
+        .collect();
+    let around = |i: usize| {
+        let (x, y) = (i % width, i / width);
+        (y.saturating_sub(1)..=(y + 1).min(height - 1)).flat_map(move |yy| {
+            (x.saturating_sub(1)..=(x + 1).min(width - 1)).map(move |xx| yy * width + xx)
+        })
+    };
+    // Steps through white pixels from the mask, then back from where they go on.
+    let spread = |start: Vec<usize>, steps: usize| {
+        let mut seen = vec![false; total];
+        let mut front = start;
+        for &i in &front {
+            seen[i] = true;
+        }
+        for _ in 0..steps {
+            let mut next = Vec::new();
+            for i in front {
+                for n in around(i) {
+                    if white[n] && !seen[n] {
+                        seen[n] = true;
+                        next.push(n);
+                    }
+                }
+            }
+            front = next;
+        }
+        (seen, front)
+    };
+    let masked = (0..total).filter(|&i| mask[i * 4 + 3] >= 16).collect();
+    let (near, further) = spread(masked, reach + 1);
+    let (paper, _) = spread(further, reach);
+    let outline: Vec<usize> = (0..total)
+        .filter(|&i| white[i] && near[i] && !paper[i])
+        .collect();
+    for i in outline {
+        // Its soft edge is neither white nor background.
+        for n in around(i).filter(|&n| !paper[n]) {
+            out[n * 4..][..4].copy_from_slice(&[239, 68, 68, 255]);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{guard, halo_dilation};
+    use super::{cover_outline, guard, halo_dilation};
 
     fn page(w: usize, h: usize, value: u8) -> Vec<u8> {
         let mut page = vec![255u8; w * h * 4];
@@ -176,6 +239,49 @@ mod tests {
             255,
             "ink inside the mask stays masked"
         );
+    }
+
+    #[test]
+    fn a_white_outline_is_covered_but_paper_is_not() {
+        let (w, h) = (60, 40);
+        // White paper on the left half, dark picture on the right. A stroke
+        // with a 4 px outline on the picture, another stroke on the paper.
+        let page: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                let v = match x {
+                    12..16 if (10..30).contains(&y) => 20,
+                    44..48 if (10..30).contains(&y) => 20,
+                    40..52 if (6..34).contains(&y) => 250,
+                    0..25 => 250,
+                    _ => 60,
+                };
+                [v, v, v, 255]
+            })
+            .collect();
+        let mut mask = vec![0u8; w * h * 4];
+        for y in 9..31 {
+            for x in (11..17).chain(43..49) {
+                mask[(y * w + x) * 4 + 3] = 255;
+            }
+        }
+        let grown = cover_outline(&page, &mask, w, h, 6);
+        let on = |x: usize, y: usize| grown[(y * w + x) * 4 + 3] >= 16;
+        for y in 6..34 {
+            for x in 40..52 {
+                assert!(on(x, y), "outline left at {x}, {y}");
+            }
+        }
+        assert!(!on(37, 20) && !on(46, 2), "the picture itself is kept");
+        for y in 0..h {
+            for x in 0..25 {
+                assert_eq!(
+                    on(x, y),
+                    mask[(y * w + x) * 4 + 3] >= 16,
+                    "paper at {x}, {y}"
+                );
+            }
+        }
     }
 
     #[test]

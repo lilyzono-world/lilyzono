@@ -985,6 +985,13 @@ pub extern "C" fn mask_halo_dilation(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn mask_cover_outline(width: usize, height: usize, reach: usize) -> *const u8 {
+    replace_mask(width, height, true, |t| {
+        lilyzono_pipeline::cleanup::borders::cover_outline(&t.rgba, &t.mask, width, height, reach)
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn telea_smooth_boundary(width: usize, height: usize, max_grad: f64) -> bool {
     TILE.with_borrow(|tile| {
         tile_sized(tile, width, height, true)

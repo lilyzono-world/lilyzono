@@ -158,6 +158,7 @@ export interface PageState {
   flush?: () => Promise<void>;
   flushOnClose?: () => Promise<void>;
   refreshFonts?: () => void;
+  showClean?: () => Promise<void>;
   renumber?: (next: number) => void;
   close?: () => void;
 }

@@ -1,4 +1,4 @@
-import { type DialogueEntry } from '../types/domain.js';
+import { type DialogueEntry, type NormalizedBox } from '../types/domain.js';
 import { type BalloonContour, type EditorCoreExports, wasmF64, wasmI32, wasmU8 } from '../types/wasm.js';
 import { pixelBox } from './geometry.js';
 import { requireEditorCore } from './wasm.js';
@@ -32,13 +32,21 @@ export function letteringContours(
   let saved = cache.get(image);
   if (!saved) cache.set(image, (saved = new Map()));
   const { width: pageWidth, height: pageHeight } = context.canvas;
+  const edges = (box: NormalizedBox): number[] => {
+    const { left, top, right, bottom } = pixelBox(box, pageWidth, pageHeight);
+    return [left, top, right, bottom];
+  };
   return entries.map(entry => {
     if (entry.kind !== 'dialogue' || entry.manual || !entry.balloon) return null;
     const source = pixelBox(entry.source, pageWidth, pageHeight);
     const balloon = pixelBox(entry.balloon, pageWidth, pageHeight);
-    const key = JSON.stringify([pageWidth, pageHeight, source, balloon]);
+    // A joined balloon is shared with the other lines in it.
+    const others = entries.flatMap(other =>
+      other !== entry && other.kind === 'dialogue' && other.balloon ? [...edges(other.source), ...edges(other.balloon)] : []);
+    const key = JSON.stringify([pageWidth, pageHeight, source, balloon, others]);
     if (saved.has(key)) return saved.get(key)!;
     let contour: BalloonContour | null = null;
+    wasmF64(core, core.prepare_studio_input(others.length), others.length).set(others);
     if (
       core.studio_balloon_contour_patch(
         source.left,
@@ -56,8 +64,11 @@ export function letteringContours(
       const [x, y, width, height, sl, st, sr, sb] = wasmF64(core, core.studio_output(), 8).slice();
       const pixels = context.getImageData(x, y, width, height).data;
       wasmU8(core, core.prepare_rgba(width * height), pixels.length).set(pixels);
-      const count = core.studio_balloon_contour(width, height, sl, st, sr, sb, x, y);
-      if (count) contour = readContourRows(core, count, y);
+      const count = core.studio_balloon_contour(width, height, sl, st, sr, sb, x, y, pageWidth, pageHeight);
+      if (count) {
+        const [left, top, right, bottom] = wasmF64(core, core.studio_output(), 4);
+        contour = { ...readContourRows(core, count, y), room: { left, top, right, bottom } };
+      }
     }
     saved.set(key, contour);
     return contour;

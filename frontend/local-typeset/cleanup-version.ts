@@ -46,4 +46,4 @@ export function defaultCleanupStrategy(): ProcessingMode {
 
 // Increment when automatic cleanup changes, so raw chapters do not reuse
 // results produced by an older mask/reconstruction pipeline.
-export const CLEANUP_REVISION = 25;
+export const CLEANUP_REVISION = 26;

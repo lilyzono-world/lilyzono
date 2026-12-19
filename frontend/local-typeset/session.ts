@@ -515,6 +515,8 @@ export interface TypesetSession {
     results: HTMLElement | null,
     progress: ProgressCallback,
   ): Promise<void>;
+  /** Shows these pages with their text removed and nothing lettered over it. */
+  showClean(images: ReadonlyArray<File>): Promise<void>;
 }
 
 export interface TypesetSessionOptions {
@@ -649,6 +651,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       if (entry.isConnected && panel.entries.length) {
         page.flush?.().catch(error => notify(error instanceof Error ? error.message : String(error), true));
       }
+    };
+    page.showClean = async () => {
+      if (page.clean && entry.isConnected) await setViewMode('clean');
     };
     const notify = (message: string, error = false): void => status(panel.statusLine, message, error);
     const activeRetranslate = retranslateHandler;
@@ -1781,6 +1786,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         pages.push(page);
       }
     },
+    async showClean(images) {
+      for (const page of pages) if (images.includes(page.image)) await page.showClean?.();
+    },
     async exportPages() {
       const exported: PageState[] = [];
       for (const [i, page] of pages.entries()) {
@@ -1805,6 +1813,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           flush: undefined,
           flushOnClose: undefined,
           refreshFonts: undefined,
+          showClean: undefined,
           renumber: undefined,
           close: undefined,
         });
