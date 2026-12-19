@@ -983,7 +983,7 @@ test('image uploads stay off on an explicitly text-only vision API configuration
   env.get('api-provider').value = 'gemini';
   env.get('api-model').value = 'gemini-2.5-flash';
   env.get('api-key').value = 'private-fixture-key';
-  env.get('api-send-image').checked = false;
+  env.get('reader-api-send-image').checked = false;
   env.get('source-lang').value = 'ko';
   env.get('raw-target').value = 'en';
   const requests = [];

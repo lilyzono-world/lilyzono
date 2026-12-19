@@ -417,32 +417,6 @@ kbd {
   padding: 2px 3px;
 }
 
-.source-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 15px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 14px;
-}
-
-.source-tabs button {
-  padding: 0 0 8px;
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.source-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--accent);
-}
-
 .script-panel { display: grid; gap: 12px; }
 
 .script-file-row {

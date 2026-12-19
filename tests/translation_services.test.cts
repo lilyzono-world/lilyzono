@@ -608,6 +608,7 @@ test('per-provider API profiles keep separate keys/models/baseUrls and respect s
       dispatchEvent(ev) { for (const fn of listeners[ev.type] || []) fn(ev); },
       click() { this.dispatchEvent({ type: 'click' }); },
       replaceChildren(...items) { this.options = items; },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       ...init,
     };
     domFields.set(id, el);
@@ -616,11 +617,11 @@ test('per-provider API profiles keep separate keys/models/baseUrls and respect s
   const tabs = ['local', 'file', 'free', 'jvr', 'api'].map(m => makeEl(`script-${m}-tab`, { textContent: m }));
   for (const [id, init] of [
     ['raw-translation-provider', { value: 'api' }], ['raw-target', { value: 'vi' }], ['raw-translation-guide', { value: '' }],
-    ['local-model', { value: 'index-translate-9b' }], ['local-target', { value: 'vi' }], ['local-guide', { value: '' }],
-    ['free-target', { value: 'vi' }], ['free-guide', { value: '' }], ['api-target', { value: 'vi' }], ['api-guide', { value: '' }],
+    ['local-model', { value: 'index-translate-9b' }], ['local-target', { value: 'vi' }],
+    ['free-target', { value: 'vi' }], ['api-target', { value: 'vi' }],
     ['hy-mt3-vi-note', { hidden: true }], ['hy-mt3-note', { hidden: true }], ['index-model-note', { hidden: false }],
     ['api-provider', { value: 'gemini' }], ['api-key', { value: '', type: 'password' }], ['api-key-toggle', { textContent: 'Hiện' }],
-    ['api-key-clear', { hidden: true }], ['api-key-session-only', { checked: false }], ['api-send-image', { checked: true }],
+    ['api-key-clear', { hidden: true }], ['api-key-session-only', { checked: false }],
     ['api-model', { value: 'gemini-3.5-flash-lite' }], ['api-model-custom-field', { hidden: true }], ['api-model-custom', { value: '' }],
     ['api-base-url-field', { hidden: true }], ['api-base-url', { value: '' }],
     ['reader-api-provider', { value: 'gemini' }], ['reader-api-key', { value: '', type: 'password' }],
@@ -633,7 +634,7 @@ test('per-provider API profiles keep separate keys/models/baseUrls and respect s
     localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
     sessionStorage: { getItem: k => session.get(k) ?? null, setItem: (k, v) => session.set(k, v), removeItem: k => session.delete(k) },
     Event: class Event { constructor(type) { this.type = type; } },
-    document: { querySelectorAll: () => tabs, getElementById: id => domFields.get(id) ?? makeEl(id), addEventListener() {} },
+    document: { querySelectorAll: () => [], getElementById: id => domFields.get(id) ?? makeEl(id), addEventListener() {} },
   });
   app.setupSharedTranslationSettings();
 
@@ -669,7 +670,7 @@ test('per-provider API profiles keep separate keys/models/baseUrls and respect s
   assert.equal(domFields.get('reader-api-key').type, 'text');
   domFields.get('reader-api-send-image').checked = false;
   domFields.get('reader-api-send-image').dispatchEvent({ type: 'change' });
-  assert.equal(domFields.get('api-send-image').checked, false);
+  assert.equal(JSON.parse(storage.get('lilyzono.api.config')).sendImage, false);
   domFields.get('reader-api-session-only').checked = true;
   domFields.get('reader-api-session-only').dispatchEvent({ type: 'change' });
   const persisted = storage.get('lilyzono.api.config') ?? '';
@@ -758,9 +759,8 @@ test('testApiKeyConnection discovers filtered models and verifies live connectio
   assert.match(openaiFail.error, /401.*Incorrect API key/);
 });
 
-test('setupSharedTranslationSettings syncs 5th API Key tab, model selector, connection test status, custom Base URL, and raw guide/target', async () => {
+test('setupSharedTranslationSettings syncs API Key mode, model selector, connection test status, custom Base URL, and raw target', async () => {
   const domFields = new Map();
-  let tabClicks = 0;
   const storage = new Map();
   const makeEl = (id, init = {}) => {
     const handlers = {};
@@ -782,18 +782,12 @@ test('setupSharedTranslationSettings syncs 5th API Key tab, model selector, conn
       dispatchEvent(ev) { for (const fn of handlers[ev.type] || []) fn(ev); },
       click() { this.dispatchEvent({ type: 'click' }); },
       replaceChildren(...items) { this.options = items; this.value = items[0]?.value ?? ''; },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       ...init,
     };
     domFields.set(id, el);
     return el;
   };
-  const tabs = [
-    makeEl('script-local-tab', { textContent: 'Index / Hy-MT3' }),
-    makeEl('script-file-tab', { textContent: 'Chọn Model xử lý ảnh' }),
-    makeEl('script-free-tab', { textContent: 'Google Dịch' }),
-    makeEl('script-jvr-tab', { textContent: 'JVR' }),
-    makeEl('script-api-tab', { textContent: 'API Key' }),
-  ];
   for (const [id, init] of [
     ['raw-translation-provider', { value: 'local' }],
     ['raw-local-model', { value: 'index-translate-9b' }],
@@ -804,7 +798,7 @@ test('setupSharedTranslationSettings syncs 5th API Key tab, model selector, conn
     ['raw-translation-guide', { value: '' }],
     ['local-model', { value: 'index-translate-9b' }],
     ['local-target', { value: 'vi' }],
-    ['local-guide', { value: '' }],
+
     ['api-provider', { value: 'gemini' }],
     ['api-key', { value: '', type: 'password' }],
     ['api-key-toggle', { textContent: 'Hiện' }],
@@ -818,9 +812,9 @@ test('setupSharedTranslationSettings syncs 5th API Key tab, model selector, conn
     ['api-base-url-field', { hidden: true }],
     ['api-base-url', { value: '' }],
     ['api-target', { value: 'vi' }],
-    ['api-guide', { value: '' }],
+
     ['free-target', { value: 'vi' }],
-    ['free-guide', { value: '' }],
+
     ['hy-mt3-vi-note', { hidden: true }],
     ['hy-mt3-note', { hidden: true }],
     ['index-model-note', { hidden: false }],
@@ -852,26 +846,20 @@ test('setupSharedTranslationSettings syncs 5th API Key tab, model selector, conn
     },
     Event: class Event { constructor(type) { this.type = type; } },
     document: {
-      querySelectorAll: () => tabs,
+      querySelectorAll: () => [],
       getElementById: id => domFields.get(id) ?? makeEl(id),
       addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); },
       dispatchEvent(ev) { for (const fn of docListeners[ev.type] || []) fn(ev); },
     },
   });
 
-  domFields.get('script-api-tab').addEventListener('click', () => {
-    tabClicks++;
-    app.editorState.translationMode = 'api';
-    for (const fn of docListeners.translationmodechange || []) fn();
-  });
-
   app.editorState.translationMode = 'local';
   app.setupSharedTranslationSettings();
-  assert.deepEqual(domFields.get('raw-translation-provider').options.map(o => o.value), ['local', 'file', 'free', 'jvr', 'api']);
+  assert.deepEqual(domFields.get('raw-translation-provider').options.map(o => o.value), ['free', 'api', 'jvr', 'local', 'file']);
 
   domFields.get('raw-translation-provider').value = 'api';
   domFields.get('raw-translation-provider').dispatchEvent({ type: 'change' });
-  assert.equal(tabClicks, 1);
+  assert.equal(app.editorState.translationMode, 'api');
   assert.equal(domFields.get('raw-target').disabled, false);
   assert.match(domFields.get('raw-api-note').textContent, /Chưa nhập key/);
 
@@ -910,10 +898,6 @@ test('setupSharedTranslationSettings syncs 5th API Key tab, model selector, conn
   domFields.get('api-key-toggle').click();
   assert.equal(domFields.get('api-key').type, 'text');
   assert.equal(domFields.get('api-key-toggle').textContent, 'Ẩn');
-
-  domFields.get('api-guide').value = '凪 → Nagi';
-  domFields.get('api-guide').dispatchEvent({ type: 'input' });
-  assert.equal(domFields.get('raw-translation-guide').value, '凪 → Nagi');
 
   domFields.get('api-key-clear').click();
   assert.equal(domFields.get('api-key').value, '');

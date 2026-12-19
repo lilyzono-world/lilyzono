@@ -47,13 +47,6 @@ export interface StructuredApiExtraction extends StructuredMemoryUpdate {
   rawObj: Record<string, unknown>;
 }
 
-export interface GenrePronounPreset {
-  readonly id: string;
-  readonly viLabel: string;
-  readonly enLabel: string;
-  readonly rules: string;
-}
-
 export const QUICK_PRONOUN_PAIRS: readonly string[] = [
   'em – anh',
   'em – chị',
@@ -63,55 +56,6 @@ export const QUICK_PRONOUN_PAIRS: readonly string[] = [
   'cháu – chú/cô',
   'ta – ngươi',
   'thần – bệ hạ',
-];
-
-export const GENRE_PRONOUN_PRESETS: readonly GenrePronounPreset[] = [
-  {
-    id: 'school',
-    viLabel: 'Học đường / Bạn bè',
-    enLabel: 'School / Slice of Life',
-    rules: [
-      'Thể loại: Học đường. Bạn cùng lớp/bằng tuổi dùng "tớ – cậu" hoặc "mình – cậu"; bạn thân/suồng sã dùng "tao – mày".',
-      'Khóa dưới gọi đàn anh/chị (senpai) là "anh / chị", tự xưng "em"; gọi thầy cô là "thầy / cô", xưng "em".',
-      'Tránh dùng "bạn" hay "tôi" gượng gạo giữa học sinh thân thiết.',
-    ].join('\n'),
-  },
-  {
-    id: 'family',
-    viLabel: 'Đời thường / Gia đình',
-    enLabel: 'Family / Everyday',
-    rules: [
-      'Thể loại: Gia đình / Đời thường. Em gọi anh/chị ruột là "anh / chị", tự xưng "em"; anh/chị gọi lại là "em", tự xưng "anh / chị".',
-      'Con cái xưng "con" – gọi "bố / mẹ"; cháu xưng "cháu" – gọi "ông / bà / chú / bác / cô / dì".',
-    ].join('\n'),
-  },
-  {
-    id: 'action',
-    viLabel: 'Hành động / Shounen',
-    enLabel: 'Action / Battle',
-    rules: [
-      'Thể loại: Hành động / Đối đầu. Kẻ địch hoặc đối thủ căng thẳng dùng "tao – mày" hoặc "ta – ngươi".',
-      'Đồng đội bằng tuổi dùng "tớ – cậu" hoặc "tôi – cậu"; thuộc hạ gọi thủ lĩnh/đàn anh là "đại ca / anh / ngài", xưng "tôi / em".',
-    ].join('\n'),
-  },
-  {
-    id: 'wuxia',
-    viLabel: 'Cổ trang / Tu tiên / Kiếm hiệp',
-    enLabel: 'Wuxia / Xianxia / Historical',
-    rules: [
-      'Thể loại: Cổ trang / Tu tiên. Xưng hô dùng "ta – ngươi", "tại hạ – các hạ", "tiểu đệ / tiểu muội – sư huynh / sư tỷ / sư phụ".',
-      'Bậc bề trên dùng "lão phu / bản tọa"; thần dân/cấp dưới dùng "thần / hạ thần" – "bệ hạ / điện hạ". Dùng Hán-Việt mượt, KHÔNG dùng "tôi / bạn / cậu".',
-    ].join('\n'),
-  },
-  {
-    id: 'isekai',
-    viLabel: 'Quý tộc / Isekai / Fantasy',
-    enLabel: 'Noble / Isekai / Fantasy',
-    rules: [
-      'Thể loại: Quý tộc / Isekai. Người hầu/kỵ sĩ gọi "tiểu thư / thiếu gia / công chúa / bệ hạ", tự xưng "tôi / thần".',
-      'Quý tộc nói với kẻ dưới hoặc quái vật dùng "ta – ngươi"; bạn đồng hành dùng "tớ – cậu" hoặc "tôi – anh/cô".',
-    ].join('\n'),
-  },
 ];
 
 export function createChapterMemory(genre?: string): ChapterPronounMemory {
@@ -317,22 +261,4 @@ export async function encodeAnnotatedPageForVision(
       tmpCanvas.height = 0;
     }
   }
-}
-
-export function appendPronounPairToGuide(
-  guide: string,
-  charA: string,
-  charB: string,
-  selfPronoun: string,
-  otherPronoun: string,
-  twoWay = false,
-): string {
-  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_APPEND_GUIDE, {
-    guide,
-    charA,
-    charB,
-    selfPronoun,
-    otherPronoun,
-    twoWay,
-  }).guide;
 }

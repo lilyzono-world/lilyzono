@@ -4,7 +4,6 @@ import { clearUploadTypeset, importPagesIntoStudio, updateTranslateButton } from
 import {
   applyGlossaryToInputs,
   findGlossaryPresetByName,
-  refreshGlossaryPresetsUi,
   saveGlossaryPreset,
 } from '../editor/glossary-presets.js';
 import { runEditorProcess } from '../editor/process.js';
@@ -1367,7 +1366,6 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
       const saved = saveGlossaryPreset(title, guide.value);
       autoLoadedGlossary = saved.content.trim();
       lastGlossaryName = saved.name;
-      refreshGlossaryPresetsUi();
       if (glossaryHint) {
         glossaryHint.textContent = tf('dyn.catalog.glossarySaved', 'Đã lưu sổ tay "{name}"', {
           name: saved.name,
@@ -1732,7 +1730,7 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
   skipBtn?.addEventListener('click', () => {
     if (reader.skipFailedPage()) return readChapter('translate', undefined, lastCleanup, reader.retryScope);
   });
-  for (const id of ['api-key', 'reader-api-key', 'api-key-clear', 'api-provider', 'api-model', 'api-model-custom', 'api-base-url', 'api-send-image', 'reader-api-model', 'reader-api-provider']) {
+  for (const id of ['api-key', 'reader-api-key', 'api-key-clear', 'api-provider', 'api-model', 'api-model-custom', 'api-base-url', 'reader-api-send-image', 'reader-api-model', 'reader-api-provider']) {
     const field = maybeById(id);
     field?.addEventListener(id === 'api-key-clear' ? 'click' : 'change', reader.stopLookahead);
     if (id === 'api-key' || id === 'reader-api-key' || id === 'api-base-url' || id === 'api-model-custom') {
@@ -1803,7 +1801,7 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
   maybeById('api-key-clear')?.addEventListener('click', () => { configRevision++; });
   function queueSettings() {
     const api = provider.value === 'api';
-    const sendsImages = api && maybeById<HTMLInputElement>('api-send-image')?.checked !== false;
+    const sendsImages = api && maybeById<HTMLInputElement>('reader-api-send-image')?.checked !== false;
     const engine = api ? maybeById<HTMLSelectElement>('api-provider')?.value : provider.value;
     const model = api ? maybeById<HTMLSelectElement>('api-model')?.value
       : provider.value === 'local' ? localModel?.value : provider.value === 'jvr' ? readSelectedJvrModel() : provider.value;
@@ -1811,7 +1809,7 @@ export function setupLocalReader(extensions: ReaderExtensions = {}) {
       : readerProvider?.selectedOptions?.[0]?.textContent || model || '';
     return {
       signature: JSON.stringify([configRevision, provider.value, engine, model, sendsImages, cleanupStrategy,
-        target.value, readSourceLangFromDom(), readSfxModeFromDom(), maybeById<HTMLInputElement>('api-chapter-prepass')?.checked,
+        target.value, readSourceLangFromDom(), readSfxModeFromDom(), maybeById<HTMLInputElement>('reader-api-chapter-prepass')?.checked,
         maybeById<HTMLSelectElement>('reading-order')?.value, maybeById<HTMLInputElement>('keep-screentone')?.checked]),
       label: `${label} · ${readSourceLangFromDom()} → ${target.value || 'vi'} · ${cleanupModels.find(([key]) => key === cleanupStrategy)?.[1]}`,
       api, sendsImages,

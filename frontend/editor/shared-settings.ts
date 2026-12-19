@@ -31,7 +31,8 @@ import {
   type SourceLanguage,
   type TargetLanguage,
 } from '../types/domain.js';
-import { clearUploadTypeset, updateTranslateButton } from './form.js';
+import { clearUploadTypeset, setTranslationMode, TRANSLATION_MODES, updateTranslateButton } from './form.js';
+import { showTranslatorSettings, translationModeLabel } from './settings-tabs.js';
 import { editorState as state, type TranslationMode } from './state.js';
 
 const API_STORAGE_KEY = 'lilyzono.api.config';
@@ -79,8 +80,8 @@ export function readApiKeyConfigFromDom(): ApiKeyConfig {
   const apiKey = maybeById<HTMLInputElement>('api-key')?.value ?? '';
   const model = readSelectedApiModelFromDom();
   const baseUrl = maybeById<HTMLInputElement>('api-base-url')?.value ?? '';
-  const sendImageEl = maybeById<HTMLInputElement>('api-send-image');
-  const chapterPrepassEl = maybeById<HTMLInputElement>('api-chapter-prepass');
+  const sendImageEl = maybeById<HTMLInputElement>('reader-api-send-image');
+  const chapterPrepassEl = maybeById<HTMLInputElement>('reader-api-chapter-prepass');
   return validateApiKeyConfig({
     provider,
     apiKey,
@@ -216,14 +217,13 @@ export function setupSharedTranslationSettings(): void {
   const jvrStorageNote = maybeById('jvr-model-storage');
   const jvrCancelBtn = maybeById<HTMLButtonElement>('jvr-cancel-model');
   const jvrClearBtn = maybeById<HTMLButtonElement>('jvr-clear-models');
-  const jvrGuide = maybeById<HTMLInputElement | HTMLTextAreaElement>('jvr-guide');
   const apiProviderEl = maybeById<HTMLSelectElement>('api-provider');
   const apiKeyEl = maybeById<HTMLInputElement>('api-key');
   const apiKeyToggle = maybeById<HTMLButtonElement>('api-key-toggle');
   const apiKeyClear = maybeById<HTMLButtonElement>('api-key-clear');
   const apiSessionOnlyEl = maybeById<HTMLInputElement>('api-key-session-only');
-  const apiSendImageEl = maybeById<HTMLInputElement>('api-send-image');
-  const apiChapterPrepassEl = maybeById<HTMLInputElement>('api-chapter-prepass');
+  const apiSendImageEl = maybeById<HTMLInputElement>('reader-api-send-image');
+  const apiChapterPrepassEl = maybeById<HTMLInputElement>('reader-api-chapter-prepass');
   const apiTestBtn = maybeById<HTMLButtonElement>('api-test-connection');
   const apiGetKeyEl = maybeById<HTMLAnchorElement>('api-get-key');
   const apiConnStatusEl = maybeById('api-connection-status');
@@ -245,7 +245,6 @@ export function setupSharedTranslationSettings(): void {
   const readerApiKeyToggle = maybeById<HTMLButtonElement>('reader-api-key-toggle');
   const readerApiKeyClear = maybeById<HTMLButtonElement>('reader-api-key-clear');
   const readerApiSessionOnly = maybeById<HTMLInputElement>('reader-api-session-only');
-  const readerApiSendImage = maybeById<HTMLInputElement>('reader-api-send-image');
   const readerApiModel = maybeById<HTMLSelectElement>('reader-api-model');
   const readerApiCustomGrid = maybeById('reader-api-custom-grid');
   const readerApiModelCustomField = maybeById('reader-api-model-custom-field');
@@ -263,12 +262,7 @@ export function setupSharedTranslationSettings(): void {
   const cancelBtn = maybeById<HTMLButtonElement>('cancel-browser-model');
   const clearBtn = maybeById<HTMLButtonElement>('clear-browser-models');
   const localModelEl = field<HTMLSelectElement>('local-model');
-  const tabs = [...document.querySelectorAll('.source-tabs [role="tab"]')];
-  const options = tabs.map(tab => {
-    const mode = tab.id.slice('script-'.length, -'-tab'.length);
-    return new Option(tab.textContent ?? mode, mode);
-  });
-  provider.replaceChildren(...options);
+  provider.replaceChildren(...TRANSLATION_MODES.map(mode => new Option(translationModeLabel(mode), mode)));
 
   let latestInfo: BrowserModelStorageInfo | undefined;
   let userPickedModel = false;
@@ -427,18 +421,11 @@ export function setupSharedTranslationSettings(): void {
     }
     if (mode === 'jvr') {
       field<HTMLSelectElement>('raw-target').value = 'vi';
-      if (jvrGuide) {
-        field<HTMLInputElement | HTMLTextAreaElement>('raw-translation-guide').value = jvrGuide.value;
-      }
     } else if (mode === 'api') {
       const apiTarget = maybeById<HTMLSelectElement>('api-target');
-      const apiGuide = maybeById<HTMLInputElement | HTMLTextAreaElement>('api-guide');
       if (apiTarget) field<HTMLSelectElement>('raw-target').value = apiTarget.value;
-      if (apiGuide) field<HTMLInputElement | HTMLTextAreaElement>('raw-translation-guide').value = apiGuide.value;
     } else if (mode !== 'file') {
       field<HTMLSelectElement>('raw-target').value = field<HTMLSelectElement>(`${mode}-target`).value;
-      field<HTMLInputElement | HTMLTextAreaElement>('raw-translation-guide').value =
-        field<HTMLInputElement | HTMLTextAreaElement>(`${mode}-guide`).value;
     }
     syncApiUi();
     updateHeaderModePill();
@@ -797,9 +784,6 @@ export function setupSharedTranslationSettings(): void {
     if (readerApiSessionOnly && apiSessionOnlyEl) {
       readerApiSessionOnly.checked = Boolean(apiSessionOnlyEl.checked);
     }
-    if (readerApiSendImage && apiSendImageEl) {
-      readerApiSendImage.checked = Boolean(apiSendImageEl.checked);
-    }
     if (rawApiNote) {
       const modelName = currentApiModelValue() || spec.defaultModel || t('dyn.api.customModel', 'model tùy chỉnh');
       const okBadge = connectionState.status === 'ok' ? ` · ${t('dyn.api.connected', 'Kết nối OK')}` : '';
@@ -869,7 +853,7 @@ export function setupSharedTranslationSettings(): void {
 
   provider.addEventListener('change', () => {
     const mode = provider.value as TranslationMode;
-    if (state.translationMode !== mode) field(`script-${mode}-tab`).click();
+    if (state.translationMode !== mode) setTranslationMode(mode);
   });
   document.addEventListener('translationmodechange', synchronizeMode);
 
@@ -897,9 +881,7 @@ export function setupSharedTranslationSettings(): void {
   }
   for (const mode of ['local', 'free', 'api'] as const) {
     mirror(`${mode}-target`, 'raw-target', 'change', mode);
-    mirror(`${mode}-guide`, 'raw-translation-guide', 'input', mode);
   }
-  mirror('jvr-guide', 'raw-translation-guide', 'input', 'jvr');
   apiProviderEl?.addEventListener('change', () => {
     invalidateConnectionCheck();
     cachedLiveModelsKey = '';
@@ -991,11 +973,6 @@ export function setupSharedTranslationSettings(): void {
     if (!apiSessionOnlyEl) return;
     apiSessionOnlyEl.checked = readerApiSessionOnly.checked;
     apiSessionOnlyEl.dispatchEvent(new Event('change'));
-  });
-  readerApiSendImage?.addEventListener('change', () => {
-    if (!apiSendImageEl) return;
-    apiSendImageEl.checked = readerApiSendImage.checked;
-    apiSendImageEl.dispatchEvent(new Event('change'));
   });
   for (const el of [apiSendImageEl, apiChapterPrepassEl]) {
     el?.addEventListener('change', () => {
@@ -1097,14 +1074,14 @@ export function setupSharedTranslationSettings(): void {
   readerApiAdvanced?.addEventListener('click', () => {
     closeTranslatorConfig();
     setAppMode('edit', { track: true });
-    maybeById('dock-settings')?.click();
-    maybeById('script-api-tab')?.click();
+    setTranslationMode('api');
+    showTranslatorSettings();
   });
   readerGotoFileTab?.addEventListener('click', () => {
     closeTranslatorConfig();
     setAppMode('edit', { track: true });
-    maybeById('dock-settings')?.click();
-    maybeById('script-file-tab')?.click();
+    setTranslationMode('file');
+    showTranslatorSettings();
   });
   openTranslatorConfigBtn?.addEventListener('click', openTranslatorConfig);
   chapterConfigBtn?.addEventListener('click', openTranslatorConfig);
@@ -1268,8 +1245,7 @@ export function setupSharedTranslationSettings(): void {
 
   onUiLanguageChange(() => {
     for (const opt of Array.from(provider.options ?? [])) {
-      const tab = maybeById(`script-${opt.value}-tab`);
-      if (tab?.textContent) opt.textContent = tab.textContent;
+      opt.textContent = translationModeLabel(opt.value as TranslationMode);
     }
     if (apiKeyToggle && apiKeyEl) {
       apiKeyToggle.textContent =

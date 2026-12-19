@@ -30,7 +30,7 @@
         <label class="reader-smart-provider">
           <span data-i18n="reader.translationModel">Model dịch</span>
           <select id="chapter-reader-provider" data-ga-button="reader_model">
-            <option value="file" disabled hidden data-i18n="studio.tabFile">Chọn Model xử lý ảnh</option>
+            <option value="file" disabled hidden data-i18n="studio.pickerFile">Dùng bản dịch có sẵn</option>
             <option value="free" data-i18n="local.provFreeTitle">Google Dịch</option>
             <option value="api">API Key</option>
             <option value="index-translate-9b">Index-Translate 9B</option>
@@ -86,6 +86,7 @@
             <span class="field-label" data-i18n="studio.addFonts">Thêm font (.ttf, .otf, .woff2)</span>
             <input type="file" accept=".ttf,.otf,.woff2" multiple data-ga-button="reader_import_fonts" />
           </label>
+          <ul id="custom-font-list" class="custom-font-list" hidden></ul>
           <p class="field-note" data-i18n="reader.fontNote">Dùng chung với Chỉnh sửa, chỉ lưu trong trình duyệt này. Nạp WildWords2 TB Roman cho thoại thường.</p>
         </details>
         <div id="chapter-reader-width-pills" class="reader-layout-pills reader-width-pills" role="group" aria-label="Độ rộng trang đọc">

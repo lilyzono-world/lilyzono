@@ -646,48 +646,6 @@ pub fn compute_som_badge_rect(
     SomBadgeRect { x, y }
 }
 
-pub fn append_pronoun_pair_to_guide(
-    guide: &str,
-    char_a: &str,
-    char_b: &str,
-    self_pronoun: &str,
-    other_pronoun: &str,
-    two_way: bool,
-) -> String {
-    let a = utf16_slice(js_trim(char_a), 32);
-    let b = utf16_slice(js_trim(char_b), 32);
-    let self_p = utf16_slice(js_trim(self_pronoun), 20);
-    let other_p = utf16_slice(js_trim(other_pronoun), 20);
-    if a.is_empty() || b.is_empty() || self_p.is_empty() || other_p.is_empty() {
-        return guide.to_string();
-    }
-
-    let mut lines: Vec<String> = guide
-        .split('\n')
-        .map(|l| js_trim(l.strip_suffix('\r').unwrap_or(l)))
-        .filter(|l| !l.is_empty())
-        .map(str::to_string)
-        .collect();
-    let mut candidates = vec![format!(
-        "Xưng hô: {a} → {b} (xưng \"{self_p}\", gọi \"{other_p}\")"
-    )];
-    if two_way {
-        candidates.push(format!(
-            "Xưng hô: {b} → {a} (xưng \"{other_p}\", gọi \"{self_p}\")"
-        ));
-    }
-    let mut existing: std::collections::HashSet<String> =
-        lines.iter().map(|l| l.to_lowercase()).collect();
-    for row in candidates {
-        let lower = row.to_lowercase();
-        if existing.insert(lower) {
-            lines.push(row);
-        }
-    }
-    let joined = lines.join("\n");
-    utf16_slice(&joined, 1200).to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -799,14 +757,8 @@ mod tests {
     }
 
     #[test]
-    fn som_badge_and_append_guide() {
+    fn som_badge_stays_inside_the_page() {
         let rect = compute_som_badge_rect(0.01, 0.005, 400.0, 600.0, 22.0, 18.0);
         assert!(rect.x >= 1.0 && rect.y >= 1.0);
-
-        let added = append_pronoun_pair_to_guide("Kuro → Kuro", "Minh", "Linh", "em", "chị", true);
-        assert!(added.contains("Xưng hô: Minh → Linh (xưng \"em\", gọi \"chị\")"));
-        assert!(added.contains("Xưng hô: Linh → Minh (xưng \"chị\", gọi \"em\")"));
-        let deduped = append_pronoun_pair_to_guide(&added, "Minh", "Linh", "em", "chị", true);
-        assert_eq!(deduped, added);
     }
 }

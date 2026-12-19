@@ -1,25 +1,10 @@
 <div id="dock-settings-panel" role="tabpanel" aria-labelledby="dock-settings">
-  <section class="input-section script-section" aria-labelledby="script-heading">
-    <div class="input-heading">
-      <h2 id="script-heading" data-i18n="studio.translation">Bản dịch</h2>
-      <label class="reader-target-inline studio-source-inline" id="studio-source-field">
-        <span data-i18n="local.sourceLabel">Nguồn</span>
-        <select id="source-lang" name="source_lang" data-ga-button="source_lang">
-          <option value="ja" selected data-i18n="local.sourceJa">Nhật</option>
-          <option value="ko" data-i18n="local.sourceKo">Hàn</option>
-          <option value="zh" data-i18n="local.sourceZh">Trung</option>
-          <option value="auto" data-i18n="local.sourceAuto">Tự động</option>
-        </select>
-      </label>
-    </div>
-    <div class="source-tabs" role="tablist" aria-label="Nguồn bản dịch">
-      <button type="button" id="script-free-tab" role="tab" aria-selected="true" aria-controls="script-free-panel" data-ga-button="script_free_tab" data-i18n="studio.tabFree">Google Dịch</button>
-      <button type="button" id="script-api-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="script-api-panel" data-ga-button="script_api_tab" data-i18n="studio.tabApi">API Key</button>
-      <button type="button" id="script-jvr-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="script-jvr-panel" data-ga-button="script_jvr_tab" data-i18n="studio.tabJvr">JVR</button>
-      <button type="button" id="script-local-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="script-local-panel" data-ga-button="script_local_tab" data-i18n="studio.tabLocal">Index / Hy-MT3</button>
-      <button type="button" id="script-file-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="script-file-panel" data-ga-button="script_file_tab" data-i18n="studio.tabFile">Chọn Model xử lý ảnh</button>
-    </div>
-    <div id="script-local-panel" class="script-panel" role="tabpanel" aria-labelledby="script-local-tab" hidden>
+  <div class="settings-tabs" role="tablist" aria-label="Cấu hình" data-i18n-aria="header.config">
+    <button type="button" id="settings-api-tab" role="tab" aria-selected="true" aria-controls="settings-api-panel" data-ga-button="settings_api" data-i18n="studio.tabApi">API Key</button>
+    <button type="button" id="settings-cleanup-tab" role="tab" aria-selected="false" aria-controls="workspace-settings" tabindex="-1" data-ga-button="settings_cleanup" data-i18n="studio.cleanupStrategy">Chế độ xóa chữ</button>
+  </div>
+  <section id="settings-api-panel" class="input-section script-section" role="tabpanel" aria-labelledby="settings-api-tab">
+    <div id="script-local-panel" class="script-panel" hidden>
       <label class="field"><span class="field-label" data-i18n="local.localModel">Model dịch trong trình duyệt</span>
         <select id="local-model" data-ga-button="local_model">
           <option value="index-translate-9b">Index-Translate 9B</option>
@@ -35,18 +20,8 @@
         <button type="button" id="cancel-browser-model" class="btn btn-secondary" hidden data-ga-button="cancel_model_dl" data-i18n="studio.cancelModel">Hủy tải model</button>
         <button type="button" id="clear-browser-models" class="btn btn-secondary" hidden data-ga-button="clear_model_cache" data-i18n="studio.clearModels">Xóa model đã lưu</button>
       </div>
-      <details class="inline-details">
-        <summary data-i18n="studio.ramInfo">Thông tin RAM &amp; ngoại tuyến</summary>
-        <p class="field-note">Bấm Dịch và dàn chữ để tải model về trình duyệt (lần sau dùng lại từ bộ nhớ đệm). Mọi xử lý chạy bằng CPU/GPU của thiết bị này, không gửi nội dung sang máy chủ.</p>
-      </details>
-      <label class="field"><span class="field-label" data-i18n="studio.targetLang">Dịch sang</span>
-        <select id="local-target"><option value="vi" data-i18n="local.optTargetVi">Tiếng Việt</option><option value="en" data-i18n="local.optTargetEn">Tiếng Anh</option></select>
-      </label>
-      <label class="field"><span class="field-label" data-i18n="studio.glossary">Xưng hô và thuật ngữ (tùy chọn)</span>
-        <textarea id="local-guide" rows="2" maxlength="1200" placeholder="凪 → Nagi"></textarea>
-      </label>
     </div>
-    <div hidden id="script-file-panel" class="script-panel" role="tabpanel" aria-labelledby="script-file-tab">
+    <div hidden id="script-file-panel" class="script-panel">
       <button type="button" id="export-ocr-project" class="btn btn-secondary" data-ga-button="export_ocr_project" data-i18n="studio.exportOcr">Tải dự án OCR cho Index-Translate</button>
       <div class="script-file-row">
         <input type="file" id="translation-file" class="visually-hidden" name="translation_file" accept=".txt,.docx,.xlsx" data-ga-button="choose_translation_file" />
@@ -60,28 +35,12 @@
         <label class="field-label" for="translation-text" data-i18n="studio.orPaste">Hoặc dán thoại</label>
         <textarea id="translation-text" name="translation_text" rows="3" placeholder="Mỗi câu thoại một dòng" data-i18n-placeholder="studio.pastePlaceholder"></textarea>
       </div>
-      <label class="field"><span class="field-label" data-i18n="studio.scriptTarget">Ngôn ngữ dàn chữ</span>
-        <select id="file-target"><option value="vi" data-i18n="local.optTargetVi">Tiếng Việt</option><option value="en">English</option></select>
-      </label>
       <details class="inline-details">
         <summary data-ga-button="script_format_toggle" data-i18n="studio.scriptFormat">Định dạng bản dịch</summary>
         <p>TXT UTF-8, DOCX hoặc XLSX, tối đa 2 MB. Xếp mỗi câu một dòng theo thứ tự đọc. Lilyzono nhận tên ảnh từ VisionBox, tiêu đề “Trang 1”, “Trang 2”… và cột Page cùng Translation trong XLSX. Câu dư hiện ở Câu chưa gán.</p>
       </details>
     </div>
-    <div id="script-free-panel" class="script-panel" role="tabpanel" aria-labelledby="script-free-tab">
-      <div class="field">
-        <label class="field-label" for="free-target" data-i18n="studio.targetLang">Dịch sang</label>
-        <select id="free-target">
-          <option value="vi">Tiếng Việt</option>
-          <option value="en">English</option>
-        </select>
-      </div>
-      <div class="field">
-        <label class="field-label" for="free-guide" data-i18n="studio.glossary">Sổ tay xưng hô</label>
-        <textarea id="free-guide" rows="2" maxlength="1200" placeholder="先輩 → chị&#10;凪 → Nagi"></textarea>
-      </div>
-    </div>
-    <div id="script-jvr-panel" class="script-panel" role="tabpanel" aria-labelledby="script-jvr-tab" hidden>
+    <div id="script-jvr-panel" class="script-panel" hidden>
       <label class="field"><span class="field-label" data-i18n="local.jvrModel">Phiên bản JVR</span>
         <select id="jvr-model" data-ga-button="jvr_model">
           <option value="jvr-9-quality">JVR 9 Quality · ~6,7 GB (≥ 12 GB RAM)</option>
@@ -99,11 +58,13 @@
         <button type="button" id="jvr-clear-models" class="btn btn-secondary" hidden data-ga-button="clear_jvr_cache" data-i18n="studio.jvrClear">Xóa model đã lưu</button>
       </div>
       <p id="jvr-import-note" class="field-note" hidden data-i18n="studio.jvrImportNote">Chọn cùng lúc cả 4 tệp GGUF hoặc 1 tệp GGUF gốc (6,72 GB). Tệp chỉ được đọc trên máy, không tải lên máy chủ. Nếu quá trình tải bị gián đoạn, nhấn lại “Cài đặt JVR” để tải tiếp khi được hỗ trợ.</p>
-      <label class="field"><span class="field-label" data-i18n="studio.glossary">Xưng hô và thuật ngữ (tùy chọn)</span>
-        <textarea id="jvr-guide" rows="2" maxlength="1200" placeholder="先輩 → chị&#10;凪 → Nagi"></textarea>
-      </label>
     </div>
-    <div id="script-api-panel" class="script-panel" role="tabpanel" aria-labelledby="script-api-tab" hidden>
+    <div id="script-api-panel" class="script-panel">
+      <ol class="field-note setup-steps">
+        <li data-i18n="studio.apiStep1">Chọn nhà cung cấp.</li>
+        <li data-i18n="studio.apiStep2">Bấm “Lấy API Key tại đây”, đăng nhập, tạo key rồi sao chép.</li>
+        <li data-i18n="studio.apiStep3">Dán key vào ô API Key và bấm “Kiểm tra kết nối”. Hiện “Kết nối OK” là dùng được.</li>
+      </ol>
       <label class="field"><span class="field-label" data-i18n="local.apiProvider">Nhà cung cấp</span>
         <select id="api-provider" data-ga-button="api_provider">
           <option value="gemini" selected>Gemini (AI Studio / Vertex AI)</option>
@@ -122,7 +83,7 @@
           <button type="button" id="api-key-toggle" class="text-button" data-ga-button="api_key_toggle" data-i18n="studio.showKey">Hiện</button>
           <button type="button" id="api-key-clear" class="text-button" hidden data-ga-button="api_key_clear" data-i18n="studio.clearKey">Xóa</button>
         </div>
-        <label class="checkbox-row">
+        <label class="checkbox-label">
           <input type="checkbox" id="api-key-session-only" data-ga-button="api_key_session" />
           <span data-i18n="studio.apiSessionOnly">Chỉ nhớ API Key trong phiên này (tự xóa khi đóng trình duyệt)</span>
         </label>
@@ -161,68 +122,37 @@
           <pre class="api-cors-code"><code></code></pre>
         </details>
       </div>
-      <label class="field"><span class="field-label" data-i18n="studio.targetLang">Dịch sang</span>
-        <select id="api-target"><option value="vi" data-i18n="local.optTargetVi">Tiếng Việt</option><option value="en">English</option></select>
-      </label>
-      <label class="field"><span class="field-label" data-i18n="studio.glossary">Xưng hô và thuật ngữ (tùy chọn)</span>
-        <textarea id="api-guide" rows="2" maxlength="1200" placeholder="先輩 → chị&#10;凪 → Nagi"></textarea>
-      </label>
-      <label class="checkbox-row">
-        <input type="checkbox" id="api-send-image" checked />
-        <span data-i18n="studio.apiSendImage">Gửi kèm ảnh đánh số để AI nhận diện nhân vật &amp; xưng hô</span>
-      </label>
-      <label class="checkbox-row">
-        <input type="checkbox" id="api-chapter-prepass" />
-        <span data-i18n="studio.apiChapterPrepass">Quét ngữ cảnh nhân vật &amp; xưng hô cả chương trước khi dịch</span>
-      </label>
       <p class="field-note" data-i18n="studio.apiPrivacy">Key chỉ lưu trên trình duyệt của bạn và gọi trực tiếp tới nhà cung cấp.</p>
     </div>
-    <div id="glossary-presets-bar" class="glossary-presets-bar">
-      <div class="glossary-presets-controls">
-        <select id="glossary-preset-select" aria-label="Sổ tay xưng hô đã lưu" data-ga-button="glossary_select">
-          <option value="" data-i18n="studio.glossarySavedOpt">Sổ tay đã lưu…</option>
-        </select>
-        <button type="button" id="glossary-save-open" class="btn btn-ghost" data-ga-button="glossary_save_open" data-i18n="studio.saveBtn">Lưu</button>
-        <button type="button" id="glossary-delete-btn" class="btn btn-ghost" hidden data-ga-button="glossary_delete" data-i18n="studio.delete">Xóa</button>
-      </div>
-      <div id="glossary-save-row" class="glossary-save-row" hidden>
-        <input id="glossary-name-input" type="text" maxlength="60" placeholder="Tên bộ truyện (vd: Chuyến tàu cuối)" data-i18n-placeholder="studio.glossaryNamePlaceholder" />
-        <button type="button" id="glossary-save-confirm" class="btn btn-primary" data-ga-button="glossary_save_confirm" data-i18n="studio.saveBtn">Lưu</button>
-        <button type="button" id="glossary-save-cancel" class="btn btn-ghost" data-ga-button="glossary_save_cancel" data-i18n="studio.cancel">Hủy</button>
-      </div>
-      <details id="pronoun-builder-details" class="inline-details pronoun-builder">
-        <summary data-ga-button="pronoun_builder_toggle" data-i18n="studio.pronounBuilder">Bảng xưng hô &amp; thể loại</summary>
-        <div class="pronoun-genre-row">
-          <select id="pronoun-genre-select" aria-label="Bối cảnh thể loại"></select>
-          <button type="button" id="pronoun-genre-apply" class="btn btn-ghost btn-sm" data-ga-button="pronoun_genre_apply" data-i18n="studio.pronounGenreApply">Chèn thể loại</button>
-        </div>
-        <div class="pronoun-pair-grid">
-          <input id="pronoun-char-a" type="text" maxlength="32" placeholder="Nhân vật A (vd: Minh)" data-i18n-placeholder="studio.pronounCharA" />
-          <input id="pronoun-char-b" type="text" maxlength="32" placeholder="Nhân vật B (vd: Linh)" data-i18n-placeholder="studio.pronounCharB" />
-          <input id="pronoun-self" type="text" maxlength="20" placeholder="Xưng (vd: em)" data-i18n-placeholder="studio.pronounSelf" />
-          <input id="pronoun-other" type="text" maxlength="20" placeholder="Gọi (vd: chị)" data-i18n-placeholder="studio.pronounOther" />
-        </div>
-        <div class="pronoun-pair-actions">
-          <label class="checkbox-row">
-            <input type="checkbox" id="pronoun-two-way" checked />
-            <span data-i18n="studio.pronounTwoWay">Thêm chiều ngược lại</span>
-          </label>
-          <button type="button" id="pronoun-pair-add" class="btn btn-secondary btn-sm" data-ga-button="pronoun_pair_add" data-i18n="studio.pronounPairAdd">+ Thêm cặp xưng hô</button>
-        </div>
-      </details>
+    <div class="workspace-settings-grid">
+      <label class="field">
+        <span class="field-label" data-i18n="local.sourceLabel">Nguồn</span>
+        <select id="source-lang" name="source_lang" data-ga-button="source_lang">
+      <option value="ja" selected data-i18n="local.sourceJa">Nhật</option>
+      <option value="ko" data-i18n="local.sourceKo">Hàn</option>
+      <option value="zh" data-i18n="local.sourceZh">Trung</option>
+      <option value="auto" data-i18n="local.sourceAuto">Tự động</option>
+    </select>
+      </label>
+      <label id="free-target-field" class="field">
+        <span class="field-label" data-i18n="studio.targetLang">Dịch sang</span>
+        <select id="free-target"><option value="vi" data-i18n="local.optTargetVi">Tiếng Việt</option><option value="en" data-i18n="local.optTargetEn">Tiếng Anh</option></select>
+      </label>
+      <label id="api-target-field" class="field" hidden>
+        <span class="field-label" data-i18n="studio.targetLang">Dịch sang</span>
+        <select id="api-target"><option value="vi" data-i18n="local.optTargetVi">Tiếng Việt</option><option value="en" data-i18n="local.optTargetEn">Tiếng Anh</option></select>
+      </label>
+      <label id="local-target-field" class="field" hidden>
+        <span class="field-label" data-i18n="studio.targetLang">Dịch sang</span>
+        <select id="local-target"><option value="vi" data-i18n="local.optTargetVi">Tiếng Việt</option><option value="en" data-i18n="local.optTargetEn">Tiếng Anh</option></select>
+      </label>
+      <label id="file-target-field" class="field" hidden>
+        <span class="field-label" data-i18n="studio.targetLang">Dịch sang</span>
+        <select id="file-target"><option value="vi" data-i18n="local.optTargetVi">Tiếng Việt</option><option value="en" data-i18n="local.optTargetEn">Tiếng Anh</option></select>
+      </label>
     </div>
   </section>
-  <details id="gai-bang-fonts" class="input-section inline-details">
-    <summary data-ga-button="preset_fonts_toggle" data-i18n="studio.fonts">Font chữ</summary>
-    <label class="field">
-      <span class="field-label" data-i18n="studio.addFonts">Thêm font (.ttf, .otf, .woff2)</span>
-      <input type="file" accept=".ttf,.otf,.woff2" multiple data-ga-button="choose_preset_fonts">
-    </label>
-    <p class="field-note">Nạp bất kỳ font Việt hóa nào để chọn nhanh trong bảng Thoại (tự nhận diện bộ Gái Băng nếu có). Lưu cục bộ trong trình duyệt.</p>
-    <ul id="custom-font-list" class="custom-font-list" hidden></ul>
-    <p class="field-note" role="status"></p>
-  </details>
-  <div id="workspace-settings" class="workspace-settings">
+  <div id="workspace-settings" class="workspace-settings" role="tabpanel" aria-labelledby="settings-cleanup-tab" hidden>
     <div class="workspace-settings-grid">
       <label class="field">
         <span class="field-label" data-i18n="studio.sfx">Xử lý SFX</span>
@@ -246,7 +176,7 @@
         </select>
       </label>
     </div>
-    <p class="field-help">Cả hai chế độ dùng cùng mô hình nhận diện và xóa chữ tốt nhất. Có NVIDIA chạy trên card NVIDIA, khoảng 3–7 giây mỗi ảnh. Không có NVIDIA chạy trên CPU: trong app khoảng 20–35 giây mỗi ảnh (nhanh nhất khi đã tải gói tăng tốc CPU), trên web chậm hơn. Nếu máy có NVIDIA nhưng trình duyệt dùng Intel, chọn GPU hiệu năng cao cho Chrome/Edge trong Thiết lập Windows → Hệ thống → Màn hình → Đồ họa, rồi mở lại trình duyệt.</p>
+    <p class="field-note">Cả hai chế độ dùng cùng mô hình nhận diện và xóa chữ tốt nhất. Có NVIDIA chạy trên card NVIDIA, khoảng 3–7 giây mỗi ảnh. Không có NVIDIA chạy trên CPU: trong app khoảng 20–35 giây mỗi ảnh (nhanh nhất khi đã tải gói tăng tốc CPU), trên web chậm hơn. Nếu máy có NVIDIA nhưng trình duyệt dùng Intel, chọn GPU hiệu năng cao cho Chrome/Edge trong Thiết lập Windows → Hệ thống → Màn hình → Đồ họa, rồi mở lại trình duyệt.</p>
     <label class="checkbox-label">
       <input type="checkbox" id="keep-screentone" name="keep_screentone" checked />
       <span data-i18n="studio.keepScreentone">Giữ lưới chấm &amp; cân chữ</span>

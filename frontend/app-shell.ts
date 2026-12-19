@@ -135,7 +135,7 @@ async function setupEnginePacks(): Promise<void> {
     wrap.append(packControl(OPENVINO_COPY, openvino, async () => (await engineStatusFresh())?.openvino ?? undefined, engineInstallOpenVino));
   }
   if (!wrap.childElementCount) return;
-  const help = settings.querySelector('.field-help');
+  const help = settings.querySelector('.field-note');
   if (help) help.after(wrap);
   else settings.append(wrap);
 }
@@ -168,7 +168,7 @@ function packControl(
   box.id = copy.id;
   box.className = 'app-engine-pack';
   const text = document.createElement('p');
-  text.className = 'field-help';
+  text.className = 'field-note';
   text.setAttribute('role', 'status');
   const bar = document.createElement('progress');
   bar.max = 1;

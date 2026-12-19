@@ -1,6 +1,5 @@
 import { byId, maybeById } from '../types/dom.js';
-import { manualTypeset, setupDraftRecovery, setupDropzone, setupTranslationTabs, updateTranslateButton, uploadTypeset } from './form.js';
-import { setupGlossaryPresets } from './glossary-presets.js';
+import { manualTypeset, setupDraftRecovery, setupDropzone, setupTranslationSettings, updateTranslateButton, uploadTypeset } from './form.js';
 import {
   closeEditorPage,
   exportOcrProject,
@@ -10,6 +9,7 @@ import {
   requestStopProcessing,
   retranslateEntries,
 } from './process.js';
+import { setupSettingsTabs } from './settings-tabs.js';
 import { setupWorkbench } from './workbench.js';
 
 export function setupEditor(
@@ -19,8 +19,8 @@ export function setupEditor(
   manualTypeset.setRetranslate?.(retranslateEntries);
   setupWorkbench(openManualPage, closeEditorPage, moveEditorPage);
   const acceptFiles = setupDropzone(openLayerFile);
-  setupTranslationTabs();
-  setupGlossaryPresets();
+  setupTranslationSettings();
+  setupSettingsTabs();
   setupDraftRecovery();
   byId('export-ocr-project').addEventListener('click', exportOcrProject);
   maybeById('stop-process-btn')?.addEventListener('click', requestStopProcessing);

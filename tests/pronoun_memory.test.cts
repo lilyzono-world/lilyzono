@@ -12,14 +12,12 @@ const bundle = bundleFrontend(`
     translateWithApiKey,
   } from './translation/api-key.js';
   export {
-    appendPronounPairToGuide,
     computeSomBadgeRect,
     createChapterMemory,
     encodeAnnotatedPageForVision,
     extractStructuredApiLines,
     formatChapterMemoryPrompt,
     previousChapterPages,
-    GENRE_PRONOUN_PRESETS,
     mergeChapterMemory,
     QUICK_PRONOUN_PAIRS,
   } from './translation/pronoun-memory.js';
@@ -88,7 +86,6 @@ function loadMod(overrides = {}) {
 
 test('pronoun memory TS wrappers marshal JSON and defaults across the WASM boundary', () => {
   const { mod } = loadMod();
-  assert.equal(mod.GENRE_PRONOUN_PRESETS.length, 5);
   assert.ok(mod.QUICK_PRONOUN_PAIRS.length >= 6);
 
   const structured = mod.extractStructuredApiLines({
@@ -104,9 +101,6 @@ test('pronoun memory TS wrappers marshal JSON and defaults across the WASM bound
   const pages = [7, 1, 4].map(index => ({ index }));
   assert.deepEqual(Array.from(mod.previousChapterPages(pages, 4), page => page.index), [1]);
   assert.match(mod.formatChapterMemoryPrompt(mem, 'vi', 4), /\[Character & Pronoun Memory \(Cross-Page\)\]/);
-
-  const added = mod.appendPronounPairToGuide('Kuro → Kuro', 'Minh', 'Linh', 'em', 'chị', true);
-  assert.match(added, /Xưng hô: Minh → Linh \(xưng "em", gọi "chị"\)/);
 });
 
 test('computeSomBadgeRect & encodeAnnotatedPageForVision stamp numbered badges and release bitmap', async () => {

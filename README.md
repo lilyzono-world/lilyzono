@@ -30,7 +30,7 @@ In the Studio:
 - Selecting a line opens a style bar over the page: font, size, colours, outline, direction, alignment and spacing.
 - Boxes can be moved and resized on the page. The text follows its box while you drag.
 - **Layers** holds the image layers, with brush, eraser and clone stamp.
-- The translation model is chosen at the top of the window. Provider, API key and other options are in **Settings**.
+- The translation model is chosen at the top of the window. **Settings** has two tabs: **API Key** for the provider and key, and text removal.
 
 ## Translators
 

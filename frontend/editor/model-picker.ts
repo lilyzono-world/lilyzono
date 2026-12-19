@@ -1,6 +1,7 @@
 import { getUiLanguage, onUiLanguageChange, t } from '../i18n.js';
 import { byId, maybeById } from '../types/dom.js';
-import { onStudioProcessingChange } from './form.js';
+import { onStudioProcessingChange, setTranslationMode } from './form.js';
+import { showTranslatorSettings } from './settings-tabs.js';
 import { editorState as state } from './state.js';
 
 interface ModelChoice {
@@ -69,14 +70,14 @@ export function setupModelPicker(): void {
   }
 
   function openSettings(fieldId: string): void {
-    byId('dock-settings').click();
+    showTranslatorSettings();
     const target = byId(fieldId);
     target.scrollIntoView({ block: 'center' });
     target.focus();
   }
 
   function choose(choice: ModelChoice): void {
-    byId(`script-${choice.mode}-tab`).click();
+    setTranslationMode(choice.mode);
     if (choice.value !== undefined) {
       const select = byId<HTMLSelectElement>(MODEL_SELECTS[choice.mode as keyof typeof MODEL_SELECTS]);
       select.value = choice.value;

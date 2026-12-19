@@ -129,7 +129,7 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
   const manual = append(dom, 'manual-typeset-results');
   const localExport = append(dom, 'local-typeset-exports');
   const manualExport = append(dom, 'manual-typeset-exports');
-  const guide = append(dom, 'api-guide', 'textarea');
+  const guide = { value: '' };
   manualExport.className = 'inactive-export';
   const doc = Object.assign(dom, {
     getElementById: id => dom.flat().find(node => node.id === id) ?? null,
@@ -167,7 +167,7 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
       showWorkbenchResults: root => calls.push(`group:${root.id}`),
     },
     './session.js': { getPageEditor: article => handles.get(article) },
-    '../editor/glossary-presets.js': { findGlossaryPresetByName: () => undefined, loadGlossaryPresets: () => [] },
+    '../editor/glossary-presets.js': { findGlossaryPresetByName: () => ({ content: guide.value }) },
   };
   const storage = memoryStorage();
   const ui = runInNewContext(`${uiBundle}; frontend`, {

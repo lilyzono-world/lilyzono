@@ -441,11 +441,6 @@
   }
 }
 
-.pronoun-builder {
-  margin-top: 6px;
-}
-.pronoun-genre-row,
-.pronoun-pair-actions,
 .pronoun-retranslate-row {
   display: flex;
   flex-wrap: wrap;
@@ -453,7 +448,6 @@
   gap: 6px;
   margin-top: 6px;
 }
-.pronoun-genre-row select,
 .pronoun-quick-select {
   flex: 1 1 130px;
   min-height: 30px;
@@ -463,23 +457,4 @@
   background: var(--subtle-surface);
   color: var(--ink);
   font-size: .78rem;
-}
-.pronoun-pair-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-  margin-top: 6px;
-}
-.pronoun-pair-grid input {
-  width: 100%;
-  min-height: 30px;
-  padding: 3px 7px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--subtle-surface);
-  color: var(--ink);
-  font-size: .78rem;
-}
-.pronoun-pair-actions {
-  justify-content: space-between;
 }

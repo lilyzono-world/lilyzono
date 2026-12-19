@@ -54,7 +54,7 @@ test('resumes the typesetting session without uploading or repeating finished pa
 
 });
 
-test('requestStopProcessing pauses multi-page jobs cleanly and setupTranslationTabs applies smart defaults & persistence', async () => {
+test('requestStopProcessing pauses multi-page jobs cleanly and setupTranslationSettings applies smart defaults & persistence', async () => {
   // 1. Pause/Stop batch processing mid-chapter
   let stopTriggered = false;
   let calls = 0;
@@ -86,25 +86,27 @@ test('requestStopProcessing pauses multi-page jobs cleanly and setupTranslationT
   assert.equal(calls, 3, 'resume must only process the remaining two pages');
   assert.equal(app.uploadTypeset.completed, 3);
 
-  // 2. Smart default tab: Google Dịch on fresh visit, API Key when key exists, and prefs persistence
+  // 2. Smart default translator: Google Dịch on fresh visit, API Key when key exists, and prefs persistence
   const store = new Map();
   const storage = {
     getItem: k => store.get(k) ?? null,
     setItem: (k, v) => store.set(k, String(v)),
   };
   const tabEnv = loadFrontend({ localStorage: storage, Event: class Event { constructor(t) { this.type = t; } } });
-  tabEnv.app.setupTranslationTabs();
+  tabEnv.app.setupTranslationSettings();
   assert.equal(tabEnv.app.editorState.translationMode, 'free');
 
   store.set('lilyzono.api.config', JSON.stringify({ provider: 'gemini', apiKey: 'AIzaValidTestKey' }));
   const apiEnv = loadFrontend({ localStorage: storage, Event: class Event { constructor(t) { this.type = t; } } });
-  apiEnv.app.setupTranslationTabs();
+  apiEnv.app.setupTranslationSettings();
   assert.equal(apiEnv.app.editorState.translationMode, 'api');
 
-  apiEnv.fields.get('script-jvr-tab').click();
+  apiEnv.app.setTranslationMode('jvr');
+  assert.equal(apiEnv.fields.get('script-jvr-panel').hidden, false);
+  assert.equal(apiEnv.fields.get('script-api-panel').hidden, true);
   assert.equal(JSON.parse(store.get('lilyzono.web.prefs')).mode, 'jvr');
   const reloadEnv = loadFrontend({ localStorage: storage, Event: class Event { constructor(t) { this.type = t; } } });
-  reloadEnv.app.setupTranslationTabs();
+  reloadEnv.app.setupTranslationSettings();
   assert.equal(reloadEnv.app.editorState.translationMode, 'jvr');
 });
 

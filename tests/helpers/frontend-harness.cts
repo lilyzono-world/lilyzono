@@ -16,7 +16,7 @@ const bundle = bundleFrontend(`
   export { createFeatureRun, getUsageSummary, trackDownload, trackFeatureUse, trackGoogleTranslation, trackUsage } from './analytics.js';
   export { altWheelZoom } from './editor/page-zoom.js';
   export { setupAppMode, setAppMode, getAppMode, connectStudioReading, isStudioReading } from './app-mode.js';
-  export { setupTranslationTabs, uploadTypeset } from './editor/form.js';
+  export { setTranslationMode, setupTranslationSettings, uploadTypeset } from './editor/form.js';
   export { exportOcrProject, runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing } from './editor/process.js';
   export { readImageArchive } from './local-typeset/project.js';
   export {
@@ -37,7 +37,6 @@ const bundle = bundleFrontend(`
     scheduleDraftSave,
   } from './editor/draft-store.js';
   export {
-    deleteGlossaryPreset,
     findGlossaryPresetByName,
     loadGlossaryPresets,
     mergeGlossaryPresets,

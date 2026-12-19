@@ -5,7 +5,7 @@ import { setupUiLanguageToggle, t } from './i18n.js';
 import { setupStudioBatch } from './editor/batch.js';
 import { setupOnboarding } from './onboarding.js';
 import { readerCoreReady } from './raw/reader-wasm.js';
-import { openProjectFile } from './editor/form.js';
+import { openProjectFile, setTranslationMode } from './editor/form.js';
 import { editorState } from './editor/state.js';
 import { setupEditor } from './editor/index.js';
 import { setupDeskMenus } from './editor/desk-menus.js';
@@ -96,7 +96,7 @@ function setupStudioSample(): void {
       await openProjectFile(new File([blob], 'studio-sample.lzp', { type: 'application/zip' }));
       if (getAppMode() === 'edit' && editorState.files.length === 4) {
         document.querySelectorAll<HTMLButtonElement>('#file-list .page-select')[2]?.click();
-        maybeById<HTMLButtonElement>('script-jvr-tab')?.click();
+        setTranslationMode('jvr');
         const boxes = maybeById<HTMLButtonElement>('canvas-toggle-boxes');
         if (window.matchMedia?.('(min-width: 761px)').matches && boxes?.getAttribute('aria-pressed') === 'true') boxes.click();
       }

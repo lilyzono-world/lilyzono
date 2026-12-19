@@ -16,10 +16,9 @@ use crate::{
     jvr9_quality::{Jvr9Row, build_jvr9_block_prompt, parse_jvr9_numbered, plan_jvr9},
     pronoun_memory::{
         ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox, TurnLineInput,
-        append_pronoun_pair_to_guide, compute_som_badge_rect, extract_structured_api_lines,
-        extract_structured_memory, format_chapter_memory_prompt, merge_chapter_memory,
-        parse_character_profile, parse_relation_entry, parse_translation_term,
-        previous_chapter_page_indices,
+        compute_som_badge_rect, extract_structured_api_lines, extract_structured_memory,
+        format_chapter_memory_prompt, merge_chapter_memory, parse_character_profile,
+        parse_relation_entry, parse_translation_term, previous_chapter_page_indices,
     },
 };
 use serde::Deserialize;
@@ -197,18 +196,6 @@ struct PronounSomBadgeReq {
     height: f64,
     badge_w: f64,
     badge_h: f64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PronounAppendGuideReq {
-    guide: String,
-    char_a: String,
-    char_b: String,
-    self_pronoun: String,
-    other_pronoun: String,
-    #[serde(default)]
-    two_way: bool,
 }
 
 #[derive(Deserialize)]
@@ -405,19 +392,6 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
                 req.badge_h,
             );
             Some(json!({ "x": rect.x, "y": rect.y }))
-        }
-        37 => {
-            let req: PronounAppendGuideReq = serde_json::from_value(value.clone()).ok()?;
-            Some(json!({
-                "guide": append_pronoun_pair_to_guide(
-                    &req.guide,
-                    &req.char_a,
-                    &req.char_b,
-                    &req.self_pronoun,
-                    &req.other_pronoun,
-                    req.two_way,
-                )
-            }))
         }
         39 => {
             let req: ApiExtractJsonReq = serde_json::from_value(value.clone()).ok()?;

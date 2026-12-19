@@ -83,7 +83,6 @@ interface DeviceJob {
     sfxMode: 'keep' | 'remove';
     sourceLang: SourceLanguage;
     target: TargetLanguage;
-    guide: string;
     series?: string;
     pageCount: number;
     surface: string;
@@ -247,7 +246,6 @@ function processSettings(
   const localModel = stage !== 'full' ? undefined : mode === 'jvr' ? readSelectedJvrModel() : mode === 'local'
     ? parseLocalModel(byId<HTMLSelectElement>('local-model').value) : undefined;
   const lockedTarget = localModel ? lockedTargetForModel(localModel) : null;
-  const guide = stage === 'full' ? maybeById<HTMLInputElement | HTMLTextAreaElement>(`${mode}-guide`)?.value.trim() ?? '' : '';
   const targetMode = stage === 'full' ? mode : 'file';
   const target = lockedTarget ?? ((maybeById<HTMLSelectElement>(`${targetMode}-target`)?.value || 'vi') as TargetLanguage);
   return {
@@ -259,7 +257,6 @@ function processSettings(
     sfxMode: readSfxModeFromDom(),
     sourceLang: readSourceLangFromDom(),
     target,
-    guide,
     pageCount,
     surface: 'editor',
     onDetection: surface => trackEvent('lilyzono_text_detection', { surface, page_count: 1 }),
@@ -274,7 +271,7 @@ function processSignature(
   return JSON.stringify([
     targets,
     stage === 'cleanup' || stage === 'detect' ? common : [
-      ...common, stage === 'full' ? mode : stage, settings.target, settings.guide, settings.translationModel,
+      ...common, stage === 'full' ? mode : stage, settings.target, settings.translationModel,
       api ? [api.provider, api.model, api.baseUrl ?? null, api.sendImage !== false, Boolean(api.chapterPrepass)] : null,
       settings.translationModel ? 'browser-llm-v1' : null,
       script,
@@ -308,7 +305,7 @@ async function prefetchChapter(
   if (!stopping() && ocrPages.length) {
     try {
       const mem = await analyzeChapterPronounsWithApiKey(ocrPages, {
-        config, sourceLang: settings.sourceLang, language: settings.target, instructions: settings.guide,
+        config, sourceLang: settings.sourceLang, language: settings.target,
         progress,
       });
       session.seedChapterMemory?.(mem);
@@ -328,7 +325,6 @@ function pageSettings(
     ...(mode ? {
       translationModel: settings.translationModel,
       apiKeyConfig: settings.apiKeyConfig,
-      instructions: settings.guide,
       translationFeature: mode === 'free' ? 'translate_google' : mode === 'api' ? 'translate_api_key' : undefined,
       prefetchedRegions,
     } : {}),
@@ -353,7 +349,7 @@ function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSessi
     const cpuOnly = cleanupStrategy === 'medium';
     const detector = cleanupLayoutDetector(cleanupStrategy);
     const options = {
-      config, language: settings.target, sourceLang, instructions: settings.guide, progress,
+      config, language: settings.target, sourceLang, progress,
       pages: await session.exportPages(), chapterMemory: session.getChapterMemory?.(), pageIndex: index,
     };
     if (config.sendImage !== false && sourceLang !== 'ja' && isVisionCapableApiConfig(config)) {
@@ -626,9 +622,8 @@ export async function retranslateEntries(
   const lockedTarget = mode === 'local' || mode === 'jvr' ? lockedTargetForModel(localModel) : null;
   const target =
     lockedTarget ?? ((maybeById<HTMLSelectElement>(`${mode}-target`)?.value || 'vi') as TargetLanguage);
-  const baseGuide = maybeById<HTMLInputElement | HTMLTextAreaElement>(`${mode}-guide`)?.value.trim() ?? '';
   await editorCore();
-  const guide = [baseGuide, extraInstruction?.trim()].filter(Boolean).join('\n');
+  const guide = extraInstruction?.trim() ?? '';
 
   if (mode === 'free') {
     const out: string[] = entries.map(entry => entry.translation);

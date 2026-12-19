@@ -161,16 +161,12 @@ test('setupSharedTranslationSettings syncs browser model selection and Hy-MT3 En
         this.options = items;
         this.value = items[0]?.value ?? '';
       },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       ...init,
     };
     domFields.set(id, el);
     return el;
   };
-  const tabs = [
-    makeEl('script-local-tab', { textContent: 'Index / Hy-MT3' }),
-    makeEl('script-file-tab', { textContent: 'Chọn Model xử lý ảnh' }),
-    makeEl('script-free-tab', { textContent: 'Google Dịch' }),
-  ];
   makeEl('raw-translation-provider', { value: 'local' });
   makeEl('raw-local-model', { value: 'index-translate-9b' });
   makeEl('raw-local-note', { textContent: '' });
@@ -178,9 +174,7 @@ test('setupSharedTranslationSettings syncs browser model selection and Hy-MT3 En
   makeEl('raw-translation-guide', { value: '' });
   makeEl('local-model', { value: 'index-translate-9b' });
   makeEl('local-target', { value: 'vi' });
-  makeEl('local-guide', { value: '' });
   makeEl('free-target', { value: 'vi' });
-  makeEl('free-guide', { value: '' });
   makeEl('hy-mt3-note', { hidden: true });
   makeEl('index-model-note', { hidden: false });
   makeEl('translate-submit-btn', { disabled: false, textContent: '' });
@@ -194,7 +188,7 @@ test('setupSharedTranslationSettings syncs browser model selection and Hy-MT3 En
     URL,
     Event: class Event { constructor(type) { this.type = type; } },
     document: {
-      querySelectorAll: () => tabs,
+      querySelectorAll: () => [],
       getElementById: id => domFields.get(id) ?? makeEl(id),
       addEventListener() {},
       dispatchEvent() {},
@@ -542,7 +536,6 @@ test('installBrowserModel downloads pinned JVR 7 weights (~15.8 GB) to OPFS with
 
 test('setupSharedTranslationSettings syncs JVR tab, locks Vietnamese, and toggles Install/Clear buttons by cache state', async () => {
   const domFields = new Map();
-  let tabClicks = 0;
   let cachedList = [];
   class FakeCache {
     async list() { return cachedList; }
@@ -567,17 +560,12 @@ test('setupSharedTranslationSettings syncs JVR tab, locks Vietnamese, and toggle
       dispatchEvent(ev) { for (const fn of handlers[ev.type] || []) fn(ev); },
       click() { this.dispatchEvent({ type: 'click' }); },
       replaceChildren(...items) { this.options = items; this.value = items[0]?.value ?? ''; },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       ...init,
     };
     domFields.set(id, el);
     return el;
   };
-  const tabs = [
-    makeEl('script-local-tab', { textContent: 'Index / Hy-MT3' }),
-    makeEl('script-file-tab', { textContent: 'Chọn Model xử lý ảnh' }),
-    makeEl('script-free-tab', { textContent: 'Google Dịch' }),
-    makeEl('script-jvr-tab', { textContent: 'JVR' }),
-  ];
   for (const [id, init] of [
     ['raw-translation-provider', { value: 'local' }],
     ['raw-local-model', { value: 'index-translate-9b' }],
@@ -587,14 +575,11 @@ test('setupSharedTranslationSettings syncs JVR tab, locks Vietnamese, and toggle
     ['raw-translation-guide', { value: '' }],
     ['local-model', { value: 'index-translate-9b' }],
     ['local-target', { value: 'en' }],
-    ['local-guide', { value: '' }],
-    ['jvr-guide', { value: '' }],
     ['jvr-install-model', { hidden: false, disabled: false }],
     ['jvr-cancel-model', { hidden: true }],
     ['jvr-clear-models', { hidden: true }],
     ['jvr-model-storage', { textContent: '' }],
     ['free-target', { value: 'vi' }],
-    ['free-guide', { value: '' }],
     ['hy-mt3-vi-note', { hidden: true }],
     ['hy-mt3-note', { hidden: true }],
     ['index-model-note', { hidden: false }],
@@ -606,37 +591,27 @@ test('setupSharedTranslationSettings syncs JVR tab, locks Vietnamese, and toggle
     ModelManager: FakeModelManager,
     Event: class Event { constructor(type) { this.type = type; } },
     document: {
-      querySelectorAll: () => tabs,
+      querySelectorAll: () => [],
       getElementById: id => domFields.get(id) ?? makeEl(id),
       addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); },
       dispatchEvent(ev) { for (const fn of docListeners[ev.type] || []) fn(ev); },
     },
   });
 
-  domFields.get('script-jvr-tab').addEventListener('click', () => {
-    tabClicks++;
-    app.editorState.translationMode = 'jvr';
-    for (const fn of docListeners.translationmodechange || []) fn();
-  });
-
   app.editorState.translationMode = 'local';
   app.setupSharedTranslationSettings();
   await new Promise(r => setTimeout(r, 10));
-  assert.deepEqual(domFields.get('raw-translation-provider').options.map(o => o.value), ['local', 'file', 'free', 'jvr']);
+  assert.deepEqual(domFields.get('raw-translation-provider').options.map(o => o.value), ['free', 'api', 'jvr', 'local', 'file']);
 
   domFields.get('raw-translation-provider').value = 'jvr';
   domFields.get('raw-translation-provider').dispatchEvent({ type: 'change' });
-  assert.equal(tabClicks, 1);
+  assert.equal(app.editorState.translationMode, 'jvr');
   assert.match(domFields.get('raw-jvr-note').textContent, /JVR 7/);
   assert.equal(domFields.get('raw-target').value, 'vi');
   assert.equal(domFields.get('raw-target').disabled, true);
   assert.equal(domFields.get('jvr-install-model').hidden, false);
   assert.equal(domFields.get('jvr-clear-models').hidden, true);
   assert.match(domFields.get('jvr-model-storage').textContent, /Chưa cài/);
-
-  domFields.get('jvr-guide').value = '先輩 → chị';
-  domFields.get('jvr-guide').dispatchEvent({ type: 'input' });
-  assert.equal(domFields.get('raw-translation-guide').value, '先輩 → chị');
 
   domFields.get('jvr-install-model').click();
   await new Promise(r => setTimeout(r, 15));
@@ -713,16 +688,12 @@ test('JVR 7 Lite (~4.2 GB E4B QAT) loads pinned GGUF, translates with non-thinki
       dispatchEvent(ev) { for (const fn of handlers[ev.type] || []) fn(ev); },
       click() { this.dispatchEvent({ type: 'click' }); },
       replaceChildren(...items) { this.options = items; this.value = items[0]?.value ?? ''; },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       ...init,
     };
     domFields.set(id, el);
     return el;
   };
-  const tabs = [
-    makeEl('script-local-tab', { textContent: 'Index / Hy-MT3' }),
-    makeEl('script-free-tab', { textContent: 'Google Dịch' }),
-    makeEl('script-jvr-tab', { textContent: 'JVR' }),
-  ];
   for (const [id, init] of [
     ['raw-translation-provider', { value: 'jvr' }],
     ['raw-local-model', { value: 'index-translate-9b' }],
@@ -733,16 +704,13 @@ test('JVR 7 Lite (~4.2 GB E4B QAT) loads pinned GGUF, translates with non-thinki
     ['raw-translation-guide', { value: '' }],
     ['local-model', { value: 'index-translate-9b' }],
     ['local-target', { value: 'vi' }],
-    ['local-guide', { value: '' }],
     ['jvr-model', { value: 'jvr-lite' }],
     ['jvr-model-note', { textContent: '' }],
-    ['jvr-guide', { value: '' }],
     ['jvr-install-model', { hidden: false, disabled: false }],
     ['jvr-cancel-model', { hidden: true }],
     ['jvr-clear-models', { hidden: true }],
     ['jvr-model-storage', { textContent: '' }],
     ['free-target', { value: 'vi' }],
-    ['free-guide', { value: '' }],
     ['hy-mt3-vi-note', { hidden: true }],
     ['hy-mt3-note', { hidden: true }],
     ['index-model-note', { hidden: false }],
@@ -752,7 +720,7 @@ test('JVR 7 Lite (~4.2 GB E4B QAT) loads pinned GGUF, translates with non-thinki
     CacheManager: FakeCache,
     Event: class Event { constructor(type) { this.type = type; } },
     document: {
-      querySelectorAll: () => tabs,
+      querySelectorAll: () => [],
       getElementById: id => domFields.get(id) ?? makeEl(id),
       addEventListener() {},
       dispatchEvent() {},

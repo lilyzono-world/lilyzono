@@ -190,7 +190,7 @@ export function googleProvider({
   onRecognized,
 }: {
   target: TargetLanguage;
-  guide: string;
+  guide?: string;
   readingOrder: ReadingOrder;
   surface: string;
   sfxMode?: 'keep' | 'remove';

@@ -319,16 +319,14 @@ export function setupPresetFonts(): void {
     .requestIdleCallback;
   if (typeof idle === 'function') idle(() => ensureExtraFontsLoaded(), { timeout: 2500 });
   else setTimeout(() => ensureExtraFontsLoaded(), 1200);
-  const studio = maybeById<HTMLDetailsElement>('gai-bang-fonts');
   const reader = maybeById<HTMLDetailsElement>('reader-preset-fonts');
-  if (studio) setupFontPicker(studio, false);
-  if (reader) setupFontPicker(reader, true);
+  if (reader) setupFontPicker(reader);
 }
 
-function setupFontPicker(section: HTMLDetailsElement, reader: boolean): void {
+function setupFontPicker(section: HTMLDetailsElement): void {
   const picker = section.querySelector('input');
   const status = section.querySelector<HTMLElement>('[role="status"]');
-  const list = reader ? null : maybeById<HTMLUListElement>('custom-font-list');
+  const list = maybeById<HTMLUListElement>('custom-font-list');
   if (!picker || !status) return;
 
   function renderCustomList(definitions: FontDefinition[]): void {
@@ -360,33 +358,21 @@ function setupFontPicker(section: HTMLDetailsElement, reader: boolean): void {
   }
 
   function report(definitions: FontDefinition[]): void {
-    if (reader) {
-      const en = getUiLanguage() === 'en';
-      const roles = en ? { normal: 'Dialogue', thought: 'Thought', square: 'Caption', sfx: 'SFX' }
-        : { normal: 'Thoại thường', thought: 'Suy nghĩ', square: 'Ô vuông', sfx: 'SFX' };
-      status!.textContent = definitions.map(({ role, family }) => {
-        const state = faces.has(family) ? '✓' : en ? 'fallback' : 'dự phòng';
-        return `${roles[role]}: ${family} · ${state}`;
-      }).join('\n');
-      return;
-    }
     renderCustomList(definitions);
-    const missing = definitions.filter(({ family }) => !faces.has(family));
-    const parts: string[] = [];
-    if (customFonts.size) parts.push(`Đã nạp ${customFonts.size} font tự chọn.`);
-    parts.push(
-      missing.length
-        ? `Gái Băng: thiếu ${missing.map(({ family }) => family).join(', ')} (đã có font Việt dự phòng).`
-        : 'Gái Băng: sẵn sàng cả 4 font.',
-    );
-    status!.textContent = parts.join(' ');
+    const en = getUiLanguage() === 'en';
+    const roles = en ? { normal: 'Dialogue', thought: 'Thought', square: 'Caption', sfx: 'SFX' }
+      : { normal: 'Thoại thường', thought: 'Suy nghĩ', square: 'Ô vuông', sfx: 'SFX' };
+    status!.textContent = definitions.map(({ role, family }) => {
+      const state = faces.has(family) ? '✓' : en ? 'fallback' : 'dự phòng';
+      return `${roles[role]}: ${family} · ${state}`;
+    }).join('\n');
   }
 
   const refresh = () => {
     if (section.open && prepared) void prepared.then(report).catch(() => {});
   };
   document.addEventListener('lilyzono:preset-fonts', refresh);
-  if (reader) onUiLanguageChange(refresh);
+  onUiLanguageChange(refresh);
   section.addEventListener('toggle', () => {
     if (section.open) {
       preparePresetFonts()
@@ -401,9 +387,8 @@ function setupFontPicker(section: HTMLDetailsElement, reader: boolean): void {
     if (!selected.length) return;
     picker.disabled = true;
     try {
-      const { imported, definitions } = await importUserFonts(selected);
+      const { definitions } = await importUserFonts(selected);
       report(definitions);
-      if (!reader) status.textContent = `Đã nạp ${imported.join(', ')}.`;
       trackFeatureUse('import_fonts');
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : String(error);

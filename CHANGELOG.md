@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Read, pressed in Studio, shows the page alone on black instead of opening the library: the panels and tools are hidden, and the file name, page number and page buttons are in the middle of the header. Edit or Esc goes back. The library is opened from the logo or File → Library.
+- Settings has two tabs. API Key holds the provider, the key with three setup steps, the connection test, the model and the languages; choosing JVR, an on-device model or your own translation in the header shows that setup there instead. Text removal holds the sound effect, reading direction and cleanup choices.
+- Removed from Studio settings: the names and terms field, saved glossaries, the pronoun table and genre rules, and the font section. Studio no longer sends names and terms to the translator. The library keeps its glossary field, and fonts are added from the chapter reader's options. The two options for sending page images and reading a whole chapter's context are in the library's API settings and keep the saved choice.
+- Project quality check moved from Settings to the Dialogue tab.
 - Muse Glimmer 1.5 30B can be chosen as a translation model with an OpenRouter key.
 
 ## [v0.9.2](https://github.com/lilyzono-world/lilyzono/tree/v0.9.2) — Dialogue list and text style bar

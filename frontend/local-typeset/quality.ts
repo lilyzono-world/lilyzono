@@ -1,4 +1,4 @@
-import { findGlossaryPresetByName, loadGlossaryPresets } from '../editor/glossary-presets.js';
+import { findGlossaryPresetByName } from '../editor/glossary-presets.js';
 import { editorState } from '../editor/state.js';
 import { getWorkbenchSelection, showWorkbenchResults } from '../editor/workbench.js';
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
@@ -56,11 +56,7 @@ function isActive(toolbar: HTMLElement | null): boolean {
 }
 
 function activeGlossary(series: string): string {
-  const guide = maybeById<HTMLTextAreaElement>(`${editorState.translationMode}-guide`)?.value?.trim();
-  if (guide) return guide;
-  const selected = maybeById<HTMLSelectElement>('glossary-preset-select')?.value;
-  const preset = selected ? loadGlossaryPresets().find(item => item.id === selected) : undefined;
-  return preset?.content ?? findGlossaryPresetByName(series)?.content ?? '';
+  return findGlossaryPresetByName(series)?.content ?? '';
 }
 
 function issueTip(issue: QualityIssue): string {

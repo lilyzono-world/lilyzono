@@ -248,14 +248,6 @@ export function setupWorkbench(
     });
   }
 
-  for (const link of document.querySelectorAll('a[href="#script-heading"]')) {
-    link.addEventListener('click', event => {
-      event.preventDefault();
-      openPanel(settingsTab, true);
-      settingsTab.scrollIntoView({ block: 'nearest' });
-    });
-  }
-
   get('add-pages').addEventListener('click', () => {
     const picker = get<HTMLInputElement>('file-input');
     if (!picker.disabled) picker.click();

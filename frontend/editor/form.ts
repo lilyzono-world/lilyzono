@@ -328,13 +328,32 @@ function hasSavedApiKey(): boolean {
   }
 }
 
-export function setupTranslationTabs(): void {
-  const modes: TranslationMode[] = ['free', 'api', 'local', 'file', 'jvr'];
-  const tabs = modes.map(mode => byId(`script-${mode}-tab`));
+/** Every way to get a translation, in the order the choices are listed. */
+export const TRANSLATION_MODES: readonly TranslationMode[] = ['free', 'api', 'jvr', 'local', 'file'];
+
+/** Picks the translator and shows what it needs in Settings. Google needs nothing, so the API key setup stays. */
+export function setTranslationMode(mode: TranslationMode, persist = true): void {
+  if (state.processing) return;
+  if (state.translationMode !== mode) setStatus('');
+  state.translationMode = mode;
+  if (persist) saveWebPrefs({ mode });
+  const setup = mode === 'free' ? 'api' : mode;
+  for (const item of TRANSLATION_MODES) {
+    const panel = maybeById(`script-${item}-panel`);
+    if (panel) panel.hidden = item !== setup;
+    const target = maybeById(`${item}-target-field`);
+    if (target) target.hidden = item !== mode;
+  }
+  updateTranslateButton();
+  byId('image-limit').hidden = mode === 'local' || mode === 'jvr';
+  document.dispatchEvent?.(new Event('translationmodechange'));
+}
+
+export function setupTranslationSettings(): void {
   const scriptFile = byId<HTMLInputElement>('translation-file');
   const scriptName = byId('script-file-name');
   const clearScript = byId<HTMLButtonElement>('clear-script-file');
-  let prefs = readWebPrefs();
+  const prefs = readWebPrefs();
 
   function renderScriptFile(): void {
     const file = scriptFile.files?.[0];
@@ -351,41 +370,6 @@ export function setupTranslationTabs(): void {
     scriptFile.focus();
   });
 
-  function activate(index: number, persist = true): void {
-    if (state.translationMode !== modes[index]) setStatus('');
-    state.translationMode = modes[index];
-    if (persist) {
-      prefs.mode = state.translationMode;
-      saveWebPrefs({ mode: state.translationMode });
-    }
-    const onDevice = state.translationMode === 'local' || state.translationMode === 'jvr';
-    tabs.forEach((tab, i) => {
-      tab.tabIndex = i === index ? 0 : -1;
-      tab.setAttribute('aria-selected', String(i === index));
-      byId(tab.getAttribute?.('aria-controls') || `script-${modes[i]}-panel`).hidden = i !== index;
-    });
-    updateTranslateButton();
-    byId('workspace-settings').hidden = onDevice;
-    byId('image-limit').hidden = onDevice;
-    document.dispatchEvent?.(new Event('translationmodechange'));
-  }
-
-  tabs.forEach((tab, i) => {
-    tab.addEventListener('click', () => activate(i, true));
-    tab.addEventListener('keydown', event => {
-      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const last = modes.length - 1;
-      const next =
-        event.key === 'Home'
-          ? 0
-          : event.key === 'End'
-            ? last
-            : (i + (event.key === 'ArrowRight' ? 1 : last)) % modes.length;
-      activate(next, true);
-      tabs[next].focus();
-    });
-  });
   byId('local-download-text').addEventListener('click', () => {
     uploadTypeset.downloadText().catch(error => setStatus(error instanceof Error ? error.message : String(error), true));
   });
@@ -450,12 +434,19 @@ export function setupTranslationTabs(): void {
   }
 
   const preferredMode: TranslationMode =
-    prefs.mode && modes.includes(prefs.mode)
+    prefs.mode && TRANSLATION_MODES.includes(prefs.mode)
       ? prefs.mode
       : hasSavedApiKey()
         ? 'api'
         : 'free';
-  activate(modes.indexOf(preferredMode), false);
+  setTranslationMode(preferredMode, false);
+  // Filling in a key while Google is chosen means the key should be used.
+  byId('script-api-panel').addEventListener('change', event => {
+    const field = event.target as HTMLInputElement | null;
+    if (event.isTrusted && field?.type !== 'checkbox' && state.translationMode === 'free' && byId<HTMLInputElement>('api-key').value.trim()) {
+      setTranslationMode('api');
+    }
+  });
 
   for (const [id, feature] of [
     ['reading-order', 'reading_order'],
@@ -542,7 +533,7 @@ export function updateTranslateButton(): void {
   button.disabled = state.processing;
   byId('local-download-text').hidden =
     (state.resultMode !== 'local' && state.resultMode !== 'jvr' && state.resultMode !== 'api') || !count;
-  for (const id of ['file-target', 'free-target', 'free-guide', 'api-target', 'api-guide']) {
+  for (const id of ['file-target', 'free-target', 'api-target']) {
     const el = maybeById<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(id);
     if (el) el.disabled = state.processing || (pending && id.startsWith(state.translationMode));
   }
@@ -567,13 +558,9 @@ export function setProcessing(active: boolean): void {
     'dropzone',
     'add-pages',
     'clear-files',
-    'script-local-tab',
-    'script-file-tab',
-    'script-free-tab',
     'file-input',
     'local-target',
     'local-model',
-    'local-guide',
     'sfx-mode',
     'source-lang',
     'open-project',
@@ -583,14 +570,11 @@ export function setProcessing(active: boolean): void {
   for (const id of [
     'process-all-pages',
     'raw-source-lang',
-    'script-jvr-tab',
     'jvr-model',
     'jvr-install-model',
     'jvr-import-model',
     'jvr-import-files',
     'jvr-clear-models',
-    'jvr-guide',
-    'script-api-tab',
     'api-provider',
     'api-key',
     'api-key-toggle',
@@ -600,7 +584,6 @@ export function setProcessing(active: boolean): void {
     'api-model-custom',
     'api-base-url',
     'api-target',
-    'api-guide',
     'draft-restore-btn',
     'draft-discard-btn',
   ]) {

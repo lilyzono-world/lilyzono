@@ -145,8 +145,6 @@ test('glossary presets CRUD persists per-series guides, and dialogue inspector s
   assert.equal(updated.id, saved.id);
   assert.equal(app.loadGlossaryPresets().length, 1);
   assert.equal(app.loadGlossaryPresets()[0].content, 'ヒンメル → Himmel');
-  app.deleteGlossaryPreset(saved.id);
-  assert.equal(app.loadGlossaryPresets().length, 0);
 
   const page = {
     font: 'Arial',

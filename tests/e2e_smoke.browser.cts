@@ -541,39 +541,17 @@ const { createHash } = require('node:crypto');
       const sizeAfterAuto = sizeInput.value;
       const presetQuickFont = document.querySelector('.text-style-bar .font-quick-select')?.value || '';
 
-      // Verify Pronoun Matrix UI & API Key SoM / Pre-pass settings checkboxes in Settings tab
+      // Settings has two tabs, the API key and text removal, and nothing else
       document.getElementById('dock-settings').click();
       await settle();
-      document.getElementById('script-api-tab').click();
+      const visible = id => Boolean(document.getElementById(id)?.getClientRects().length);
+      const settingsTabs = [...document.querySelectorAll('#dock-settings-panel [role="tab"]')].map(tab => tab.id);
+      document.getElementById('settings-cleanup-tab').click();
       await settle();
-      const sendImgCb = document.getElementById('api-send-image');
-      const prepassCb = document.getElementById('api-chapter-prepass');
-      const sendImgDefaultChecked = Boolean(sendImgCb && sendImgCb.checked);
-      if (prepassCb) {
-        prepassCb.checked = true;
-        prepassCb.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      const pronounBuilder = document.getElementById('pronoun-builder-details');
-      if (pronounBuilder) pronounBuilder.open = true;
-      document.getElementById('pronoun-genre-apply')?.click();
+      const cleanupSettings = visible('cleanup-strategy') && visible('sfx-mode') && !visible('settings-api-panel');
+      document.getElementById('settings-api-tab').click();
       await settle();
-      const charAEl = document.getElementById('pronoun-char-a');
-      const charBEl = document.getElementById('pronoun-char-b');
-      const selfEl = document.getElementById('pronoun-self');
-      const otherEl = document.getElementById('pronoun-other');
-      if (charAEl && charBEl && selfEl && otherEl) {
-        charAEl.value = 'Minh';
-        charBEl.value = 'Linh';
-        selfEl.value = 'em';
-        otherEl.value = 'chị';
-      }
-      document.getElementById('pronoun-pair-add')?.click();
-      await settle();
-      const apiGuideAfterPronoun = document.getElementById('api-guide')?.value || '';
-      if (prepassCb) {
-        prepassCb.checked = false;
-        prepassCb.dispatchEvent(new Event('change', { bubbles: true }));
-      }
+      const keySettings = visible('source-lang') && !visible('cleanup-strategy');
       document.getElementById('dock-edit').click();
       await settle();
 
@@ -952,8 +930,7 @@ const { createHash } = require('node:crypto');
         sizeAfterStep,
         sizeAfterAuto,
         presetQuickFont,
-        sendImgDefaultChecked,
-        apiGuideHasPair: apiGuideAfterPronoun.includes('Minh → Linh') && apiGuideAfterPronoun.includes('Linh → Minh'),
+        settingsTabs, cleanupSettings, keySettings,
         maskBarVisible,
         disabledInitially,
         hasMaskAfterPaint,
@@ -1001,8 +978,9 @@ const { createHash } = require('node:crypto');
     assert.ok(Number(koharuStudio.sizeAfterStep) >= 5, `Expected stepped font size, got ${koharuStudio.sizeAfterStep}`);
     assert.equal(koharuStudio.sizeAfterAuto, '');
     assert.equal(koharuStudio.presetQuickFont, 'Bangers');
-    assert.equal(koharuStudio.sendImgDefaultChecked, true);
-    assert.equal(koharuStudio.apiGuideHasPair, true);
+    assert.deepEqual(koharuStudio.settingsTabs, ['settings-api-tab', 'settings-cleanup-tab']);
+    assert.equal(koharuStudio.cleanupSettings, true);
+    assert.equal(koharuStudio.keySettings, true);
     assert.equal(koharuStudio.maskBarVisible, true);
     assert.equal(koharuStudio.disabledInitially, true);
     assert.equal(koharuStudio.hasMaskAfterPaint, true);

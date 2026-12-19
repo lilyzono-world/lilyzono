@@ -346,13 +346,12 @@ function batchUiFixture() {
   const add = (id, value = '') => { const element = node('input'); Object.assign(element, { id, value }); body.append(element); };
   for (const id of [
     'add-pages', 'raw-download-section', 'chapter-reader-retry', 'submit-btn', 'clean-submit-btn', 'dropzone', 'clear-files',
-    'script-local-tab', 'script-file-tab', 'script-free-tab', 'file-input', 'local-target', 'local-guide', 'keep-screentone',
+    'file-input', 'local-target', 'keep-screentone',
     'sfx-mode', 'source-lang', 'open-project', 'translate-submit-btn', 'export-ocr-project', 'local-download-text',
     'local-typeset-results', 'manual-typeset-results', 'dock-edit-panel',
   ]) add(id);
   add('local-model', 'index-translate-9b');
   add('reading-order', 'rtl');
-  get('local-guide').value = 'Prefer concise text.';
   const app = load(bundle, {
     document: { body, createElement: node, getElementById: get, addEventListener() {} },
     require(name) {
@@ -410,7 +409,6 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   assert.equal(sessions.length, 3);
   assert.equal(sessions[2].options, undefined); // No workspace autosave callback.
   assert.equal(sessions[0].calls.length + sessions[1].calls.length, 0);
-  assert.equal(sessions[2].calls[0][1].instructions, 'Prefer concise text.');
   assert.equal(app.editorState.files, studioFiles);
   assert.equal(app.editorState.translationJob, pausedJob);
   assert.equal(app.editorState.resultMode, 'local');
@@ -425,7 +423,7 @@ test('Studio cleanup never reads or forwards JVR settings, even for a non-Japane
   const { app, add, get } = batchUiFixture();
   app.editorState.translationMode = 'jvr';
   get('source-lang').value = 'ko';
-  for (const id of ['jvr-model', 'jvr-guide', 'jvr-target']) {
+  for (const id of ['jvr-model', 'jvr-target']) {
     add(id);
     Object.defineProperty(get(id), 'value', { get() { throw new Error(`Unexpected access to ${id}`); } });
   }
@@ -452,15 +450,14 @@ test('batch signs its settings without credentials and honors text-only API sele
   add('api-model', 'gemini-2.5-flash');
   const secret = 'test-key-that-must-not-be-in-the-signature';
   add('api-key', secret);
-  add('api-guide', 'Keep character names');
   add('api-target', 'en');
-  add('api-send-image');
-  get('api-send-image').checked = false;
+  add('reader-api-send-image');
+  get('reader-api-send-image').checked = false;
   get('source-lang').value = 'ko';
   const files = [image('page.png')];
   const plan = await app.prepareStudioBatch(files, 'full');
   assert.equal(plan.signature.includes(secret), false);
-  assert.match(plan.signature, /Keep character names/);
+  assert.match(plan.signature, /"gemini-2.5-flash",null,false/);
   const session = {
     completed: 0,
     async append(_file, settings, results) {
@@ -474,7 +471,7 @@ test('batch signs its settings without credentials and honors text-only API sele
   await plan.run(session, () => false, () => {}, () => {});
 });
 
-test('retranslating a restored page loads the core before reading a plain guide', async () => {
+test('retranslating a restored page loads the core first', async () => {
   const bundle = bundleFrontend(`
     export { retranslateEntries } from './editor/process.js';
     export { editorState } from './editor/state.js';
@@ -485,7 +482,7 @@ test('retranslating a restored page loads the core before reading a plain guide'
     Blob, URL, URLSearchParams, Response, TextEncoder, TextDecoder, AbortController, AbortSignal, setTimeout, clearTimeout,
     WebAssembly: { instantiateStreaming: async () => ({ instance: new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }) }) },
     document: {
-      getElementById: id => id === 'free-guide' ? { value: 'Xưng hô: anh - em' } : null,
+      getElementById: () => null,
       addEventListener() {}, querySelector: () => null, querySelectorAll: () => [],
     },
     fetch: async url => {

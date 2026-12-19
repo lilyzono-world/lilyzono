@@ -1,7 +1,7 @@
 use lilyzono_translation::pronoun_memory::{
     ChapterPronounMemory, CharacterProfile, CharacterRelation, TurnLineInput,
-    append_pronoun_pair_to_guide, compute_som_badge_rect, extract_structured_api_lines,
-    format_chapter_memory_prompt, merge_chapter_memory, previous_chapter_page_indices,
+    compute_som_badge_rect, extract_structured_api_lines, format_chapter_memory_prompt,
+    merge_chapter_memory, previous_chapter_page_indices,
 };
 use serde_json::json;
 
@@ -123,23 +123,7 @@ fn page_jump_keeps_earlier_dialogue_in_story_order_without_mutating_memory() {
 }
 
 #[test]
-fn som_badge_and_append_pronoun_pair_to_guide_format_dedup_and_cap_1200_chars() {
+fn som_badge_stays_inside_the_page() {
     let top_corner = compute_som_badge_rect(0.01, 0.005, 400.0, 600.0, 22.0, 18.0);
     assert!(top_corner.x >= 1.0 && top_corner.y >= 1.0);
-
-    let added = append_pronoun_pair_to_guide("Kuro → Kuro", "Minh", "Linh", "em", "chị", true);
-    assert!(added.contains("Xưng hô: Minh → Linh (xưng \"em\", gọi \"chị\")"));
-    assert!(added.contains("Xưng hô: Linh → Minh (xưng \"chị\", gọi \"em\")"));
-
-    let deduped = append_pronoun_pair_to_guide(&added, "Minh", "Linh", "em", "chị", true);
-    assert_eq!(deduped, added);
-
-    // Empty name/pronoun returns guide unchanged, and oversized guide truncates at 1200 UTF-16 units.
-    assert_eq!(
-        append_pronoun_pair_to_guide("Kuro", "  ", "Linh", "em", "chị", false),
-        "Kuro"
-    );
-    let long_guide = "a".repeat(1195);
-    let capped = append_pronoun_pair_to_guide(&long_guide, "A", "B", "em", "chị", false);
-    assert_eq!(capped.encode_utf16().count(), 1200);
 }

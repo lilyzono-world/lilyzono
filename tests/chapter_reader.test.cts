@@ -1212,7 +1212,7 @@ test('sourceLang 2-way syncs between Reader and Studio, auto-switches ltr/rtl, p
   setupSelect('api-target', ['vi', 'en'], 'vi');
   setupSelect('raw-target', ['vi', 'en'], 'vi');
 
-  app.setupTranslationTabs();
+  app.setupTranslationSettings();
   app.setupSharedTranslationSettings();
   app.setupLocalReader();
 

@@ -173,8 +173,8 @@ function fixture(mode = 'free') {
     'api-provider': 'openai', 'api-model': 'fixture-model', 'api-key': 'unit-test-key',
     'raw-translation-guide': 'chapter context that must not be sent',
   })) node('input', root, id).value = value;
-  node('input', root, 'api-send-image').checked = true;
-  node('input', root, 'api-chapter-prepass').checked = true;
+  node('input', root, 'reader-api-send-image').checked = true;
+  node('input', root, 'reader-api-chapter-prepass').checked = true;
   const env = {
     document, window, URL, URLSearchParams, Blob, AbortController, TextEncoder, TextDecoder,
     Worker: MockWorker, MutationObserver: MockObserver, clearTimeout,

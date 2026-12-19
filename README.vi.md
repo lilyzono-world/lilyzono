@@ -30,7 +30,7 @@ Trong Studio:
 - Chọn một câu thì thanh chỉnh chữ hiện trên trang: font, cỡ, màu, viền, hướng chữ, căn lề và khoảng cách.
 - Kéo và đổi cỡ khung ngay trên trang. Chữ đi theo khung trong lúc kéo.
 - Tab **Lớp** giữ các lớp ảnh, có cọ, tẩy và đóng dấu sao chép.
-- Chọn model dịch ở phía trên cửa sổ. Nhà cung cấp, API Key và các tùy chọn khác nằm trong tab **Cấu hình**.
+- Chọn model dịch ở phía trên cửa sổ. Tab **Cấu hình** có hai mục: **API Key** để gắn nhà cung cấp và key, và **Chế độ xóa chữ**.
 
 ## Bộ dịch
 

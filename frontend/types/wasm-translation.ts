@@ -17,7 +17,6 @@ export const TranslationJsonOp = {
   PRONOUN_PREV_PAGES: 34,
   PRONOUN_FORMAT_PROMPT: 35,
   PRONOUN_SOM_BADGE: 36,
-  PRONOUN_APPEND_GUIDE: 37,
   API_EXTRACT_JSON: 39,
   API_BUILD_TRANSLATE_PROMPT: 41,
   API_BUILD_VISION_PROMPTS: 42,
@@ -168,17 +167,6 @@ export interface TranslationJsonContract {
   36: {
     req: { box: NormalizedBox; width: number; height: number; badgeW: number; badgeH: number };
     res: { x: number; y: number };
-  };
-  37: {
-    req: {
-      guide: string;
-      charA: string;
-      charB: string;
-      selfPronoun: string;
-      otherPronoun: string;
-      twoWay: boolean;
-    };
-    res: { guide: string };
   };
   39: {
     req: { raw: string };

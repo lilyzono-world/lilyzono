@@ -69,7 +69,7 @@ export interface ReaderTranslateOptions {
   scope?: ReaderScope;
   translationModel?: LocalTranslationMode;
   apiKeyConfig?: ApiKeyConfig;
-  guide: string;
+  guide?: string;
   sourceLang?: SourceLanguage;
   target: TargetLanguage;
   readingOrder: ReadingOrder;

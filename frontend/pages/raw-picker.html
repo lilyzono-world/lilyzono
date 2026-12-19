@@ -141,6 +141,10 @@
               <input type="checkbox" id="reader-api-send-image" checked data-ga-button="reader_api_send_image" />
               <span data-i18n="studio.apiSendImage">Gửi kèm ảnh đánh số để AI nhận diện nhân vật &amp; xưng hô</span>
             </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="reader-api-chapter-prepass" data-ga-button="reader_api_prepass" />
+              <span data-i18n="studio.apiChapterPrepass">Quét ngữ cảnh nhân vật &amp; xưng hô cả chương trước khi dịch</span>
+            </label>
           </div>
           <div class="reader-api-links">
             <button type="button" id="reader-api-test" class="btn btn-secondary" data-ga-button="reader_api_test" data-i18n="studio.apiTest">Kiểm tra kết nối</button>
@@ -174,7 +178,7 @@
           <p id="raw-local-note" class="field-note" hidden>Index-Translate 9B chạy ngay trong trình duyệt (lần đầu tải ~5,8 GB lưu trên máy, nên có ≥ 16 GB RAM).</p>
           <p id="raw-jvr-note" class="field-note" hidden>JVR 7 Lite · Gemma 4 E4B QAT chuyên dịch manga Nhật → Việt ngay trong trình duyệt (lần đầu tải ~4,2 GB lưu trên máy, nên có ≥ 8 GB RAM).</p>
           <p id="raw-api-note" class="field-note" hidden></p>
-          <p id="raw-file-note" class="field-note" hidden>Chọn tệp bản dịch hoặc dán thoại trong tab <button type="button" id="raw-goto-file-tab" class="text-button" data-ga-button="raw_goto_file_tab">Chỉnh sửa → Chọn Model xử lý ảnh</button>.</p>
+          <p id="raw-file-note" class="field-note" hidden>Chọn tệp bản dịch hoặc dán thoại trong <button type="button" id="raw-goto-file-tab" class="text-button" data-ga-button="raw_goto_file_tab">Chỉnh sửa → Cấu hình</button>.</p>
 
           <details id="raw-reader-options" class="inline-details raw-reader-options">
             <summary data-ga-button="raw_guide_toggle" data-i18n="local.glossarySummary">Sổ tay xưng hô</summary>
