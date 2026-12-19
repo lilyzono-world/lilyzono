@@ -243,3 +243,40 @@ test('HighRes keep-SFX and locked blocks constrain inpaint selection',async()=>{
  assert.deepEqual(Array.from(h.stageCalls[0].input.ids),[entries[1].id]);
  assert.equal(page.scene.blocks.find(b=>b.id===locked.id),locked);
 });
+
+const scannedSettings={language:'vi',cleanupStrategy:'koharu',reportFeature(){}};
+test('text removal after a scan keeps the scanned regions, text and translation',async()=>{
+  const h=sessionHarness(),session=h.createTypesetSession(),image=new Blob();
+  await session.appendCleanup(image,{...scannedSettings,draft:{
+    entries:[entry('dialogue','はい','Vâng',{id:'a',balloon:bounds,layoutModel:'koharu-highres'}),entry('free_text','','',{id:'b',layoutModel:'koharu-highres'})],
+    scene:h.sceneApi.emptyScene(100,100),ocr:true,language:'en',font:'Other',
+  }},null,()=>{});
+  const [page]=await session.exportPages();
+  assert.equal(h.layoutCalls.length,0,'the page is not detected again');
+  assert.deepEqual(Array.from(page.entries,e=>[e.id,e.ja,e.translation]),[['a','はい','Vâng'],['b','','']]);
+  assert.equal(h.stageCalls.filter(call=>call.stage==='inpaint').length,1);
+  assert.deepEqual(Array.from(page.scene.blocks,block=>block.status),['cleaned','cleaned']);
+  assert.equal(page.language,'en');assert.equal(page.font,'Other');assert.equal(page.ocr,true);
+
+  // Removing text again, and lettering, still find the text on the page.
+  assert.equal((await session.prepareCleanup({})).get(image).entries[0].ja,'はい');
+  assert.equal((await session.prepareLettering()).get(image).entries[0].ja,'はい');
+  for (const changed of [{sfxMode:'keep'},{readingOrder:'ltr'},{sourceLang:'ko'}])
+    assert.equal((await session.prepareCleanup(changed)).size,0,JSON.stringify(changed)+' needs a new detection');
+});
+
+test('text removal without scanned text detects the page',async()=>{
+  const h=sessionHarness(),session=h.createTypesetSession();
+  await session.appendCleanup(new Blob(),scannedSettings,null,()=>{});
+  assert.equal(h.layoutCalls.length,1);
+  assert.equal((await session.prepareCleanup({})).size,0,'regions without HighRes masks are detected again');
+});
+
+test('lettering right after a scan keeps text that has no translation yet',async()=>{
+  const h=sessionHarness(),session=h.createTypesetSession(),image=new Blob();
+  await session.appendCleanup(image,{...scannedSettings,draft:{
+    entries:[entry('dialogue','はい','',{id:'a',balloon:bounds,layoutModel:'koharu-highres'})],scene:h.sceneApi.emptyScene(100,100),ocr:true,
+  }},null,()=>{});
+  const drafts=await session.prepareLettering();
+  assert.equal(drafts.get(image).entries[0].ja,'はい');assert.equal(drafts.get(image).ocr,true);
+});

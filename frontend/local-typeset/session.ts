@@ -473,6 +473,9 @@ export interface TypesetSession {
   lastPage(): PageState | undefined;
   exportPages(): Promise<PageState[]>;
   prepareLettering(): Promise<Map<File, TranslationOutput>>;
+  prepareCleanup(
+    settings: Pick<TypesetSettings, 'readingOrder' | 'sfxMode' | 'sourceLang'>,
+  ): Promise<Map<File, TranslationOutput>>;
   appendCleanup(
     image: File,
     settings: TypesetSettings,
@@ -1816,7 +1819,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       const drafts = new Map<File, TranslationOutput>();
       for (const page of pages) {
         await page.flush?.();
-        if (page.entries.some(entry => entry.translation.trim())) {
+        if (page.entries.some(entry => entry.ja.trim() || entry.translation.trim())) {
           drafts.set(page.image, {
             entries: page.entries,
             unplaced: page.unplaced,
@@ -1833,6 +1836,34 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
       return drafts;
     },
+    // Text removal after a scan works on the scanned regions, so the text that
+    // was read, translated or corrected stays with the page. Pages scanned with
+    // other settings, or without HighRes masks, are detected again.
+    async prepareCleanup({ readingOrder = 'rtl', sfxMode = 'remove', sourceLang = 'ja' }) {
+      const drafts = new Map<File, TranslationOutput>();
+      for (const page of pages) {
+        await page.flush?.();
+        if (
+          page.scene && !page.scene.base &&
+          (page.readingOrder ?? 'rtl') === readingOrder &&
+          (page.sfxMode ?? 'remove') === sfxMode &&
+          (page.sourceLang ?? 'ja') === sourceLang &&
+          page.entries.some(entry => entry.layoutModel === 'koharu-highres') &&
+          page.entries.some(entry => entry.ja.trim() || entry.translation.trim())
+        ) {
+          drafts.set(page.image, {
+            entries: page.entries,
+            unplaced: page.unplaced,
+            font: page.font,
+            language: page.language,
+            scene: page.scene,
+            script: page.script,
+            ocr: page.ocr,
+          });
+        }
+      }
+      return drafts;
+    },
     async appendCleanup(
       image,
       {
@@ -1842,6 +1873,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         keepScreentone = true,
         cleanupStrategy = defaultCleanupStrategy(),
         sfxMode = 'remove',
+        draft: scanned,
         pageIndex,
         reportFeature = trackFeatureUse,
       },
@@ -1850,6 +1882,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     ) {
       const gen = sessionGeneration;
       const layoutDetector = cleanupLayoutDetector(cleanupStrategy);
+      const draft = layoutDetector ? undefined : scanned;
       const reviewStartedAt =
         sfxMode === 'keep' || (sourceLang && sourceLang !== 'ja') ? undefined : Date.now();
       const page: PageState = {
@@ -1858,16 +1891,20 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         entries: [],
         cleanupSkipped: [],
         ...(sourceLang && sourceLang !== 'ja' ? { sourceLang } : {}),
-        language,
+        language: draft?.language ?? language,
         keepScreentone,
         cleanupStrategy,
         readingOrder,
         cleanupMode: 'all',
         sfxMode,
+        scene: draft?.scene,
+        unplaced: draft?.unplaced,
+        script: draft?.script,
+        ocr: draft?.ocr,
         ...(pageIndex !== undefined ? { index: pageIndex } : {}),
-        font: 'Arial',
+        font: draft?.font || 'Arial',
       };
-      const detected: DetectedLayoutEntry[] = await detectLayout(
+      const detected: DetectedLayoutEntry[] = draft?.entries ?? await detectLayout(
         image,
         readingOrder !== 'ltr',
         false,
@@ -1881,7 +1918,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       let entries: DialogueEntry[] = detected.map(region => ({
         ...region,
         ja: region.ja ?? '',
-        translation: '',
+        translation: region.translation ?? '',
       }));
       if (layoutDetector) {
         entries = await prepareImageScene(page, entries, progress, false);

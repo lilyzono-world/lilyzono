@@ -499,6 +499,8 @@ export async function runEditorProcess({
       ) {
         const drafts = stage === 'typeset' ? new Map([
           ...await manualTypeset.prepareLettering(), ...await session.prepareLettering(),
+        ]) : stage === 'cleanup' ? new Map([
+          ...await manualTypeset.prepareCleanup(settings), ...await session.prepareCleanup(settings),
         ]) : undefined;
         const existing = pageIndices ? new Map([
           ...(await manualTypeset.exportPages()).map(page => [page.image, page] as const),

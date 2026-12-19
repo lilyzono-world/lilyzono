@@ -1,5 +1,10 @@
 # Release history
 
+## Unreleased
+
+- Removing text after a scan keeps the text that was read, its translation and corrected regions. Before, the page was detected again and only empty regions were left; this also happened on a reopened draft. Pages scanned with another reading order, language or sound-effect setting are still detected again.
+- Lettering right after a scan keeps the text that was read when nothing is translated yet.
+
 ## [v0.9.0](https://github.com/lilyzono-world/lilyzono/tree/v0.9.0) — Studio works offline in the Windows app
 
 - The Windows app opens Studio without an internet connection. Studio is now part of the package (`studio.pack`, 26.5 MB) instead of being loaded from the website at every start, so it changes only when the app is updated.
