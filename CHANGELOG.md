@@ -1,13 +1,16 @@
 # Release history
 
-## Unreleased
+## [v0.9.0](https://github.com/lilyzono-world/lilyzono/tree/v0.9.0) — Studio works offline in the Windows app
 
-- The Windows app carries Studio itself and opens without an internet connection. Before, it loaded Studio from the website each time. Projects, drafts, fonts, settings and downloaded models of earlier versions are kept. AI models still download once, on first use; Google Translate and API keys still need a connection. Studio in the app now changes only when the app is updated.
+- The Windows app opens Studio without an internet connection. Studio is now part of the package (`studio.pack`, 26.5 MB) instead of being loaded from the website at every start, so it changes only when the app is updated.
+- Projects, drafts, fonts, settings and downloaded models are kept. AI models still download once, on first use. Google Translate and API keys always need a connection.
 - Text removal has two modes, With NVIDIA and Without NVIDIA. Both use HighRes detection and LaMa cleanup; the first runs on the NVIDIA card, the second on the CPU. The light mode with the older detector ("Lilyzono Medium") is gone: saved settings and chapters that chose it now use Without NVIDIA. The default follows the graphics card the browser or app reports, so phones and machines without NVIDIA start in Without NVIDIA.
+- The app's engine now runs all of HighRes detection itself and returns finished text areas, balloons and masks, instead of passing about 900 KB of scores per text area to Studio.
 - Moved the remaining page-processing and chapter-scan logic from TypeScript to Rust (`crates/pipeline`, `crates/wasm-editor`, `crates/reader-core`, `crates/wasm-reader`): PDF 1.4 JPEG export and unencrypted image-PDF import (FlateDecode via `flate2`/`zlib-rs`, fixing multi-digit indirect reference backtracking and truncated TIFF predictor 2 streams), balloon paper sampling, line continuation and mask sizing, project quality checks, lettering paint geometry, layer bounds, SFX room expansion and mask alpha normalization (shared between Studio and `frontend/core`), LZP project manifest/archive/legacy-region/PSD layer math, and chapter scan capture, video extraction and live-frame trimming. Re-verified against the prior TypeScript across 182,762 cases (plus 65,536 CMYK grid pairs and 3 lone-surrogate checks) with 0 diffs and 279/279 threshold perturbations caught.
 - Moved four more rule sets from TypeScript to Rust: assigning the browser's own text detection to regions (`crates/pipeline`), the scan review and saved scan profiles (`crates/reader-core`), series memory and its guide text (`crates/translation-core`), and font names read from imported fonts (`crates/pipeline`). Results match the previous TypeScript on 8,000, 11,200, 9,600 and 2,200 generated cases, plus a sweep of every Unicode code point where text is classified. With the changes above, `koharu-page.wasm` is 2,965,817 bytes (limit 3,120,000) and `reader-core.wasm` is 533,862 bytes (limit 550,000).
 - Removed the code of two reader features that were switched off earlier: the public comic catalogue (AniList search, publisher feeds, `/api/official`) and live tab translation. Neither was part of the built site.
 - Importing two PDFs at the same time, for example one in Studio and one in the reader, no longer mixes their pages. This affected the website for a few hours after PDF import moved to Rust; no released app had it.
+- Release builds no longer contain paths from the computer that built them, and a release is published only after its Git history passes a secret scan.
 
 ## [v0.8.0](https://github.com/lilyzono-world/lilyzono/tree/v0.8.0) — Updates install themselves
 
