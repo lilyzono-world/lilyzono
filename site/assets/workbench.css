@@ -331,7 +331,6 @@
 .studio .inspector .raw-search-form, .studio .inspector .raw-results { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
 .studio .inspector .raw-actions .btn { white-space: normal; }
 .inspector-edit { padding: 14px 16px; }
-.inspector-edit .local-typeset-edits > div:first-child { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .inspector-edit .local-typeset-edits label p:empty { display: none; }
 .inspector-edit .local-typeset-edits label p { color: var(--muted); }
 .inspector-edit .local-typeset-edits [data-error="true"] { color: var(--error); }

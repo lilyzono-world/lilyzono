@@ -467,6 +467,8 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.inspector.boxNum': 'Box {num}',
   'dyn.inspector.unreadOcr': 'Text not detected',
   'dyn.inspector.hiddenTag': 'Hidden',
+  'dyn.inspector.effect': 'Sound effect',
+  'dyn.inspector.tools': 'Text style and tools',
   'dyn.inspector.roleLabel': 'Typography preset',
   'dyn.inspector.advTypography': 'Advanced typography',
   'dyn.inspector.pageDefaults': 'Page defaults',

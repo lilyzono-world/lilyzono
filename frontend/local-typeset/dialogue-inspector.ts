@@ -310,6 +310,8 @@ export interface DialogueInspectorHandle {
   replaceText(find: string, replaceWith: string, caseSensitive: boolean): number;
   applyTranslations(translations: ReadonlyArray<string>, label?: string): void;
   applySources(sources: ReadonlyArray<{ id: string; text: string }>): void;
+  /** Shows the page number again after pages were moved or removed. */
+  renumber(): void;
   setExternalHover(i: number): void;
   setEntryTranslation(i: number, text: string): void;
   nudgeSize(delta: number): void;
@@ -378,9 +380,7 @@ export function createDialogueInspector(
   const coordsBadge = element('small');
   coordsBadge.className = 'dialogue-coords';
   headRow.append(heading, coordsBadge);
-  const japanese = element('textarea');
-  japanese.rows = 2;
-  japanese.lang =
+  const sourceLang =
     page.sourceLang === 'ko'
       ? 'ko'
       : page.sourceLang === 'zh'
@@ -396,11 +396,6 @@ export function createDialogueInspector(
         : page.sourceLang === 'auto'
           ? ['dyn.inspector.srcAuto', 'Chữ gốc']
           : ['dyn.inspector.srcJa', 'Chữ Nhật'];
-  const sourceField = field(t(sourceLabelKey[0], sourceLabelKey[1]), japanese);
-  const translation = element('textarea');
-  translation.rows = 3;
-  translation.lang = page.language;
-  const translationField = field(t('dyn.inspector.translation', 'Bản dịch'), translation);
   const retranslateBubble = onRetranslateEntry ? button(t('dyn.inspector.retranslate', 'Dịch lại'), 'dialogue_retranslate') : null;
   const pronounSelect = onRetranslateEntry ? element('select') : null;
   const retranslatePronounBtn = onRetranslateEntry
@@ -793,8 +788,6 @@ export function createDialogueInspector(
   appearance.append(advSummary, typography);
   details.append(
     headRow,
-    sourceField,
-    translationField,
     quickStyle,
     controls,
     ...(pronounRetranslateRow ? [pronounRetranslateRow] : []),
@@ -844,7 +837,14 @@ export function createDialogueInspector(
   const historyToggle = element('summary', t('dyn.inspector.editHistory', 'Lịch sử chỉnh sửa'));
   historyToggle.dataset.gaButton = 'dialogue_history_toggle';
   history.append(historyToggle, historyList);
-  wrapper.append(toolbar, statusLine, list, details, remaining, defaults, findDetails, history);
+  // The tab is the list of lines. Styling and page tools stay behind one closed row.
+  const tools = element('details');
+  tools.className = 'dialogue-tools';
+  const toolsSummary = element('summary', t('dyn.inspector.tools', 'Kiểu chữ và công cụ'));
+  tools.append(toolsSummary, toolbar, details, defaults, findDetails, history);
+  const pageTitle = element('h2');
+  pageTitle.className = 'dialogue-page';
+  wrapper.append(pageTitle, statusLine, list, remaining, tools);
 
   function syncInspectorUiLabels(): void {
     addButton.textContent = t('dyn.inspector.add', 'Thêm vùng chữ');
@@ -861,8 +861,7 @@ export function createDialogueInspector(
     findCaseText.textContent = t('dyn.inspector.matchCase', 'Phân biệt hoa/thường');
     replaceAllBtn.textContent = t('dyn.inspector.replaceAll', 'Thay tất cả');
     list.setAttribute('aria-label', t('dyn.inspector.listAria', 'Lớp thoại'));
-    (sourceField.firstElementChild as HTMLElement).textContent = t(sourceLabelKey[0], sourceLabelKey[1]);
-    (translationField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.translation', 'Bản dịch');
+    toolsSummary.textContent = t('dyn.inspector.tools', 'Kiểu chữ và công cụ');
     (roleField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.roleLabel', 'Kiểu chữ');
     (shapeField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.shapeLabel', 'Dáng chữ');
     (pageFontField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.pageFont', 'Font cả trang');
@@ -959,35 +958,89 @@ export function createDialogueInspector(
     onChange();
   }
 
-  function renderList(): void {
-    list.replaceChildren(
-      ...state.entries.map((entry, i) => {
-        const row = element('li');
-        const pick = element('button');
-        pick.dataset.gaButton = 'dialogue_select';
-        pick.type = 'button';
-        pick.setAttribute('aria-pressed', String(i === index));
-        pick.append(
-          element('span', String(i + 1)),
-          element('strong', entry.translation.trim() || entry.ja || tf('dyn.inspector.boxNum', 'Vùng {num}', { num: i + 1 })),
+  interface LineRow {
+    row: HTMLLIElement;
+    pick: HTMLButtonElement;
+    label: HTMLElement;
+    source: HTMLTextAreaElement;
+    translation: HTMLTextAreaElement;
+  }
+  let lines: LineRow[] = [];
+
+  function createLine(i: number): LineRow {
+    const row = element('li');
+    const pick = element('button');
+    pick.dataset.gaButton = 'dialogue_select';
+    pick.type = 'button';
+    pick.className = 'dialogue-number';
+    const label = element('small');
+    label.className = 'dialogue-line-label';
+    const source = element('textarea');
+    source.className = 'dialogue-source';
+    source.lang = sourceLang;
+    const translation = element('textarea');
+    translation.className = 'dialogue-translation';
+    translation.lang = page.language;
+    for (const [key, input] of [['translation', translation], ['ja', source]] as const) {
+      input.rows = 1;
+      input.addEventListener('focus', () => {
+        if (i !== index) choose(i, false, false);
+      });
+      input.addEventListener('input', () => {
+        index = i;
+        replace(
+          i,
+          { [key]: input.value },
+          {
+            merge: `${i}:${key}`,
+            keepFields: true,
+            label: key === 'ja' ? 'Sửa chữ Nhật' : 'Sửa bản dịch',
+            feature: key === 'ja' ? 'edit_source_text' : 'edit_translation',
+          },
         );
-        if (!entry.manual && page.ocr && !entry.ja?.trim() && !entry.translation.trim()) {
-          pick.append(element('small', t('dyn.inspector.unreadOcr', 'Chưa đọc được chữ')));
-        }
-        if (entry.visible === false) pick.append(element('small', t('dyn.inspector.hiddenTag', 'Ẩn')));
-        if (entry.fontRole && entry.fontRole !== 'normal') {
-          pick.append(element('small', entry.fontRole.toUpperCase()));
-        }
-        pick.addEventListener('pointerenter', () => onHover?.(i));
-        pick.addEventListener('pointerleave', () => onHover?.(-1));
-        pick.addEventListener('click', () => {
-          choose(i);
-          pick.focus();
-        });
-        row.append(pick);
-        return row;
-      }),
-    );
+      });
+    }
+    row.addEventListener('pointerenter', () => onHover?.(i));
+    row.addEventListener('pointerleave', () => onHover?.(-1));
+    pick.addEventListener('click', () => {
+      choose(i);
+      pick.focus();
+    });
+    row.append(pick, label, source, translation);
+    return { row, pick, label, source, translation };
+  }
+
+  // Rows are updated in place so that typing keeps the caret and the focus.
+  function renderList(): void {
+    pageTitle.hidden = page.index === undefined;
+    pageTitle.textContent = tf('layers.pageShort', 'Trang {num}', { num: (page.index ?? 0) + 1 });
+    if (lines.length !== state.entries.length) {
+      lines = state.entries.map((_, i) => createLine(i));
+      list.replaceChildren(...lines.map(line => line.row));
+    }
+    for (const [i, entry] of state.entries.entries()) {
+      const { row, pick, label, source, translation } = lines[i];
+      const number = tf('dyn.inspector.boxNum', 'Vùng {num}', { num: i + 1 });
+      const effect = entry.kind === 'free_text' || entry.fontRole === 'sfx';
+      row.className = [
+        effect ? 'is-effect' : '', i === index ? 'is-selected' : '', entry.visible === false ? 'is-hidden' : '',
+      ].filter(Boolean).join(' ');
+      pick.textContent = String(i + 1);
+      pick.setAttribute('aria-label', number);
+      pick.setAttribute('aria-pressed', String(i === index));
+      label.textContent = [
+        effect ? t('dyn.inspector.effect', 'Chữ hiệu ứng') : '',
+        entry.visible === false ? t('dyn.inspector.hiddenTag', 'Ẩn') : '',
+      ].filter(Boolean).join(' · ');
+      label.hidden = !label.textContent;
+      source.hidden = !page.ocr && !entry.ja;
+      source.placeholder = t('dyn.inspector.unreadOcr', 'Chưa đọc được chữ');
+      translation.placeholder = t('dyn.inspector.translation', 'Bản dịch');
+      source.setAttribute('aria-label', `${number}: ${t(sourceLabelKey[0], sourceLabelKey[1])}`);
+      translation.setAttribute('aria-label', `${number}: ${translation.placeholder}`);
+      if (source.value !== entry.ja) source.value = entry.ja;
+      if (translation.value !== entry.translation) translation.value = entry.translation;
+    }
   }
 
   function renderFields(): void {
@@ -1003,9 +1056,6 @@ export function createDialogueInspector(
     } else {
       coordsBadge.textContent = '';
     }
-    sourceField.hidden = !page.ocr && !entry.ja;
-    japanese.value = entry.ja;
-    translation.value = entry.translation;
     shape.value = entry.shape ?? '';
     role.value = entry.fontRole ?? 'normal';
     visibility.textContent = entry.visible === false
@@ -1101,12 +1151,14 @@ export function createDialogueInspector(
     const changed = index !== next;
     index = next;
     lastEdit = undefined;
-    for (const [i, pick] of Array.from(list.querySelectorAll('button')).entries()) {
-      pick.setAttribute('aria-pressed', String(i === index));
-    }
+    renderList();
     if (changed) renderFields();
     onSelect(open);
-    if (focus) translation.focus();
+    const line = lines[index];
+    if (!line) return;
+    if (focus) line.translation.focus();
+    // Only inside the Studio side panel: elsewhere this would scroll the page itself.
+    if (changed && wrapper.closest?.('#dock-edit-panel')) line.row.scrollIntoView({ block: 'nearest' });
   }
 
   function add(room: NormalizedBox, text = '', unplacedIndex?: number): void {
@@ -1135,7 +1187,7 @@ export function createDialogueInspector(
     });
     renderRemaining();
     onSelect(true);
-    if (unplacedIndex !== undefined) translation.focus();
+    if (unplacedIndex !== undefined) lines[index]?.translation.focus();
   }
 
   function action(name: 'remove' | 'undo' | 'redo'): boolean {
@@ -1162,23 +1214,6 @@ export function createDialogueInspector(
     return true;
   }
 
-  for (const [key, input] of [
-    ['translation', translation],
-    ['ja', japanese],
-  ] as const) {
-    input.addEventListener('input', () => {
-      replace(
-        index,
-        { [key]: input.value },
-        {
-          merge: `${index}:${key}`,
-          keepFields: true,
-          label: key === 'ja' ? 'Sửa chữ Nhật' : 'Sửa bản dịch',
-          feature: key === 'ja' ? 'edit_source_text' : 'edit_translation',
-        },
-      );
-    });
-  }
   const typographyFeatures: Record<StyleKey, string> = {
     font: 'typography_font',
     size: 'typography_size',
@@ -1445,7 +1480,7 @@ export function createDialogueInspector(
   );
   addButton.addEventListener('click', () => {
     add(initialBox);
-    translation.focus();
+    lines[index]?.translation.focus();
   });
   undoButton.addEventListener('click', () => action('undo'));
   redoButton.addEventListener('click', () => action('redo'));
@@ -1493,13 +1528,7 @@ export function createDialogueInspector(
     applyBatchStyle,
     replaceText,
     setExternalHover(hoverIndex) {
-      const picks: Element[] =
-        typeof list.querySelectorAll === 'function'
-          ? Array.from(list.querySelectorAll('button'))
-          : Array.from(list.children ?? [])
-              .flatMap(li => Array.from(li.children ?? []))
-              .filter(n => n.tagName === 'BUTTON');
-      for (const [i, pick] of picks.entries()) {
+      for (const [i, { pick }] of lines.entries()) {
         pick.classList?.toggle?.('is-hovered', hoverIndex >= 0 && i === hoverIndex);
       }
     },
@@ -1515,9 +1544,6 @@ export function createDialogueInspector(
           feature: 'edit_translation',
         },
       );
-      if (i === index && typeof document !== 'undefined' && document.activeElement !== translation) {
-        translation.value = text;
-      }
     },
     nudgeSize(delta) {
       stepSize(delta);
@@ -1550,6 +1576,7 @@ export function createDialogueInspector(
         ? { ...entry, ja: texts.get(entry.id!)! } : entry);
       commit({ ...state, entries }, index, { label: 'Đọc lại chữ gốc', feature: 'scene_recognize' });
     },
+    renumber: renderList,
     get entries() {
       return state.entries;
     },

@@ -1581,6 +1581,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     page.renumber = next => {
       index = next;
       if (page.index !== undefined) page.index = next;
+      panel.renumber();
       title.textContent = `Trang ${next + 1} · ${page.image.name}`;
       image.alt = `Trang ${next + 1}`;
     };

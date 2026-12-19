@@ -355,7 +355,7 @@ const { createHash } = require('node:crypto');
       }));
       const pop = frame.querySelector('.inline-bubble-editor');
       const inlineTa = pop?.querySelector('.inline-bubble-textarea');
-      const sidebarTa = document.querySelector('.dialogue-properties textarea[lang="vi"]');
+      const sidebarTa = document.querySelector('.dialogue-list textarea[lang="vi"]');
       if (!pop || pop.hidden || !inlineTa || !sidebarTa) {
         return {
           opened: Boolean(pop && !pop.hidden),
@@ -497,7 +497,7 @@ const { createHash } = require('node:crypto');
       inputs[0].value = 'Koharu';
       inputs[1].value = 'Lilyzono';
       document.querySelector('button[data-ga-button="dialogue_replace_all"]').click();
-      const replacedText = document.querySelector('.dialogue-properties textarea[lang="vi"]')?.value || '';
+      const replacedText = document.querySelector('.dialogue-list textarea[lang="vi"]')?.value || '';
       document.getElementById('ui-lang-toggle').click();
       const text = document.querySelector('#manual-typeset-results button[data-ga-button="page_compare"]')?.textContent;
       const cleanupLabels = ['koharu', 'medium'].map(value =>
