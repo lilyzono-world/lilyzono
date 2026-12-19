@@ -121,8 +121,8 @@ fn stand_in_models_run_on_the_cpu() {
     let white = ((1.0 - 0.485) / 0.229) as f32;
     assert!((f32s(&response.body).unwrap()[0] - white).abs() < 1e-6);
 
-    // The finished layout of the same page: a text count, a balloon count,
-    // and one record per text and balloon after them.
+    // The finished layout. The stand-in scores every query the same, as a
+    // graphics card that stopped responding does: an error, not an empty page.
     let response = engine.handle(Request {
         method: "POST".into(),
         path: "/highres/layout".into(),
@@ -130,14 +130,10 @@ fn stand_in_models_run_on_the_cpu() {
         origin: Some("https://lilyzono.pages.dev".to_string()),
         body: vec![255u8; w * h * 3],
     });
+    assert_eq!(response.status, 500);
     assert_eq!(
-        response.status,
-        200,
-        "{}",
-        String::from_utf8_lossy(&response.body)
+        String::from_utf8_lossy(&response.body),
+        "Đầu ra Layout HighRes không hợp lệ."
     );
-    let number = |i: usize| f64::from_le_bytes(response.body[i * 8..i * 8 + 8].try_into().unwrap());
-    let (texts, balloons) = (number(0) as usize, number(1) as usize);
-    assert!(response.body.len() >= (2 + 4 * balloons + 22 * texts) * 8);
     fs::remove_dir_all(models).unwrap();
 }

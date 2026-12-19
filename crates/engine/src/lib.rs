@@ -730,11 +730,11 @@ impl Engine {
         if rgb_and_mask.len() != area * 4 {
             return Err("LaMa input must be RGB then mask, as f32".into());
         }
-        let (rgb, mask) = rgb_and_mask.split_at(area * 3);
+        let (rgb, hidden) = rgb_and_mask.split_at(area * 3);
         self.with_model(Kind::Lama, device, |model| {
             let image = TensorRef::from_array_view(([1usize, 3, height, width], rgb))
                 .map_err(|e| e.to_string())?;
-            let mask = TensorRef::from_array_view(([1usize, 1, height, width], mask))
+            let mask = TensorRef::from_array_view(([1usize, 1, height, width], hidden))
                 .map_err(|e| e.to_string())?;
             let outputs = model
                 .session
@@ -748,6 +748,13 @@ impl Engine {
                 .map_err(|e| e.to_string())?;
             if data.len() != area * 3 {
                 return Err("LaMa output size does not match".into());
+            }
+            // A card that stopped responding can report success and return no
+            // picture. LaMa repeats the known pixels, so zeros are wrong where
+            // they are not black.
+            let shown = (0..area * 3).any(|i| hidden[i % area] < 0.5 && rgb[i] > 0.1);
+            if data.iter().any(|v| !v.is_finite()) || (shown && data.iter().all(|&v| v == 0.0)) {
+                return Err("LaMa returned no picture".into());
             }
             Ok((data.to_vec(), model.provider))
         })

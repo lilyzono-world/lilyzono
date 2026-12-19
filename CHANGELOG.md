@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Text in a small balloon is painted over with the balloon's own paper. Before, the repair model redrew the whole area and could leave dots and specks where the letters were. It now only repairs a line that the letters touch.
+- When the graphics card stops responding while a page is scanned, the app tries again another way. Before, it could take the failed scan for a page without text, remember that, and leave the page uncleaned every time.
 - A sound effect or note on a speckled or dotted background no longer leaves a dark smudge with rays when it is removed. Where filling in from the edges goes darker or lighter than anything around the text, the repair model redraws the spot instead.
 - The white outline printed around text on a picture is removed with the text. Before, it was left behind and copied into the repaired background as white patches. Pages cleaned by an older version are cleaned again.
 - Repaired artwork takes the ink colour and tone of the page around it. Before, the repair was drawn in neutral grey and pure black, which showed as faint marks on a screen tone and as a shaded patch on solid black. Black background that shows between outlined letters is left in place, so the repair no longer draws a lighter shape over it, and a background that fades from black to white keeps its fade.

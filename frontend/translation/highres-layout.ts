@@ -35,7 +35,7 @@ export function planHighResLayout(
   input.set(logits);
   input.set(boxes, 1500);
   const count = core.highres_layout_plan(width, height);
-  if (count < 0) throw Error('Đầu ra Layout HighRes không đúng kích thước.');
+  if (count < 0) throw Error('Đầu ra Layout HighRes không hợp lệ.');
   return count ? Array.from(wasmU32(core, core.highres_layout_queries(), count)) : [];
 }
 

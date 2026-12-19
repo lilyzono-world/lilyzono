@@ -170,6 +170,8 @@ mod tests {
         // SAFETY: the buffer was just sized to 300 x 9 values.
         let values = unsafe { std::slice::from_raw_parts_mut(input, QUERIES * (CLASSES + 4)) };
         values.fill(-20.0);
+        // Not all alike, which is what a lost graphics card returns.
+        values[0] = -19.0;
         highres_page_input(4 * 3);
         highres_page_rgb();
         assert_eq!(highres_layout_plan(4, 3), 0);

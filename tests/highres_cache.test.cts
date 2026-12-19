@@ -14,6 +14,10 @@ test('HighRes cache is bounded and ignores corrupt records',async()=>{
  storage.set('https://test.local/__highres_mask_cache__/2/bad',new Response('broken'));assert.equal(await fresh().readHighresCache('bad'),undefined);
 });
 
+test('a page without detections is not cached',async()=>{
+ storage.clear();const a=fresh();await a.writeHighresCache('empty',[]);assert.equal(storage.size,0);assert.equal(await a.readHighresCache('empty'),undefined);
+});
+
 test('HighRes skips oversized masks before snapshotting or serializing', async () => {
   let clones = 0, opens = 0;
   const api = runInNewContext(code, {

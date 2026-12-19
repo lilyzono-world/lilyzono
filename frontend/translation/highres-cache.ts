@@ -42,6 +42,8 @@ export async function readHighresCache(key: string): Promise<DetectedLayoutEntry
 }
 
 export async function writeHighresCache(key: string, entries: DetectedLayoutEntry[]): Promise<void> {
+  // A page on which nothing was found is looked at again next time, so one bad run does not stay.
+  if (!entries.length) return;
   // Reject oversized pages before cloning, encoding multipart data or reading it back into RAM.
   if (entries.length > 160 || entries.reduce((bytes, entry) => bytes + (entry.layoutMask?.blob.size ?? 0), 0) > MAX_PAGE_BYTES) return;
   const copy = structuredClone(entries);

@@ -1030,6 +1030,12 @@ pub fn plan(logits: &[f32], boxes: &[f32], width: u32, height: u32) -> Result<Pl
     if width == 0 || height == 0 {
         return Err("Ảnh không có kích thước.");
     }
+    // A graphics card that stopped responding can still report success and
+    // leave such values behind. Read as a layout, they are a page without text.
+    if logits.iter().chain(boxes).any(|v| !v.is_finite()) || logits.iter().all(|&v| v == logits[0])
+    {
+        return Err("Đầu ra Layout HighRes không hợp lệ.");
+    }
     let side = f64::from(width.max(height));
     let strong = selected_queries(logits);
     let retained: HashSet<u32> = strong.iter().map(|d| d.query).collect();
@@ -1614,8 +1620,20 @@ mod tests {
     }
 
     #[test]
+    fn output_of_a_lost_graphics_card_is_an_error() {
+        let boxes = vec![0.5; QUERIES * 4];
+        let mut logits = vec![-5.0; QUERIES * CLASSES];
+        assert!(plan(&logits, &boxes, 40, 30).is_err());
+        logits[7] = -6.0;
+        assert!(plan(&logits, &boxes, 40, 30).is_ok(), "a page without text");
+        logits[7] = f32::NAN;
+        assert!(plan(&logits, &boxes, 40, 30).is_err());
+    }
+
+    #[test]
     fn a_page_without_detections_has_no_lettering() {
-        let logits = vec![-20.0f32; QUERIES * CLASSES];
+        let mut logits = vec![-20.0f32; QUERIES * CLASSES];
+        logits[0] = -19.0;
         let boxes = vec![0.5f32; QUERIES * 4];
         let plan = plan(&logits, &boxes, 40, 30).unwrap();
         assert!(plan.mask_queries().is_empty());
