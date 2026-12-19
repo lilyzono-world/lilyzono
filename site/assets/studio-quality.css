@@ -7,6 +7,8 @@
   background: var(--surface);
   font-size: .76rem;
 }
+/* A check of every page belongs with the settings. Its results stay open while lines are fixed. */
+.inspector:not(:has(#dock-settings[aria-selected="true"])) .studio-quality-tools:not(:has(.studio-quality-panel:not([hidden]))) { display: none; }
 .studio-quality-bar, .studio-quality-actions {
   display: flex;
   flex-wrap: wrap;

@@ -9,6 +9,7 @@ import { openProjectFile } from './editor/form.js';
 import { editorState } from './editor/state.js';
 import { setupEditor } from './editor/index.js';
 import { setupDeskMenus } from './editor/desk-menus.js';
+import { setupModelPicker } from './editor/model-picker.js';
 import { setupSharedTranslationSettings } from './editor/shared-settings.js';
 import { setupPresetFonts } from './local-typeset/preset-fonts.js';
 import { setupQualityTools } from './local-typeset/quality.js';
@@ -72,6 +73,7 @@ function bootstrap(): void {
   byId('theme-toggle').addEventListener('click', () => trackFeatureUse('theme_change'));
 
   setupDeskMenus();
+  setupModelPicker();
   setupStudioSample();
   registerServiceWorker();
   setupOnboarding();

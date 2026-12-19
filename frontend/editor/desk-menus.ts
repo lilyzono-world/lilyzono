@@ -34,10 +34,9 @@ const commands: [string, string, Command[]][] = [
 export function setupDeskMenus(): void {
   const root = maybeById('desk-menus');
   const title = maybeById('desk-document-title');
-  const engine = maybeById<HTMLButtonElement>('desk-engine');
   const run = maybeById<HTMLButtonElement>('translate-submit-btn');
   const canvas = document.querySelector('.canvas-workspace');
-  if (!root || !engine || !run || !canvas) return;
+  if (!root || !run || !canvas) return;
   let open: HTMLDetailsElement | undefined;
   const media = matchMedia('(min-width: 761px)');
   const local = (vi: string, en: string) => getUiLanguage() === 'en' ? en : vi;
@@ -106,11 +105,6 @@ export function setupDeskMenus(): void {
       const docName = file?.name.replace(/\.[^.]+$/, '').replace(/\s*[—–-]\s*(?:Trang|Page)\s+\d+$/i, '');
       title.textContent = file ? `${docName}   /   ${local('Trang', 'Page')} ${page}` : 'Studio';
     }
-    const active = document.querySelector('#dock-settings-panel .source-tabs [aria-selected="true"]');
-    const jvrChoice = (document.getElementById('jvr-model') as HTMLSelectElement | null)?.value;
-    engine!.textContent = active?.id === 'script-jvr-tab'
-      ? (jvrChoice === 'jvr-9-quality' ? 'JVR 9 Quality · ~6,7 GB' : jvrChoice === 'jvr-lite' ? 'JVR 7 Lite · ~4,2 GB' : 'JVR 7 · ~15,8 GB')
-      : (active?.textContent?.trim() || local('Bộ dịch', 'Translation'));
     const all = target('#process-all-pages')?.getAttribute('aria-pressed') === 'true';
     const label = !desktopEdit || !file ? local('Dịch & dàn chữ', 'Translate & Typeset')
       : all ? local('Dịch tất cả', 'Translate all') : `${local('Dịch trang', 'Translate page')} ${page}`;
@@ -136,14 +130,10 @@ export function setupDeskMenus(): void {
     close(true);
     canvas.classList.remove('desk-show-page-actions');
   });
-  engine.addEventListener('click', () => {
-    const assistant = maybeById('dock-settings');
-    assistant?.click(); assistant?.focus();
-  });
   maybeById('desk-add-pages')?.addEventListener('click', () => maybeById('add-pages')?.click());
   const observer = new MutationObserver(sync);
   observer.observe(document.body, { attributes: true, attributeFilter: ['data-app-mode'] });
-  const watch = [target('#canvas-page-label'), target('#dock-settings-panel .source-tabs'), target('#process-all-pages')];
+  const watch = [target('#canvas-page-label'), target('#process-all-pages')];
   for (const el of watch) if (el) observer.observe(el, { attributes: true, subtree: true, childList: true, attributeFilter: ['aria-selected', 'aria-pressed'] });
   media.addEventListener('change', sync);
   onUiLanguageChange(() => { render(); sync(); });

@@ -78,7 +78,7 @@
 
 /* Desktop editing desk: proportions follow the 1600 × 920 reference. */
 .desk-menus, .desk-document-title, .desk-stage-label, .desk-zoom, .desk-add-pages,
-.studio .canvas-toolbar .desk-engine, .studio .canvas-toolbar .desk-compare { display: none; }
+.studio .canvas-toolbar .desk-compare { display: none; }
 @media (min-width: 761px) {
   .studio[data-app-mode="edit"] {
     --desk-u: clamp(.62px, .0625vw, 1.1px);
@@ -94,9 +94,9 @@
   .studio[data-app-mode="edit"] .header-inner { position: relative; height: var(--desk-top); min-height: 0; padding: 0 calc(16 * var(--desk-u)); gap: calc(15 * var(--desk-u)); }
   .studio[data-app-mode="edit"] .brand { font-size: max(11px, calc(15 * var(--desk-u))); gap: calc(7 * var(--desk-u)); }
   .studio[data-app-mode="edit"] .brand img { width: calc(23 * var(--desk-u)); height: calc(23 * var(--desk-u)); }
-  .studio[data-app-mode="edit"] .header-inner > .header-actions > :not(#about-feedback, #open-translator-config),
+  .studio[data-app-mode="edit"] .header-inner > .header-actions > :not(#about-feedback, #model-picker),
   .studio[data-app-mode="edit"] .header-inner > .project-tools, .studio[data-app-mode="edit"] .site-footer { display: none; }
-  .studio[data-app-mode="edit"] :is(#about-feedback, #open-translator-config) { min-height: 24px; padding: 2px 6px; font-size: var(--desk-text); }
+  .studio[data-app-mode="edit"] :is(#about-feedback, #model-picker-toggle) { min-height: 24px; padding: 2px 6px; font-size: var(--desk-text); }
   .studio[data-app-mode="edit"] .desk-menus { display: flex; gap: calc(3 * var(--desk-u)); border-left: 1px solid var(--line); padding-left: calc(13 * var(--desk-u)); align-self: stretch; }
   .desk-menus details { position: relative; display: flex; align-items: center; }
   .desk-menus summary { display: block; list-style: none; cursor: pointer; padding: 3px calc(7 * var(--desk-u)); border-radius: 4px; white-space: nowrap; color: var(--muted); font-size: var(--desk-text); }
@@ -107,7 +107,7 @@
   .desk-menu-commands button:not(:disabled):hover, .desk-menu-commands button:focus-visible { background: var(--studio-selected); }
   .desk-menu-commands button:disabled { opacity: .42; cursor: default; }
   .desk-menu-commands button[aria-pressed="true"]::after { content: ' ✓'; color: var(--accent); }
-  .studio[data-app-mode="edit"] .desk-document-title { display: block; position: absolute; left: 50%; transform: translateX(-50%); max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--desk-text); font-weight: 600; pointer-events: none; }
+  .studio[data-app-mode="edit"] .desk-document-title { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--desk-text); font-weight: 600; pointer-events: none; }
   .studio[data-app-mode="edit"] .app-mode-tabs { margin-inline-start: 0; gap: 0; padding: 1px; }
   .studio[data-app-mode="edit"] .app-mode-tabs button { min-height: calc(28 * var(--desk-u)); padding: 0 calc(12 * var(--desk-u)); font-size: var(--desk-text); }
   .studio[data-app-mode="edit"] .workbench { --page-strip: calc(169 * var(--desk-u)); --property-panel: calc(359 * var(--desk-u)); height: calc(100dvh - var(--desk-top)); min-height: 0; border: 0; grid-template-rows: minmax(0,1fr); }
@@ -135,13 +135,10 @@
   .studio[data-app-mode="edit"] .canvas-heading h1 { font-size: max(10px, calc(15 * var(--desk-u))); }
   .studio[data-app-mode="edit"] .desk-stage-label { display: inline-flex; gap: calc(12 * var(--desk-u)); color: var(--muted); font-size: var(--desk-text); white-space: nowrap; }
   .studio[data-app-mode="edit"] .canvas-toolbar .btn { min-height: calc(29 * var(--desk-u)); font-size: var(--desk-text); padding: 0 calc(10 * var(--desk-u)); }
-  .studio[data-app-mode="edit"] .canvas-toolbar .desk-engine { display: inline-flex; align-items: center; gap: 4px; background: var(--subtle-surface); border-color: var(--line); }
   .studio[data-app-mode="edit"] .canvas-toolbar .desk-compare { display: inline-flex; align-items: center; }
   .studio[data-app-mode="edit"] .canvas-toolbar :is(#clean-submit-btn, #submit-btn, #process-all-pages, #desk-compare-btn) { border-color: var(--line); background: var(--subtle-surface); color: var(--ink); }
   .studio[data-app-mode="edit"] .canvas-toolbar :is(#clean-submit-btn, #submit-btn, #process-all-pages, #desk-compare-btn):hover:not(:disabled) { background: var(--muted-surface); }
   .studio[data-app-mode="edit"] .canvas-toolbar :is(#process-all-pages, #desk-compare-btn)[aria-pressed="true"] { background: var(--studio-selected); border-color: var(--desk-active); color: var(--desk-active); }
-  .desk-engine::before { content: '◇'; color: var(--accent); }
-  .desk-engine::after { content: '⌄'; color: var(--muted); }
   .studio[data-app-mode="edit"] :is(#toggle-page-dock, .canvas-pages, #detect-submit-btn) { display: none; }
   .studio[data-app-mode="edit"] .workbench:not(.is-canvas-fullscreen) .canvas-display-bar:not(:has(.canvas-mask-bar:not([hidden]))) { display: none; }
   .studio[data-app-mode="edit"] .status-bar:not(.error):not(:has(#status-progress:not([hidden]), #stop-process-btn:not([hidden]))) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
@@ -164,3 +161,29 @@
   .studio[data-app-mode="edit"] .inspector-tabs { min-height: var(--desk-bar); }
   .studio[data-app-mode="edit"] .inspector-tabs button { font-size: var(--desk-text); padding-inline: calc(12 * var(--desk-u)); }
 }
+
+/* Translation model picker in the Studio header. */
+.model-picker { position: relative; min-width: 0; }
+.studio #model-picker-toggle { display: inline-flex; align-items: center; gap: 7px; max-width: 230px; padding-inline: 11px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--subtle-surface); }
+#model-picker-toggle svg { flex: none; color: var(--accent); }
+#model-picker-toggle::after { content: ''; flex: none; width: 5px; height: 5px; margin: -3px 2px 0 1px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+#model-picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-panel { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; width: min(340px, calc(100vw - 16px)); max-height: min(560px, calc(100dvh - 70px)); overflow: hidden; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 14px 36px #0007; }
+.model-picker-panel[hidden] { display: none; }
+.model-picker-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; font-size: .86rem; }
+.model-picker-head button { width: 28px; height: 28px; padding: 0 0 3px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-size: 1.25rem; line-height: 1; cursor: pointer; }
+.model-picker-panel button:hover { background: var(--muted-surface); }
+.studio #model-picker-search { flex: none; width: auto; min-height: 34px; margin: 0 10px 6px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--subtle-surface); color: var(--ink); font-size: .82rem; }
+.model-picker-list { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 6px 6px; scrollbar-width: thin; }
+.model-picker-list h3 { margin: 0; padding: 8px 8px 4px; color: var(--muted); font: 500 .74rem/1.3 var(--sans); }
+.model-picker-list button { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 1px 8px; width: 100%; padding: 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 500 .84rem/1.35 var(--sans); text-align: start; cursor: pointer; }
+.model-picker-list button small { grid-column: 1; color: var(--muted); font-size: .72rem; font-weight: 400; }
+.model-picker-list button[aria-pressed="true"] { background: var(--studio-selected, var(--info-bg)); color: var(--accent); }
+.model-picker-list button[aria-pressed="true"]::after { content: '✓'; grid-area: 1 / 2; }
+@media (max-width: 760px) {
+  .studio .header-inner { position: relative; }
+  .model-picker { position: static; }
+  .model-picker-panel { left: 8px; right: 8px; width: auto; max-height: min(480px, 70dvh); }
+}
+.model-picker-empty { margin: 0; padding: 4px 16px 14px; color: var(--muted); font-size: .8rem; }
+.model-picker-settings { flex: none; padding: 11px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--accent); font: 500 .8rem/1.3 var(--sans); text-align: start; cursor: pointer; }

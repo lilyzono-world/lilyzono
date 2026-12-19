@@ -46,7 +46,23 @@
       </div>
       <div class="header-actions">
         <button type="button" id="reader-mode-pill" class="reader-mode-pill" data-read-only title="Đổi cách dịch" data-i18n-title="header.modePillTitle" data-ga-button="reader_mode_pill">Google Dịch</button>
-        <button type="button" id="open-translator-config" class="btn btn-ghost translator-config-btn" aria-haspopup="dialog" aria-controls="translator-config-dialog" title="Cấu hình model dịch" data-i18n-title="header.configTitle" aria-label="Cấu hình model dịch" data-i18n-aria="header.configTitle" data-ga-button="translator_config_open">
+        <div id="model-picker" class="model-picker" data-edit-only>
+          <button type="button" id="model-picker-toggle" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-picker-panel" title="Chọn model dịch" data-i18n-title="studio.pickerTitle" data-ga-button="model_picker_open">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"/><rect x="4" y="8" width="16" height="12" rx="2"/></svg>
+            <span id="model-picker-name">Google Dịch</span>
+          </button>
+          <div id="model-picker-panel" class="model-picker-panel" role="dialog" aria-labelledby="model-picker-title" hidden>
+            <div class="model-picker-head">
+              <button type="button" id="model-picker-back" aria-label="Đóng" data-i18n-aria="dialog.close" data-ga-button="model_picker_close">‹</button>
+              <strong id="model-picker-title" data-i18n="studio.pickerTitle">Chọn model dịch</strong>
+            </div>
+            <input type="search" id="model-picker-search" autocomplete="off" spellcheck="false" placeholder="Tìm model" aria-label="Tìm model" data-i18n-placeholder="studio.pickerSearch" data-i18n-aria="studio.pickerSearch" />
+            <div id="model-picker-list" class="model-picker-list"></div>
+            <p id="model-picker-empty" class="model-picker-empty" data-i18n="studio.pickerEmpty" hidden>Không có model nào khớp.</p>
+            <button type="button" id="model-picker-settings" class="model-picker-settings" data-ga-button="model_picker_settings" data-i18n="studio.pickerSettings">Nhà cung cấp, API Key và cài đặt khác</button>
+          </div>
+        </div>
+        <button type="button" id="open-translator-config" data-read-only class="btn btn-ghost translator-config-btn" aria-haspopup="dialog" aria-controls="translator-config-dialog" title="Cấu hình model dịch" data-i18n-title="header.configTitle" aria-label="Cấu hình model dịch" data-i18n-aria="header.configTitle" data-ga-button="translator_config_open">
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
           <span data-i18n="header.config">Cấu hình</span>
         </button>
@@ -105,7 +121,7 @@
           <div class="inspector-tabs" role="tablist" aria-label="Bảng công cụ">
             <button type="button" id="dock-layers" role="tab" aria-selected="false" aria-controls="dock-layers-panel" tabindex="-1" data-ga-button="dock_layers" data-i18n="studio.tabLayers">Lớp</button>
             <button type="button" id="dock-edit" role="tab" aria-selected="false" aria-controls="dock-edit-panel" tabindex="-1" hidden data-ga-button="dock_edit" data-i18n="studio.tabDialogue">Lời thoại</button>
-            <button type="button" id="dock-settings" role="tab" aria-selected="true" aria-controls="dock-settings-panel" data-ga-button="dock_settings" data-i18n="studio.tabAssistant">Trợ lý</button>
+            <button type="button" id="dock-settings" role="tab" aria-selected="true" aria-controls="dock-settings-panel" data-ga-button="dock_settings" data-i18n="header.config">Cấu hình</button>
             <button type="button" id="dock-raw" role="tab" aria-selected="false" aria-controls="raw-download-section" tabindex="-1" hidden data-ga-button="dock_raw" data-i18n="studio.tabRead">Đọc truyện</button>
           </div>
           <div class="inspector-body">

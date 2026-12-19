@@ -16,7 +16,6 @@ html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"]
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar { justify-content: center; }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar .canvas-heading { position: absolute; left: calc(13 * var(--desk-u)); }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar .workspace-actions { gap: calc(6 * var(--desk-u)); align-items: center; }
-  html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #desk-engine { order: 1; }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #process-all-pages { display: none; }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > .app-scope-switch { order: 2; }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #detect-submit-btn { order: 3; display: inline-flex; margin-inline-start: calc(10 * var(--desk-u)); }
