@@ -6,11 +6,13 @@
 
 [![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
+Linux x64: [**.deb**](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Linux-x64.deb), [**.tar.gz**](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Linux-x64.tar.gz) · macOS 14 trở lên, chip Apple: [**.zip**](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-macOS-arm64.zip)
+
 Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Tìm chữ, xóa chữ và dàn chữ chạy ngay trên máy bạn. Ảnh hoặc lời thoại chỉ rời khỏi máy khi bạn chọn bộ dịch trực tuyến.
 
 **Máy yếu hay không có NVIDIA vẫn dùng được.** Khi quét, xóa và dàn chữ, máy yếu chỉ chạy chậm hơn, chất lượng không thay đổi vì app dùng cùng mô hình. Card NVIDIA chỉ góp phần tăng tốc; xem [thời gian đo](#ví-dụ-và-tốc-độ). Riêng [model dịch chạy trên máy](#bộ-dịch) cần đủ RAM; máy ít RAM thì chọn model nhẹ hơn hoặc dịch trực tuyến.
 
-App mở được khi không có mạng. Tìm chữ và xóa chữ chạy bằng GPU (DirectML, hoặc CUDA với card NVIDIA) hoặc CPU. Bấm **Cập nhật** là app tự tải và cài bản mới. Cách cài ở [bên dưới](#cài-app-windows).
+App mở được khi không có mạng. Trên Windows, tìm chữ và xóa chữ chạy bằng GPU (DirectML, hoặc CUDA với card NVIDIA) hoặc CPU; trên Linux và macOS hai bước này chạy bằng CPU. Có bản mới thì app báo: bản Windows tự tải và cài khi bấm **Cập nhật**, bản Linux và macOS mở trang tải. Cách cài ở [bên dưới](#cài-app).
 
 ## Ví dụ và tốc độ
 
@@ -65,12 +67,33 @@ Trong Studio:
 
 Model tải một lần khi dùng lần đầu và không nằm trong repo này.
 
-## Cài app Windows
+## Cài app
 
-1. Tải [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Các bản cũ và tệp SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest).
+Các bản cũ và tệp SHA-256 để đối chiếu ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest). Xem thêm [desktop/README.md](desktop/README.md).
+
+### Windows
+
+1. Tải [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip).
 2. Giải nén toàn bộ rồi mở `Lilyzono.exe`.
 
-App cần Windows 10 hoặc 11 x64 và [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Bản phát hành chưa ký số nên Windows có thể cảnh báo ở lần mở đầu; mỗi bản có tệp SHA-256 để đối chiếu. Xem thêm [desktop/README.md](desktop/README.md).
+App cần Windows 10 hoặc 11 x64 và [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Bản phát hành chưa ký số nên Windows có thể cảnh báo ở lần mở đầu.
+
+### Linux
+
+Cần máy x64 và WebKitGTK 4.1, có sẵn từ Ubuntu 22.04 và Debian 12. Tải [`Lilyzono-Linux-x64.deb`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Linux-x64.deb) rồi cài:
+
+```sh
+sudo apt install ./Lilyzono-Linux-x64.deb
+```
+
+Với bản phân phối khác, cài gói WebKitGTK 4.1, giải nén [`Lilyzono-Linux-x64.tar.gz`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Linux-x64.tar.gz) và chạy `lilyzono/Lilyzono`. Nếu cửa sổ trắng trơn trên máy dùng driver NVIDIA, chạy với biến môi trường `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
+### macOS
+
+Cần macOS 14 trở lên và chip Apple (M1 trở đi). Không có bản cho Mac dùng chip Intel.
+
+1. Tải [`Lilyzono-macOS-arm64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-macOS-arm64.zip), mở ra rồi kéo Lilyzono vào thư mục Ứng dụng.
+2. App chưa được Apple xác thực nên macOS chặn ở lần mở đầu. Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống và bấm **Vẫn mở**. Chỉ cần làm một lần cho mỗi bản.
 
 Hướng dẫn sử dụng: [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md). Thay đổi của từng bản: [CHANGELOG.md](CHANGELOG.md).
 
@@ -87,23 +110,24 @@ npm run build        # Rust sang WASM, rồi website vào dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
-Sau `npm run build`, dựng app Windows bằng:
+Sau `npm run build`, dựng app bằng:
 
 ```sh
-node tools/build_desktop.ts   # target/release/Lilyzono.exe và studio.pack
+node tools/build_desktop.ts   # chương trình và studio.pack trong target/release/
+desktop/package.sh            # Linux và macOS: gói cài đặt
 ```
 
 ## Mã nguồn
 
-Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu. Studio trên web và app Windows dùng chung mã Rust.
+Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu. Studio trên web và app dùng chung mã Rust.
 
 | Thư mục | Nội dung |
 | --- | --- |
 | [crates/pipeline](crates/pipeline/) | Xử lý trang: kết quả tìm chữ, OCR, xóa chữ, dàn chữ, PDF và dự án |
 | [crates/wasm-editor](crates/wasm-editor/), [crates/wasm-reader](crates/wasm-reader/) | Mã Rust biên dịch sang WebAssembly cho Studio và trình đọc |
-| [crates/engine](crates/engine/) | Chạy model tìm chữ và xóa chữ trong app Windows bằng ONNX Runtime |
+| [crates/engine](crates/engine/) | Chạy model tìm chữ và xóa chữ trong app bằng ONNX Runtime |
 | [crates/](crates/) | Thư viện khác: trình đọc, quy tắc dịch, PSD, tệp lời thoại, lệnh build |
-| [desktop/](desktop/) | App Windows |
+| [desktop/](desktop/) | App cho Windows, Linux và macOS |
 | [frontend/](frontend/), [site/](site/) | Giao diện viết bằng TypeScript và tệp tĩnh của website |
 | [tests/](tests/), [tools/](tools/) | Test và script build |
 

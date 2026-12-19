@@ -329,13 +329,14 @@ mod tests {
         // Without a window to ask in, the browser's own dialog stays.
         assert!(!send(&site, "GET", "/read/", "").2.ends_with(b"</script>"));
         assert_eq!(send(&site, "POST", "/_ask", empty).0, 405);
-        assert!(ask.set(Box::new(|text| text == "Close?")).is_ok());
+        assert!(ask.set(Box::new(|text| text == "Close?\r\n")).is_ok());
         let page = send(&site, "GET", "/read/", "").2;
         assert_eq!(
             page,
             b"<!doctype html><head><script src=\"/_ask.js\"></script>"
         );
-        let question = "Content-Length: 6\r\n\r\nClose?";
+        // `send` ends with a line break. Left unread it would reset the connection.
+        let question = "Content-Length: 8\r\n\r\nClose?";
         assert_eq!(send(&site, "POST", "/_ask", question).2, b"yes");
         assert_eq!(send(&site, "POST", "/_ask", empty).2, b"no");
         std::fs::remove_file(pack).unwrap();

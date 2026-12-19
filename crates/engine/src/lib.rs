@@ -1106,6 +1106,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lilyzono-packs-{}", std::process::id()));
         let e = Engine::with_packs("/nonexistent".into(), "/nonexistent".into(), dir.clone());
         let status = e.status();
+        if !cfg!(windows) {
+            assert_eq!(status["cuda"], Value::Null);
+            assert_eq!(status["openvino"], Value::Null);
+            return;
+        }
         assert_eq!(status["cuda"]["bytes"], packs::CUDA.total_bytes());
         assert_eq!(status["openvino"]["state"], "absent");
         assert_eq!(status["openvino"]["bytes"], packs::OPENVINO.total_bytes());

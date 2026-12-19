@@ -15,19 +15,19 @@
 | [server/src](../../server/src/) | HTTP server Rust, chế độ desktop và công cụ CLI |
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
-| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho web (qua WASM) và app Windows (chạy thẳng): đầu vào/hậu xử lý HighRes, xóa chữ (`cleanup`: mask, lấy mẫu giấy, nối nét, LaMa patch/tone), OCR/phát hiện khung chữ và gán chữ do trình duyệt đọc, tên font (`font_names`), dàn chữ (`lettering`: bố cục, vẽ chữ ngang/dọc/cong, mở rộng SFX), nhập/xuất PDF (`pdf`), kiểm tra chất lượng (`quality`), và manifest/lọc archive/vùng cũ LZP + ma trận lớp PSD (`project`) |
+| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho web (qua WASM) và app (chạy thẳng): đầu vào/hậu xử lý HighRes, xóa chữ (`cleanup`: mask, lấy mẫu giấy, nối nét, LaMa patch/tone), OCR/phát hiện khung chữ và gán chữ do trình duyệt đọc, tên font (`font_names`), dàn chữ (`lettering`: bố cục, vẽ chữ ngang/dọc/cong, mở rộng SFX), nhập/xuất PDF (`pdf`), kiểm tra chất lượng (`quality`), và manifest/lọc archive/vùng cũ LZP + ma trận lớp PSD (`project`) |
 | [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio (`koharu-page.wasm`): bọc `crates/pipeline`, `crates/translation-core`, `crates/psd`, `crates/script-core` cho trình duyệt |
 | [crates/reader-core](../../crates/reader-core/) | Phần xử lý của trình đọc: phục hồi ảnh, cắt viền trang và video, quét chương (`scan`: chụp tab, tách khung video, cắt khung dịch trực tiếp, ghép ảnh chụp chương; `scan_review`: soát trang quét và hồ sơ quét), tìm tên truyện, tủ truyện, hàng đợi, sao lưu và mã QR |
 | [crates/wasm-reader](../../crates/wasm-reader/) | Lõi WebAssembly của trình đọc (`reader-core.wasm`): bọc `crates/reader-core` cho trình duyệt |
 | [crates/translation-core](../../crates/translation-core/) | Quy tắc dịch: lời nhắc và kiểm tra câu trả lời của API, Vision và JVR, gợi ý sổ tay từ, bộ nhớ bộ truyện, nhân vật và xưng hô. Trình duyệt gọi qua `crates/wasm-editor` |
 | [crates/js-text](../../crates/js-text/) | Các quy tắc chuỗi và số của JavaScript mà mã chuyển sang Rust phải giữ đúng |
-| [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
-| [crates/xtask](../../crates/xtask/) | Lệnh cho người phát triển: kiểm tra dung lượng hai tệp WASM (`wasm-budget`), đếm dòng Rust/TypeScript (`lang-report`) và gói Studio cho app Windows (`studio-pack`) |
+| [crates/engine](../../crates/engine/) | Engine của app: chạy HighRes và LaMa bằng ONNX Runtime (Windows: CUDA, DirectML hoặc CPU; Linux và macOS: CPU) cho Studio qua `https://lilyzono-engine.localhost` |
+| [crates/xtask](../../crates/xtask/) | Lệnh cho người phát triển: kiểm tra dung lượng hai tệp WASM (`wasm-budget`), đếm dòng Rust/TypeScript (`lang-report`) và gói Studio cho app (`studio-pack`) |
 | [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
 | [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
 | [site](../../site/) | Tệp tĩnh viết tay của website (HTML, CSS, icon, font, giấy phép, `_headers`) |
 | `dist/` | Đầu ra build, không commit: `dist/site` (website triển khai), `dist/demo`, `dist/downloads` |
-| [desktop](../../desktop/) | App Windows (Rust, tao + wry WebView2); `desktop/pages/` là script TypeScript của màn hình mở app và thông báo cập nhật; `desktop/offline/` ghim font web đi kèm Studio trong `studio.pack` |
+| [desktop](../../desktop/) | App cho Windows, Linux và macOS (Rust, tao + wry; WebView2 hoặc WebKit); `desktop/package.sh` đóng gói bản Linux và macOS; `desktop/pages/` là script TypeScript của màn hình mở app và thông báo cập nhật; `desktop/offline/` ghim font web đi kèm Studio trong `studio.pack` |
 | [demo](../../demo/) | Trang demo engine độc lập |
 | [tools](../../tools/) | Build, đóng gói và chuẩn bị phát hành |
 | [tests](../../tests/) | Unit test, browser test, helper và fixture |

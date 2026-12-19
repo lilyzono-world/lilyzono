@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest an improvement to the engine, demo or Windows app
+description: Suggest an improvement to the engine, demo or app
 labels: [enhancement]
 body:
   - type: textarea

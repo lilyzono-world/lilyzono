@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in the engine, demo or Windows app does not work as expected
+description: Something in the engine, demo or app does not work as expected
 labels: [bug]
 body:
   - type: markdown
@@ -15,7 +15,9 @@ body:
         - Text detection (HighRes)
         - Cleanup / restoration (LaMa)
         - Lettering / typesetting
-        - Windows desktop app
+        - Windows app
+        - Linux app
+        - macOS app
         - Local demo / build
         - Other
     validations:

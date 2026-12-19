@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The app is available for Linux x64 (`.deb` and `.tar.gz`, Ubuntu 22.04, Debian 12 or newer) and for Macs with Apple silicon (macOS 14 or newer). Studio is the same as on Windows. Detection and cleanup run on the CPU there, the CUDA and OpenVINO packs are not offered, and the notice of a new version opens the download page instead of installing it. The Mac app is not notarized by Apple: the first start has to be allowed under System Settings → Privacy & Security.
 - Moving a balloon's text box keeps the size and line breaks of its text. Before, a box dragged partly out of the balloon had its text refitted to the part still inside, which could make it tiny. A box that was also resized is not shrunk by the edge either.
 - Dragging the page's own picture over the canvas no longer adds it as a new page, and the page list keeps the open page highlighted after a command has run.
 - The guide is practiced in Studio itself instead of on a drawing of it. It adds a practice page, rings the button for each of seven steps (detect, clean, type, typeset, move a box, save, read) and moves on when the step is done. Open pages are kept, and a waiting draft is asked about first. The separate lessons on opening files and on the library are gone.

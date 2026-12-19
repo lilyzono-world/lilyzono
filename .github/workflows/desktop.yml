@@ -179,7 +179,7 @@ jobs:
     uses: ./.github/workflows/gitleaks.yml
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, scan-release]
+    needs: [windows, unix, open-app, scan-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -191,18 +191,30 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
-          name: Lilyzono-Windows-x64
-      - name: Publish versioned Windows package
+          pattern: Lilyzono-*
+          merge-multiple: true
+      - name: Publish versioned packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum -c Lilyzono-Windows-x64.zip.sha256
+          packages="Lilyzono-Windows-x64.zip Lilyzono-Linux-x64.deb Lilyzono-Linux-x64.tar.gz Lilyzono-macOS-arm64.zip"
+          for package in $packages; do sha256sum -c "$package.sha256"; done
           # The app's update notice shows the first bullets of these notes, so
           # the CHANGELOG entry for this tag comes first and the install text
           # goes under its own heading.
           awk -v tag="## [$GITHUB_REF_NAME]" 'index($0, tag) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
           if ! grep -q '[^[:space:]]' notes.md; then echo "CHANGELOG.md has no entry for $GITHUB_REF_NAME"; exit 1; fi
-          printf '\n### Install\n\nWindows x64 · Extract the ZIP over the previous folder and open Lilyzono.exe. Requires Microsoft Edge WebView2 Runtime. Studio is part of the package and opens without an internet connection. AI models download once on first use; Google Translate and API keys need a connection.\n' >> notes.md
-          gh release create "$GITHUB_REF_NAME" Lilyzono-Windows-x64.zip Lilyzono-Windows-x64.zip.sha256 \
+          cat >> notes.md <<'EOF'
+
+          ### Install
+
+          - **Windows 10/11 x64**: extract `Lilyzono-Windows-x64.zip` over the previous folder and open Lilyzono.exe. Requires Microsoft Edge WebView2 Runtime.
+          - **Linux x64** (Ubuntu 22.04, Debian 12 or newer): `sudo apt install ./Lilyzono-Linux-x64.deb`. On other distributions install WebKitGTK 4.1, extract `Lilyzono-Linux-x64.tar.gz` and run `lilyzono/Lilyzono`.
+          - **macOS 14 or newer, Apple silicon**: open `Lilyzono-macOS-arm64.zip`, move Lilyzono to Applications and open it. The app is not notarized, so macOS refuses the first start: allow it under System Settings, Privacy & Security, Open Anyway.
+
+          Studio is part of the package and opens without an internet connection. AI models download once on first use; Google Translate and API keys need a connection.
+          EOF
+          # shellcheck disable=SC2086
+          gh release create "$GITHUB_REF_NAME" $packages $(printf '%s.sha256 ' $packages) \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Lilyzono Desktop $GITHUB_REF_NAME" \
             --notes-file notes.md
