@@ -32,3 +32,17 @@ test('scroll invalidates old work and keeps only the latest stable frame', () =>
   queue.finish(latest);
   assert.equal(queue.sample(false, 4000), undefined);
 });
+
+test('translate this page replaces running work and is not repeated for the same frame', () => {
+  const queue = new WindowFrames();
+  queue.sample(true, 0);
+  const auto = queue.sample(false, 300);
+  const once = queue.force(320);
+  assert.equal(auto.aborted, true);
+  assert.equal(once.aborted, false);
+  queue.finish(auto);
+  queue.finish(once);
+  assert.equal(queue.sample(false, 1000), undefined);
+  assert.equal(queue.sample(true, 1100), undefined);
+  assert.equal(queue.sample(false, 1400).aborted, false);
+});

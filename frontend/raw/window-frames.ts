@@ -22,6 +22,15 @@ export class WindowFrames {
     return this.active.signal;
   }
 
+  /** Translate the current frame now, replacing any work in progress. The frame then counts as submitted. */
+  force(now: number): AbortSignal {
+    this.reset();
+    this.changedAt = now;
+    this.active = new AbortController();
+    this.submitted = true;
+    return this.active.signal;
+  }
+
   finish(signal: AbortSignal): void {
     if (this.active?.signal === signal) this.active = undefined;
   }

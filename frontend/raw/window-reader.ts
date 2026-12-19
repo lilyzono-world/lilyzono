@@ -3,7 +3,7 @@ import { wasmU8 } from '../types/wasm.js';
 import { computeLumaGridFromRgba, encodeLiveTabImage } from './live-tab-helpers.js';
 import { readerCore, requireReaderCore } from './reader-wasm.js';
 import { WindowFrames } from './window-frames.js';
-import { translateWindowFrame } from './window-translation.js';
+import { translateWindowFrame, windowTranslator, type WindowTranslator } from './window-translation.js';
 
 const frames = new WindowFrames();
 
@@ -15,16 +15,19 @@ function changed(before: Uint8Array, next: Uint8Array): boolean {
   return core.live_frame_diff(len) > 0.004;
 }
 
+/** `select`: the whole window is shown and the area can be dragged.
+ * `auto`: every stable frame of the area is translated. `once`: one frame was sent. */
+type Mode = 'select' | 'auto' | 'once';
+
 export function openWindowReader(): void {
   const dialog = document.querySelector<HTMLDialogElement>('#window-reader')!;
   if (dialog.open) return;
   const button = (name: string) => dialog.querySelector<HTMLButtonElement>(`#window-${name}`)!;
   const choose = button('choose');
-  const start = button('start');
+  const auto = button('auto');
+  const once = button('once');
   const pause = button('pause');
-  const crop = button('crop');
-  const original = button('original');
-  const stop = button('stop');
+  const actions = dialog.querySelector<HTMLElement>('.window-actions')!;
   const stage = dialog.querySelector<HTMLElement>('.window-stage')!;
   const help = dialog.querySelector<HTMLElement>('#window-help')!;
   const message = dialog.querySelector<HTMLElement>('#window-message')!;
@@ -42,7 +45,8 @@ export function openWindowReader(): void {
   let timer: number | undefined;
   let baseline: Uint8Array | undefined;
   let url: string | undefined;
-  let paused = false;
+  let mode: Mode = 'select';
+  let translator: WindowTranslator | undefined;
   let width = 0, height = 0;
   let region: DOMRect | undefined;
   let anchor: DOMPoint | undefined;
@@ -51,16 +55,26 @@ export function openWindowReader(): void {
     if (url) URL.revokeObjectURL(url);
     url = undefined;
     result.removeAttribute('src');
-    original.hidden = result.hidden = true;
+    result.hidden = true;
     preview.hidden = false;
   }
 
   function cancelWork(): void {
     window.clearInterval(timer);
+    timer = undefined;
     frames.reset();
     baseline = undefined;
     grid.clearRect(0, 0, sample.width, sample.height);
     clearResult();
+  }
+
+  function syncActions(): void {
+    const ready = Boolean(region && region.width >= 32 && region.height >= 32);
+    auto.disabled = !ready || mode === 'auto';
+    auto.setAttribute('aria-pressed', String(mode === 'auto'));
+    once.disabled = !ready;
+    pause.disabled = mode === 'select';
+    preview.classList.toggle('selecting', mode === 'select');
   }
 
   function release(status = ''): void {
@@ -70,27 +84,42 @@ export function openWindowReader(): void {
     stream = undefined;
     video.srcObject = null;
     video.onresize = null;
-    paused = false;
+    mode = 'select';
+    translator = undefined;
     preview.width = preview.height = 0;
     anchor = region = undefined;
-    stage.hidden = start.hidden = pause.hidden = crop.hidden = stop.hidden = true;
+    stage.hidden = actions.hidden = true;
     help.hidden = choose.hidden = choose.disabled = false;
     message.textContent = status;
+    syncActions();
   }
 
-  function selectRegion(resized = false): void {
+  /** The whole window with the chosen area lit. */
+  function drawWindow(): void {
+    ctx.drawImage(video, 0, 0);
+    if (!region) return;
+    ctx.fillStyle = 'rgba(0, 0, 0, .58)';
+    ctx.fillRect(0, 0, width, height);
+    if (!region.width || !region.height) return;
+    const { x, y, width: w, height: h } = region;
+    ctx.drawImage(video, x, y, w, h, x, y, w, h);
+    ctx.strokeStyle = '#70d9ff';
+    ctx.lineWidth = Math.max(2, width / 400);
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  function showWindow(status: string, resized = false): void {
     cancelWork();
-    anchor = region = undefined;
+    mode = 'select';
+    anchor = undefined;
+    if (resized || width !== video.videoWidth || height !== video.videoHeight) region = undefined;
     width = preview.width = video.videoWidth;
     height = preview.height = video.videoHeight;
-    ctx.drawImage(video, 0, 0);
-    preview.classList.add('selecting');
-    start.disabled = true;
-    paused = false;
-    pause.hidden = crop.hidden = help.hidden = choose.hidden = true;
-    stop.hidden = stage.hidden = start.hidden = false;
-    message.textContent = resized ? t('window.size', 'Cửa sổ đã đổi kích thước. Hãy khoanh lại vùng truyện.')
-      : t('window.drag', 'Kéo chuột trên truyện để chọn vùng cần dịch.');
+    drawWindow();
+    help.hidden = choose.hidden = true;
+    stage.hidden = actions.hidden = false;
+    message.textContent = status;
+    syncActions();
   }
 
   function point(event: PointerEvent): DOMPoint {
@@ -101,71 +130,87 @@ export function openWindowReader(): void {
     );
   }
   preview.onpointerdown = event => {
-    if (!event.isPrimary || event.button !== 0 || start.hidden) return;
+    if (!event.isPrimary || event.button !== 0 || mode !== 'select' || !stream) return;
     preview.setPointerCapture(event.pointerId);
     anchor = point(event);
-    start.disabled = true;
+    region = undefined;
+    syncActions();
   };
   function drag(event: PointerEvent): void {
     if (!anchor || !event.isPrimary) return;
     const { x, y } = point(event);
-    const box = new DOMRect(Math.min(x, anchor.x), Math.min(y, anchor.y), Math.abs(x - anchor.x), Math.abs(y - anchor.y));
-    ctx.drawImage(video, 0, 0);
-    ctx.fillStyle = 'rgba(0, 0, 0, .58)';
-    ctx.fillRect(0, 0, width, height);
-    if (box.width && box.height) {
-      ctx.drawImage(video, box.x, box.y, box.width, box.height, box.x, box.y, box.width, box.height);
-      ctx.strokeStyle = '#70d9ff';
-      ctx.lineWidth = Math.max(2, width / 400);
-      ctx.strokeRect(box.x, box.y, box.width, box.height);
-    }
-    region = box;
+    region = new DOMRect(Math.min(x, anchor.x), Math.min(y, anchor.y), Math.abs(x - anchor.x), Math.abs(y - anchor.y));
+    drawWindow();
   }
   preview.onpointermove = drag;
   preview.onpointerup = event => {
     if (!anchor || !event.isPrimary) return;
     drag(event);
     anchor = undefined;
-    start.disabled = !region || region.width < 32 || region.height < 32;
+    syncActions();
   };
-  preview.onpointercancel = () => { anchor = undefined; start.disabled = true; };
+  preview.onpointercancel = () => {
+    anchor = region = undefined;
+    syncActions();
+  };
+
+  function failed(error: unknown): void {
+    showWindow(error instanceof Error && error.message
+      ? error.message
+      : t('window.error', 'Không xử lý được vùng này. Kiểm tra model trên máy rồi thử lại.'));
+  }
 
   async function translate(signal: AbortSignal): Promise<void> {
     try {
-      message.textContent = t('window.ocr', 'Đang đọc chữ Nhật…');
+      message.textContent = t('window.ocr', 'Đang đọc chữ…');
       const image = await encodeLiveTabImage(preview);
       signal.throwIfAborted();
-      const output = await translateWindowFrame(image, signal, () => {
+      const output = await translateWindowFrame(image, translator!, signal, () => {
         if (!signal.aborted) message.textContent = t('window.translating', 'Đang dịch…');
       });
       if (signal.aborted) return;
       if (!output) {
-        message.textContent = t('window.empty', 'Không thấy lời thoại tiếng Nhật đầy đủ trong vùng chọn.');
+        message.textContent = t('window.empty', 'Không thấy lời thoại đầy đủ trong vùng chọn.');
         return;
       }
       url = URL.createObjectURL(output);
       result.src = url;
-      result.hidden = original.hidden = false;
+      result.hidden = false;
       preview.hidden = true;
-      original.textContent = t('window.original', 'Xem bản gốc');
-      message.textContent = t('window.done', 'Đã dịch. Cuộn ở cửa sổ nguồn để đọc tiếp.');
-    } catch {
-      if (!signal.aborted) {
-        pauseReading();
-        message.textContent = t('window.error', 'Không xử lý được vùng này. Kiểm tra model trên máy rồi thử lại.');
-      }
+      message.textContent = mode === 'auto'
+        ? t('window.done', 'Đã dịch. Cuộn ở cửa sổ nguồn để đọc tiếp.')
+        : t('window.doneOnce', 'Đã dịch. Sang trang mới thì bấm Dịch trang này lần nữa.');
+    } catch (error) {
+      if (!signal.aborted) failed(error);
     } finally {
       frames.finish(signal);
     }
   }
 
-  function tick(): void {
-    if (paused || !region || video.readyState < 2) return;
+  /** Copies the area of the current frame to the preview and returns its luma grid. */
+  function capture(): Uint8Array {
+    const { x, y, width: w, height: h } = region!;
+    ctx.drawImage(video, x, y, w, h, 0, 0, w, h);
+    grid.drawImage(video, x, y, w, h, 0, 0, sample.width, sample.height);
+    const pixels = grid.getImageData(0, 0, sample.width, sample.height);
+    return computeLumaGridFromRgba(pixels.data, pixels.width, pixels.height);
+  }
+
+  /** False when the shared surface or its size no longer matches the chosen area. */
+  function usable(): boolean {
     if (stream?.getVideoTracks()[0]?.getSettings().displaySurface !== 'window') {
       release(t('window.invalid', 'Chỉ chọn một cửa sổ ứng dụng, không chọn tab hoặc toàn màn hình.'));
-      return;
+      return false;
     }
-    if (video.videoWidth !== width || video.videoHeight !== height) return selectRegion(true);
+    if (video.videoWidth !== width || video.videoHeight !== height) {
+      showWindow(t('window.size', 'Cửa sổ đã đổi kích thước. Hãy khoanh lại vùng truyện.'), true);
+      return false;
+    }
+    return true;
+  }
+
+  function tick(): void {
+    if (mode !== 'auto' || !region || video.readyState < 2 || !usable()) return;
     const { x, y, width: w, height: h } = region;
     grid.drawImage(video, x, y, w, h, 0, 0, sample.width, sample.height);
     const pixels = grid.getImageData(0, 0, sample.width, sample.height);
@@ -181,40 +226,43 @@ export function openWindowReader(): void {
     if (signal) void translate(signal);
   }
 
-  function pauseReading(): void {
-    paused = true;
+  /** Reads the translator from Settings and crops the preview to the area. */
+  function begin(next: Mode): boolean {
+    if (!region || !stream || !usable()) return false;
+    try {
+      translator = windowTranslator();
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : String(error);
+      return false;
+    }
     cancelWork();
-    video.pause();
-    pause.textContent = t('window.resume', 'Tiếp tục');
-    message.textContent = t('window.paused', 'Đã tạm dừng. Cửa sổ vẫn được chia sẻ nhưng không xử lý khung mới.');
-  }
-  function play(): void {
-    const token = session;
-    void video.play().catch(() => { if (session === token) release(t('window.ended', 'Đã dừng chia sẻ.')); });
-  }
-  function run(): void {
-    if (!region || !stream) return;
-    if (width !== video.videoWidth || height !== video.videoHeight) { play(); selectRegion(true); return; }
-    paused = false;
-    play();
-    start.hidden = true;
-    pause.hidden = crop.hidden = false;
-    pause.textContent = t('window.pause', 'Tạm dừng');
-    preview.classList.remove('selecting');
+    mode = next;
     preview.width = region.width;
     preview.height = region.height;
+    syncActions();
+    return true;
+  }
+
+  auto.onclick = () => {
+    if (!begin('auto')) return;
     timer = window.setInterval(tick, 125);
     tick();
-  }
-  start.onclick = run;
-  pause.onclick = () => paused ? run() : pauseReading();
-  original.onclick = () => {
-    preview.hidden = !preview.hidden;
-    result.hidden = !preview.hidden;
-    original.textContent = result.hidden ? t('window.result', 'Xem bản dịch') : t('window.original', 'Xem bản gốc');
   };
-  crop.onclick = () => { play(); selectRegion(); };
-  stop.onclick = () => release(t('window.ended', 'Đã dừng chia sẻ.'));
+  once.onclick = () => {
+    // During auto translation this sends the current frame at once and keeps watching.
+    if (mode === 'auto') {
+      if (!usable()) return;
+      clearResult();
+      baseline = capture();
+      void translate(frames.force(performance.now()));
+      return;
+    }
+    if (!begin('once')) return;
+    baseline = capture();
+    void translate(frames.force(performance.now()));
+  };
+  pause.onclick = () => showWindow(t('window.paused', 'Đã tạm dừng. Kéo trên ảnh để đổi vùng, hoặc bấm dịch lại.'));
+
   choose.onclick = async () => {
     const token = ++session;
     choose.disabled = true;
@@ -238,13 +286,14 @@ export function openWindowReader(): void {
       }
       track.onmute = () => { if (session === token) release(t('window.ended', 'Đã dừng chia sẻ.')); };
       track.onended = () => { if (session === token) release(t('window.ended', 'Đã dừng chia sẻ.')); };
-      stop.hidden = false;
       video.srcObject = media;
       await Promise.all([video.play(), readerCore()]);
       if (session !== token) return;
-      selectRegion();
+      showWindow(t('window.drag', 'Kéo chuột trên truyện để chọn vùng cần dịch.'));
       video.onresize = () => {
-        if (!paused && session === token && (width !== video.videoWidth || height !== video.videoHeight)) selectRegion(true);
+        if (session === token && mode === 'select' && (width !== video.videoWidth || height !== video.videoHeight)) {
+          showWindow(t('window.size', 'Cửa sổ đã đổi kích thước. Hãy khoanh lại vùng truyện.'), true);
+        }
       };
     } catch {
       if (session === token) release(t('window.failed', 'Không thể chia sẻ cửa sổ. Kiểm tra quyền chụp và thử lại.'));

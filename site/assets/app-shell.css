@@ -106,11 +106,11 @@ html[data-shell="desktop"] .app-engine-pack[data-state="restart"] .field-note { 
   color: var(--ink); background: var(--surface, Canvas);
 }
 #window-reader::backdrop { background: rgb(7 13 28 / 65%); }
-#window-reader .window-commands { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#window-reader :is(.window-commands, .window-actions) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#window-auto[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 #window-reader p { font-size: 14px; margin: 12px 0; line-height: 1.5; }
 #window-heading { font-size: 20px; }
-#window-close, #window-stop { margin-inline-start: auto; }
-#window-stop { color: var(--danger, #dc5463); }
+#window-close { margin-inline-start: auto; }
 #window-reader .window-stage { display: grid; place-items: center; background: #101522; border-radius: 8px; overflow: hidden; }
 #window-reader .window-stage > * { grid-area: 1 / 1; display: block; max-width: 100%; max-height: 57vh; min-width: 0; }
 #window-preview.selecting { cursor: crosshair; touch-action: none; }

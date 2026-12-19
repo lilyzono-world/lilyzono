@@ -236,6 +236,13 @@ export async function exportOcrProject(): Promise<void> {
 
 type ProcessStage = BatchStage | 'typeset' | 'detect';
 
+export type StudioTranslationSettings = DeviceJob['settings'];
+
+/** The translator, languages and cleanup chosen in Studio settings, for translating one page outside a project. */
+export function readStudioTranslationSettings(): StudioTranslationSettings {
+  return processSettings(state.translationMode, 'full', 1);
+}
+
 /** Read the same Studio settings for an interactive job or a detached batch chapter. */
 function processSettings(
   mode: TranslationMode,
