@@ -1,6 +1,6 @@
 # Tài liệu phát triển Lilyzono
 
-Tài liệu kỹ thuật nằm ở đây. Mã nguồn website nằm trong [site](../site/) và [frontend](../frontend/).
+Repo này chỉ phát triển ứng dụng Windows. [Hướng dẫn build app](../desktop/README.md) mô tả cách đóng gói giao diện Studio từ [site](../site/) và [frontend](../frontend/) để chạy trong WebView2.
 
 ## Bắt đầu
 

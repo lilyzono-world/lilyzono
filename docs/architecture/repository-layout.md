@@ -3,7 +3,7 @@
 ## Nguyên tắc
 
 - Tách mã giao diện, máy chủ và thư viện; giữ module bên trong theo tính năng.
-- Phân biệt tài liệu phát triển với website xuất bản.
+- Repo chỉ phát triển ứng dụng Windows. Studio là giao diện nhúng trong WebView2, được đóng gói cùng app trong `studio.pack`.
 - Không đổi URL, định tuyến triển khai, tên binary hoặc cấu trúc gói phát hành chỉ vì chuyển mã nguồn.
 - Thêm mã mới vào thư mục có trách nhiệm tương ứng; không tạo lại thư mục `web/` gom nhiều loại ứng dụng.
 
@@ -11,11 +11,11 @@
 
 | Thư mục | Trách nhiệm |
 | --- | --- |
-| [frontend](../../frontend/) | TypeScript, trang HTML và worker của giao diện web; [frontend/core](../../frontend/core/) là API engine công khai |
+| [frontend](../../frontend/) | TypeScript, HTML và worker của Studio; [frontend/core](../../frontend/core/) là API engine công khai |
 | [server/src](../../server/src/) | HTTP server Rust, chế độ desktop và công cụ CLI |
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
-| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho web (qua WASM) và app Windows (chạy thẳng): đầu vào/hậu xử lý HighRes, xóa chữ (`cleanup`: mask, lấy mẫu giấy, nối nét, LaMa patch/tone), OCR/phát hiện khung chữ và gán chữ do trình duyệt đọc, tên font (`font_names`), dàn chữ (`lettering`: bố cục, vẽ chữ ngang/dọc/cong, mở rộng SFX), nhập/xuất PDF (`pdf`), kiểm tra chất lượng (`quality`), và manifest/lọc archive/vùng cũ LZP + ma trận lớp PSD (`project`) |
+| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho Studio (qua WASM) và engine Windows (chạy trực tiếp): đầu vào/hậu xử lý HighRes, xóa chữ (`cleanup`: mask, lấy mẫu giấy, nối nét, LaMa patch/tone), OCR/phát hiện khung chữ và gán chữ do trình duyệt đọc, tên font (`font_names`), dàn chữ (`lettering`: bố cục, vẽ chữ ngang/dọc/cong, mở rộng SFX), nhập/xuất PDF (`pdf`), kiểm tra chất lượng (`quality`), và manifest/lọc archive/vùng cũ LZP + ma trận lớp PSD (`project`) |
 | [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio (`koharu-page.wasm`): bọc `crates/pipeline`, `crates/translation-core`, `crates/psd`, `crates/script-core` cho trình duyệt |
 | [crates/reader-core](../../crates/reader-core/) | Phần xử lý của trình đọc: phục hồi ảnh, cắt viền trang và video, quét chương (`scan`: chụp tab, tách khung video, cắt khung dịch trực tiếp, ghép ảnh chụp chương; `scan_review`: soát trang quét và hồ sơ quét), tìm tên truyện, tủ truyện, hàng đợi, sao lưu và mã QR |
 | [crates/wasm-reader](../../crates/wasm-reader/) | Lõi WebAssembly của trình đọc (`reader-core.wasm`): bọc `crates/reader-core` cho trình duyệt |
@@ -24,9 +24,9 @@
 | [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
 | [crates/xtask](../../crates/xtask/) | Lệnh cho người phát triển: kiểm tra dung lượng hai tệp WASM (`wasm-budget`), đếm dòng Rust/TypeScript (`lang-report`) và gói Studio cho app Windows (`studio-pack`) |
 | [native](../../native/) | Backend LibTorch chạy model trên máy, sẽ thành thành phần tuỳ chọn của app Windows; workspace riêng |
-| [functions](../../functions/) | Cloudflare Pages Functions; tên file quyết định route |
-| [site](../../site/) | Tệp tĩnh viết tay của website (HTML, CSS, icon, font, giấy phép, `_headers`) |
-| `dist/` | Đầu ra build, không commit: `dist/site` (website triển khai), `dist/demo`, `dist/downloads` |
+| [functions](../../functions/) | Cloudflare Pages Functions cũ, không thuộc quy trình phát hành app |
+| [site](../../site/) | Tệp tĩnh nguồn của Studio (HTML, CSS, icon, font, giấy phép, `_headers`) |
+| `dist/` | Đầu ra build, không commit: `dist/site` (đầu vào để đóng gói `studio.pack`), `dist/demo`, `dist/downloads` |
 | [desktop](../../desktop/) | App Windows (Rust, tao + wry WebView2); `desktop/pages/` là script TypeScript của màn hình mở app và thông báo cập nhật; `desktop/offline/` ghim font web đi kèm Studio trong `studio.pack` |
 | [demo](../../demo/) | Trang demo engine độc lập |
 | [tools](../../tools/) | Build, đóng gói và chuẩn bị phát hành |
