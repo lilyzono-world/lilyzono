@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- Solid black behind outlined text stays black also where only a small gap of it shows between the letters. In v0.9.5 such a place could still be repaired with a grey patch. Pages the library cleaned with an older version are cleaned again.
+
 ## [v0.9.5](https://github.com/lilyzono-world/lilyzono/tree/v0.9.5) — Cleaner repairs and better placed text
 
 - Text in a small balloon is painted over with the balloon's own paper. Before, the repair model redrew the whole area and could leave dots and specks where the letters were. It now only repairs a line that the letters touch.

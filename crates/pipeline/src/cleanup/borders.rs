@@ -243,24 +243,33 @@ pub fn repair_mask(page: &[u8], mask: &[u8], width: usize, height: usize, radius
     out
 }
 
-/// The pixels of `ink` that are joined to a place at least `half` deep without
-/// leaving it.
-fn wide_parts<I: Iterator<Item = usize>>(
+/// The connected pieces of `ink` that are not strokes of a letter: those at
+/// least `half` deep somewhere, and thinner ones that are compact. A stroke is
+/// long for its thickness.
+fn background_pieces<I: Iterator<Item = usize>>(
     ink: &[usize],
     depth: &[usize],
     beside: &impl Fn(usize) -> I,
     half: usize,
 ) -> Vec<usize> {
-    let mut found: Vec<usize> = ink.iter().copied().filter(|&i| depth[i] >= half).collect();
-    let mut taken: std::collections::HashSet<usize> = found.iter().copied().collect();
-    let inside: std::collections::HashSet<usize> = ink.iter().copied().collect();
-    let mut next = 0;
-    while let Some(&i) = found.get(next) {
-        next += 1;
-        for n in beside(i) {
-            if inside.contains(&n) && taken.insert(n) {
-                found.push(n);
-            }
+    /// Most pixels of a compact piece, in squares of its thickness.
+    const COMPACT: usize = 4;
+    let mut left: std::collections::HashSet<usize> = ink.iter().copied().collect();
+    let mut found = Vec::new();
+    for &start in ink {
+        if !left.remove(&start) {
+            continue;
+        }
+        let mut piece = vec![start];
+        let mut next = 0;
+        while let Some(&i) = piece.get(next) {
+            next += 1;
+            piece.extend(beside(i).filter(|n| left.remove(n)));
+        }
+        let deepest = piece.iter().map(|&i| depth[i]).max().unwrap_or(1);
+        let thickness = deepest * 2 - 1;
+        if deepest >= half || piece.len() <= COMPACT * thickness * thickness {
+            found.extend(piece);
         }
     }
     found
@@ -276,8 +285,8 @@ fn uncover_background(page: &[u8], mask: &mut [u8], width: usize, height: usize)
     const OUTLINE: f64 = 200.0;
     /// Thickest stroke looked for, as pixels on either side of its middle.
     const MAX_HALF: usize = 12;
-    /// Thinner ink than this is left covered: a letter whose outline has a gap
-    /// is open to the picture as well.
+    /// Thinner ink than this has to be compact: a letter whose outline has a
+    /// gap is open to the picture as well.
     const MIN_HALF: usize = 6;
     let total = width * height;
     let light: Vec<f64> = (0..total).map(|i| luma(page, i * 4)).collect();
@@ -325,7 +334,7 @@ fn uncover_background(page: &[u8], mask: &mut [u8], width: usize, height: usize)
         }
         let ink: Vec<usize> = part.into_iter().filter(|&i| depth[i] > 0).collect();
         if reaches_out {
-            open.extend(wide_parts(&ink, &depth, &beside, MIN_HALF));
+            open.extend(background_pieces(&ink, &depth, &beside, MIN_HALF));
         } else {
             for i in ink {
                 strokes[depth[i]] += 1;
@@ -495,6 +504,22 @@ mod tests {
         let on = |x: usize, y: usize| grown[(y * 100 + x) * 4 + 3] >= 16;
         assert!((18..45).all(|y| (70..77).all(|x| on(x, y))));
         assert!(!on(48, 30), "black background is still masked");
+    }
+
+    #[test]
+    fn a_small_pocket_of_black_between_letters_is_left_out() {
+        // 9 px of black between the letters, in grey that is open to the page.
+        let (mut page, mask) = letters_on_black(true, 4);
+        for y in 0..60 {
+            for x in 37..67 {
+                let pocket = (48..57).contains(&x) && (26..35).contains(&y);
+                let at = (y * 100 + x) * 4;
+                page[at..at + 3].fill(if pocket { 26 } else { 150 });
+            }
+        }
+        let grown = cover_outline(&page, &mask, 100, 60, 6);
+        assert_eq!(grown[(30 * 100 + 52) * 4 + 3], 0);
+        assert!(grown[(30 * 100 + 62) * 4 + 3] >= 16, "grey stays covered");
     }
 
     #[test]
