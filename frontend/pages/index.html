@@ -91,6 +91,15 @@
           <span data-i18n="header.quickGuide">Hướng dẫn</span>
         </button>
         <button id="ui-lang-toggle" class="btn btn-ghost lang-toggle" type="button" aria-label="Switch interface to English" aria-pressed="false" title="Switch UI to English" data-ga-button="ui_lang_toggle">EN</button>
+        <label class="btn btn-ghost desktop-language">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
+          <span data-i18n="header.language">Ngôn ngữ</span>
+          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 4 4 4 4-4"/></svg>
+          <select id="ui-language" aria-label="Ngôn ngữ giao diện" data-i18n-aria="header.interfaceLanguage" title="Ngôn ngữ giao diện" data-i18n-title="header.interfaceLanguage">
+            <option value="vi" lang="vi">Tiếng Việt</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </label>
         <button id="open-shortcuts" class="btn btn-ghost shortcuts-toggle" type="button" aria-label="Phím tắt Studio" title="Phím tắt (?)" data-ga-button="shortcuts_open" data-i18n-aria="header.shortcutsAria" data-i18n-title="header.shortcutsTitle">?</button>
         <button id="theme-toggle" class="btn btn-ghost theme-toggle" type="button" aria-label="Giao diện tối" aria-pressed="false" hidden data-ga-button="theme_toggle" data-i18n-aria="header.themeAria">
           <span class="theme-icon" aria-hidden="true"></span>

@@ -4,9 +4,18 @@ html[data-shell="desktop"] { --app-radius: 8px; }
 html[data-shell="desktop"] .studio { user-select: none; }
 html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"], .studio-layers, .inspector-edit) { user-select: text; }
 
+.header-actions .desktop-language { display: none; position: relative; white-space: nowrap; }
+.desktop-language:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.desktop-language #ui-language {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; min-width: 0;
+  padding: 0; opacity: 0; cursor: pointer; font: inherit;
+}
+@media (max-width: 1060px) {
+  .desktop-language span { display: none; }
+}
 @media (min-width: 761px) {
-  /* Header: guide, shortcuts and feedback stay one click away. */
-  html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, #open-shortcuts) {
+  /* Keyboard shortcuts remain available through Help and the ? key. */
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, .desktop-language) {
     display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 7px; font-size: var(--desk-text);
   }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] #open-guide svg { width: 14px; height: 14px; }

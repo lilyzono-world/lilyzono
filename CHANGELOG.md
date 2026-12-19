@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choose Tiếng Việt or English from the Language menu beside Quick guide in the Windows editor. The app remembers the interface language separately from the translation language. Keyboard shortcuts are still available under Help or by pressing `?`.
+
 - In a balloon joined to another, each line is lettered in the middle of its own lobe, away from the neck and the tail. Before, the lines were centred on a rectangle around the Japanese text and could sit across the join or on the spikes of a shout. Balloons drawn with strokes that do not touch, and balloons cut by the edge of the page, are followed the same way.
 - A text box moves with the first press and drag on it; before, the first press only opened the editor. Where boxes overlap, the selected one is taken, otherwise the smallest. The pointer shows a move cursor over a box.
 - The text style bar sits right under the selected box, or above it when there is no room below, follows it when the page is scrolled or zoomed, and is hidden while a box is dragged.

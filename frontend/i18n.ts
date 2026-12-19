@@ -15,6 +15,8 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'header.openLzp': 'Open LZP',
   'header.openPsd': 'Open PSD / PSB',
   'header.quickGuide': 'Quick guide',
+  'header.language': 'Language',
+  'header.interfaceLanguage': 'Interface language',
   'header.feedbackTitle': 'Feedback on GitHub',
   'header.discord': 'Join Lilyzono on Discord',
   'header.shortcutsAria': 'Studio shortcuts',
@@ -949,6 +951,8 @@ export function applyUiLanguage(root: Document | HTMLElement = document): void {
   }
 
   updateToggleButton(root);
+  const picker = root.querySelector?.<HTMLSelectElement>('#ui-language');
+  if (picker) picker.value = currentLang;
 }
 
 export function setUiLanguage(lang: UiLanguage, root: Document | HTMLElement = document): UiLanguage {
@@ -979,6 +983,13 @@ export function toggleUiLanguage(root: Document | HTMLElement = document): UiLan
 export function setupUiLanguageToggle(root: Document | HTMLElement = document): void {
   currentLang = readStoredLanguage();
   applyUiLanguage(root);
+  const picker = root.querySelector?.<HTMLSelectElement>('#ui-language');
+  picker?.addEventListener('change', () => {
+    if (picker.value === 'vi' || picker.value === 'en') {
+      const lang = setUiLanguage(picker.value, root);
+      trackFeatureUse(lang === 'en' ? 'ui_lang_en' : 'ui_lang_vi');
+    }
+  });
   const btn =
     typeof (root as Document).getElementById === 'function'
       ? (root as Document).getElementById('ui-lang-toggle')

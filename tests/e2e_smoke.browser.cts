@@ -195,8 +195,14 @@ const { createHash } = require('node:crypto');
 
     // 4. Test EN <-> VI full live language toggle across header, reader pill, Studio & Layer Editor modal
     const enState = await cdp.evaluate(`(() => {
-      document.getElementById('ui-lang-toggle').click();
+      const picker = document.getElementById('ui-language');
+      const options = Array.from(picker.options, option => [option.value, option.text]);
+      picker.value = 'en';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
       return {
+        options,
+        saved: localStorage.getItem('lilyzono.ui.lang'),
+        label: picker.getAttribute('aria-label'),
         lang: document.documentElement.lang,
         readTab: document.getElementById('mode-read-tab')?.textContent?.trim(),
         pill: document.getElementById('reader-mode-pill')?.textContent?.trim(),
@@ -206,6 +212,9 @@ const { createHash } = require('node:crypto');
         brushInputAlive: Boolean(document.getElementById('layer-brush-size')?.closest('label')),
       };
     })()`);
+    assert.deepEqual(enState.options, [['vi', 'Tiếng Việt'], ['en', 'English']]);
+    assert.equal(enState.saved, 'en');
+    assert.equal(enState.label, 'Interface language');
     assert.equal(enState.lang, 'en');
     assert.equal(await cdp.evaluate(`document.querySelector('#join-discord').getAttribute('aria-label')`), 'Join Lilyzono on Discord');
     assert.ok(await cdp.evaluate(`(() => {
@@ -233,6 +242,7 @@ const { createHash } = require('node:crypto');
       };
     })()`);
     assert.equal(viState.lang, 'vi');
+    assert.equal(await cdp.evaluate(`document.getElementById('ui-language').value`), 'vi');
     const invite = await cdp.evaluate(`(() => {
       const link = document.querySelector('.header-actions a#join-discord');
       return { href: link.href, target: link.target, rel: link.rel, label: link.getAttribute('aria-label') };
