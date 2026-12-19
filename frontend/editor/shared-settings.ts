@@ -880,7 +880,6 @@ export function setupSharedTranslationSettings(): void {
     editor.addEventListener(event, () => {
       if (state.translationMode !== mode) return;
       raw.value = editor.value;
-      if ((mode === 'local' || mode === 'jvr') && state.resultMode === mode) clearUploadTypeset();
       if (state.translationJob?.provider === mode) {
         state.translationJob = null;
         updateTranslateButton();
@@ -1013,7 +1012,6 @@ export function setupSharedTranslationSettings(): void {
   });
   jvrModelEl?.addEventListener('change', () => {
     jvrStatusOverride = '';
-    clearUploadTypeset();
     state.translationJob = null;
     updateTranslateButton();
     synchronizeMode();
@@ -1185,7 +1183,6 @@ export function setupSharedTranslationSettings(): void {
   });
   localModelEl.addEventListener('change', () => {
     userPickedModel = true;
-    clearUploadTypeset();
     state.translationJob = null;
     updateTranslateButton();
     synchronizeMode();
