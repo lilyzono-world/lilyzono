@@ -31,7 +31,8 @@ async function page(port: number): Promise<void> {
     }
     return Math.round(performance.now() - start);
   };
-  addEventListener('error', event => { void tell('error', { message: event.message, at: `${event.filename}:${event.lineno}` }); });
+  // WebKit reports a ResizeObserver that needs one more frame as an error.
+  addEventListener('error', event => { if (!event.message.startsWith('ResizeObserver loop')) void tell('error', { message: event.message, at: `${event.filename}:${event.lineno}` }); });
   addEventListener('unhandledrejection', event => { void tell('error', { message: String(event.reason) }); });
   addEventListener('securitypolicyviolation', event => { void tell('blocked', { uri: event.blockedURI, rule: event.violatedDirective }); });
   try {
@@ -83,7 +84,8 @@ async function page(port: number): Promise<void> {
     await sleep(1500);
     await tell('picture');
     await sleep(2500);
-    get('.canvas-export [data-format="lzp"]')!.click();
+    // The choice of File > Save LZP project; the other group's button is hidden.
+    get('.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="lzp"]')!.click();
     await sleep(4000);
     await tell('saved');
     if (port && /Macintosh/.test(navigator.userAgent)) {
@@ -209,9 +211,10 @@ try {
   // Settings and the draft are kept under the same address.
   const second = await start(program, 'second');
   assert.ok(of('draft', second));
-  console.log(readFileSync(join(data, 'engine/engine.log'), 'utf8').split('\n').filter(line => !line.includes('/status')).join('\n'));
   console.log('The app works.');
 } finally {
+  const log = join(data, 'engine/engine.log');
+  if (existsSync(log)) console.log(readFileSync(log, 'utf8').split('\n').filter(line => !line.includes('/status')).join('\n'));
   server.close();
   server.closeAllConnections();
   rmSync(work, { recursive: true, force: true });
