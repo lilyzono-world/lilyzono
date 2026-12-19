@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dragging the page's own picture over the canvas no longer adds it as a new page, and the page list keeps the open page highlighted after a command has run.
 - The note under the text removal mode in Settings says the app works without an NVIDIA card, that the card only adds speed and not quality, and gives measured times. The browser version keeps its own note about choosing the GPU for Chrome or Edge. Both are now translated to English.
 
 ## [v0.9.4](https://github.com/lilyzono-world/lilyzono/tree/v0.9.4) — Captions at their printed size

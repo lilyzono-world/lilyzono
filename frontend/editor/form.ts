@@ -240,6 +240,8 @@ export function setupDropzone(
     fileInput.value = '';
   });
 
+  // Dragging the page's own picture and letting go over the canvas would add it as another page.
+  surface.addEventListener('dragstart', e => e.preventDefault());
   surface.addEventListener('dragover', e => {
     if (!e.dataTransfer?.types.includes('Files')) return;
     e.preventDefault();

@@ -731,6 +731,7 @@ export function setupWorkbench(
         button.dataset.gaButton = 'page_thumbnail';
         button.type = 'button';
         button.className = 'page-select';
+        if (index === selected) button.setAttribute('aria-current', 'page');
         button.title = file.name;
         const thumbnail = document.createElement('img');
         thumbnail.alt = '';
