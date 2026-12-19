@@ -11,7 +11,7 @@ test('HighRes masks survive worker restart and edits cannot mutate cached origin
 });
 test('HighRes cache is bounded and ignores corrupt records',async()=>{
  storage.clear();const a=fresh();for(let i=0;i<8;i++)await a.writeHighresCache('page-'+i,entry());assert.equal(storage.size,6);assert.equal(await fresh().readHighresCache('page-0'),undefined);
- storage.set('https://test.local/__highres_mask_cache__/bad',new Response('broken'));assert.equal(await fresh().readHighresCache('bad'),undefined);
+ storage.set('https://test.local/__highres_mask_cache__/2/bad',new Response('broken'));assert.equal(await fresh().readHighresCache('bad'),undefined);
 });
 
 test('HighRes skips oversized masks before snapshotting or serializing', async () => {

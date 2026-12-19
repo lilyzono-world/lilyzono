@@ -7,6 +7,8 @@ use icu_properties::CodePointMapData;
 use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
 
 const CONTOUR_PATCH_PAD: f64 = 12.0;
+/// Balloons closer than this may be one balloon.
+const JOINED_GAP: f64 = 6.0;
 const CONTOUR_MAX_PIXELS: f64 = 1_000_000.0;
 const DISPLAY_SHORT_RATIO: f64 = 0.042;
 const DISPLAY_LONG_RATIO: f64 = 0.12;
@@ -74,12 +76,34 @@ pub fn contour_rows(mask: &[u8], width: usize, height: usize, x: i32, _y: i32) -
 }
 
 /// Computes the padded patch and local source bounds for balloon contour tracing.
+/// `others` are the balloons of the other lines: the outline of a joined balloon
+/// goes around those it touches, so the patch covers them too when it can.
 pub fn balloon_contour_patch(
     source: Rect,
     balloon: Rect,
+    others: &[Rect],
     page_w: f64,
     page_h: f64,
 ) -> Option<ContourPatch> {
+    let touches = |r: &&Rect| {
+        r.left < balloon.right + JOINED_GAP
+            && r.right > balloon.left - JOINED_GAP
+            && r.top < balloon.bottom + JOINED_GAP
+            && r.bottom > balloon.top - JOINED_GAP
+    };
+    let joined = others.iter().filter(touches).fold(balloon, |all, r| {
+        Rect::new(
+            all.left.min(r.left),
+            all.top.min(r.top),
+            all.right.max(r.right),
+            all.bottom.max(r.bottom),
+        )
+    });
+    contour_patch(source, joined, page_w, page_h)
+        .or_else(|| contour_patch(source, balloon, page_w, page_h))
+}
+
+fn contour_patch(source: Rect, balloon: Rect, page_w: f64, page_h: f64) -> Option<ContourPatch> {
     let x = (source.left.min(balloon.left) - CONTOUR_PATCH_PAD).max(0.0);
     let y = (source.top.min(balloon.top) - CONTOUR_PATCH_PAD).max(0.0);
     let width = (source.right.max(balloon.right) + CONTOUR_PATCH_PAD).min(page_w) - x;

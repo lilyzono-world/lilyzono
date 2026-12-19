@@ -475,7 +475,7 @@ test('TypesetSession.reset drops stale in-flight appends and invalidates mismatc
   assert.equal((await session.exportPages())[0].image, fileB);
 });
 
-test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync, inline bubble editor, nudge, Tab, quick style', () => {
+test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync, inline bubble editor, nudge, Tab, quick style', async () => {
   function makeRichEl(tagName = 'div') {
     const classSet = new Set();
     const listeners = new Map();
@@ -536,6 +536,7 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
         const tag = String(sel || '').toUpperCase();
         return findAll(el, n => n !== el && n.tagName === tag);
       },
+      remove() {},
       focus() {},
       select() {},
       scrollIntoView() {},
@@ -622,6 +623,34 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
   assert.ok(Math.abs(entries[0].room.left - 0.112) < 1e-6);
 
   roomEditor.frame.dispatch('keydown', { key: 'Tab' });
+  assert.equal(selectedIdx, 1);
+
+  // A box moves with the first press on it, before the editor was open.
+  const pointer = (type, x, y) => roomEditor.frame.dispatch(type, {
+    button: 0, isPrimary: true, pointerId: 7, pointerType: 'mouse', clientX: x, clientY: y, target: image, altKey: true,
+  });
+  const started = entries[0].room;
+  pointer('pointerdown', 100, 120);
+  assert.equal(selectedIdx, 0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  pointer('pointermove', 150, 190);
+  assert.ok(roomEditor.frame.classList.contains('dragging'));
+  pointer('pointerup', 150, 190);
+  assert.ok(!roomEditor.frame.classList.contains('dragging'));
+  assert.ok(Math.abs(entries[0].room.left - started.left - 0.1) < 1e-6 && Math.abs(entries[0].room.top - started.top - 0.1) < 1e-6);
+  // Let go before the editor has opened: the box is selected and stays where it was.
+  roomEditor.deactivate();
+  const before = { ...entries[1].room };
+  pointer('pointerdown', 350, 420);
+  pointer('pointerup', 350, 420);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  pointer('pointermove', 400, 500);
+  assert.equal(selectedIdx, 1);
+  assert.deepEqual({ ...entries[1].room }, before);
+  // Where two boxes overlap, the selected one is taken.
+  entries[1].room = { left: 0.3, top: 0.3, right: 0.5, bottom: 0.4 };
+  pointer('pointerdown', 180, 230);
+  pointer('pointerup', 180, 230);
   assert.equal(selectedIdx, 1);
 
   // 2. createDialogueInspector Koharu quick style + hover sync tests

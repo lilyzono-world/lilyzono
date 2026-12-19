@@ -164,6 +164,8 @@ export function setupRoomEditor(
   snapGuideH.setAttribute('aria-hidden', 'true');
   snapGuideH.hidden = true;
 
+  // The browser would otherwise drag the picture itself instead of the box under the pointer.
+  image.draggable = false;
   frame.append(image, guides, snapGuideV, snapGuideH, outline, inlinePopover);
 
   function hideSnapGuides(): void {
@@ -178,6 +180,8 @@ export function setupRoomEditor(
   let hoveredIndex = -1;
   let inlineIndex = -1;
   let drag: { id: number; index: number } | undefined;
+  /** The pointer that pressed a box while the editor was still opening. */
+  let opening: number | undefined;
 
   function applyInlineLabels(): void {
     inlineDone.textContent = t('dyn.inline.done', 'Xong');
@@ -438,7 +442,8 @@ export function setupRoomEditor(
 
   function deactivate(): void {
     enabled = false;
-    drag = undefined;
+    opening = undefined;
+    endDrag();
     core?.room_drag_cancel(editorId);
     hideSnapGuides();
     frame.classList?.remove?.('editing');
@@ -454,13 +459,37 @@ export function setupRoomEditor(
     ];
   }
 
+  /** The box at a point. Where boxes overlap, the selected one, or else the smallest. */
   function hit([x, y]: Point): number {
     const entries = rooms();
-    for (let i = entries.length - 1; i >= 0; i--) {
-      const { left, right, top, bottom } = entries[i].room;
-      if (x >= left && x <= right && y >= top && y <= bottom) return i;
-    }
-    return -1;
+    const area = ({ room }: DialogueEntry): number => (room.right - room.left) * (room.bottom - room.top);
+    const under = entries.flatMap(({ room }, i) =>
+      x >= room.left && x <= room.right && y >= room.top && y <= room.bottom ? [i] : []);
+    if (under.includes(selected())) return selected();
+    return under.reduce((best, i) => (best < 0 || area(entries[i]) < area(entries[best]) ? i : best), -1);
+  }
+
+  function endDrag(): void {
+    drag = undefined;
+    frame.classList?.remove?.('dragging');
+  }
+
+  function beginDrag(activeCore: EditorCoreExports, id: number, index: number, corner: string | undefined, start: Point): void {
+    const entries = rooms();
+    const room = entries[index]?.room;
+    drag = { id, index };
+    const peers = entries.filter((_, i) => i !== index);
+    const input = wasmF64(activeCore, activeCore.room_drag_peers(peers.length), peers.length * 4);
+    peers.forEach(({ room: peer }, i) => input.set([peer.left, peer.top, peer.right, peer.bottom], i * 4));
+    editorId ||= activeCore.room_drag_editor();
+    activeCore.room_drag_press(
+      editorId,
+      !room ? 0 : corner ? 2 + corners.indexOf(corner as typeof corners[number]) : 1,
+      Math.max(0, index),
+      room?.left ?? 0, room?.top ?? 0, room?.right ?? 0, room?.bottom ?? 0,
+      ...start,
+      image.naturalWidth, image.naturalHeight,
+    );
   }
 
   frame.addEventListener('pointerdown', event => {
@@ -481,10 +510,21 @@ export function setupRoomEditor(
     const corner = targetNode?.dataset?.corner;
     const index = corner ? selected() : hit(start);
     if (!enabled) {
-      if (index >= 0) {
-        choose(index);
+      if (index < 0) return;
+      choose(index);
+      // A finger may be scrolling the page, so it only selects the box.
+      if (event.pointerType === 'touch') {
         void activate();
+        return;
       }
+      event.preventDefault();
+      frame.setPointerCapture?.(event.pointerId);
+      opening = event.pointerId;
+      void activate().then(() => {
+        if (opening !== event.pointerId) return;
+        opening = undefined;
+        if (enabled && core && !drag) beginDrag(core, event.pointerId, index, undefined, start);
+      });
       return;
     }
     if (!core || drag) return;
@@ -492,26 +532,13 @@ export function setupRoomEditor(
     frame.focus?.({ preventScroll: true });
     frame.setPointerCapture?.(event.pointerId);
     if (index >= 0) choose(index);
-    const entries = rooms();
-    const room = entries[index]?.room;
-    drag = { id: event.pointerId, index };
-    const peers = entries.filter((_, i) => i !== index);
-    const input = wasmF64(core, core.room_drag_peers(peers.length), peers.length * 4);
-    peers.forEach(({ room: peer }, i) => input.set([peer.left, peer.top, peer.right, peer.bottom], i * 4));
-    editorId ||= core.room_drag_editor();
-    core.room_drag_press(
-      editorId,
-      !room ? 0 : corner ? 2 + corners.indexOf(corner as typeof corners[number]) : 1,
-      Math.max(0, index),
-      room?.left ?? 0, room?.top ?? 0, room?.right ?? 0, room?.bottom ?? 0,
-      ...start,
-      image.naturalWidth, image.naturalHeight,
-    );
+    beginDrag(core, event.pointerId, index, corner, start);
   });
 
   frame.addEventListener('pointermove', event => {
     if (core && drag?.id === event.pointerId) {
       const { box, snapX, snapY } = readDrag(core, core.room_drag_move(editorId, ...point(event), !event.altKey));
+      frame.classList?.add?.('dragging');
       outline.hidden = false;
       place(outline, box);
       for (const handle of handles) handle.hidden = drag.index < 0;
@@ -531,8 +558,9 @@ export function setupRoomEditor(
       }
       return;
     }
-    if (!blocked && (enabled || boxesVisible) && image.naturalWidth) {
+    if (!blocked && image.naturalWidth) {
       const idx = hit(point(event));
+      frame.classList?.toggle?.('over-box', idx >= 0);
       if (idx !== hoveredIndex) {
         setHovered(idx);
         onHover?.(idx);
@@ -546,18 +574,20 @@ export function setupRoomEditor(
     }
   });
   frame.addEventListener('pointerup', event => {
+    if (opening === event.pointerId) opening = undefined;
     if (!core || drag?.id !== event.pointerId) return;
     const { index } = drag;
     const { box, outcome } = readDrag(core, core.room_drag_release(editorId, ...point(event), !event.altKey));
-    drag = undefined;
+    endDrag();
     hideSnapGuides();
     if (outcome === 1) change(index, box);
     else if (outcome === 2) add(box);
     draw();
   });
   frame.addEventListener('lostpointercapture', () => {
+    opening = undefined;
     if (drag) {
-      drag = undefined;
+      endDrag();
       core?.room_drag_cancel(editorId);
       hideSnapGuides();
       draw();

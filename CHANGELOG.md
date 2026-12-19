@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- In a balloon joined to another, each line is lettered in the middle of its own lobe, away from the neck and the tail. Before, the lines were centred on a rectangle around the Japanese text and could sit across the join or on the spikes of a shout. Balloons drawn with strokes that do not touch, and balloons cut by the edge of the page, are followed the same way.
+- A text box moves with the first press and drag on it; before, the first press only opened the editor. Where boxes overlap, the selected one is taken, otherwise the smallest. The pointer shows a move cursor over a box.
+- The text style bar sits right under the selected box, or above it when there is no room below, follows it when the page is scrolled or zoomed, and is hidden while a box is dragged.
+- After Remove text, the cleaned pages are shown without lettering. Before, a translation already on the page was drawn over the cleaned picture.
+- The white outline printed around text on a picture is removed with the text. Before, it was left behind and copied into the repaired background as white patches. Pages cleaned by an older version are cleaned again.
 - Moving a balloon's text box keeps the size and line breaks of its text. Before, a box dragged partly out of the balloon had its text refitted to the part still inside, which could make it tiny. A box that was also resized is not shrunk by the edge either.
 - Dragging the page's own picture over the canvas no longer adds it as a new page, and the page list keeps the open page highlighted after a command has run.
 - The guide is practiced in Studio itself instead of on a drawing of it. It adds a practice page, rings the button for each of seven steps (detect, clean, type, typeset, move a box, save, read) and moves on when the step is done. Open pages are kept, and a waiting draft is asked about first. The separate lessons on opening files and on the library are gone.

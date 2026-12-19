@@ -277,7 +277,13 @@ fn rect(value: &Value) -> Option<Rect> {
     })
 }
 
-fn balloon_share(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Rect> {
+fn balloon_share(
+    entries: &[Value],
+    index: usize,
+    w: f64,
+    h: f64,
+    contours: &Value,
+) -> Option<Rect> {
     let item = &entries[index];
     if item["kind"] != "dialogue" || item["manual"] == true || item["roomEdited"] == true {
         return None;
@@ -291,8 +297,15 @@ fn balloon_share(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Rect
             && (saved.top - frame.top).abs() <= 2.0
             && (saved.bottom - frame.bottom).abs() <= 2.0
     };
+    let lobe = lobe_room(contours, index);
     // Older projects store only the frame, so preserve frames that were already edited.
-    (matches(share.hug(source)) || matches(share)).then_some(share)
+    (matches(share.hug(source)) || matches(share) || lobe.is_some_and(matches))
+        .then_some(lobe.unwrap_or(share))
+}
+
+/// The room found by following the balloon's outline, in page pixels.
+fn lobe_room(contours: &Value, index: usize) -> Option<Rect> {
+    rect(&contours[index]["room"]).filter(|room| room.area() > 0.0)
 }
 
 /// The part of a line's balloon that is its own, when other lines are in it too.
@@ -328,7 +341,7 @@ struct Home {
     inside: bool,
 }
 
-fn home(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Home> {
+fn home(entries: &[Value], index: usize, w: f64, h: f64, contours: &Value) -> Option<Home> {
     let item = &entries[index];
     if item["kind"] != "dialogue" || item["manual"] == true || item["roomEdited"] != true {
         return None;
@@ -338,7 +351,7 @@ fn home(entries: &[Value], index: usize, w: f64, h: f64) -> Option<Home> {
     if room.area() <= 0.0 || balloon.area() <= 0.0 {
         return None;
     }
-    let share = own_part(entries, index, w, h);
+    let share = lobe_room(contours, index).or_else(|| own_part(entries, index, w, h));
     let place = share.unwrap_or(balloon);
     let fits =
         |frame: Rect| room.width() <= frame.width() + 2.0 && room.height() <= frame.height() + 2.0;
@@ -593,10 +606,11 @@ pub fn layout(input: &Value) -> Option<Value> {
     let w = input["width"].as_f64()?;
     let h = input["height"].as_f64()?;
     let entries = input["entries"].as_array()?;
+    let contours = &input["balloonContours"];
     let mut shares: Vec<_> = (0..entries.len())
         .map(|i| {
             if input["language"] == "en" || input["language"] == "vi" {
-                balloon_share(entries, i, w, h)
+                balloon_share(entries, i, w, h, contours)
             } else {
                 None
             }
@@ -606,7 +620,9 @@ pub fn layout(input: &Value) -> Option<Value> {
         .iter()
         .map(|item| left_balloon(item, false))
         .collect();
-    let homes: Vec<_> = (0..entries.len()).map(|i| home(entries, i, w, h)).collect();
+    let homes: Vec<_> = (0..entries.len())
+        .map(|i| home(entries, i, w, h, contours))
+        .collect();
     let mut moved: Vec<_> = homes
         .iter()
         .zip(&outside)

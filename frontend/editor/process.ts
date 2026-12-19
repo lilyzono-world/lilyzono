@@ -546,6 +546,8 @@ export async function runEditorProcess({
         const ordered = (await session.exportPages()).sort((a, b) => a.index! - b.index!);
         await session.restore(ordered, results, setStatus);
       }
+      // Lines may already have a translation; this step is about the page without any text.
+      if (stage === 'cleanup') await session.showClean(targets.filter(i => deviceJob!.done.has(i)).map(i => files[i]));
       if (stopRequested && completed < targets.length) {
         toolbar.hidden = !session.completed;
         setStatus(

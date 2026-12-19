@@ -43,13 +43,20 @@ impl Bounds {
             Some(Contour { top, rows })
         })();
         let ellipse = (ellipse && contour.is_none()).then_some(limit);
-        Self {
-            limit: Rect {
+        // The outline is exact; the detected box of a joined balloon may hold
+        // only one of its lobes.
+        let limit = if contour.is_some() {
+            room
+        } else {
+            Rect {
                 left: limit.left.max(room.left),
                 top: limit.top.max(room.top),
                 right: limit.right.min(room.right),
                 bottom: limit.bottom.min(room.bottom),
-            },
+            }
+        };
+        Self {
+            limit,
             ellipse,
             contour,
             above: metrics["above"].as_f64().unwrap_or(0.6).clamp(0.1, 2.0),

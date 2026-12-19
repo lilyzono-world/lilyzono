@@ -93,6 +93,19 @@ export function computeAdaptiveMaskDilation(
   return result(core, core.mask_halo_dilation(width, height, baseRadius, maxExtra), mask.length);
 }
 
+/** Grows over the white outline around lettering on a dark picture, up to `reach` px wide. */
+export function coverOutline(
+  page: Uint8ClampedArray,
+  mask: Uint8ClampedArray,
+  width: number,
+  height: number,
+  reach: number,
+): Uint8ClampedArray<ArrayBuffer> {
+  const core = requireEditorCore();
+  load(core, page, mask);
+  return result(core, core.mask_cover_outline(width, height, reach), mask.length);
+}
+
 /** Overlapping vertical bands for the glyph model on tall pages; one band otherwise. */
 export function planVerticalUnetTiles(
   width: number,

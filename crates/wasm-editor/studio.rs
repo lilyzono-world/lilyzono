@@ -2,6 +2,7 @@
 
 use super::imaging::{with_rgba, with_rgba_and_mask_mut};
 use lilyzono_pipeline::cleanup::windows::Rect;
+use lilyzono_pipeline::lettering::lobe;
 use lilyzono_pipeline::studio;
 use std::cell::RefCell;
 
@@ -50,6 +51,17 @@ pub extern "C" fn studio_rows_output() -> *const i32 {
     STATE.with_borrow(|s| s.rows.as_ptr())
 }
 
+/// The other lines of the page from `prepare_studio_input`: eight values each,
+/// the box of the text and the box of its balloon.
+fn other_lines(input: &[f64], balloons: bool) -> Vec<Rect> {
+    let at = if balloons { 4 } else { 0 };
+    let (lines, _) = input.as_chunks::<8>();
+    lines
+        .iter()
+        .map(|line| Rect::new(line[at], line[at + 1], line[at + 2], line[at + 3]))
+        .collect()
+}
+
 /// Computes `[x, y, width, height, sl, st, sr, sb]` for balloon contour tracing.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
@@ -65,9 +77,11 @@ pub extern "C" fn studio_balloon_contour_patch(
     page_w: f64,
     page_h: f64,
 ) -> bool {
+    let others = STATE.with_borrow(|s| other_lines(&s.input, true));
     let Some(patch) = studio::balloon_contour_patch(
         Rect::new(sl, st, sr, sb),
         Rect::new(bl, bt, br, bb),
+        &others,
         page_w,
         page_h,
     ) else {
@@ -89,8 +103,9 @@ pub extern "C" fn studio_balloon_contour_patch(
     true
 }
 
-/// Traces a white (or inverted dark) balloon interior on the uploaded RGBA tile
-/// and writes `height` `[left, right]` pairs to `studio_rows_output`.
+/// Traces a white (or inverted dark) balloon interior on the uploaded RGBA tile,
+/// keeps the part that belongs to this line, and writes `height` `[left, right]`
+/// pairs to `studio_rows_output` and the room for the text to `studio_output`.
 /// Returns `height` on success, `0` if no closed balloon interior was found.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
@@ -103,6 +118,8 @@ pub extern "C" fn studio_balloon_contour(
     b: usize,
     x: i32,
     y: i32,
+    page_w: f64,
+    page_h: f64,
 ) -> usize {
     if l >= r || t >= b || r > w || b > h {
         return 0;
@@ -111,20 +128,54 @@ pub extern "C" fn studio_balloon_contour(
         if rgba.len() != w.saturating_mul(h).saturating_mul(4) {
             return None;
         }
-        let mut ok = super::enclosed_paper::interior(w, h, [l, t, r, b], rgba, mask);
-        if !ok {
-            studio::invert_rgb_in_place(rgba);
-            ok = super::enclosed_paper::interior(w, h, [l, t, r, b], rgba, mask);
+        let own = Rect::new(l as f64, t as f64, r as f64, b as f64);
+        let closed = |rgba: &[u8], mask: &mut Vec<u8>| {
+            super::enclosed_paper::interior(w, h, [l, t, r, b], rgba, mask).then(|| {
+                mask.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|p| p[3] >= 128)
+                    .collect()
+            })
+        };
+        let page_edges = [
+            x <= 0,
+            y <= 0,
+            f64::from(x) + w as f64 >= page_w,
+            f64::from(y) + h as f64 >= page_h,
+        ];
+        let inside: Vec<bool> = closed(rgba, mask)
+            .or_else(|| lobe::open_interior(rgba, w, h, own, page_edges))
+            .or_else(|| {
+                studio::invert_rgb_in_place(rgba);
+                closed(rgba, mask)
+            })?;
+        let (dx, dy) = (f64::from(x), f64::from(y));
+        let others: Vec<_> = STATE
+            .with_borrow(|s| other_lines(&s.input, false))
+            .into_iter()
+            .map(|r| Rect::new(r.left - dx, r.top - dy, r.right - dx, r.bottom - dy))
+            .collect();
+        let lobe = lobe::lobe(&inside, w, h, own, &others)?;
+        mask.resize(rgba.len(), 0);
+        for (pixel, &inside) in mask.as_chunks_mut::<4>().0.iter_mut().zip(&lobe.mask) {
+            pixel[3] = if inside { 255 } else { 0 };
         }
-        if !ok {
-            return None;
-        }
-        Some(studio::contour_rows(mask, w, h, x, y))
+        let room = lobe.room;
+        let room = [
+            room.left + dx,
+            room.top + dy,
+            room.right + dx,
+            room.bottom + dy,
+        ];
+        Some((studio::contour_rows(mask, w, h, x, y), room))
     });
-    let Some(rows) = found else {
+    let Some((rows, room)) = found else {
         return 0;
     };
     STATE.with_borrow_mut(|s| {
+        s.output.clear();
+        s.output.extend(room);
         s.rows.clear();
         for [left, right] in &rows {
             s.rows.push(*left);

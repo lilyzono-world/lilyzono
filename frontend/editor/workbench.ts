@@ -305,14 +305,24 @@ export function setupWorkbench(
     styleBar.inert = busy;
     const room = editor.dialogueEntries[editor.selectedDialogue]?.room;
     if (styleBar.hidden || !room || !board) return;
-    // Move out of the way of the box it is styling.
+    // Right under the box it styles; above it when there is no space left below.
+    const gap = 10;
     const image = editor.image.getBoundingClientRect();
     const frame = board.getBoundingClientRect();
-    const covered = styleBar.offsetHeight + 24;
-    const top = image.top + room.top * image.height;
-    const bottom = image.top + room.bottom * image.height;
-    styleBar.classList.toggle('is-top', bottom > frame.bottom - covered && top > frame.top + covered);
+    const { offsetWidth: width, offsetHeight: height } = styleBar;
+    const rail = board.querySelector('.canvas-toolrail')?.getBoundingClientRect();
+    const within = (value: number, size: number, space: number, from = 0): number =>
+      Math.max(from + gap, Math.min(space - size - gap, value));
+    const under = image.top - frame.top + room.bottom * image.height + gap;
+    const over = image.top - frame.top + room.top * image.height - gap - height;
+    const center = image.left - frame.left + (room.left + room.right) / 2 * image.width;
+    styleBar.style.left = `${within(center - width / 2, width, frame.width, rail && rail.right - frame.left)}px`;
+    styleBar.style.top = `${within(under + height + gap > frame.height && over >= gap ? over : under, height, frame.height)}px`;
   }
+  // The box moves on screen when the page is scrolled or zoomed, and the bar grows when opened.
+  surface.addEventListener?.('scroll', syncStyleBar, { passive: true });
+  const styleBarSizes = globalThis.ResizeObserver && new ResizeObserver(syncStyleBar);
+  styleBarSizes?.observe(surface);
 
   function updateEdits(article: HTMLElement | undefined): void {
     const layout = article?.querySelector('.qwen-page-layout');
@@ -330,9 +340,11 @@ export function setupWorkbench(
     const hadArticle = Boolean(editedArticle);
     editedArticle = article;
     docked = undefined;
+    styleBarSizes?.disconnect();
     styleBar?.remove();
     styleBar = getPageEditor(article)?.styleBar;
     if (styleBar) board?.append(styleBar);
+    for (const shown of [surface, styleBar, getPageEditor(article)?.image]) if (shown) styleBarSizes?.observe(shown);
     getPageEditor(article)?.refresh();
     syncEditTabVisibility(article, edits);
     if (edits && layout) {
