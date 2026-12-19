@@ -1,6 +1,8 @@
 # Source and third-party notices
 
-MIT ([LICENSE](LICENSE)) applies to the original Lilyzono contributions in this repository. It does not relicense third-party code, model weights, training data, user files, fonts or trademarks. License texts shipped with the website are in [site/licenses](site/licenses/) and listed on its [software licenses page](site/software-licenses.html).
+Lilyzono. Copyright 2026 Lilyzono contributors.
+
+The Apache License 2.0 ([LICENSE](LICENSE)) applies to the original Lilyzono contributions in this repository. Releases up to v0.9.2 were published under the MIT license and stay under it. The license does not cover third-party code, model weights, training data, user files, fonts or trademarks. License texts shipped with the website are in [site/licenses](site/licenses/) and listed on its [software licenses page](site/software-licenses.html).
 
 ## Code
 

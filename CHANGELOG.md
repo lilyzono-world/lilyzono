@@ -7,6 +7,7 @@
 - Removed from Studio settings: the names and terms field, saved glossaries, the pronoun table and genre rules, and the font section. Studio no longer sends names and terms to the translator. The library keeps its glossary field, and fonts are added from the chapter reader's options. The two options for sending page images and reading a whole chapter's context are in the library's API settings and keep the saved choice.
 - Project quality check moved from Settings to the Dialogue tab.
 - Muse Glimmer 1.5 30B can be chosen as a translation model with an OpenRouter key.
+- The license is now Apache 2.0 instead of MIT. Releases up to v0.9.2 stay under MIT; third-party code, models and fonts keep their own licenses.
 
 ## [v0.9.2](https://github.com/lilyzono-world/lilyzono/tree/v0.9.2) — Dialogue list and text style bar
 

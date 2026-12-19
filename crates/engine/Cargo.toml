@@ -2,7 +2,7 @@
 name = "lilyzono-engine"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "Apache-2.0"
 publish = false
 description = "Native ONNX Runtime engine for the Lilyzono Windows app: layout detection and LaMa cleanup"
 

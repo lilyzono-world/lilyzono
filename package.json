@@ -3,7 +3,7 @@
   "version": "0.9.2",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "description": "Manga cleanup, translation and lettering: Rust/WASM engine, web Studio and Windows app",
   "repository": {
     "type": "git",

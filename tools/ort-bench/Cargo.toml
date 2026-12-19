@@ -2,7 +2,7 @@
 name = "ort-bench"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "Apache-2.0"
 publish = false
 description = "Times the Lilyzono ONNX models with native ONNX Runtime (CPU, DirectML or CUDA)"
 
