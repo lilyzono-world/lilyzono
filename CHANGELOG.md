@@ -1,6 +1,6 @@
 # Release history
 
-## Unreleased
+## [v0.9.6](https://github.com/lilyzono-world/lilyzono/tree/v0.9.6) — Glasses and black backgrounds are kept
 
 - Solid black behind outlined text stays black also where only a small gap of it shows between the letters. In v0.9.5 such a place could still be repaired with a grey patch. Pages the library cleaned with an older version are cleaned again.
 - A pair of glasses or another thick line in the drawing is no longer taken for a faint sound effect and erased. A faint effect is now used only to complete one the detector is sure of.
