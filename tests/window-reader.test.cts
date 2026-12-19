@@ -1,48 +1,37 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const bundle = bundleFrontend(`export { WindowFrames } from './raw/window-frames.js';`);
-const { WindowFrames } = runInNewContext(`${bundle}\nfrontend`, { AbortController });
+// The decisions are tested in crates/reader-core/src/window_reader.rs. This checks the values crossing the boundary.
+const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
+const bundle = bundleFrontend(`export * from './raw/window-frames.ts';
+  export { setReaderCore } from './raw/reader-wasm.ts';`);
 
-test('wait for a stable window and translate a stationary selection only once', () => {
-  const queue = new WindowFrames();
-  assert.equal(queue.sample(true, 0), undefined);
-  assert.equal(queue.sample(true, 180), undefined);
-  assert.equal(queue.sample(false, 300), undefined);
-  const signal = queue.sample(false, 430);
-  assert.equal(signal.aborted, false);
-  queue.finish(signal);
-  assert.equal(queue.sample(false, 30430), undefined);
+function load() {
+  const api = runInNewContext(`${bundle}\nfrontend`, {});
+  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+  return api;
+}
+
+test('frame steps carry moved, cancelled and started jobs across the boundary', () => {
+  const api = load();
+  assert.equal(api.resetWindowFrames(), undefined);
+  const still = new Uint8Array(96 * 96).fill(10);
+  assert.deepEqual({ ...api.sampleWindowFrame(still, 0) }, { moved: true, cancel: undefined, start: undefined });
+  const { start } = api.sampleWindowFrame(still, 240);
+  assert.equal(typeof start, 'number');
+  const forced = api.forceWindowFrame(still, 250);
+  assert.equal(forced.cancel, start);
+  assert.notEqual(forced.start, start);
+  api.finishWindowFrame(start);
+  assert.equal(api.resetWindowFrames(), forced.start);
 });
 
-test('scroll invalidates old work and keeps only the latest stable frame', () => {
-  const queue = new WindowFrames();
-  queue.sample(true, 0);
-  const old = queue.sample(false, 250);
-  for (const now of [300, 430, 580]) assert.equal(queue.sample(true, now), undefined);
-  assert.equal(old.aborted, true);
-  assert.equal(queue.sample(false, 900), undefined);
-  queue.finish(old);
-  const latest = queue.sample(false, 1000);
-  assert.equal(latest.aborted, false);
-  queue.reset();
-  assert.equal(latest.aborted, true);
-  queue.finish(latest);
-  assert.equal(queue.sample(false, 4000), undefined);
-});
-
-test('translate this page replaces running work and is not repeated for the same frame', () => {
-  const queue = new WindowFrames();
-  queue.sample(true, 0);
-  const auto = queue.sample(false, 300);
-  const once = queue.force(320);
-  assert.equal(auto.aborted, true);
-  assert.equal(once.aborted, false);
-  queue.finish(auto);
-  queue.finish(once);
-  assert.equal(queue.sample(false, 1000), undefined);
-  assert.equal(queue.sample(true, 1100), undefined);
-  assert.equal(queue.sample(false, 1400).aborted, false);
+test('the dragged area arrives in window pixels with its ready flag', () => {
+  const { windowSelection } = load();
+  assert.deepEqual({ ...windowSelection([0.75, 0.9], [0.2501, -0.3], 800, 600) }, { x: 200, y: 0, width: 400, height: 540, ready: true });
+  assert.equal(windowSelection([0.1, 0.1], [0.13, 0.9], 1000, 1000).ready, false);
 });

@@ -1,19 +1,11 @@
 import { t } from '../i18n.js';
-import { wasmU8 } from '../types/wasm.js';
 import { computeLumaGridFromRgba, encodeLiveTabImage } from './live-tab-helpers.js';
-import { readerCore, requireReaderCore } from './reader-wasm.js';
-import { WindowFrames } from './window-frames.js';
+import { readerCore } from './reader-wasm.js';
+import {
+  finishWindowFrame, forceWindowFrame, resetWindowFrames, sampleWindowFrame, windowSelection,
+  type FrameStep, type WindowArea,
+} from './window-frames.js';
 import { translateWindowFrame, windowTranslator, type WindowTranslator } from './window-translation.js';
-
-const frames = new WindowFrames();
-
-function changed(before: Uint8Array, next: Uint8Array): boolean {
-  const core = requireReaderCore();
-  const len = before.length;
-  wasmU8(core, core.reader_u8_input(len), len).set(before);
-  wasmU8(core, core.reader_u8_input_b(len), len).set(next);
-  return core.live_frame_diff(len) > 0.004;
-}
 
 /** `select`: the whole window is shown and the area can be dragged.
  * `auto`: every stable frame of the area is translated. `once`: one frame was sent. */
@@ -43,13 +35,13 @@ export function openWindowReader(): void {
   let stream: MediaStream | undefined;
   let session = 0;
   let timer: number | undefined;
-  let baseline: Uint8Array | undefined;
+  const jobs = new Map<number, AbortController>();
   let url: string | undefined;
   let mode: Mode = 'select';
   let translator: WindowTranslator | undefined;
   let width = 0, height = 0;
-  let region: DOMRect | undefined;
-  let anchor: DOMPoint | undefined;
+  let region: WindowArea | undefined;
+  let anchor: [number, number] | undefined;
 
   function clearResult(): void {
     if (url) URL.revokeObjectURL(url);
@@ -62,14 +54,17 @@ export function openWindowReader(): void {
   function cancelWork(): void {
     window.clearInterval(timer);
     timer = undefined;
-    frames.reset();
-    baseline = undefined;
+    cancel(resetWindowFrames());
     grid.clearRect(0, 0, sample.width, sample.height);
     clearResult();
   }
 
+  function cancel(job: number | undefined): void {
+    if (job !== undefined) jobs.get(job)?.abort();
+  }
+
   function syncActions(): void {
-    const ready = Boolean(region && region.width >= 32 && region.height >= 32);
+    const ready = Boolean(region?.ready);
     auto.disabled = !ready || mode === 'auto';
     auto.setAttribute('aria-pressed', String(mode === 'auto'));
     once.disabled = !ready;
@@ -122,12 +117,9 @@ export function openWindowReader(): void {
     syncActions();
   }
 
-  function point(event: PointerEvent): DOMPoint {
+  function point(event: PointerEvent): [number, number] {
     const rect = preview.getBoundingClientRect();
-    return new DOMPoint(
-      Math.round(Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * width),
-      Math.round(Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) * height),
-    );
+    return [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height];
   }
   preview.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0 || mode !== 'select' || !stream) return;
@@ -138,8 +130,7 @@ export function openWindowReader(): void {
   };
   function drag(event: PointerEvent): void {
     if (!anchor || !event.isPrimary) return;
-    const { x, y } = point(event);
-    region = new DOMRect(Math.min(x, anchor.x), Math.min(y, anchor.y), Math.abs(x - anchor.x), Math.abs(y - anchor.y));
+    region = windowSelection(anchor, point(event), width, height);
     drawWindow();
   }
   preview.onpointermove = drag;
@@ -160,7 +151,10 @@ export function openWindowReader(): void {
       : t('window.error', 'Không xử lý được vùng này. Kiểm tra model trên máy rồi thử lại.'));
   }
 
-  async function translate(signal: AbortSignal): Promise<void> {
+  async function translate(job: number): Promise<void> {
+    const controller = new AbortController();
+    jobs.set(job, controller);
+    const { signal } = controller;
     try {
       message.textContent = t('window.ocr', 'Đang đọc chữ…');
       const image = await encodeLiveTabImage(preview);
@@ -183,7 +177,8 @@ export function openWindowReader(): void {
     } catch (error) {
       if (!signal.aborted) failed(error);
     } finally {
-      frames.finish(signal);
+      jobs.delete(job);
+      finishWindowFrame(job);
     }
   }
 
@@ -214,16 +209,18 @@ export function openWindowReader(): void {
     const { x, y, width: w, height: h } = region;
     grid.drawImage(video, x, y, w, h, 0, 0, sample.width, sample.height);
     const pixels = grid.getImageData(0, 0, sample.width, sample.height);
-    const next = computeLumaGridFromRgba(pixels.data, pixels.width, pixels.height);
-    const moved = !baseline || changed(baseline, next);
-    if (moved) {
+    const step = sampleWindowFrame(computeLumaGridFromRgba(pixels.data, pixels.width, pixels.height), performance.now());
+    if (step.moved) {
       clearResult();
-      baseline = next;
       ctx.drawImage(video, x, y, w, h, 0, 0, w, h);
       message.textContent = t('window.stable', 'Đang chờ hình ổn định…');
     }
-    const signal = frames.sample(moved, performance.now());
-    if (signal) void translate(signal);
+    run(step);
+  }
+
+  function run(step: FrameStep): void {
+    cancel(step.cancel);
+    if (step.start !== undefined) void translate(step.start);
   }
 
   /** Reads the translator from Settings and crops the preview to the area. */
@@ -253,13 +250,11 @@ export function openWindowReader(): void {
     if (mode === 'auto') {
       if (!usable()) return;
       clearResult();
-      baseline = capture();
-      void translate(frames.force(performance.now()));
+      run(forceWindowFrame(capture(), performance.now()));
       return;
     }
     if (!begin('once')) return;
-    baseline = capture();
-    void translate(frames.force(performance.now()));
+    run(forceWindowFrame(capture(), performance.now()));
   };
   pause.onclick = () => showWindow(t('window.paused', 'Đã tạm dừng. Kéo trên ảnh để đổi vùng, hoặc bấm dịch lại.'));
 

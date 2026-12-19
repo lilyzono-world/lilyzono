@@ -63,6 +63,12 @@ export interface ReaderCoreExports extends ReaderScanExports, ScanReviewExports 
   live_strip_overlap(width: number): number;
   live_zoom_step(current: number, step: number, wrap: number, len: number): number;
 
+  window_selection_calc(ax: number, ay: number, bx: number, by: number, width: number, height: number): WasmPtr;
+  window_frames_sample(len: number, now: number): WasmPtr;
+  window_frames_force(len: number, now: number): WasmPtr;
+  window_frames_reset(): number;
+  window_frames_finish(job: number): void;
+
   backup_b64url_encode(): number;
   backup_b64url_decode(): number;
   archive_parse_footer(archive_size: number): number;

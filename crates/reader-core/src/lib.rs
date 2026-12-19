@@ -1,6 +1,6 @@
 //! Lilyzono's pure Reader and Layer Editor processing: pixel adjustments,
 //! video cropping, QR encoding, chapter seam/scan matching, search intel,
-//! queue state/cost planning, and library collection logic.
+//! queue state/cost planning, library collection logic, and window translation framing.
 
 pub mod archive;
 pub mod backup;
@@ -20,5 +20,6 @@ pub mod scan_seams;
 pub mod search_intel;
 pub mod text_norm;
 pub mod video_crop;
+pub mod window_reader;
 
 pub const ABI_VERSION: u32 = 1;

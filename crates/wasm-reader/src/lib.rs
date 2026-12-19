@@ -14,6 +14,7 @@ use lilyzono_reader::{
     queue_cost::{self, QueueSettings},
     queue_state, scan_matcher, scan_seams, search_intel, text_norm,
     video_crop::{self, Insets},
+    window_reader::{self, FrameStep, WindowFrames},
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -29,6 +30,7 @@ thread_local! {
     static F32_OUT: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
     static F64_IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
     static F64_OUT: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+    static WINDOW_FRAMES: RefCell<WindowFrames> = RefCell::new(WindowFrames::new());
 }
 
 #[unsafe(no_mangle)]
@@ -882,4 +884,73 @@ mod tests {
         assert_eq!(reader_json(u32::MAX), 0);
         assert!(!json_pointer().is_null());
     }
+}
+
+/// `[x, y, width, height, ready]` of the dragged area, in window pixels.
+#[unsafe(no_mangle)]
+pub extern "C" fn window_selection_calc(
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    width: f64,
+    height: f64,
+) -> *const f64 {
+    let area = window_reader::window_selection((ax, ay), (bx, by), width, height);
+    F64_OUT.with_borrow_mut(|out| {
+        out.clear();
+        out.extend_from_slice(&[
+            area.x,
+            area.y,
+            area.width,
+            area.height,
+            f64::from(u8::from(area.is_ready())),
+        ]);
+        out.as_ptr()
+    })
+}
+
+/// `[moved, cancel, start]`, with -1 for no job.
+fn frame_step_out(step: FrameStep) -> *const f64 {
+    let job = |id: Option<u32>| id.map_or(-1.0, f64::from);
+    F64_OUT.with_borrow_mut(|out| {
+        out.clear();
+        out.extend_from_slice(&[
+            f64::from(u8::from(step.moved)),
+            job(step.cancel),
+            job(step.start),
+        ]);
+        out.as_ptr()
+    })
+}
+
+/// Samples the luma grid in the U8 input.
+#[unsafe(no_mangle)]
+pub extern "C" fn window_frames_sample(len: usize, now: f64) -> *const f64 {
+    let step = U8_IN.with_borrow(|grid| {
+        WINDOW_FRAMES.with_borrow_mut(|frames| frames.sample(&grid[..len.min(grid.len())], now))
+    });
+    frame_step_out(step)
+}
+
+/// Sends the luma grid in the U8 input now.
+#[unsafe(no_mangle)]
+pub extern "C" fn window_frames_force(len: usize, now: f64) -> *const f64 {
+    let step = U8_IN.with_borrow(|grid| {
+        WINDOW_FRAMES.with_borrow_mut(|frames| frames.force(&grid[..len.min(grid.len())], now))
+    });
+    frame_step_out(step)
+}
+
+/// The job to abort, or -1.
+#[unsafe(no_mangle)]
+pub extern "C" fn window_frames_reset() -> f64 {
+    WINDOW_FRAMES
+        .with_borrow_mut(|frames| frames.reset())
+        .map_or(-1.0, f64::from)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn window_frames_finish(job: u32) {
+    WINDOW_FRAMES.with_borrow_mut(|frames| frames.finish(job));
 }
