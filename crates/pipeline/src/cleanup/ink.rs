@@ -30,8 +30,13 @@ const ONE_TONE: f64 = 60.0;
 /// Lightest solid ink, and how even it is without averaging.
 const SOLID_INK: usize = 48;
 const SOLID_EVEN: f64 = 4.0;
-/// Below this, a drawing next to solid ink is LaMa's shading of it.
-const SHADING: f64 = 90.0;
+/// Up to the first level, what joins solid ink is LaMa's shading of it; from the
+/// second, it is a drawing.
+const SHADING: f64 = 60.0;
+const DRAWING: f64 = 110.0;
+/// About this much lighter than ink, the page has a tone of its own. A quarter
+/// of it is within what solid ink varies by.
+const TONED: f64 = 12.0;
 
 /// Sums over the (2r + 1)² square around each pixel.
 fn sums(values: &[f64], width: usize, height: usize, r: usize) -> Vec<f64> {
@@ -258,23 +263,25 @@ pub fn match_page(width: usize, height: usize, page: &[u8], drawn: &mut [u8], ma
             known[i] = true;
         }
     }
-    if known.contains(&true) {
-        let fade = 1.0 + 4.0 / (FADE * FADE);
-        let spread = |i: usize, shift: &mut [f64]| {
+    let spread = |values: &mut [f64], known: &[bool], fade: f64| {
+        let mut step = |i: usize| {
             if known[i] {
                 return;
             }
             let (sum, count) = beside(i)
                 .filter(|&n| masked[n])
-                .fold((0.0, 0.0), |(sum, count), n| (sum + shift[n], count + 1.0));
+                .fold((0.0, 0.0), |(sum, count), n| (sum + values[n], count + 1.0));
             if count > 0.0 {
-                shift[i] = sum / count / fade;
+                values[i] = sum / count / fade;
             }
         };
         for _ in 0..ROUNDS {
-            inside.iter().for_each(|&i| spread(i, &mut shift));
-            inside.iter().rev().for_each(|&i| spread(i, &mut shift));
+            inside.iter().for_each(|&i| step(i));
+            inside.iter().rev().for_each(|&i| step(i));
         }
+    };
+    if known.contains(&true) {
+        spread(&mut shift, &known, 1.0 + 4.0 / (FADE * FADE));
     }
     for &i in &inside {
         light[i] += shift[i];
@@ -286,13 +293,52 @@ pub fn match_page(width: usize, height: usize, page: &[u8], drawn: &mut [u8], ma
         // Image compression leaves darker dots in solid ink.
         let page_light: Vec<f64> = page_light.iter().map(|v| v.max(ink)).collect();
         let solid = Around::new(&page_light, &off, width, height, 0);
-        for i in solid_parts(&edge, &masked, &light, &on, (width, height), |i| {
-            solid.count[i] >= SIDE_PIXELS
-                && solid.uneven[i] < SOLID_EVEN
-                && (solid.mean[i] - ink).abs() < SOLID_EVEN * 2.0
-        }) {
-            light[i] = ink;
+        // How far the dark tones beside the mask are from ink, 0 to 1, taken
+        // from the nearest and evened out. A page that goes evenly from ink to
+        // a lighter tone does so under the text as well.
+        let mut toned = vec![0.0; total];
+        let mut known = vec![false; total];
+        let mut reached = Vec::new();
+        for &i in &edge {
+            if outer.count[i] >= SIDE_PIXELS
+                && outer.uneven[i] < EVEN_PATCH
+                && outer.mean[i] < DRAWING
+            {
+                toned[i] = ((outer.mean[i] - ink) / TONED - 0.25).clamp(0.0, 1.0);
+                known[i] = true;
+                reached.push(i);
+            }
         }
+        let mut seen = known.clone();
+        let mut next = 0;
+        while let Some(&i) = reached.get(next) {
+            next += 1;
+            for n in beside(i).filter(|&n| masked[n]) {
+                if !seen[n] {
+                    seen[n] = true;
+                    toned[n] = toned[i];
+                    reached.push(n);
+                }
+            }
+        }
+        spread(&mut toned, &known, 1.0);
+        let solid: Vec<usize> = edge
+            .into_iter()
+            .filter(|&i| {
+                solid.count[i] >= SIDE_PIXELS
+                    && solid.uneven[i] < SOLID_EVEN
+                    && (solid.mean[i] - ink).abs() < SOLID_EVEN * 2.0
+            })
+            .collect();
+        continue_ink(
+            solid,
+            &masked,
+            &mut light,
+            &on,
+            &toned,
+            (width, height),
+            ink,
+        );
     }
     for i in inside {
         for c in 0..3 {
@@ -305,58 +351,46 @@ pub fn match_page(width: usize, height: usize, page: &[u8], drawn: &mut [u8], ma
     }
 }
 
-/// Masked pixels that are nearest to solid ink (`solid`, asked for the edge)
-/// and joined to it through a dark drawing.
-fn solid_parts(
-    edge: &[usize],
+/// Darkens LaMa's shading of solid ink: masked pixels joined to the solid part
+/// of the `edge` through a dark drawing, the darker the more, and the less the
+/// more `toned` the page is there.
+fn continue_ink(
+    solid: Vec<usize>,
     masked: &[bool],
-    light: &[f64],
+    light: &mut [f64],
     on: &[f64],
+    toned: &[f64],
     (width, height): (usize, usize),
-    solid: impl Fn(usize) -> bool,
-) -> Vec<usize> {
-    let near = |i: usize| {
-        let (x, y) = (i % width, i / width);
-        (y.saturating_sub(1)..=(y + 1).min(height - 1)).flat_map(move |yy| {
-            (x.saturating_sub(1)..=(x + 1).min(width - 1)).map(move |xx| yy * width + xx)
-        })
-    };
-    let mut nearest: Vec<Option<bool>> = vec![None; masked.len()];
-    for &i in edge {
-        nearest[i] = Some(solid(i));
-    }
-    if !edge.iter().any(|&i| nearest[i] == Some(true)) {
-        return Vec::new();
-    }
-    let mut queue = edge.to_vec();
-    let mut next = 0;
-    while let Some(&i) = queue.get(next) {
-        next += 1;
-        for n in near(i) {
-            if masked[n] && nearest[n].is_none() {
-                nearest[n] = nearest[i];
-                queue.push(n);
-            }
-        }
-    }
+    ink: f64,
+) {
     let drawn: Vec<f64> = light.iter().zip(on).map(|(v, on)| v * on).collect();
-    let smooth = sums(&drawn, width, height, SCREEN);
-    let counts = sums(on, width, height, SCREEN);
-    let dark = |i: usize| nearest[i] == Some(true) && smooth[i] < SHADING * counts[i];
+    let smooth: Vec<f64> = sums(&drawn, width, height, SCREEN)
+        .iter()
+        .zip(sums(on, width, height, SCREEN))
+        .map(|(sum, count)| sum / count.max(1.0))
+        .collect();
     let mut taken = vec![false; masked.len()];
-    let mut found: Vec<usize> = edge.iter().copied().filter(|&i| dark(i)).collect();
+    let mut found: Vec<usize> = solid.into_iter().filter(|&i| smooth[i] < DRAWING).collect();
     found.iter().for_each(|&i| taken[i] = true);
     let mut next = 0;
     while let Some(&i) = found.get(next) {
         next += 1;
-        for n in near(i) {
-            if masked[n] && !taken[n] && dark(n) {
-                taken[n] = true;
-                found.push(n);
+        let (x, y) = (i % width, i / width);
+        for yy in y.saturating_sub(1)..=(y + 1).min(height - 1) {
+            for xx in x.saturating_sub(1)..=(x + 1).min(width - 1) {
+                let n = yy * width + xx;
+                if masked[n] && !taken[n] && smooth[n] < DRAWING {
+                    taken[n] = true;
+                    found.push(n);
+                }
             }
         }
     }
-    found
+    for i in found {
+        let part = ((smooth[i] - SHADING) / (DRAWING - SHADING)).clamp(0.0, 1.0);
+        let drawing = part * part * (3.0 - 2.0 * part);
+        light[i] = ink + (light[i] - ink) * drawing.max(toned[i]);
+    }
 }
 
 #[cfg(test)]
@@ -406,6 +440,22 @@ mod tests {
                     colour.iter().zip(INK).all(|(a, b)| a.abs_diff(b) <= 2),
                     "{colour:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_tone_that_starts_at_ink_is_not_filled_with_ink() {
+        // Ink up to x = 20, then evenly lighter; LaMa continues it.
+        // Next to the ink it may stay a little darker.
+        let tone = |x: usize| 24 + (x.saturating_sub(20) * 2) as u8;
+        let page = paint(|x, _| [tone(x); 3]);
+        let mut drawn = page.clone();
+        match_page(W, H, &page, &mut drawn, &mask());
+        for y in 24..56 {
+            for x in 28..56 {
+                let (is, was) = (at(&drawn, x, y)[0], tone(x));
+                assert!(is.abs_diff(was) <= 16, "{x}, {y}: {is} for {was}");
             }
         }
     }

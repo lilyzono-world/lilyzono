@@ -181,6 +181,9 @@ fn inner_ring_mask(width: usize, height: usize, covered: &[bool], radius: usize)
     near
 }
 
+/// Darker than this is ink, with or without image compression.
+const INK: f64 = 60.0;
+
 /// Reconstructs periodic halftone screentone inside masked regions using an exact 2D integer
 /// lattice quotient over the surrounding unmasked paper. Returns `false` if no periodic
 /// pattern is verified so caller can safely defer to LaMa.
@@ -238,6 +241,10 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
     }
     let inner_min_lum = percentile_f64(&inner_lums, 2);
     let inner_max_lum = percentile_f64(&inner_lums, 98);
+    // Solid ink has no screen; what varies in it is image compression.
+    if inner_max_lum < INK {
+        return false;
+    }
 
     let (mx, my, plane) = fit_plane(width, height, rgba, &covered);
     let mut res = vec![[0.0; 3]; area];
@@ -456,4 +463,31 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
     }
 
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill;
+
+    /// A 96 px page of dots every 4 px, with the middle masked.
+    fn dots(paper: u8, dot: u8) -> (Vec<u8>, Vec<u8>) {
+        let (mut page, mut mask) = (Vec::new(), Vec::new());
+        for y in 0..96 {
+            for x in 0..96 {
+                let v = if x % 4 < 2 && y % 4 < 2 { dot } else { paper };
+                page.extend([v, v, v, 255]);
+                let on = (36..60).contains(&x) && (36..60).contains(&y);
+                mask.extend([255, 255, 255, if on { 255 } else { 0 }]);
+            }
+        }
+        (page, mask)
+    }
+
+    #[test]
+    fn solid_ink_is_not_taken_for_a_screen() {
+        let (mut page, mask) = dots(240, 90);
+        assert!(fill(96, 96, &mut page, &mask), "a screen is continued");
+        let (mut page, mask) = dots(24, 34);
+        assert!(!fill(96, 96, &mut page, &mask));
+    }
 }

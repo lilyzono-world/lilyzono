@@ -73,6 +73,37 @@ pub fn smooth_boundary(
     pairs >= 8 && smooth as f64 / pairs as f64 >= 0.85 && f64::from(worst) <= max_grad * 3.2
 }
 
+/// [`inpaint`], unless it runs away. The fill follows the slope at the edge of
+/// the mask, and on a screen of dots that slope is noise: it ends in dark and
+/// bright streaks that are nowhere around it. `None` then, for LaMa to redraw.
+pub fn fill(rgba: &[u8], mask: &[u8], width: usize, height: usize, radius: f64) -> Option<Vec<u8>> {
+    /// Beyond the darkest and lightest pixel of the ring.
+    const OVERSHOOT: f64 = 12.0;
+    const RING: usize = 3;
+    let out = inpaint(rgba, mask, width, height, radius);
+    let inside = |x: usize, y: usize| mask[(y * width + x) * 4 + 3] >= 128;
+    let (mut darkest, mut lightest) = (255.0_f64, 0.0_f64);
+    for y in 0..height {
+        for x in (0..width).filter(|&x| !inside(x, y)) {
+            let near = (y.saturating_sub(RING)..=(y + RING).min(height - 1)).any(|yy| {
+                (x.saturating_sub(RING)..=(x + RING).min(width - 1)).any(|xx| inside(xx, yy))
+            });
+            if near {
+                let light = super::luma(rgba, (y * width + x) * 4);
+                darkest = darkest.min(light);
+                lightest = lightest.max(light);
+            }
+        }
+    }
+    let stays = (0..width * height)
+        .filter(|&i| inside(i % width, i / width))
+        .all(|i| {
+            let light = super::luma(&out, i * 4);
+            light >= darkest - OVERSHOOT && light <= lightest + OVERSHOOT
+        });
+    stays.then_some(out)
+}
+
 /// Binary min-heap with the same sift rules as the TypeScript it replaces,
 /// so pixels with equal arrival times come out in the same order.
 #[derive(Default)]
@@ -324,7 +355,7 @@ pub fn inpaint(rgba: &[u8], mask: &[u8], width: usize, height: usize, radius: f6
 
 #[cfg(test)]
 mod tests {
-    use super::{inpaint, smooth_boundary};
+    use super::{fill, inpaint, smooth_boundary};
 
     fn square_mask(w: usize, h: usize) -> Vec<u8> {
         let mut mask = vec![0u8; w * h * 4];
@@ -356,6 +387,34 @@ mod tests {
             }
         }
         assert!(!smooth_boundary(&sharp, &mask, w, h, 26.0));
+    }
+
+    #[test]
+    fn a_fill_that_runs_away_is_refused() {
+        // Dashes of a screen that end at the mask, whose slope leads the fill
+        // down to half their tone.
+        let (w, h) = (24, 24);
+        let page = |dashes: bool| -> Vec<u8> {
+            (0..w * h)
+                .flat_map(|i| {
+                    let v = if dashes && i / w == 5 && i % w % 4 < 2 {
+                        195
+                    } else {
+                        255
+                    };
+                    [v, v, v, 255]
+                })
+                .collect()
+        };
+        let mask: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                let on = (6..18).contains(&(i % w)) && (6..18).contains(&(i / w));
+                [0, 0, 0, if on { 255 } else { 0 }]
+            })
+            .collect();
+        assert!(smooth_boundary(&page(true), &mask, w, h, 26.0));
+        assert!(fill(&page(true), &mask, w, h, 4.0).is_none());
+        assert!(fill(&page(false), &mask, w, h, 4.0).is_some());
     }
 
     #[test]

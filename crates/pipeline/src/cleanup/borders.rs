@@ -200,12 +200,167 @@ pub fn cover_outline(
             out[n * 4..][..4].copy_from_slice(&[239, 68, 68, 255]);
         }
     }
+    uncover_background(page, &mut out, width, height);
     out
+}
+
+/// Darkest shade that is not solid black.
+const INK: f64 = 60.0;
+
+/// The mask a repair model is given: `radius` wider than `mask`, so it does not
+/// copy the bright edges of letters, but not over solid black, which shows it
+/// what the picture is like there. Black thinner than 7 px may be a line that
+/// goes on under the text, and an end of it left in sight would be drawn on.
+pub fn repair_mask(page: &[u8], mask: &[u8], width: usize, height: usize, radius: f64) -> Vec<u8> {
+    let mut out = super::alpha::dilate(mask, width, height, radius);
+    if width < 3 || height < 3 || page.len() != width * height * 4 || out.len() != page.len() {
+        return out;
+    }
+    const CORE: usize = 3;
+    let total = width * height;
+    let dark: Vec<bool> = (0..total).map(|i| luma(page, i * 4) < INK).collect();
+    let margin = |i: usize| mask[i * 4 + 3] == 0 && out[i * 4 + 3] > 0;
+    let mut shown = Vec::new();
+    for y in CORE..height.saturating_sub(CORE) {
+        for x in CORE..width.saturating_sub(CORE) {
+            let solid = (y - CORE..=y + CORE).all(|yy| {
+                dark[yy * width + x - CORE..=yy * width + x + CORE]
+                    .iter()
+                    .all(|&d| d)
+            });
+            if solid {
+                // All but its last pixel, where image compression shows.
+                for yy in y + 1 - CORE..y + CORE {
+                    let row = yy * width;
+                    shown.extend((row + x + 1 - CORE..row + x + CORE).filter(|&i| margin(i)));
+                }
+            }
+        }
+    }
+    for i in shown {
+        out[i * 4 + 3] = 0;
+    }
+    out
+}
+
+/// The pixels of `ink` that are joined to a place at least `half` deep without
+/// leaving it.
+fn wide_parts<I: Iterator<Item = usize>>(
+    ink: &[usize],
+    depth: &[usize],
+    beside: &impl Fn(usize) -> I,
+    half: usize,
+) -> Vec<usize> {
+    let mut found: Vec<usize> = ink.iter().copied().filter(|&i| depth[i] >= half).collect();
+    let mut taken: std::collections::HashSet<usize> = found.iter().copied().collect();
+    let inside: std::collections::HashSet<usize> = ink.iter().copied().collect();
+    let mut next = 0;
+    while let Some(&i) = found.get(next) {
+        next += 1;
+        for n in beside(i) {
+            if inside.contains(&n) && taken.insert(n) {
+                found.push(n);
+            }
+        }
+    }
+    found
+}
+
+/// Takes solid black that shows between outlined letters out of the mask. It
+/// tells the repair model how far a dark background reaches.
+///
+/// The letters themselves are ink closed in by their outline. Only ink that is
+/// open to the picture, and thicker than any stroke of those letters, is
+/// background; without closed letters nothing is taken out.
+fn uncover_background(page: &[u8], mask: &mut [u8], width: usize, height: usize) {
+    const OUTLINE: f64 = 200.0;
+    /// Thickest stroke looked for, as pixels on either side of its middle.
+    const MAX_HALF: usize = 12;
+    /// Thinner ink than this is left covered: a letter whose outline has a gap
+    /// is open to the picture as well.
+    const MIN_HALF: usize = 6;
+    let total = width * height;
+    let light: Vec<f64> = (0..total).map(|i| luma(page, i * 4)).collect();
+    let masked: Vec<bool> = (0..total).map(|i| mask[i * 4 + 3] >= 16).collect();
+    let mut seen: Vec<bool> = (0..total)
+        .map(|i| !masked[i] || light[i] >= OUTLINE)
+        .collect();
+    // Distance to the nearest pixel that is not ink, along rows and columns
+    // and diagonals; the picture's edge counts as ink.
+    let mut depth: Vec<usize> = light
+        .iter()
+        .map(|&v| if v < INK { MAX_HALF + 1 } else { 0 })
+        .collect();
+    let beside = |i: usize| {
+        let (x, y) = (i % width, i / width);
+        (y.saturating_sub(1)..=(y + 1).min(height - 1)).flat_map(move |yy| {
+            (x.saturating_sub(1)..=(x + 1).min(width - 1)).map(move |xx| yy * width + xx)
+        })
+    };
+    for i in (0..total).chain((0..total).rev()) {
+        if depth[i] > 0 {
+            let near = beside(i).map(|n| depth[n] + 1).min().unwrap_or(1);
+            depth[i] = depth[i].min(near);
+        }
+    }
+    let (mut strokes, mut stroke_pixels) = ([0_usize; MAX_HALF + 2], 0);
+    let mut open = Vec::new();
+    for start in 0..total {
+        if seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        let mut part = vec![start];
+        let mut reaches_out = false;
+        let mut next = 0;
+        while let Some(&i) = part.get(next) {
+            next += 1;
+            for n in beside(i) {
+                reaches_out |= !masked[n] && light[n] < OUTLINE;
+                if !seen[n] {
+                    seen[n] = true;
+                    part.push(n);
+                }
+            }
+        }
+        let ink: Vec<usize> = part.into_iter().filter(|&i| depth[i] > 0).collect();
+        if reaches_out {
+            open.extend(wide_parts(&ink, &depth, &beside, MIN_HALF));
+        } else {
+            for i in ink {
+                strokes[depth[i]] += 1;
+                stroke_pixels += 1;
+            }
+        }
+    }
+    let Some(thickest) = (1..strokes.len())
+        .rev()
+        .find(|&d| strokes[d] * 200 > stroke_pixels)
+    else {
+        return;
+    };
+    let reach = thickest.max(2) + 1;
+    if reach > MAX_HALF {
+        return;
+    }
+    for i in open {
+        if depth[i] < reach {
+            continue;
+        }
+        let (x, y) = (i % width, i / width);
+        // Not the last pixel: image compression darkens it beside white.
+        let r = depth[i] - 2;
+        for yy in y.saturating_sub(r)..=(y + r).min(height - 1) {
+            for xx in x.saturating_sub(r)..=(x + r).min(width - 1) {
+                mask[(yy * width + xx) * 4 + 3] = 0;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{cover_outline, guard, halo_dilation};
+    use super::{cover_outline, guard, halo_dilation, repair_mask};
 
     fn page(w: usize, h: usize, value: u8) -> Vec<u8> {
         let mut page = vec![255u8; w * h * 4];
@@ -283,6 +438,97 @@ mod tests {
                     "paper at {x}, {y}"
                 );
             }
+        }
+    }
+
+    /// A dark picture left of x = 60 and a grey one right of it, with two
+    /// outlined strokes `thick` wide whose masks meet over the boundary.
+    fn letters_on_black(outlined: bool, thick: usize) -> (Vec<u8>, Vec<u8>) {
+        let (w, h) = (100, 60);
+        let (mut page, mut mask) = (Vec::new(), Vec::new());
+        for y in 0..h {
+            for x in 0..w {
+                let letter = [30, 70].iter().any(|&at| (at..at + thick).contains(&x));
+                let around = [30, 70]
+                    .iter()
+                    .any(|&at| (at - 3..at + thick + 3).contains(&x));
+                let v: u8 = match (15..45).contains(&y) {
+                    true if letter && (18..42).contains(&y) => 5,
+                    true if around && outlined => 250,
+                    _ if x < 60 => 26,
+                    _ => 150,
+                };
+                page.extend([v, v, v, 255]);
+                let on = (26..84).contains(&x) && (12..48).contains(&y);
+                mask.extend([255, 255, 255, if on { 255 } else { 0 }]);
+            }
+        }
+        (page, mask)
+    }
+
+    #[test]
+    fn black_between_outlined_letters_is_left_out() {
+        let (page, mask) = letters_on_black(true, 4);
+        let grown = cover_outline(&page, &mask, 100, 60, 6);
+        let on = |x: usize, y: usize| grown[(y * 100 + x) * 4 + 3] >= 16;
+        assert!(!on(48, 30), "black background is still masked");
+        assert!(on(65, 30), "grey says nothing certain");
+        for y in 15..45 {
+            for x in (27..37).chain(67..77) {
+                assert!(on(x, y), "a letter is uncovered at {x}, {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_letter_with_a_gap_in_its_outline_stays_covered() {
+        // The letter at x = 70 is thicker than the closed one and its outline
+        // is open to the grey below.
+        let (mut page, mask) = letters_on_black(true, 4);
+        for y in 18..60 {
+            for x in 70..77 {
+                let at = (y * 100 + x) * 4;
+                page[at..at + 3].fill(5);
+            }
+        }
+        let grown = cover_outline(&page, &mask, 100, 60, 6);
+        let on = |x: usize, y: usize| grown[(y * 100 + x) * 4 + 3] >= 16;
+        assert!((18..45).all(|y| (70..77).all(|x| on(x, y))));
+        assert!(!on(48, 30), "black background is still masked");
+    }
+
+    #[test]
+    fn the_repair_model_is_shown_solid_black() {
+        let (page, mask) = letters_on_black(true, 4);
+        let wide = repair_mask(&page, &mask, 100, 60, 6.0);
+        let on = |x: usize, y: usize| wide[(y * 100 + x) * 4 + 3] > 0;
+        assert!(on(87, 30), "the margin covers grey");
+        assert!(!on(22, 30), "the margin covers black");
+        assert!((26..84).all(|x| on(x, 30)), "the mask itself is kept");
+    }
+
+    #[test]
+    fn a_line_that_ends_at_the_mask_is_covered() {
+        // A 5 px line runs into the text; the model would draw it on.
+        let (w, h) = (60, 60);
+        let (mut page, mut mask) = (Vec::new(), Vec::new());
+        for y in 0..h {
+            for x in 0..w {
+                let v = if (28..33).contains(&x) { 10 } else { 240 };
+                page.extend([v, v, v, 255]);
+                mask.extend([255, 255, 255, if y < 30 { 255 } else { 0 }]);
+            }
+        }
+        let wide = repair_mask(&page, &mask, w, h, 6.0);
+        assert!((0..w).all(|x| wide[(33 * w + x) * 4 + 3] > 0));
+    }
+
+    #[test]
+    fn letters_without_an_outline_stay_covered() {
+        // Nothing tells these strokes from the black they touch.
+        for thick in [4, 9, 14] {
+            let (page, mask) = letters_on_black(false, thick);
+            assert_eq!(cover_outline(&page, &mask, 100, 60, 6), mask, "{thick}");
         }
     }
 

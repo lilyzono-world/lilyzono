@@ -991,6 +991,14 @@ pub extern "C" fn mask_cover_outline(width: usize, height: usize, reach: usize) 
     })
 }
 
+/// Mask in, and the page's pixels in `prepare_rgba`: the mask for LaMa.
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_for_repair(width: usize, height: usize, radius: f64) -> *const u8 {
+    replace_mask(width, height, true, |t| {
+        lilyzono_pipeline::cleanup::borders::repair_mask(&t.rgba, &t.mask, width, height, radius)
+    })
+}
+
 /// Paper over the masked text of a balloon, as a layer that replaces the
 /// pixels of `prepare_rgba`. Null when there is no plain paper.
 #[unsafe(no_mangle)]
@@ -1045,15 +1053,19 @@ pub extern "C" fn telea_smooth_boundary(width: usize, height: usize, max_grad: f
     })
 }
 
+/// Null when the fill does not follow from its surroundings.
 #[unsafe(no_mangle)]
 pub extern "C" fn telea_fill(width: usize, height: usize, radius: f64) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
         if !tile_sized(tile, width, height, true) {
             return std::ptr::null();
         }
-        tile.rgba = lilyzono_pipeline::cleanup::telea::inpaint(
-            &tile.rgba, &tile.mask, width, height, radius,
-        );
+        let Some(filled) =
+            lilyzono_pipeline::cleanup::telea::fill(&tile.rgba, &tile.mask, width, height, radius)
+        else {
+            return std::ptr::null();
+        };
+        tile.rgba = filled;
         tile.rgba.as_ptr()
     })
 }

@@ -89,6 +89,7 @@ import {
   guardMaskAgainstBorders,
   isSmoothBoundaryForTelea,
   maskInkBounds,
+  repairMask,
   screentoneProbes,
   selectionMask,
   splitOversizedMaskBoxes,
@@ -476,7 +477,7 @@ async function redraw(
   // A little extra context around large white outlines keeps the network from
   // copying their bright edges into the patch. Only the original alpha is pasted.
   const maskPixels = inferenceMargin
-    ? dilateAlphaBuffer(appliedMask, width, height, inferenceMargin) : appliedMask;
+    ? repairMask(patch.data, appliedMask, width, height, inferenceMargin) : appliedMask;
   const core = await uploadPixels(patch.data);
   const { rgb, mask: inputMask } = tensors(core, width, area, undefined, maskPixels);
   let imageTensor: Tensor | undefined;
@@ -639,6 +640,10 @@ function teleaFill(
   }
 
   const repaired = teleaInpaintRegion(pageData.data, maskData, w, h, 4);
+  if (!repaired) {
+    maskCanvas.width = maskCanvas.height = 0;
+    return null;
+  }
   pageData.data.set(repaired);
   requireOffscreen2d(maskCanvas).putImageData(pageData, 0, 0);
   return target => target.drawImage(maskCanvas, left, top);

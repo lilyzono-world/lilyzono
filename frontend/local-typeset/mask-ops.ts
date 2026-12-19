@@ -54,17 +54,18 @@ export function isSmoothBoundaryForTelea(
   return Boolean(core.telea_smooth_boundary(width, height, maxGrad));
 }
 
-/** Fills masked pixels from their surroundings; unmasked pixels are unchanged. */
+/** Fills masked pixels from their surroundings; null when they do not say what is under the mask. */
 export function teleaInpaintRegion(
   rgba: Uint8ClampedArray,
   mask: Uint8ClampedArray,
   width: number,
   height: number,
   radius = 4,
-): Uint8ClampedArray<ArrayBuffer> {
+): Uint8ClampedArray<ArrayBuffer> | null {
   const core = requireEditorCore();
   load(core, rgba, mask);
-  return result(core, core.telea_fill(width, height, radius), rgba.length);
+  const filled = core.telea_fill(width, height, radius);
+  return filled ? result(core, filled, rgba.length) : null;
 }
 
 /** Unmasks dark rim pixels that belong to a balloon outline or panel border. */
@@ -104,6 +105,19 @@ export function coverOutline(
   const core = requireEditorCore();
   load(core, page, mask);
   return result(core, core.mask_cover_outline(width, height, reach), mask.length);
+}
+
+/** The mask with a margin of `radius` px for LaMa, which leaves solid black on the page in sight. */
+export function repairMask(
+  page: Uint8ClampedArray,
+  mask: Uint8ClampedArray,
+  width: number,
+  height: number,
+  radius: number,
+): Uint8ClampedArray<ArrayBuffer> {
+  const core = requireEditorCore();
+  load(core, page, mask);
+  return result(core, core.mask_for_repair(width, height, radius), mask.length);
 }
 
 /** Overlapping vertical bands for the glyph model on tall pages; one band otherwise. */
