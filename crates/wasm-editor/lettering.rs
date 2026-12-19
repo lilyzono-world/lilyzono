@@ -623,13 +623,28 @@ fn place_caption(
         let [left, top, right, bottom] = pixels(value, w, h)?;
         (right > left && bottom > top).then(|| Area::new(left, top, right, bottom))
     };
-    let printed = area(&item["layoutSource"]).or_else(|| area(&item["source"]))?;
+    let drawn = |entry: &Value| {
+        entry["visible"] != false
+            && entry["translation"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty())
+    };
+    let printed = |entry: &Value| {
+        let area = area(&entry["layoutSource"]).or_else(|| area(&entry["source"]))?;
+        Some(caption::printed_size(
+            area.right - area.left,
+            area.bottom - area.top,
+            entry["ja"].as_str().unwrap_or(""),
+        ))
+    };
     let source = area(&item["source"])?;
-    let target = caption::target_size(caption::printed_size(
-        printed.right - printed.left,
-        printed.bottom - printed.top,
-        item["ja"].as_str().unwrap_or(""),
-    ));
+    // Captions in one panel share the size of the smallest, so none drowns the art.
+    let size = entries
+        .iter()
+        .filter(|entry| entry["panel"] == item["panel"] && is_caption(entry) && drawn(entry))
+        .filter_map(printed)
+        .fold(printed(item)?, f64::min);
+    let target = caption::target_size(size);
     let fit = |width, height| {
         caption::fit_caption(
             lettering.text,
@@ -653,13 +668,7 @@ fn place_caption(
             .iter()
             .enumerate()
             // Nothing is drawn for an empty line, so it takes no room.
-            .filter(|&(other, entry)| {
-                other != index
-                    && entry["visible"] != false
-                    && entry["translation"]
-                        .as_str()
-                        .is_some_and(|text| !text.trim().is_empty())
-            })
+            .filter(|&(other, entry)| other != index && drawn(entry))
             .filter_map(|(_, entry)| {
                 let caption = is_caption(entry);
                 let area = area(&entry["balloon"]).or_else(|| area(&entry["source"]))?;
@@ -1194,6 +1203,23 @@ mod tests {
         );
         let (x, y) = center(&second["positions"][0]);
         assert!((x - 430.0).abs() <= 2.0 && (y - 580.0).abs() <= 2.0);
+    }
+
+    #[test]
+    fn captions_in_one_panel_share_the_smaller_size() {
+        let mut large = caption();
+        large["source"] = json!({"left": 0.1, "top": 0.1, "right": 0.2, "bottom": 0.7});
+        large["room"] = large["source"].clone();
+        assert_eq!(run(&[large.clone()])["positions"][0]["size"], 125);
+        let both = run(&[large.clone(), caption()]);
+        assert_eq!(both["positions"][0]["size"], 75);
+        assert_eq!(both["positions"][1]["size"], 75);
+        // An empty line and a caption in another panel do not count.
+        let mut empty = caption();
+        empty["translation"] = json!("");
+        assert_eq!(run(&[large.clone(), empty])["positions"][0]["size"], 125);
+        large["panel"] = json!({"left": 0.0, "top": 0.0, "right": 0.45, "bottom": 1.0});
+        assert_eq!(run(&[large, caption()])["positions"][0]["size"], 125);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Large text printed outside balloons, such as skill names, is lettered at the size of the original characters and centred on them. Before, it was squeezed into the width of the Japanese column. Lines may reach past the column but stay inside the panel and off other text.
+- Large text printed outside balloons, such as skill names, is lettered at the size of the original characters and centred on them. Before, it was squeezed into the width of the Japanese column. Lines may reach past the column but stay inside the panel and off other text. Several such texts in one panel share the size of the smallest.
 - Moving such a text box keeps its font and size.
 
 ## [v0.9.3](https://github.com/lilyzono-world/lilyzono/tree/v0.9.3) — Two-tab Settings and full-screen reading
