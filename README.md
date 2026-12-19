@@ -19,9 +19,9 @@ Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Tìm
 | --- | --- | --- |
 | ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
 
-Ba ảnh lấy từ app 0.9.3, chữ hiệu ứng được giữ lại, lời Việt nhập tay. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
+Ba ảnh lấy từ app, chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa; lời Việt nhập tay. Cách dàn chữ ngoài bóng thoại to như bản gốc chưa có trong bản 0.9.3. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
 
-Thời gian xử lý chính trang này (1411 × 2000, 7 câu thoại):
+Thời gian xử lý chính trang này (1411 × 2000, 7 câu thoại, giữ chữ hiệu ứng):
 
 | Bước | Có NVIDIA | Không có NVIDIA |
 | --- | --- | --- |
