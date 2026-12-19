@@ -9,6 +9,8 @@
 - The text style bar sits right under the selected box, or above it when there is no room below, follows it when the page is scrolled or zoomed, and is hidden while a box is dragged.
 - After Remove text, the cleaned pages are shown without lettering. Before, a translation already on the page was drawn over the cleaned picture.
 - The white outline printed around text on a picture is removed with the text. Before, it was left behind and copied into the repaired background as white patches. Pages cleaned by an older version are cleaned again.
+- Text in a small balloon is painted over with the balloon's own paper. Before, the repair model redrew the whole area and could leave dots and specks where the letters were. It now only repairs a line that the letters touch.
+- Repaired artwork takes the ink colour and tone of the page around it. Before, the repair was drawn in neutral grey and pure black, which showed as faint marks on a screen tone and as a shaded patch on solid black.
 - Moving a balloon's text box keeps the size and line breaks of its text. Before, a box dragged partly out of the balloon had its text refitted to the part still inside, which could make it tiny. A box that was also resized is not shrunk by the edge either.
 - Dragging the page's own picture over the canvas no longer adds it as a new page, and the page list keeps the open page highlighted after a command has run.
 - The guide is practiced in Studio itself instead of on a drawing of it. It adds a practice page, rings the button for each of seven steps (detect, clean, type, typeset, move a box, save, read) and moves on when the step is done. Open pages are kept, and a waiting draft is asked about first. The separate lessons on opening files and on the library are gone.

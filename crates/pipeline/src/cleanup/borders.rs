@@ -194,8 +194,9 @@ pub fn cover_outline(
         .filter(|&i| white[i] && near[i] && !paper[i])
         .collect();
     for i in outline {
-        // Its soft edge is neither white nor background.
-        for n in around(i).filter(|&n| !paper[n]) {
+        // Its soft edge is neither white nor background, and image compression
+        // leaves a dark line beyond that.
+        for n in around(i).flat_map(around).filter(|&n| !paper[n]) {
             out[n * 4..][..4].copy_from_slice(&[239, 68, 68, 255]);
         }
     }
@@ -272,6 +273,7 @@ mod tests {
                 assert!(on(x, y), "outline left at {x}, {y}");
             }
         }
+        assert!(on(38, 20) && on(53, 20), "compression line left");
         assert!(!on(37, 20) && !on(46, 2), "the picture itself is kept");
         for y in 0..h {
             for x in 0..25 {

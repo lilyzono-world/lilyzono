@@ -333,9 +333,11 @@ test('LaMa planar masks and decoded output use the same RGBA tile in Rust', asyn
   assert.equal(input[0], 1);
   assert.equal(input[18], 0);
   assert.equal(input[3 * area + 18], 1);
-  input[18] = .5;
   const mask = new Uint8Array(wasm.memory.buffer, wasm.prepare_image_mask(area), area * 4).fill(0);
-  for (let y = 2; y < 6; y++) for (let x = 2; x < 6; x++) mask[(y * 8 + x) * 4 + 3] = 255;
+  for (let y = 2; y < 6; y++) for (let x = 2; x < 6; x++) {
+    mask[(y * 8 + x) * 4 + 3] = 255;
+    for (let channel = 0; channel < 3; channel++) input[channel * area + y * 8 + x] = .5;
+  }
   wasm.prepare_model_output(area);
   assert.equal(new Uint8Array(wasm.memory.buffer, wasm.finish_inpaint(8, 8), area * 4)[18 * 4], 128);
 });

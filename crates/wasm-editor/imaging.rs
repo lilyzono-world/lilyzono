@@ -991,6 +991,29 @@ pub extern "C" fn mask_cover_outline(width: usize, height: usize, reach: usize) 
     })
 }
 
+/// Paper over the masked text of a balloon, as a layer that replaces the
+/// pixels of `prepare_rgba`. Null when there is no plain paper.
+#[unsafe(no_mangle)]
+pub extern "C" fn balloon_paper(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let Some(layer) =
+            lilyzono_pipeline::cleanup::balloon_paper::paint(&tile.rgba, &tile.mask, width, height)
+        else {
+            return std::ptr::null();
+        };
+        tile.rgba = layer;
+        tile.rgba.as_ptr()
+    })
+}
+
+/// Whether the layer from `balloon_paper` covers the whole mask.
+#[unsafe(no_mangle)]
+pub extern "C" fn balloon_paper_covers() -> bool {
+    TILE.with_borrow(|tile| {
+        lilyzono_pipeline::cleanup::balloon_paper::covers(&tile.rgba, &tile.mask)
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn telea_smooth_boundary(width: usize, height: usize, max_grad: f64) -> bool {
     TILE.with_borrow(|tile| {

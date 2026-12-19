@@ -180,10 +180,14 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
         const box = pixelBox(entry.source, scene.width, scene.height);
         return core.studio_scene_artwork_region_fits(box.left, box.top, box.right, box.bottom) ? [box] : [];
       });
+      const balloonRegions = entries.flatMap(entry => {
+        const block = entry.balloon ? sceneBlock(scene, entry) : undefined;
+        return block?.mask ? [block.mask.box] : [];
+      });
       const recoverLinework = entries.some(entry => entry.kind === 'free_text' && entry.layoutModel === 'koharu-highres' &&
         Boolean(core.studio_scene_recover_linework_fits(entry.source.left, entry.source.top, entry.source.right, entry.source.bottom)));
       const result = await inpaintMask({
-        image, mask, baseClean, keepScreentone, protectBorders: false, feather: false, artworkRegions, recoverLinework, cpuOnly: input.cpuOnly,
+        image, mask, baseClean, keepScreentone, protectBorders: false, feather: false, artworkRegions, balloonRegions, recoverLinework, cpuOnly: input.cpuOnly,
       }, progress, wasmPaths);
       output = await createImageBitmap(result.overlay);
     } else output = await createImageBitmap(baseClean);

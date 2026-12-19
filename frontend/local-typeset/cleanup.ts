@@ -263,6 +263,27 @@ async function screentoneFill(
   return target => target.drawImage(maskCanvas, x, y);
 }
 
+/** Paper over the text of a balloon; `whole` when no pixel is left for LaMa. */
+async function balloonPaper(
+  context: OffscreenCanvasRenderingContext2D,
+  box: PixelBox,
+  drawMask: DrawMask,
+): Promise<{ paint: DrawMask; whole: boolean } | null> {
+  const { x, y, pixels } = sampleAround(context, box, 16);
+  const { width, height } = pixels;
+  const layer = new OffscreenCanvas(width, height);
+  const alpha = requireOffscreen2d(layer, { willReadFrequently: true });
+  alpha.translate(-x, -y);
+  drawMask(alpha);
+  const core = await uploadPixels(pixels.data);
+  uploadMask(core, alpha.getImageData(0, 0, width, height).data);
+  const result = core.balloon_paper(width, height);
+  if (!result) return null;
+  pixels.data.set(wasmU8(core, result, pixels.data.length));
+  alpha.putImageData(pixels, 0, 0);
+  return { paint: target => target.drawImage(layer, x, y), whole: Boolean(core.balloon_paper_covers()) };
+}
+
 async function marginFill(
   context: OffscreenCanvasRenderingContext2D,
   source: PixelBox,
@@ -633,6 +654,7 @@ export async function inpaintMask(
     feather = true,
     patchOnly = false,
     artworkRegions,
+    balloonRegions,
     recoverLinework = false,
     cpuOnly = false,
   }: {
@@ -644,6 +666,8 @@ export async function inpaintMask(
     feather?: boolean;
     patchOnly?: boolean;
     artworkRegions?: PixelBox[];
+    /** Masks of text inside balloons, which lies on plain paper. */
+    balloonRegions?: PixelBox[];
     recoverLinework?: boolean;
     cpuOnly?: boolean;
   },
@@ -768,6 +792,8 @@ export async function inpaintMask(
   }));
 
   const lamaPieces: typeof pieces = [];
+  const balloonPatches: DrawMask[] = [];
+  const drawWholeMask: DrawMask = target => target.drawImage(maskCanvas, 0, 0);
   let fastFilled = 0;
   let screentoneFilled = 0;
   let teleaFilled = 0;
@@ -782,6 +808,22 @@ export async function inpaintMask(
       apply(workCtx);
       fastFilled++;
       continue;
+    }
+    if (balloonRegions?.some(region => overlaps(region, piece.box))) {
+      const paper = await balloonPaper(workCtx, piece.box, drawWholeMask);
+      if (paper) {
+        const apply = maskedPatch(piece.box, piece.drawMask, paper.paint);
+        apply(workCtx);
+        if (paper.whole) {
+          apply(layerCtx);
+          fastFilled++;
+        } else {
+          // LaMa repairs the lines the letters touch; the paper then goes over the rest.
+          balloonPatches.push(apply);
+          lamaPieces.push(piece);
+        }
+        continue;
+      }
     }
     if (keepScreentone) {
       const tonePaint = await screentoneFill(workCtx, piece.box, piece.binaryMask).catch(() => null);
@@ -811,9 +853,8 @@ export async function inpaintMask(
     // A large block can span both regular tone and drawn edges. The whole
     // region rejects the lattice fit in that case, but smaller neighborhoods
     // with enough visible tone can still restore their original pattern.
-    const drawAll: DrawMask = target => target.drawImage(maskCanvas, 0, 0);
     for (const { piece, box } of screentoneProbes(maskPixels, width, height, lamaPieces.map(({ box }) => box), artworkRegions)) {
-      const paint = await screentoneFill(workCtx, box, drawAll);
+      const paint = await screentoneFill(workCtx, box, drawWholeMask);
       if (paint) maskedPatch(box, lamaPieces[piece].drawMask, paint)(layerCtx);
     }
   };
@@ -874,12 +915,12 @@ export async function inpaintMask(
       }
     }
 
+    for (const apply of balloonPatches) apply(layerCtx);
     await restoreLocalScreentone();
     if (recoverLinework) {
-      const drawMask: DrawMask = target => target.drawImage(maskCanvas, 0, 0);
       for (const { box } of lamaPieces) {
         if (lineworkRecoveryFits(box)) {
-          restoreParallelLines(workCtx, layerCtx, box, drawMask);
+          restoreParallelLines(workCtx, layerCtx, box, drawWholeMask);
         }
       }
     }

@@ -10,9 +10,11 @@
 
 pub mod alpha;
 pub mod automatic_mask;
+pub mod balloon_paper;
 pub mod borders;
 pub mod boundaries;
 pub mod glyphs;
+pub mod ink;
 pub mod line_continuation;
 pub mod paper_sample;
 pub mod patch;

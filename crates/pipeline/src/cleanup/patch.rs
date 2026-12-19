@@ -1,6 +1,6 @@
 //! The pixels LaMa returns, made ready to paste over the page.
 
-use super::tone::match_patch_tone;
+use super::{ink::match_page, tone::match_patch_tone};
 
 /// Turns LaMa's planar RGB (0..1) into the window's pixels, with its tone
 /// matched to the artwork around `mask`. `rgba` is the window LaMa was given;
@@ -30,6 +30,7 @@ pub fn finish(
         }
     }
     match_patch_tone(width, height, rgba, &mut drawn, mask);
+    match_page(width, height, rgba, &mut drawn, mask);
     Some(drawn)
 }
 
