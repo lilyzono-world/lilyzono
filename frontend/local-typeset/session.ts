@@ -81,6 +81,7 @@ export interface PageEditorHandle {
   readonly file: File;
   readonly image: HTMLImageElement;
   readonly inspector: HTMLDivElement;
+  readonly styleBar: HTMLDivElement;
   readonly actions: HTMLDivElement;
   readonly tool: PageTool;
   readonly entryCount: number;
@@ -1012,6 +1013,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       },
       get dialogueEntries() { return panel.entries; },
       get selectedDialogue() { return panel.selected; },
+      styleBar: panel.styleBar,
       get hasPaintLayer() { return paint.hasLayer; },
       selectDialogue(i) {
         if (panel.entries[i]) panel.choose(i, true);

@@ -301,6 +301,8 @@ function field(label: string, control: HTMLElement): HTMLLabelElement {
 
 export interface DialogueInspectorHandle {
   wrapper: HTMLDivElement;
+  /** Font, size, colour and alignment of the selected line. */
+  styleBar: HTMLDivElement;
   statusLine: HTMLParagraphElement;
   choose(next: number, focus?: boolean, open?: boolean): void;
   add(room: NormalizedBox, text?: string, unplacedIndex?: number): void;
@@ -488,15 +490,9 @@ export function createDialogueInspector(
   };
   const presetStrip = element('div');
   presetStrip.className = 'koharu-style-presets';
-  const presetButtons = new Map<KoharuPresetId, HTMLButtonElement>();
-  for (const preset of KOHARU_STYLE_PRESETS) {
-    const presetBtn = button(t(preset.i18nKey, preset.viLabel), 'preset_style');
-    presetBtn.className = 'btn btn-ghost btn-sm koharu-preset-btn';
-    presetBtn.dataset.preset = preset.id;
-    presetBtn.addEventListener('click', () => applyPreset(preset.id));
-    presetButtons.set(preset.id, presetBtn);
-    presetStrip.append(presetBtn);
-  }
+  const presetSelect = element('select');
+  presetSelect.className = 'text-style-preset';
+  presetSelect.dataset.gaButton = 'preset_style';
   const applyPreset = (presetId: string): boolean => {
     const preset = KOHARU_STYLE_PRESETS.find(item => item.id === presetId);
     const current = state.entries[index];
@@ -532,7 +528,48 @@ export function createDialogueInspector(
   const savePresetConfirm = button(t('dyn.inspector.presetSaveOk', 'Lưu'), 'preset_save_confirm');
   savePresetConfirm.className = 'btn btn-primary btn-sm';
   savePresetForm.append(savePresetInput, savePresetConfirm);
+  const applyCustomPreset = (id: string): void => {
+    const preset = loadCustomStylePresets().find(item => item.id === id);
+    const current = state.entries[index];
+    if (!preset || !current) return;
+    ensureExtraFontsLoaded();
+    replace(
+      index,
+      {
+        ...(preset.fontRole ? { fontRole: preset.fontRole } : {}),
+        style: { ...current.style, ...preset.style },
+      },
+      { label: `Mẫu ${preset.name}`, feature: 'preset_custom' },
+    );
+  };
+  const renderPresetChoices = (): void => {
+    const prompt = new Option(t('dyn.inspector.presetPrompt', 'Kiểu chữ'), '');
+    prompt.disabled = true;
+    presetSelect.replaceChildren(
+      prompt,
+      ...KOHARU_STYLE_PRESETS.map(preset => new Option(t(preset.i18nKey, preset.viLabel), preset.id)),
+      ...loadCustomStylePresets().map(preset => new Option(preset.name, `custom:${preset.id}`)),
+    );
+  };
+  /** A preset is shown as chosen only while the line still has every value it set. */
+  const matchPreset = (entry: DialogueEntry | undefined): string => {
+    if (!entry) return '';
+    const matches = (style: EntryStyle, role?: FontRole): boolean =>
+      (!role || (entry.fontRole ?? 'normal') === role) &&
+      (Object.keys(style) as Array<keyof EntryStyle>).every(key =>
+        JSON.stringify(style[key]) === JSON.stringify(entry.style?.[key]));
+    const custom = loadCustomStylePresets().find(preset => matches(preset.style, preset.fontRole));
+    if (custom) return `custom:${custom.id}`;
+    return KOHARU_STYLE_PRESETS.find(preset => matches(preset.style, preset.fontRole))?.id ?? '';
+  };
+  presetSelect.addEventListener('change', () => {
+    const id = presetSelect.value;
+    if (id.startsWith('custom:')) applyCustomPreset(id.slice('custom:'.length));
+    else applyPreset(id);
+  });
   const renderCustomPresets = (): void => {
+    renderPresetChoices();
+    presetSelect.value = matchPreset(state.entries[index]);
     const customList = loadCustomStylePresets();
     const chips = customList.map(preset => {
       const chip = element('span');
@@ -540,19 +577,7 @@ export function createDialogueInspector(
       const applyBtn = button(preset.name, 'preset_custom');
       applyBtn.className = 'btn btn-ghost btn-sm koharu-preset-btn';
       applyBtn.dataset.customPreset = preset.id;
-      applyBtn.addEventListener('click', () => {
-        const current = state.entries[index];
-        if (!current) return;
-        ensureExtraFontsLoaded();
-        replace(
-          index,
-          {
-            ...(preset.fontRole ? { fontRole: preset.fontRole } : {}),
-            style: { ...current.style, ...preset.style },
-          },
-          { label: `Mẫu ${preset.name}`, feature: 'preset_custom' },
-        );
-      });
+      applyBtn.addEventListener('click', () => applyCustomPreset(preset.id));
       const delBtn = button('×', 'preset_delete');
       delBtn.className = 'btn btn-ghost btn-sm koharu-preset-del';
       delBtn.setAttribute('aria-label', `Xóa mẫu ${preset.name}`);
@@ -625,14 +650,13 @@ export function createDialogueInspector(
         });
     });
   }
-  const quickStyle = element('div');
-  quickStyle.className = 'dialogue-quick-style';
-  const quickStyleKeys = new Set<StyleKey>(['size', 'align', 'bold', 'italic', 'uppercase', 'fill', 'strokeFill']);
-  let fontQuickWrap: HTMLElement | undefined;
   let fillEndToggle: HTMLInputElement | undefined;
 
   const styleLabels = new Map<StyleKey, HTMLElement>();
-  let sizeAutoBtn: HTMLButtonElement | undefined;
+  // These are laid out in the two rows of the style bar, the rest in its "more" panel.
+  const barKeys = new Set<StyleKey>([
+    'size', 'leading', 'bold', 'italic', 'uppercase', 'fill', 'strokeFill', 'stroke', 'vertical', 'align', 'letterSpacing',
+  ]);
   for (const [key, [i18nKey, viLabel]] of Object.entries(labelDefs) as Array<[StyleKey, readonly [string, string]]>) {
     const label = t(i18nKey, viLabel);
     const control = key === 'align' ? element('select') : element('input');
@@ -669,35 +693,12 @@ export function createDialogueInspector(
         input.min = String(limits[0]);
         input.max = String(limits[1]);
         input.step = String(limits[2]);
-        input.placeholder = key === 'leading' ? '1.19' : key === 'letterSpacing' || key === 'curve' ? '0' : 'Tự động';
+        input.placeholder = key === 'leading' ? '1.19' : key === 'letterSpacing' || key === 'curve' ? '0' : key === 'size' || key === 'stroke' ? '–' : 'Tự động';
       }
     }
     styleInputs[key] = control;
-    if (key === 'size') {
-      const sizeRow = element('div');
-      sizeRow.className = 'size-field';
-      const sizeCaption = element('span', label);
-      sizeCaption.className = 'size-field-label';
-      const stepper = element('div');
-      stepper.className = 'size-stepper';
-      const minus = button('−', 'typography_size_step');
-      minus.className = 'btn btn-ghost size-step';
-      minus.setAttribute('aria-label', 'Giảm cỡ chữ 2px');
-      minus.addEventListener('click', () => stepSize(-2));
-      const plus = button('+', 'typography_size_step');
-      plus.className = 'btn btn-ghost size-step';
-      plus.setAttribute('aria-label', 'Tăng cỡ chữ 2px');
-      plus.addEventListener('click', () => stepSize(2));
-      sizeAutoBtn = button('Auto', 'typography_size_auto');
-      sizeAutoBtn.className = 'btn btn-ghost size-auto';
-      sizeAutoBtn.title = t('dyn.inspector.sizeAutoTitle', 'Đặt lại cỡ chữ tự động vừa khung');
-      sizeAutoBtn.addEventListener('click', resetAutoSize);
-      stepper.append(minus, control, plus, sizeAutoBtn);
-      sizeRow.append(sizeCaption, stepper);
-      styleLabels.set(key, sizeCaption);
-      quickStyle.append(sizeRow);
-    } else if (key === 'font') {
-      fontQuickWrap = field(t('dyn.inspector.styleFont', 'Font'), fontQuickSelect);
+    if (barKeys.has(key)) continue;
+    if (key === 'font') {
       const wrap = field(label, control);
       styleLabels.set(key, wrap.firstElementChild as HTMLElement);
       typography.append(wrap);
@@ -715,13 +716,128 @@ export function createDialogueInspector(
     } else {
       const wrap = field(label, control);
       styleLabels.set(key, wrap.firstElementChild as HTMLElement);
-      if (quickStyleKeys.has(key)) quickStyle.append(wrap);
-      else typography.append(wrap);
+      typography.append(wrap);
     }
   }
-  if (fontQuickWrap) quickStyle.prepend(fontQuickWrap);
-  if (autoContrastBtn) quickStyle.append(autoContrastBtn);
-  quickStyle.prepend(presetStrip);
+  const titled: Array<[HTMLElement, readonly [string, string]]> = [];
+  /** Icon-only controls carry their name in the tooltip and for screen readers. */
+  const named = <T extends HTMLElement>(node: T, label: readonly [string, string]): T => {
+    titled.push([node, label]);
+    return node;
+  };
+  const group = (className: string, ...items: HTMLElement[]): HTMLDivElement => {
+    const node = element('div');
+    node.className = `text-style-group ${className}`;
+    node.append(...items);
+    return node;
+  };
+  const glyph = (className: string, text = ''): HTMLSpanElement => {
+    const node = element('span', text);
+    node.className = className;
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  };
+  const barField = (key: StyleKey, className: string, ...before: HTMLElement[]): HTMLLabelElement => {
+    const wrap = element('label');
+    wrap.className = className;
+    wrap.append(...before, named(styleInputs[key], labelDefs[key]));
+    return wrap;
+  };
+  const toggle = (key: StyleKey, className: string, text: string): HTMLLabelElement => {
+    const wrap = element('label');
+    wrap.className = 'text-style-toggle';
+    wrap.append(named(styleInputs[key], labelDefs[key]), glyph(className, text));
+    return wrap;
+  };
+  const minus = button('−', 'typography_size_step');
+  const plus = button('+', 'typography_size_step');
+  minus.className = plus.className = 'size-step';
+  minus.addEventListener('click', () => stepSize(-2));
+  plus.addEventListener('click', () => stepSize(2));
+  named(minus, ['dyn.inline.sizeMinus', 'Giảm cỡ chữ']);
+  named(plus, ['dyn.inline.sizePlus', 'Tăng cỡ chữ']);
+  const sizeAutoBtn = button('Auto', 'typography_size_auto');
+  sizeAutoBtn.className = 'size-auto';
+  sizeAutoBtn.addEventListener('click', resetAutoSize);
+  named(sizeAutoBtn, ['dyn.inspector.sizeAutoTitle', 'Đặt lại cỡ chữ tự động vừa khung']);
+  const alignButtons = (['left', 'center', 'right'] as const).map((value, i) => {
+    const btn = button('', 'typography_align');
+    btn.className = 'text-style-align';
+    btn.dataset.align = value;
+    btn.append(glyph('align-icon'));
+    btn.addEventListener('click', () => {
+      replace(
+        index,
+        { style: { ...state.entries[index]?.style, align: value } },
+        { merge: `${index}:align`, feature: 'typography_align' },
+      );
+    });
+    return named(btn, (
+      [['dyn.inspector.alignLeft', 'Căn trái'], ['dyn.inspector.alignCenter', 'Căn giữa'], ['dyn.inspector.alignRight', 'Căn phải']] as const
+    )[i]);
+  });
+  const moreBtn = button('⋯', 'typography_more');
+  moreBtn.className = 'text-style-more-btn';
+  named(moreBtn, ['dyn.inspector.advTypography', 'Kiểu chữ nâng cao']);
+  const more = element('div');
+  more.className = 'text-style-more';
+  const setMoreOpen = (open: boolean): void => {
+    more.hidden = !open;
+    moreBtn.setAttribute('aria-expanded', String(open));
+  };
+  setMoreOpen(false);
+  moreBtn.addEventListener('click', () => setMoreOpen(Boolean(more.hidden)));
+  named(presetSelect, ['dyn.inspector.presetPrompt', 'Kiểu chữ']);
+  named(fontQuickSelect, labelDefs.font);
+  const firstRow = element('div');
+  firstRow.className = 'text-style-row';
+  firstRow.append(
+    group('is-preset', glyph('preset-icon', '¶'), presetSelect),
+    group('is-font', fontQuickSelect),
+    group('size-stepper', minus, barField('size', 'text-style-number'), plus, sizeAutoBtn),
+    group('is-leading', barField('leading', 'text-style-number', glyph('number-icon', '↕'))),
+  );
+  const secondRow = element('div');
+  secondRow.className = 'text-style-row';
+  secondRow.append(
+    group('is-emphasis', toggle('bold', 'is-bold', 'B'), toggle('italic', 'is-italic', 'I'), toggle('uppercase', '', 'TT')),
+    group('is-color',
+      barField('fill', 'text-style-color is-fill', glyph('color-icon', 'T')),
+      barField('strokeFill', 'text-style-color is-outline', glyph('color-icon', 'T')),
+      barField('stroke', 'text-style-number')),
+    group('is-vertical', toggle('vertical', 'vertical-icon', 'T↓')),
+    group('is-align', ...alignButtons),
+    group('is-tracking', barField('letterSpacing', 'text-style-number', glyph('number-icon', '↔'))),
+    group('is-more', moreBtn),
+  );
+  const styleBar = element('div');
+  styleBar.className = 'text-style-bar';
+  styleBar.setAttribute('role', 'group');
+  named(styleBar, ['dyn.inspector.styleBar', 'Chỉnh kiểu chữ']);
+  styleBar.append(more, firstRow, secondRow);
+  styleBar.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !more.hidden) {
+      event.stopPropagation();
+      setMoreOpen(false);
+      moreBtn.focus();
+    }
+  });
+  if (autoContrastBtn) typography.append(autoContrastBtn);
+  function syncStyleBar(): void {
+    const entry = state.entries[index];
+    presetSelect.value = matchPreset(entry);
+    if (fontQuickSelect.style) fontQuickSelect.style.fontFamily = fontQuickSelect.value ? `"${fontQuickSelect.value}", sans-serif` : '';
+    const align = entry?.style?.align ?? 'center';
+    for (const btn of alignButtons) btn.setAttribute('aria-pressed', String(btn.dataset.align === align));
+    sizeAutoBtn.setAttribute('aria-pressed', String(Boolean(entry) && entry.style?.size === undefined));
+  }
+  function syncStyleBarLabels(): void {
+    for (const [node, [key, viLabel]] of titled) {
+      node.title = t(key, viLabel);
+      node.setAttribute('aria-label', node.title);
+    }
+  }
+  syncStyleBarLabels();
   const shape = element('select');
   shape.append(
     new Option(t('dyn.inspector.shapeAuto', 'Tự động'), ''),
@@ -781,19 +897,9 @@ export function createDialogueInspector(
     new Option(t('dyn.inspector.roleSquare', 'Ô vuông'), 'square'),
     new Option(t('dyn.inspector.roleSfx', 'SFX'), 'sfx'),
   );
-  const roleField = field(t('dyn.inspector.roleLabel', 'Kiểu chữ'), role);
-  const appearance = element('details');
-  appearance.className = 'inline-details';
-  const advSummary = element('summary', t('dyn.inspector.advTypography', 'Kiểu chữ nâng cao'));
-  appearance.append(advSummary, typography);
-  details.append(
-    headRow,
-    quickStyle,
-    controls,
-    ...(pronounRetranslateRow ? [pronounRetranslateRow] : []),
-    roleField,
-    appearance,
-  );
+  const roleField = field(t('dyn.inspector.roleLabel', 'Loại chữ'), role);
+  more.append(roleField, typography, presetStrip);
+  details.append(headRow, controls, ...(pronounRetranslateRow ? [pronounRetranslateRow] : []));
   const defaults = element('details');
   defaults.className = 'inline-details';
   const pageFont = element('input');
@@ -837,12 +943,13 @@ export function createDialogueInspector(
   const historyToggle = element('summary', t('dyn.inspector.editHistory', 'Lịch sử chỉnh sửa'));
   historyToggle.dataset.gaButton = 'dialogue_history_toggle';
   history.append(historyToggle, historyList);
-  // The tab is the list of lines. Styling and page tools stay behind one closed row.
+  // The tab is the list of lines. Page tools stay behind one closed row. Studio moves the style bar
+  // onto the canvas; the reader has no canvas bar and keeps it here.
   const tools = element('details');
   tools.className = 'dialogue-tools';
-  const toolsSummary = element('summary', t('dyn.inspector.tools', 'Kiểu chữ và công cụ'));
-  tools.append(toolsSummary, toolbar, details, defaults, findDetails, history);
-  const pageTitle = element('h2');
+  const toolsSummary = element('summary', t('dyn.inspector.tools', 'Công cụ'));
+  tools.append(toolsSummary, styleBar, toolbar, details, defaults, findDetails, history);
+  const pageTitle = element('h3');
   pageTitle.className = 'dialogue-page';
   wrapper.append(pageTitle, statusLine, list, remaining, tools);
 
@@ -861,11 +968,10 @@ export function createDialogueInspector(
     findCaseText.textContent = t('dyn.inspector.matchCase', 'Phân biệt hoa/thường');
     replaceAllBtn.textContent = t('dyn.inspector.replaceAll', 'Thay tất cả');
     list.setAttribute('aria-label', t('dyn.inspector.listAria', 'Lớp thoại'));
-    toolsSummary.textContent = t('dyn.inspector.tools', 'Kiểu chữ và công cụ');
-    (roleField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.roleLabel', 'Kiểu chữ');
+    toolsSummary.textContent = t('dyn.inspector.tools', 'Công cụ');
+    (roleField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.roleLabel', 'Loại chữ');
     (shapeField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.shapeLabel', 'Dáng chữ');
     (pageFontField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.pageFont', 'Font cả trang');
-    advSummary.textContent = t('dyn.inspector.advTypography', 'Kiểu chữ nâng cao');
     defaultsSummary.textContent = t('dyn.inspector.pageDefaults', 'Kiểu mặc định của trang');
     historyToggle.textContent = t('dyn.inspector.editHistory', 'Lịch sử chỉnh sửa');
     applyPageStyle.textContent = t('dyn.inspector.applyPageStyle', 'Áp dụng kiểu cho cả trang');
@@ -873,11 +979,9 @@ export function createDialogueInspector(
       const [i18nKey, viLabel] = labelDefs[key];
       captionEl.textContent = t(i18nKey, viLabel);
     }
-    for (const preset of KOHARU_STYLE_PRESETS) {
-      const presetBtn = presetButtons.get(preset.id);
-      if (presetBtn) presetBtn.textContent = t(preset.i18nKey, preset.viLabel);
-    }
-    if (sizeAutoBtn) sizeAutoBtn.title = t('dyn.inspector.sizeAutoTitle', 'Đặt lại cỡ chữ tự động vừa khung');
+    renderPresetChoices();
+    syncStyleBar();
+    syncStyleBarLabels();
     savePresetBtn.textContent = t('dyn.inspector.presetSave', '+ Lưu mẫu');
     savePresetInput.placeholder = t('dyn.inspector.presetSaveName', 'Tên mẫu kiểu…');
     savePresetConfirm.textContent = t('dyn.inspector.presetSaveOk', 'Lưu');
@@ -1134,6 +1238,7 @@ export function createDialogueInspector(
     revision = label;
     renderList();
     if (!keepFields) renderFields();
+    syncStyleBar();
     renderHistory();
     onChange();
     if (newEdit) trackFeatureUse(feature);
@@ -1520,6 +1625,7 @@ export function createDialogueInspector(
   mounted = true;
   return {
     wrapper,
+    styleBar,
     statusLine,
     choose,
     add,

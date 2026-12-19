@@ -28,12 +28,6 @@
   position: absolute;
   border: 1px dashed #3972ce;
   border-radius: 3px;
-  color: #fff;
-  font-size: .7rem;
-  font-weight: 700;
-  line-height: 1;
-  text-indent: 3px;
-  text-shadow: 0 0 3px #124baf, 1px 1px #124baf, -1px -1px #124baf;
   opacity: .72;
   transition: border-color 110ms ease, background-color 110ms ease, box-shadow 110ms ease, opacity 110ms ease;
 }
@@ -62,6 +56,24 @@
 .lettering-outline { outline: 2px solid #478cff; background: rgb(71 140 255 / 10%); }
 .lettering-handle {
   position: absolute;
+/* The same numbers as the list of lines, hung on the corner of each box. */
+.lettering-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #2f7fe0;
+  color: #fff;
+  font: 700 .66rem/1 var(--mono, ui-monospace, monospace);
+  transform: translate(-62%, -62%);
+}
+.lettering-outline .lettering-badge { min-width: 20px; height: 20px; border-radius: 10px; transform: translate(-115%, -62%); }
   z-index: 1;
   width: 24px;
   height: 24px;
@@ -140,10 +152,6 @@
 .dialogue-typography input:not([type="checkbox"]), .dialogue-typography select { min-width: 0; width: 100%; }
 .dialogue-typography input[type="color"] { padding: 3px; }
 .dialogue-typography input[type="checkbox"] { justify-self: start; accent-color: var(--accent); }
-.size-field { display: grid; gap: 4px; align-content: start; }
-.size-field-label { font-size: .82rem; font-weight: 600; color: var(--ink); }
-.size-stepper { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; gap: 4px; align-items: stretch; }
-.size-stepper .size-step { min-height: 34px; padding: 0; font-size: 1rem; font-weight: 700; border: 1px solid var(--line-strong); border-radius: var(--radius); }
 .dialogue-apply-page { grid-column: 1 / -1; justify-self: stretch; }
 .dialogue-find-replace {
   display: grid;
@@ -166,8 +174,6 @@
   align-items: center;
   gap: 6px;
 }
-.font-field-stack { display: grid; gap: 6px; }
-.font-quick-select { width: 100%; font-size: .78rem; }
 .dialogue-unplaced .btn { max-width: 100%; margin-top: 6px; white-space: normal; }
 
 .dialogue-head-row {
@@ -185,51 +191,118 @@
   font: 600 .68rem/1.2 var(--mono, ui-monospace, monospace);
   white-space: nowrap;
 }
-.dialogue-quick-style {
-  display: flex;
-  flex-wrap: wrap;
+/* Text style of the selected line: two rows of controls over the bottom of the Studio canvas. */
+.text-style-bar {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.text-style-bar[hidden], .text-style-more[hidden] { display: none; }
+.text-style-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.text-style-group {
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 7px;
+  gap: 2px;
+  min-width: 0;
+  height: 32px;
+  padding: 2px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--subtle-surface);
 }
-.dialogue-quick-style .size-stepper {
-  grid-template-columns: 26px 42px 26px auto;
-  gap: 2px;
+.text-style-group:focus-within { border-color: var(--info-line); }
+.text-style-bar .text-style-group :is(select, input[type="number"]) {
+  min-width: 0;
+  min-height: 0;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: .8rem;
 }
-.dialogue-quick-style .size-stepper .size-auto {
-  min-height: 28px;
-  padding: 2px 6px;
-  font-size: .7rem;
-  font-weight: 600;
-}
-.koharu-style-presets {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding-bottom: 5px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid var(--line);
-}
-.dialogue-quick-style .koharu-preset-btn {
-  min-height: 24px;
-  padding: 2px 7px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: .71rem;
-  font-weight: 600;
-}
-.dialogue-quick-style .koharu-preset-btn:hover {
-  border-color: var(--info-line);
-  background: var(--studio-selected, var(--info-bg));
-  color: var(--accent);
+.text-style-group select option { background: var(--surface); color: var(--ink); }
+.text-style-group.is-preset { flex: 1 1 130px; }
+.text-style-group.is-font { flex: 2 1 170px; }
+.text-style-group :is(.text-style-preset, .font-quick-select) { flex: 1; width: 100%; }
+.text-style-group .font-quick-select { font-size: .92rem; }
+.text-style-group .preset-icon { padding-left: 6px; color: var(--accent); font-weight: 700; }
+.text-style-number { display: inline-flex; align-items: center; }
+.text-style-number input[type="number"] { width: 54px; }
+.text-style-group .number-icon { padding-left: 6px; color: var(--muted); font-size: .8rem; }
+.text-style-bar .text-style-group button {
+  min-width: 28px;
+  min-height: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 .8rem/1 var(--sans);
+  cursor: pointer;
 }
 .koharu-custom-presets {
   display: inline-flex;
+.text-style-bar .text-style-group button:hover, .text-style-toggle:hover > span { background: var(--muted-surface); }
+.text-style-bar .text-style-group button[aria-pressed="true"], .text-style-toggle > input:checked + span,
+.text-style-bar .text-style-group button[aria-expanded="true"] { background: var(--accent); color: var(--accent-on); }
+.size-stepper .text-style-number input { text-align: center; width: 46px; }
+.size-stepper .size-auto { font-size: .72rem; }
+.text-style-toggle { position: relative; display: inline-flex; cursor: pointer; }
+.text-style-toggle > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.text-style-toggle > span { display: grid; place-items: center; min-width: 28px; height: 26px; padding: 0 5px; border-radius: 7px; font: 500 .84rem/1 var(--sans); }
+.text-style-toggle > input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.text-style-toggle > .is-bold { font-weight: 800; }
+.text-style-toggle > .is-italic { font-family: Georgia, serif; font-style: italic; }
+.text-style-color { display: inline-flex; align-items: center; gap: 3px; padding-left: 6px; cursor: pointer; }
+.text-style-color .color-icon { font-weight: 700; font-size: .85rem; }
+.text-style-color.is-outline .color-icon { color: transparent; -webkit-text-stroke: 1px var(--ink); }
+.text-style-bar .text-style-color input[type="color"] { width: 24px; height: 22px; min-height: 0; padding: 1px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
+.align-icon {
+  display: block;
+  width: 14px;
+  height: 11px;
+  margin: auto;
+  background:
+    linear-gradient(currentColor 0 0) 0 0 / 14px 1.5px no-repeat,
+    linear-gradient(currentColor 0 0) var(--align-x, 50%) 50% / 8px 1.5px no-repeat,
+    linear-gradient(currentColor 0 0) 0 100% / 14px 1.5px no-repeat;
+}
+[data-align="left"] > .align-icon { --align-x: 0; }
+[data-align="right"] > .align-icon { --align-x: 100%; }
+.text-style-more { display: grid; gap: 10px; padding: 4px 4px 10px; border-bottom: 1px solid var(--line); font-size: .78rem; }
+.text-style-more .dialogue-typography { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.text-style-more .field { gap: 4px; margin: 0; }
+.text-style-bar .text-style-more :is(select, input:not([type="checkbox"], [type="color"])) { min-height: 32px; padding: 3px 9px; border-radius: 9px; font-size: .8rem; }
+.text-style-bar .text-style-more input[type="color"] { width: 34px; height: 26px; min-height: 0; padding: 2px; }
+.text-style-more .btn { min-height: 32px; padding: 4px 10px; font-size: .76rem; }
+.canvas-board > .text-style-bar {
+  position: absolute;
+  z-index: 5;
+  bottom: 12px;
+  left: 50%;
+  width: min(600px, calc(100% - 2 * var(--rail-width) - 4 * var(--rail-inset)));
+  max-height: calc(100% - 24px);
+  transform: translateX(-50%);
+  box-shadow: 0 10px 28px var(--studio-shadow);
+}
+.canvas-board > .text-style-bar > .text-style-more { min-height: 0; max-height: 300px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.canvas-board > .text-style-bar.is-top { top: 12px; bottom: auto; }
+@media (max-width: 760px) {
+  .canvas-board > .text-style-bar { position: static; flex: none; width: auto; max-height: 60%; overflow: auto; transform: none; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .canvas-board > .text-style-bar > .text-style-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .canvas-board > .text-style-bar .text-style-group { flex: none; height: 40px; }
+  .canvas-board > .text-style-bar .text-style-group :is(button, select, .text-style-toggle > span) { height: 34px; min-width: 34px; }
+  .text-style-group.is-font { width: 180px; }
+}
+.koharu-style-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.koharu-style-presets .koharu-preset-btn { min-height: 28px; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: .74rem; }
   flex-wrap: wrap;
   gap: 4px;
 }
@@ -241,12 +314,12 @@
   background: var(--surface);
   overflow: hidden;
 }
-.dialogue-quick-style .koharu-custom-preset-chip .koharu-preset-btn {
+.koharu-style-presets .koharu-custom-preset-chip .koharu-preset-btn {
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-.dialogue-quick-style .koharu-preset-del {
+.koharu-style-presets .koharu-preset-del {
   min-height: 24px;
   min-width: 22px;
   padding: 0 5px;
@@ -256,7 +329,7 @@
   font-size: .72rem;
   color: var(--muted);
 }
-.dialogue-quick-style .koharu-preset-del:hover {
+.koharu-style-presets .koharu-preset-del:hover {
   color: #dc2626;
   background: var(--muted-surface);
 }
@@ -275,27 +348,6 @@
   padding: 2px 7px;
   font-size: .74rem;
 }
-.dialogue-quick-style .size-stepper .size-step,
-.dialogue-quick-style .btn {
-  min-height: 28px;
-  padding: 2px 7px;
-  font-size: .74rem;
-}
-.dialogue-quick-style select {
-  min-height: 28px;
-  max-width: 112px;
-  padding: 2px 6px;
-  font-size: .74rem;
-}
-.dialogue-quick-style input[type="color"] {
-  width: 28px;
-  height: 28px;
-  padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface);
-  cursor: pointer;
-}
 .gradient-field {
   display: inline-flex;
   align-items: center;
@@ -304,11 +356,6 @@
 .gradient-field input[type="color"]:disabled {
   opacity: .42;
   cursor: not-allowed;
-}
-.dialogue-quick-style button[aria-pressed="true"] {
-  border-color: var(--info-line);
-  background: var(--studio-selected, var(--info-bg));
-  color: var(--accent);
 }
 
 /* On-canvas floating Koharu inline bubble editor */

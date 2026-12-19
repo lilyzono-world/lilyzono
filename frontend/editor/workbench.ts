@@ -97,6 +97,8 @@ export function setupWorkbench(
   let resultSource: HTMLElement | undefined;
   let editedArticle: HTMLElement | undefined;
   let docked: { layout: Element; edits: Element } | undefined;
+  const board = surface.parentElement;
+  let styleBar: HTMLElement | undefined;
   let busy = false;
   let activeProcessingIndex: number | null = null;
   let draggingIndex: number | null = null;
@@ -208,6 +210,7 @@ export function setupWorkbench(
       get(item.getAttribute('aria-controls')!).hidden = !active;
     }
     syncLayers();
+    syncStyleBar();
     if (focus) tab.focus();
   }
   openPanel(visiblePanel);
@@ -284,6 +287,24 @@ export function setupWorkbench(
     if (!files.length && visiblePanel === dialogueTab) openPanel(defaultTab());
   }
 
+  /** The style bar edits the selected line, so it is there while lines are being edited. */
+  function syncStyleBar(): void {
+    const editor = getPageEditor(editedArticle);
+    if (!styleBar || !editor) return;
+    const editingLines = editor.tool ? editor.tool === 'room' : visiblePanel === dialogueTab;
+    styleBar.hidden = editor.viewMode !== 'rendered' || !editor.entryCount || !editingLines;
+    styleBar.inert = busy;
+    const room = editor.dialogueEntries[editor.selectedDialogue]?.room;
+    if (styleBar.hidden || !room || !board) return;
+    // Move out of the way of the box it is styling.
+    const image = editor.image.getBoundingClientRect();
+    const frame = board.getBoundingClientRect();
+    const covered = styleBar.offsetHeight + 24;
+    const top = image.top + room.top * image.height;
+    const bottom = image.top + room.bottom * image.height;
+    styleBar.classList.toggle('is-top', bottom > frame.bottom - covered && top > frame.top + covered);
+  }
+
   function updateEdits(article: HTMLElement | undefined): void {
     const layout = article?.querySelector('.qwen-page-layout');
     const edits = layout?.querySelector('.local-typeset-edits');
@@ -300,6 +321,9 @@ export function setupWorkbench(
     const hadArticle = Boolean(editedArticle);
     editedArticle = article;
     docked = undefined;
+    styleBar?.remove();
+    styleBar = getPageEditor(article)?.styleBar;
+    if (styleBar) board?.append(styleBar);
     getPageEditor(article)?.refresh();
     syncEditTabVisibility(article, edits);
     if (edits && layout) {
@@ -314,6 +338,7 @@ export function setupWorkbench(
 
   function syncDisplayBar(): void {
     syncLayers();
+    syncStyleBar();
     if (displayBar) displayBar.hidden = !files.length;
     const editor = getPageEditor(editedArticle);
     const activeView: PageViewMode = editor?.viewMode ?? 'original';
@@ -369,6 +394,7 @@ export function setupWorkbench(
     if (event.target !== editedArticle) return;
     syncEditTabVisibility(editedArticle, docked?.edits);
     syncLayers();
+    syncStyleBar();
   });
   surface.addEventListener('lilyzono:page-view', () => {
     syncDisplayBar();
@@ -889,8 +915,10 @@ export function setupWorkbench(
       return;
     }
     const tag = target?.tagName;
-    const editing =
-      tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
+    // A ticked style toggle keeps the focus, and Ctrl+Z must still undo it.
+    const toggled = (target as HTMLInputElement | null)?.type === 'checkbox' && (event.ctrlKey || event.metaKey);
+    const editing = !toggled && (
+      tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable));
     if (editing) return;
     if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (files[selected]) {

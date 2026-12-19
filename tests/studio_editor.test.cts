@@ -553,6 +553,7 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
   assert.equal(roomEditor.frame.classList.contains('show-boxes'), true);
   const guides = findAll(roomEditor.frame, n => n.classList?.contains?.('lettering-guide'));
   assert.equal(guides.length, 2);
+  assert.deepEqual(guides.map(guide => findAll(guide, n => n.className === 'lettering-badge')[0].textContent), ['1', '2']);
 
   roomEditor.setHovered(1);
   assert.equal(guides[1].classList.contains('is-hovered'), true);
@@ -598,7 +599,7 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
     notify() {},
   });
 
-  const quickBar = findAll(inspector.wrapper, n => n.classList?.contains?.('dialogue-quick-style'));
+  const quickBar = findAll(inspector.wrapper, n => n.classList?.contains?.('text-style-bar'));
   const coords = findAll(inspector.wrapper, n => n.classList?.contains?.('dialogue-coords'));
   assert.equal(quickBar.length, 1);
   assert.equal(coords.length, 1);
@@ -614,6 +615,17 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
   assert.equal(inspector.entries[0].translation, 'Mới');
   inspector.nudgeSize(2);
   assert.equal(inspector.entries[0].style?.size, 26);
+  const [left] = findAll(inspector.styleBar, n => n.dataset?.align === 'left');
+  left.dispatch('click');
+  assert.equal(inspector.entries[0].style?.align, 'left');
+  assert.equal(left.attributes?.['aria-pressed'] ?? left.getAttribute('aria-pressed'), 'true');
+  const [presets] = findAll(inspector.styleBar, n => n.className === 'text-style-preset');
+  assert.equal(presets.value, '');
+  presets.value = 'shout';
+  presets.dispatch('change');
+  assert.equal(presets.value, 'shout');
+  inspector.nudgeSize(2);
+  assert.equal(presets.value, 'shout', 'size is not part of a preset');
   inspector.toggleVisibility(0);
   assert.equal(inspector.entries[0].visible, false);
   inspector.toggleVisibility(0);

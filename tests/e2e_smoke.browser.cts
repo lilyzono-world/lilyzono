@@ -526,20 +526,20 @@ const { createHash } = require('node:crypto');
       const persistedDefault = localStorage.getItem('lilyzono.cleanup.strategy');
 
       // Koharu Typeset Presets + Auto size reset
-      const shoutBtn = document.querySelector('#dock-edit-panel .koharu-preset-btn[data-preset="shout"]');
-      shoutBtn.click();
+      const presetSelect = document.querySelector('.text-style-bar .text-style-preset');
+      presetSelect.value = 'shout';
+      presetSelect.dispatchEvent(new Event('change', { bubbles: true }));
       await settle();
-      const plusSizeBtn = document.querySelector('#dock-edit-panel button[aria-label*="Tăng cỡ chữ"], #dock-edit-panel .size-step[aria-label*="2px"]:last-of-type')
-        || Array.from(document.querySelectorAll('#dock-edit-panel .size-step'))[1];
+      const plusSizeBtn = document.querySelectorAll('.text-style-bar .size-step')[1];
       plusSizeBtn.click();
       await settle();
-      const sizeInput = document.querySelector('#dock-edit-panel .size-stepper input[type="number"]');
+      const sizeInput = document.querySelector('.text-style-bar .size-stepper input[type="number"]');
       const sizeAfterStep = sizeInput.value;
-      const autoSizeBtn = document.querySelector('#dock-edit-panel button[data-ga-button="typography_size_auto"]');
+      const autoSizeBtn = document.querySelector('.text-style-bar button[data-ga-button="typography_size_auto"]');
       autoSizeBtn.click();
       await settle();
       const sizeAfterAuto = sizeInput.value;
-      const presetQuickFont = document.querySelector('#dock-edit-panel .font-quick-select')?.value || '';
+      const presetQuickFont = document.querySelector('.text-style-bar .font-quick-select')?.value || '';
 
       // Verify Pronoun Matrix UI & API Key SoM / Pre-pass settings checkboxes in Settings tab
       document.getElementById('dock-settings').click();
@@ -793,12 +793,12 @@ const { createHash } = require('node:crypto');
       const maskBarHiddenAfter = maskBar.hidden;
 
       // Auto-contrast ink detection, batch page contrast, Custom Style Preset & Pro Paint
-      const contrastBtn = document.querySelector('#dock-edit-panel button[data-ga-button="typography_contrast"]');
+      const contrastBtn = document.querySelector('.text-style-bar button[data-ga-button="typography_contrast"]');
       contrastBtn?.click();
       await new Promise(r => setTimeout(r, 260));
-      const fillInputAfterContrast = document.querySelector('#dock-edit-panel .dialogue-typography input[type="color"]')?.value || '';
+      const fillInputAfterContrast = document.querySelector('.text-style-bar .is-fill input[type="color"]')?.value || '';
 
-      const batchContrastBtn = document.querySelector('#dock-edit-panel button[data-ga-button="batch_contrast"]');
+      const batchContrastBtn = document.querySelector('.text-style-bar button[data-ga-button="batch_contrast"]');
       batchContrastBtn?.click();
       await new Promise(r => setTimeout(r, 280));
       const batchContrastDone = Boolean(batchContrastBtn && !batchContrastBtn.disabled);
@@ -886,31 +886,30 @@ const { createHash } = require('node:crypto');
       cloneBtn?.click();
       await settle();
 
-      document.querySelector('#dock-edit-panel button[data-ga-button="preset_save"]')?.click();
+      document.querySelector('.text-style-bar button[data-ga-button="preset_save"]')?.click();
       await settle();
-      const customFormInput = document.querySelector('#dock-edit-panel .custom-preset-form input[type="text"]');
+      const customFormInput = document.querySelector('.text-style-bar .custom-preset-form input[type="text"]');
       if (customFormInput) {
         customFormInput.value = 'Boss SFX';
         customFormInput.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      document.querySelector('#dock-edit-panel button[data-ga-button="preset_save_confirm"]')?.click();
+      document.querySelector('.text-style-bar button[data-ga-button="preset_save_confirm"]')?.click();
       await settle();
       const savedPresetJson = localStorage.getItem('lilyzono.custom.presets') || '';
-      const customChip = document.querySelector('#dock-edit-panel button[data-ga-button="preset_custom"]');
+      const customChip = document.querySelector('.text-style-bar button[data-ga-button="preset_custom"]');
       const customChipCreated = Boolean(customChip && savedPresetJson.includes('Boss SFX'));
       customChip?.click();
       await settle();
-      document.querySelector('#dock-edit-panel button[data-ga-button="preset_delete"]')?.click();
+      document.querySelector('.text-style-bar button[data-ga-button="preset_delete"]')?.click();
       await settle();
-      const customChipDeleted = !document.querySelector('#dock-edit-panel button[data-ga-button="preset_custom"]');
+      const customChipDeleted = !document.querySelector('.text-style-bar button[data-ga-button="preset_custom"]');
 
       // Toggle Vertical text, Gradient color fill, and Arc Curve + Inline Preset selector on-canvas
-      const advDetails = document.querySelector('#dock-edit-panel .dialogue-properties > details.inline-details');
-      if (advDetails) advDetails.open = true;
-      const gradToggle = document.querySelector('#dock-edit-panel .gradient-toggle');
-      const advCheckboxes = Array.from(document.querySelectorAll('#dock-edit-panel .dialogue-typography input[type="checkbox"]'));
-      const vertCb = advCheckboxes.find(cb => cb !== gradToggle && !cb.classList.contains('gradient-toggle'));
-      const curveInput = Array.from(document.querySelectorAll('#dock-edit-panel .dialogue-typography input[type="number"]'))
+      const moreBtn = document.querySelector('.text-style-more-btn');
+      if (moreBtn.getAttribute('aria-expanded') !== 'true') moreBtn.click();
+      const gradToggle = document.querySelector('.text-style-bar .gradient-toggle');
+      const vertCb = document.querySelector('.text-style-bar .is-vertical input');
+      const curveInput = Array.from(document.querySelectorAll('.text-style-bar .dialogue-typography input[type="number"]'))
         .find(el => el.min === '-100' && el.max === '100');
       if (curveInput) {
         curveInput.value = '40';

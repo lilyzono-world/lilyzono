@@ -112,7 +112,9 @@ export function setupRoomEditor(
     handle.dataset.corner = corner;
     return handle;
   });
-  outline.append(...handles);
+  const outlineBadge = document.createElement('span');
+  outlineBadge.className = 'lettering-badge';
+  outline.append(...handles, outlineBadge);
 
   // Floating Koharu-style on-canvas inline bubble editor
   const inlinePopover = document.createElement('div');
@@ -350,7 +352,10 @@ export function setupRoomEditor(
       if (i === sel) label.classList?.add?.('is-selected');
       if (i === hoveredIndex && i !== sel) label.classList?.add?.('is-hovered');
       if (item.visible === false) label.classList?.add?.('is-hidden-box');
-      label.textContent = String(i + 1);
+      const badge = document.createElement('span');
+      badge.className = 'lettering-badge';
+      badge.textContent = String(i + 1);
+      label.append(badge);
       place(label, item.room);
       return [label];
     });
@@ -381,6 +386,7 @@ export function setupRoomEditor(
     frame.classList?.add?.('editing');
     onMode(true);
     draw();
+    outlineBadge.textContent = String(sel + 1);
     try {
       core ??= await editorCore();
     } catch {
