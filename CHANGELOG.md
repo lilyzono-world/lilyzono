@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- The note under the text removal mode in Settings says the app works without an NVIDIA card, that the card only adds speed and not quality, and gives measured times. The browser version keeps its own note about choosing the GPU for Chrome or Edge. Both are now translated to English.
+
 ## [v0.9.4](https://github.com/lilyzono-world/lilyzono/tree/v0.9.4) — Captions at their printed size
 
 - Large text printed outside balloons, such as skill names, is lettered at the size of the original characters and centred on them. Before, it was squeezed into the width of the Japanese column. Lines may reach past the column but stay inside the panel and off other text. Several such texts in one panel share the size of the smallest.

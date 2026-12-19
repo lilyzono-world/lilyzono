@@ -20,6 +20,7 @@ export function setupAppShell(): void {
   setupScopeSwitch();
   labelToolShortcuts();
   mirrorDocumentTitle();
+  describeCleanupModes();
   void setupEnginePacks();
 }
 
@@ -33,6 +34,16 @@ function mirrorDocumentTitle(): void {
   };
   sync();
   new MutationObserver(sync).observe(source, { childList: true, characterData: true, subtree: true });
+}
+
+/** The browser's note on the cleanup modes is about Chrome and Edge; the app has its own. */
+function describeCleanupModes(): void {
+  const note = maybeById('cleanup-note');
+  if (!note) return;
+  const vi = 'Không có NVIDIA, app vẫn chạy bình thường. Card chỉ góp phần tăng tốc độ xử lý, không thay đổi chất lượng. Quét và xóa chữ một trang mất khoảng 10 giây khi có NVIDIA (đo trên RTX 4060) và khoảng 35 giây khi không có. Trang đầu sau khi mở app lâu hơn.';
+  note.dataset.i18n = 'appShell.cleanupNote';
+  note.dataset.i18nVi = vi;
+  note.textContent = t('appShell.cleanupNote', vi);
 }
 
 /** Replaces the "Tất cả" toggle with an explicit "Trang này | Tất cả trang" choice. */
