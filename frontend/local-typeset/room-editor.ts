@@ -2,7 +2,7 @@ import { trackFeatureUse, trackUsage } from '../analytics.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { asNormalizedBox, type DialogueEntry, type NormalizedBox, type Point } from '../types/domain.js';
 import { type EditorCoreExports, wasmF64 } from '../types/wasm.js';
-import { editorCore, requireEditorCore } from './wasm.js';
+import { editorCore } from './wasm.js';
 
 const corners = ['nw', 'ne', 'sw', 'se'] as const;
 
@@ -16,47 +16,32 @@ function place(element: HTMLElement, box: NormalizedBox): void {
   });
 }
 
-export function snapMovedBox(
-  box: NormalizedBox,
-  peers: ReadonlyArray<NormalizedBox>,
-  threshold = 0.008,
-): { box: NormalizedBox; snapX: number | null; snapY: number | null } {
-  const core = requireEditorCore();
-  if (peers.length) {
-    const input = wasmF64(core, core.prepare_studio_input(peers.length * 4), peers.length * 4);
-    for (let i = 0; i < peers.length; i++) {
-      const peer = peers[i];
-      input[i * 4] = peer.left;
-      input[i * 4 + 1] = peer.top;
-      input[i * 4 + 2] = peer.right;
-      input[i * 4 + 3] = peer.bottom;
-    }
-  }
-  const [left, top, right, bottom, hasX, snapX, hasY, snapY] = wasmF64(
-    core,
-    core.studio_snap_moved_box(box.left, box.top, box.right, box.bottom, peers.length, threshold),
-    8,
-  );
-  if (!hasX && !hasY) return { box, snapX: null, snapY: null };
-  return {
-    box: asNormalizedBox({ left, right, top, bottom }),
-    snapX: hasX ? snapX : null,
-    snapY: hasY ? snapY : null,
-  };
-}
-
 export interface RoomEditorHandle {
   frame: HTMLDivElement;
   readonly boxesVisible: boolean;
   activate(): Promise<void>;
   deactivate(): void;
   draw(): void;
+  /** The picture on screen now includes the last change. */
+  settle(): void;
   block(value: boolean): void;
   setBoxesVisible(visible: boolean): void;
   setHovered(index: number): void;
   openInlineEditor(index: number): void;
   closeInlineEditor(): void;
   syncInlineEditor(): void;
+}
+
+/** A line's text taken off the page: what is left behind it, and the text alone. Both are page-sized. */
+export interface LiftedText {
+  backdrop: HTMLCanvasElement;
+  text: HTMLCanvasElement;
+}
+
+interface ShownLift {
+  id: number;
+  index: number;
+  layers?: LiftedText;
 }
 
 export function setupRoomEditor(
@@ -78,6 +63,7 @@ export function setupRoomEditor(
     onApplyPreset,
     onToggleVisible,
     onBoxesChange,
+    lift,
   }: {
     rooms: () => ReadonlyArray<DialogueEntry>;
     selected: () => number;
@@ -95,6 +81,7 @@ export function setupRoomEditor(
     onApplyPreset?: (presetId: string) => void;
     onToggleVisible?: (index: number) => void;
     onBoxesChange?: (visible: boolean) => void;
+    lift?: (index: number) => Promise<LiftedText | undefined>;
   },
 ): RoomEditorHandle {
   const frame = document.createElement('div');
@@ -190,15 +177,7 @@ export function setupRoomEditor(
   let blocked = false;
   let hoveredIndex = -1;
   let inlineIndex = -1;
-  let drag:
-    | {
-        id: number;
-        start: Point;
-        index: number;
-        initial?: NormalizedBox;
-        corner?: string;
-      }
-    | undefined;
+  let drag: { id: number; index: number } | undefined;
 
   function applyInlineLabels(): void {
     inlineDone.textContent = t('dyn.inline.done', 'Xong');
@@ -335,14 +314,76 @@ export function setupRoomEditor(
     outline.classList?.toggle?.('is-hovered', hoveredIndex >= 0 && hoveredIndex === sel);
   }
 
+  // While a box is dragged its text travels with it. The page is only laid out again after the drop,
+  // and the moved text stays up until that picture is on screen. Rust (room_drag) decides where the
+  // box and the text are and when the text leaves the page; this part draws what it says.
+  let editorId = 0;
+  let lifted: ShownLift | undefined;
+  let offset: Point = [0, 0];
+  const movingLayers = document.createElement('div');
+  movingLayers.className = 'lettering-moving';
+
+  function placeLifted(): void {
+    const style = lifted?.layers?.text.style;
+    if (!style) return;
+    style.left = `${offset[0] * 100}%`;
+    style.top = `${offset[1] * 100}%`;
+  }
+
+  function showLifted(id: number, index: number): void {
+    if (lifted?.id !== id) {
+      for (const layer of Object.values(lifted?.layers ?? {})) layer.width = layer.height = 0;
+      movingLayers.remove();
+      lifted = undefined;
+      if (!id || !lift) return;
+      const current: ShownLift = { id, index };
+      lifted = current;
+      void lift(index).then(layers => {
+        if (!layers) return;
+        if (lifted !== current) {
+          layers.backdrop.width = layers.text.width = 0;
+          return;
+        }
+        current.layers = layers;
+        placeLifted();
+        movingLayers.replaceChildren(layers.backdrop, layers.text);
+        image.after(movingLayers);
+      }).catch(() => {});
+    }
+    placeLifted();
+  }
+
+  function readDrag(activeCore: EditorCoreExports, ptr: number) {
+    const [left, top, right, bottom, hasX, snapX, hasY, snapY, outcome, id, dx, dy, index] =
+      wasmF64(activeCore, ptr, 13);
+    offset = [dx, dy];
+    showLifted(id, index);
+    return {
+      box: asNormalizedBox({ left, top, right, bottom }),
+      snapX: hasX ? snapX : null,
+      snapY: hasY ? snapY : null,
+      outcome,
+    };
+  }
+
+  function restLifted(redrawn: boolean): void {
+    if (!core || !lifted) return;
+    const room = rooms()[lifted.index]?.room;
+    readDrag(core, core.room_drag_rest(
+      editorId, redrawn, Boolean(room), room?.left ?? 0, room?.top ?? 0, room?.right ?? 0, room?.bottom ?? 0,
+    ));
+  }
+
   function draw(): void {
     const entries = rooms();
+    if (!drag) restLifted(false);
     const sel = selected();
     const box = entries[sel]?.room;
     guides.hidden = !enabled && !boxesVisible;
     outline.hidden = !enabled || !box;
     if (!enabled && !boxesVisible) return;
     if (enabled && box) place(outline, box);
+    outlineBadge.textContent = String(sel + 1);
     for (const handle of handles) handle.hidden = !enabled;
     const markers = entries.flatMap((item, i) => {
       if (enabled && i === sel) return [];
@@ -386,7 +427,6 @@ export function setupRoomEditor(
     frame.classList?.add?.('editing');
     onMode(true);
     draw();
-    outlineBadge.textContent = String(sel + 1);
     try {
       core ??= await editorCore();
     } catch {
@@ -399,6 +439,7 @@ export function setupRoomEditor(
   function deactivate(): void {
     enabled = false;
     drag = undefined;
+    core?.room_drag_cancel(editorId);
     hideSnapGuides();
     frame.classList?.remove?.('editing');
     draw();
@@ -451,61 +492,26 @@ export function setupRoomEditor(
     frame.focus?.({ preventScroll: true });
     frame.setPointerCapture?.(event.pointerId);
     if (index >= 0) choose(index);
-    drag = { id: event.pointerId, start, index, initial: rooms()[index]?.room, corner };
+    const entries = rooms();
+    const room = entries[index]?.room;
+    drag = { id: event.pointerId, index };
+    const peers = entries.filter((_, i) => i !== index);
+    const input = wasmF64(core, core.room_drag_peers(peers.length), peers.length * 4);
+    peers.forEach(({ room: peer }, i) => input.set([peer.left, peer.top, peer.right, peer.bottom], i * 4));
+    editorId ||= core.room_drag_editor();
+    core.room_drag_press(
+      editorId,
+      !room ? 0 : corner ? 2 + corners.indexOf(corner as typeof corners[number]) : 1,
+      Math.max(0, index),
+      room?.left ?? 0, room?.top ?? 0, room?.right ?? 0, room?.bottom ?? 0,
+      ...start,
+      image.naturalWidth, image.naturalHeight,
+    );
   });
 
-  function dragBox([x, y]: Point): NormalizedBox {
-    const {
-      start: [sx, sy],
-      initial,
-      corner,
-    } = drag!;
-    const activeCore = core!;
-    if (!initial) {
-      return asNormalizedBox({
-        left: activeCore.edge(sx, x, false),
-        top: activeCore.edge(sy, y, false),
-        right: activeCore.edge(sx, x, true),
-        bottom: activeCore.edge(sy, y, true),
-      });
-    }
-    const { left, top, right, bottom } = initial;
-    if (corner) {
-      const east = corner.endsWith('e');
-      const south = corner.startsWith('s');
-      const edgeX = activeCore.room_resize(left, right, x, image.naturalWidth, east);
-      const edgeY = activeCore.room_resize(top, bottom, y, image.naturalHeight, south);
-      return asNormalizedBox({
-        left: east ? left : edgeX,
-        right: east ? edgeX : right,
-        top: south ? top : edgeY,
-        bottom: south ? edgeY : bottom,
-      });
-    }
-    const dx = activeCore.room_shift(left, right, x - sx);
-    const dy = activeCore.room_shift(top, bottom, y - sy);
-    return asNormalizedBox({
-      left: Math.max(0, left + dx),
-      right: Math.min(1, right + dx),
-      top: Math.max(0, top + dy),
-      bottom: Math.min(1, bottom + dy),
-    });
-  }
-
-  function computeDraggedBox(pt: Point, disableSnap: boolean): { box: NormalizedBox; snapX: number | null; snapY: number | null } {
-    const raw = dragBox(pt);
-    if (!drag?.initial || drag.corner || disableSnap) {
-      return { box: raw, snapX: null, snapY: null };
-    }
-    const peers = rooms()
-      .filter((_, i) => i !== drag!.index)
-      .map(r => r.room);
-    return snapMovedBox(raw, peers);
-  }
-
   frame.addEventListener('pointermove', event => {
-    if (drag?.id === event.pointerId) {
-      const { box, snapX, snapY } = computeDraggedBox(point(event), event.altKey);
+    if (core && drag?.id === event.pointerId) {
+      const { box, snapX, snapY } = readDrag(core, core.room_drag_move(editorId, ...point(event), !event.altKey));
       outline.hidden = false;
       place(outline, box);
       for (const handle of handles) handle.hidden = drag.index < 0;
@@ -540,28 +546,19 @@ export function setupRoomEditor(
     }
   });
   frame.addEventListener('pointerup', event => {
-    if (drag?.id !== event.pointerId) return;
-    const end = point(event);
-    const { box } = computeDraggedBox(end, event.altKey);
-    const { index, start } = drag;
+    if (!core || drag?.id !== event.pointerId) return;
+    const { index } = drag;
+    const { box, outcome } = readDrag(core, core.room_drag_release(editorId, ...point(event), !event.altKey));
     drag = undefined;
     hideSnapGuides();
-    if (
-      Math.hypot((end[0] - start[0]) * image.naturalWidth, (end[1] - start[1]) * image.naturalHeight) >=
-      2
-    ) {
-      if (index >= 0) change(index, box);
-      else if (
-        core?.valid_box(box.left, box.top, box.right, box.bottom, image.naturalWidth, image.naturalHeight)
-      ) {
-        add(box);
-      }
-    }
+    if (outcome === 1) change(index, box);
+    else if (outcome === 2) add(box);
     draw();
   });
   frame.addEventListener('lostpointercapture', () => {
     if (drag) {
       drag = undefined;
+      core?.room_drag_cancel(editorId);
       hideSnapGuides();
       draw();
     }
@@ -655,6 +652,7 @@ export function setupRoomEditor(
     activate,
     deactivate,
     draw,
+    settle: () => restLifted(true),
     block(value: boolean) {
       blocked = value;
       if (value) {

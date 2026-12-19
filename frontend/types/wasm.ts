@@ -544,14 +544,6 @@ export interface EditorCoreExports
     right: number,
     bottom: number,
   ): number;
-  studio_snap_moved_box(
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-    peerCount: number,
-    threshold: number,
-  ): WasmPtr;
   studio_psd_layer_font_size(height: number, lines: number): number;
   studio_paint_segment_bounds(
     fromX: number,
@@ -648,10 +640,33 @@ export interface EditorCoreExports
     rtl: boolean | number,
   ): number;
   unclaimed_glyph_groups(width: number, height: number): WasmPtr;
-  edge(start: number, end: number, upper: boolean | number): number;
-  valid_box(x1: number, y1: number, x2: number, y2: number, w: number, h: number): WasmBool;
-  room_shift(start: number, end: number, delta: number): number;
-  room_resize(start: number, end: number, target: number, extent: number, upper: boolean | number): number;
+  room_drag_editor(): number;
+  room_drag_peers(count: number): WasmPtr;
+  room_drag_press(
+    editor: number,
+    grip: number,
+    index: number,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    x: number,
+    y: number,
+    pageWidth: number,
+    pageHeight: number,
+  ): void;
+  room_drag_move(editor: number, x: number, y: number, snap: boolean): WasmPtr;
+  room_drag_release(editor: number, x: number, y: number, snap: boolean): WasmPtr;
+  room_drag_cancel(editor: number): void;
+  room_drag_rest(
+    editor: number,
+    redrawn: boolean,
+    hasRoom: boolean,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ): WasmPtr;
   prepare_rooms(regions: number, balloons: number): WasmPtr;
   assign_rooms(count: number): void;
   prepare_words(count: number): WasmPtr;

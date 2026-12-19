@@ -14,6 +14,7 @@ pub mod ocr;
 pub mod pdf;
 pub mod project;
 pub mod quality;
+pub mod room_drag;
 pub mod scene;
 pub mod studio;
 

@@ -128,6 +128,27 @@ test('English lettering uses the balloon share and respects a manually adjusted 
   }
 });
 
+test('a box dragged out of its balloon keeps its text at the same size', async () => {
+  const wasm = await core();
+  const balloon = { left: .1, top: .1, right: .3, bottom: .3 };
+  const entry = { ja: '攻撃が効かない!', translation: 'Đòn tấn công không có tác dụng!', kind: 'dialogue',
+    source: { left: .15, top: .12, right: .25, bottom: .28 }, balloon, roomEdited: true };
+  // The same spans as the rows of the balloon the box starts in.
+  const contour = { top: 100, rows: Array.from({ length: 200 }, () => [100, 300]) };
+  const lay = (left: number, top: number) => json(wasm, 2, { width: 1000, height: 1000, language: 'vi', font: 'Arial',
+    balloonContours: [contour],
+    entries: [{ ...entry, room: { left, top, right: left + .18, bottom: top + .18 } }] });
+  const home = lay(.11, .11);
+  assert.deepEqual(home.overflow, []);
+  for (const [left, top] of [[.6, .6], [.29, .11], [.23, .2]]) {
+    const away = lay(left, top);
+    assert.deepEqual(away.overflow, [], `at ${left}, ${top}`);
+    assert.equal(away.positions[0].size, home.positions[0].size);
+    assert.deepEqual(away.positions[0].lines, home.positions[0].lines);
+    assert.ok(Math.abs(away.positions[0].box.left - home.positions[0].box.left - (left - .11) * 1000) < 1.01);
+  }
+});
+
 test('English lettering splits a shared balloon and hyphenates tight dialogue at a readable size', async () => {
   const wasm = await core();
   const balloon = { left: .1, top: .1, right: .5, bottom: .36 };
@@ -249,14 +270,22 @@ test('Rust keeps per-room lettering styles and hidden text layers in PSD layout'
   assert.equal(layer.effects.stroke[0].size.value, 2.5);
 });
 
-test('moving and resizing lettering rooms clamps coordinates at image edges', async () => {
+test('a dragged lettering box and its lifted text cross the WASM boundary', async () => {
   const wasm = await core();
-  assert.equal(wasm.room_shift(.25, .75, -1), -.25);
-  assert.equal(wasm.room_shift(.25, .75, 1), .25);
-  assert.equal(wasm.room_resize(.25, .75, 0, 800, true), .26);
-  assert.equal(wasm.room_resize(.25, .75, 1, 800, false), .74);
-  assert.equal(wasm.room_resize(.25, .75, 1.1, 800, true), 1);
-  assert.equal(wasm.room_resize(.25, .75, -.1, 800, false), 0);
+  const read = (ptr: number) => Array.from(new Float64Array(wasm.memory.buffer, ptr, 13));
+  const room = [.25, .25, .5, .5];
+  const editor = wasm.room_drag_editor();
+  assert.notEqual(wasm.room_drag_editor(), editor);
+  new Float64Array(wasm.memory.buffer, wasm.room_drag_peers(1), 4).set([.75, 0, 1, .125]);
+  wasm.room_drag_press(editor, 1, 3, ...room, .375, .375, 800, 800);
+  const [lift, ...moved] = [9, 0, 1, 2, 3, 4, 5, 6, 10, 11, 12].map(i => read(wasm.room_drag_move(editor, .625, .5, true))[i]);
+  assert.ok(lift > 0);
+  assert.deepEqual(moved, [.5, .375, .75, .625, 1, .5, 1, .25, .125, 3]);
+  assert.equal(read(wasm.room_drag_release(editor, .625, .5, true))[8], 1);
+  assert.equal(read(wasm.room_drag_rest(editor, false, true, .5, .375, .75, .625))[9], lift);
+  assert.equal(read(wasm.room_drag_rest(editor, true, true, .5, .375, .75, .625))[9], 0);
+  wasm.room_drag_press(editor, 5, 3, ...room, .5, .5, 800, 800);
+  assert.deepEqual(read(wasm.room_drag_release(editor, 0, 1, true)).slice(0, 4), [.25, .25, .26, 1]);
 });
 
 test('Gái Băng chooses fonts for dialogue, rectangular narration, thought and SFX', async () => {

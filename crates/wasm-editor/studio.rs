@@ -267,40 +267,6 @@ pub extern "C" fn studio_region_contrast(
     (if dark { 0x100 } else { 0 }) | u32::from(luma)
 }
 
-/// Snaps `box_` against `peer_count` boxes packed in `prepare_studio_input`.
-/// Writes `[left, top, right, bottom, has_snap_x, snap_x, has_snap_y, snap_y]`
-/// to `studio_output`.
-#[unsafe(no_mangle)]
-pub extern "C" fn studio_snap_moved_box(
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
-    peer_count: usize,
-    threshold: f64,
-) -> *const f64 {
-    STATE.with_borrow_mut(|s| {
-        let needed = peer_count.saturating_mul(4).min(s.input.len());
-        let mut peers = Vec::with_capacity(needed / 4);
-        for c in s.input[..needed].chunks_exact(4) {
-            peers.push(Rect::new(c[0], c[1], c[2], c[3]));
-        }
-        let res = studio::snap_moved_box(Rect::new(left, top, right, bottom), &peers, threshold);
-        s.output.clear();
-        s.output.extend([
-            res.box_.left,
-            res.box_.top,
-            res.box_.right,
-            res.box_.bottom,
-            if res.snap_x.is_some() { 1.0 } else { 0.0 },
-            res.snap_x.unwrap_or(0.0),
-            if res.snap_y.is_some() { 1.0 } else { 0.0 },
-            res.snap_y.unwrap_or(0.0),
-        ]);
-        s.output.as_ptr()
-    })
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn studio_psd_layer_font_size(height: f64, lines: usize) -> f64 {
     studio::psd_layer_font_size(height, lines)

@@ -262,6 +262,7 @@ export async function renderPage(
     cleanupMode,
     cleanupStrategy,
     scene,
+    lift,
   }: {
     image: Blob;
     clean?: Blob | null;
@@ -274,11 +275,14 @@ export async function renderPage(
     cleanupMode?: CleanupMode;
     cleanupStrategy?: CleanupStrategy;
     scene?: ImageScene;
+    /** Draw this entry's text on a canvas of its own, so it can be moved over the rest of the page. */
+    lift?: number;
   },
   font?: string,
   layered = false,
 ): Promise<{
   preview: HTMLCanvasElement;
+  lifted?: HTMLCanvasElement;
   children?: PsdExportLayer[];
   overflow: number[];
   expandedRooms?: Map<DialogueEntry, NormalizedBox>;
@@ -434,8 +438,16 @@ export async function renderPage(
   } else {
     await draw(context, clean);
   }
-  for (const position of positions) if (position.visible !== false) paint(context, position, family);
-  if (!layered) return { preview, overflow, expandedRooms };
+  let lifted: HTMLCanvasElement | undefined;
+  for (const position of positions) {
+    if (position.visible === false) continue;
+    if (position.index !== lift) paint(context, position, family);
+    else {
+      lifted = canvas(preview.width, preview.height);
+      paint(require2d(lifted), position, family);
+    }
+  }
+  if (!layered) return { preview, lifted, overflow, expandedRooms };
 
   const background = canvas(preview.width, preview.height);
   await draw(require2d(background), image);

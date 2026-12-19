@@ -7,6 +7,8 @@
 - Text style is edited in a bar over the canvas, next to the selected line: preset, font, size, leading, bold, italic, capitals, colours, outline, direction, alignment and spacing. The less common options open from its last button. Boxes on the canvas show the same numbers as the list.
 - Choosing another translation model keeps the lettered page. Before, picking a JVR or on-device model cleared the results.
 - The translation model is chosen from the header, with search. The Assistant tab is now Settings and holds provider, API key and the other options; the translation check is shown there.
+- Text moves with its box while the box is dragged, instead of jumping there after the drop.
+- A box dragged out of its balloon keeps its text. Before, the text was still limited to the old balloon and disappeared.
 
 ## [v0.9.1](https://github.com/lilyzono-world/lilyzono/tree/v0.9.1) — Scanned text is kept
 

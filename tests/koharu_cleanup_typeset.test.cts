@@ -33,7 +33,6 @@ const koharuBundle = bundleFrontend(`
   } from './local-typeset/lettering.js';
   export { BUILTIN_VI_FONTS, withRoleFonts } from './local-typeset/preset-fonts.js';
   export { rgbToHex, setupPagePaint } from './local-typeset/page-paint.js';
-  export { snapMovedBox } from './local-typeset/room-editor.js';
   export { readProject, writeProject } from './local-typeset/project.js';
   export { setEditorCore } from './local-typeset/wasm.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
@@ -800,23 +799,6 @@ test('page-paint supports rgbToHex, undo/redo, live cursor, Shift+Click line, an
   assert.ok(saves >= 3);
   await ctrl.mode(undefined);
   assert.equal(cursor.hidden, true);
-});
-
-test('snapMovedBox snaps horizontally/vertically to page center and peer edges within threshold', () => {
-  const { mod } = createHarness();
-  const peer = { left: 0.2, top: 0.2, right: 0.4, bottom: 0.5 };
-  const nearCenterAndTop = { left: 0.453, top: 0.204, right: 0.553, bottom: 0.404 };
-  const snapped = mod.snapMovedBox(nearCenterAndTop, [peer], 0.008);
-  assert.equal(snapped.snapX, 0.5);
-  assert.equal(snapped.snapY, 0.2);
-  assert.ok(Math.abs((snapped.box.left + snapped.box.right) / 2 - 0.5) < 1e-6);
-  assert.ok(Math.abs(snapped.box.top - 0.2) < 1e-6);
-
-  const far = { left: 0.7, top: 0.7, right: 0.85, bottom: 0.85 };
-  const unchanged = mod.snapMovedBox(far, [peer], 0.008);
-  assert.equal(unchanged.snapX, null);
-  assert.equal(unchanged.snapY, null);
-  assert.equal(unchanged.box.left, far.left);
 });
 
 test('createDialogueInspector batch_contrast updates all entries in one undoable commit', async () => {

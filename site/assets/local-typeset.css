@@ -21,6 +21,8 @@
 @media (max-width: 650px) { .local-typeset fieldset { grid-template-columns: minmax(0, 1fr); } }
 .lettering-frame { position: relative; align-self: start; min-width: 0; }
 .lettering-frame img { display: block; width: 100%; height: auto; }
+.lettering-moving { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.lettering-moving canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .lettering-frame.editing { cursor: crosshair; touch-action: none; user-select: none; }
 .lettering-guides, .lettering-outline { position: absolute; pointer-events: none; }
 .lettering-guides { inset: 0; z-index: 2; }
@@ -54,8 +56,6 @@
   opacity: .65;
 }
 .lettering-outline { outline: 2px solid #478cff; background: rgb(71 140 255 / 10%); }
-.lettering-handle {
-  position: absolute;
 /* The same numbers as the list of lines, hung on the corner of each box. */
 .lettering-badge {
   position: absolute;
@@ -74,6 +74,8 @@
   transform: translate(-62%, -62%);
 }
 .lettering-outline .lettering-badge { min-width: 20px; height: 20px; border-radius: 10px; transform: translate(-115%, -62%); }
+.lettering-handle {
+  position: absolute;
   z-index: 1;
   width: 24px;
   height: 24px;
@@ -247,8 +249,6 @@
   font: 600 .8rem/1 var(--sans);
   cursor: pointer;
 }
-.koharu-custom-presets {
-  display: inline-flex;
 .text-style-bar .text-style-group button:hover, .text-style-toggle:hover > span { background: var(--muted-surface); }
 .text-style-bar .text-style-group button[aria-pressed="true"], .text-style-toggle > input:checked + span,
 .text-style-bar .text-style-group button[aria-expanded="true"] { background: var(--accent); color: var(--accent-on); }
@@ -303,6 +303,8 @@
 }
 .koharu-style-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .koharu-style-presets .koharu-preset-btn { min-height: 28px; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: .74rem; }
+.koharu-custom-presets {
+  display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
 }

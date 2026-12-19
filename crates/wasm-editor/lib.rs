@@ -13,40 +13,8 @@ mod paint;
 mod project;
 mod psd;
 mod raw_zip;
+mod room_drag;
 mod sfx_room;
-
-/// Bounds for a lettering rectangle, in fractions of the original image.
-#[unsafe(no_mangle)]
-pub extern "C" fn edge(start: f64, end: f64, upper: bool) -> f64 {
-    let value = if upper {
-        start.max(end)
-    } else {
-        start.min(end)
-    };
-    value.clamp(0.0, 1.0)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn valid_box(x1: f64, y1: f64, x2: f64, y2: f64, w: f64, h: f64) -> bool {
-    let width = edge(x1, x2, true) - edge(x1, x2, false);
-    let height = edge(y1, y2, true) - edge(y1, y2, false);
-    width * w >= 8.0 && height * h >= 8.0
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn room_shift(start: f64, end: f64, delta: f64) -> f64 {
-    delta.clamp(-start, 1.0 - end)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn room_resize(start: f64, end: f64, target: f64, extent: f64, upper: bool) -> f64 {
-    let minimum = (end - start).min(8.0 / extent);
-    if upper {
-        target.clamp(start + minimum, 1.0)
-    } else {
-        target.clamp(0.0, end - minimum)
-    }
-}
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]

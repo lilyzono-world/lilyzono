@@ -543,32 +543,60 @@ pub fn layout(input: &Value) -> Option<Value> {
             }
         })
         .collect();
-    let result = layout_with(input, &shares)?;
+    let mut outside: Vec<_> = entries
+        .iter()
+        .map(|item| left_balloon(item, false))
+        .collect();
+    let result = layout_with(input, &shares, &outside)?;
     // A balloon share can be harder to fill than the assigned room (contour
     // notches, a neighbour's half). Never leave a cleaned balloon empty for it:
-    // fit those entries in their assigned room instead.
+    // fit those entries in their assigned room instead. Likewise a box dragged
+    // across the edge of its balloon keeps its text.
     let mut retry = false;
     for index in result["overflow"]
         .as_array()?
         .iter()
         .filter_map(Value::as_u64)
     {
-        if let Some(share) = (index as usize)
-            .checked_sub(1)
-            .and_then(|i| shares.get_mut(i))
-            && share.take().is_some()
+        let Some(i) = (index as usize).checked_sub(1) else {
+            continue;
+        };
+        if shares
+            .get_mut(i)
+            .is_some_and(|share| share.take().is_some())
         {
+            retry = true;
+        }
+        if !outside[i] && left_balloon(&entries[i], true) {
+            outside[i] = true;
             retry = true;
         }
     }
     if retry {
-        layout_with(input, &shares)
+        layout_with(input, &shares, &outside)
     } else {
         Some(result)
     }
 }
 
-fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
+/// Whether the user dragged this line's box out of its balloon, so that the
+/// balloon no longer holds its text: its centre is outside, or with `partly`,
+/// any of it.
+fn left_balloon(item: &Value, partly: bool) -> bool {
+    if item["roomEdited"] != true || item["manual"] == true {
+        return false;
+    }
+    let (Some(room), Some(balloon)) = (rect(&item["room"]), rect(&item["balloon"])) else {
+        return false;
+    };
+    let inside = |x: f64, y: f64| {
+        x >= balloon.left && x <= balloon.right && y >= balloon.top && y <= balloon.bottom
+    };
+    let (x, y) = room.center();
+    !inside(x, y) || partly && !(inside(room.left, room.top) && inside(room.right, room.bottom))
+}
+
+fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Option<Value> {
     let w = input["width"].as_f64()?;
     let h = input["height"].as_f64()?;
     let entries = input["entries"].as_array()?;
@@ -653,13 +681,18 @@ fn layout_with(input: &Value, shares: &[Option<Rect>]) -> Option<Value> {
         let compact = dialogue && !english && item["manual"] != true && style.size.is_none();
         let enclosure = rect(&item["balloon"])
             .map(|r| r.scale(w, h))
-            .filter(|r| item["manual"] != true && r.area() > 0.0);
+            .filter(|r| item["manual"] != true && !outside[index] && r.area() > 0.0);
+        let contour = if outside[index] {
+            &Value::Null
+        } else {
+            &input["balloonContours"][index]
+        };
         let bounds = dialogue.then(|| {
             Bounds::new(
                 enclosure.unwrap_or(room),
                 room,
                 enclosure.is_some() && item["fontRole"] != "square",
-                &input["balloonContours"][index],
+                contour,
                 &input["glyphMetrics"][index],
             )
         });

@@ -979,6 +979,15 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       onBoxesChange() {
         emitViewChange();
       },
+      async lift(i) {
+        const item = panel.entries[i];
+        if (viewMode !== 'rendered' || !item?.translation.trim() || item.visible === false) return undefined;
+        const { preview, lifted } = await renderPage({ ...page, entries: panel.entries,
+          uniform: page.keepScreentone, cleanupStrategy: page.scene ? page.cleanupStrategy : undefined, lift: i }, panel.font);
+        if (lifted) return { backdrop: preview, text: lifted };
+        releaseCanvas(preview);
+        return undefined;
+      },
       notify,
     });
     const inReader = Boolean((results as { closest?: (s: string) => Element | null }).closest?.('#chapter-reader'));
@@ -1004,6 +1013,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       file: page.image,
       image,
       inspector: panel.wrapper,
+      styleBar: panel.styleBar,
       actions,
       get tool() {
         return tool;
@@ -1013,7 +1023,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       },
       get dialogueEntries() { return panel.entries; },
       get selectedDialogue() { return panel.selected; },
-      styleBar: panel.styleBar,
       get hasPaintLayer() { return paint.hasLayer; },
       selectDialogue(i) {
         if (panel.entries[i]) panel.choose(i, true);
@@ -1577,6 +1586,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     page.flush = () => {
       clearTimeout(previewTimer);
       rendering = rendering.catch(() => {}).then(commitPreview);
+      void rendering.then(() => image.decode?.()).catch(() => {}).then(() => {
+        if (page.entries === panel.entries || previewEntries === panel.entries) editor.settle();
+      });
       return rendering;
     };
     if (onSave) page.flushOnClose = page.flush;
