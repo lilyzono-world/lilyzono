@@ -1,6 +1,6 @@
 # Release history
 
-## Unreleased
+## [v0.9.1](https://github.com/lilyzono-world/lilyzono/tree/v0.9.1) — Scanned text is kept
 
 - Removing text after a scan keeps the text that was read, its translation and corrected regions. Before, the page was detected again and only empty regions were left; this also happened on a reopened draft. Pages scanned with another reading order, language or sound-effect setting are still detected again.
 - Lettering right after a scan keeps the text that was read when nothing is translated yet.
