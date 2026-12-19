@@ -1,5 +1,5 @@
-//! Small per-user settings kept beside the WebView2 profile, in
-//! `%LOCALAPPDATA%\Lilyzono\desktop.ini`. Unknown or malformed lines are
+//! Small per-user settings kept in `desktop.ini` of the app's data folder
+//! (`%LOCALAPPDATA%\Lilyzono` on Windows). Unknown or malformed lines are
 //! ignored so an old or hand-edited file can never stop the app from starting.
 
 use crate::update::Version;

@@ -1,4 +1,4 @@
-//! Self-update: download the release ZIP, check it against the SHA-256 file
+//! Self-update on Windows: download the release ZIP, check it against the SHA-256 file
 //! published with it, and swap the files next to `Lilyzono.exe`.
 //!
 //! Windows lets a running program and its loaded DLLs be renamed but not
@@ -15,7 +15,7 @@ use std::{
 /// on one volume.
 pub const STAGING: &str = ".update";
 const OLD_SUFFIX: &str = ".old";
-const EXE: &str = "Lilyzono.exe";
+pub const EXE: &str = "Lilyzono.exe";
 /// The ZIP is about 17 MB; anything far larger is not ours.
 pub const MAX_ZIP_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -178,7 +178,6 @@ pub fn cleanup(dest: &Path) {
 
 /// Downloads, verifies, unpacks and installs `asset` into `dest`.
 /// `progress` gets (done, total) bytes of the ZIP; total is 0 when unknown.
-#[cfg(windows)]
 pub fn install(
     asset: &crate::update::Asset,
     dest: &Path,

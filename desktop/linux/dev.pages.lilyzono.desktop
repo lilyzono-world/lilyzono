@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Lilyzono
+Comment=Translate, clean and letter manga pages
+Comment[vi]=Dịch, xóa chữ và dàn chữ truyện tranh
+Exec=/opt/lilyzono/Lilyzono
+Icon=dev.pages.lilyzono
+Terminal=false
+Categories=Graphics;
+StartupWMClass=dev.pages.lilyzono

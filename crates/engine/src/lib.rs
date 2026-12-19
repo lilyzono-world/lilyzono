@@ -1,4 +1,4 @@
-//! Native inference for the Lilyzono Windows app.
+//! Native inference for the Lilyzono app.
 //!
 //! Studio runs the same two heavy models in the browser with WebGPU or WASM.
 //! Inside the app it can hand them to this engine instead, which runs them
@@ -243,7 +243,7 @@ fn ms(since: Instant) -> String {
 }
 
 impl Engine {
-    /// `runtime` is the onnxruntime.dll to load; models go to `models_dir`.
+    /// `runtime` is the ONNX Runtime library to load; models go to `models_dir`.
     pub fn new(runtime: PathBuf, models_dir: PathBuf) -> Arc<Engine> {
         Self::with_models(runtime, models_dir, files::HIGHRES, files::LAMA)
     }
@@ -278,7 +278,12 @@ impl Engine {
     /// (one folder each). ONNX Runtime is loaded from the first pack that is
     /// complete, usable here and has not failed here before: CUDA when the
     /// NVIDIA driver is present, then OpenVINO. Otherwise from `runtime`.
+    ///
+    /// The packs hold Windows DLLs, so other systems always use `runtime`.
     pub fn with_packs(runtime: PathBuf, models_dir: PathBuf, packs_dir: PathBuf) -> Arc<Engine> {
+        if !cfg!(windows) {
+            return Self::new(runtime, models_dir);
+        }
         let active = PACKS.into_iter().find(|pack| {
             let dir = packs_dir.join(pack.dir);
             (pack.id != packs::CUDA.id || packs::driver_present())
@@ -536,7 +541,10 @@ impl Engine {
                     return Model::new(session, "directml");
                 }
             }
-            if matches!(kind, Kind::Lama) {
+            // Without a GPU provider Windows leaves LaMa to WebGPU in Studio.
+            // WebKit has no WebGPU on Linux and on older macOS, and the WASM
+            // path is slower than the CPU here.
+            if matches!(kind, Kind::Lama) && cfg!(windows) {
                 return Err("No GPU provider for LaMa".into());
             }
             // HighRes on all CPU cores still beats the browser's WASM path.
@@ -919,11 +927,17 @@ pub fn packs_dir(base: &Path) -> PathBuf {
     base.join("engine")
 }
 
+/// onnxruntime.dll, libonnxruntime.so or libonnxruntime.dylib.
+pub fn runtime_file() -> String {
+    use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+    format!("{DLL_PREFIX}onnxruntime{DLL_SUFFIX}")
+}
+
 /// Where the app keeps the runtime and models: `<base>/engine/...`.
 pub fn default_paths(base: &Path) -> (PathBuf, PathBuf) {
     let root = base.join("engine");
     (
-        root.join("runtime").join("onnxruntime.dll"),
+        root.join("runtime").join(runtime_file()),
         root.join("models"),
     )
 }

@@ -1,5 +1,4 @@
-//! Release lookup and comparison. Everything except the network call is
-//! platform-independent so it is covered by the Linux CI tests too.
+//! Release lookup and comparison.
 
 use crate::secure_link;
 use std::cmp::Ordering;
@@ -166,9 +165,8 @@ pub fn offer(latest: Release, current: Version, skipped: Option<Version>) -> Opt
         .then_some(latest)
 }
 
-/// HTTPS client using the Windows certificate store. `timeout` covers a
+/// HTTPS client using the certificates of the system. `timeout` covers a
 /// whole request, body included.
-#[cfg(windows)]
 pub fn agent(timeout: std::time::Duration) -> ureq::Agent {
     use ureq::tls::{TlsConfig, TlsProvider};
     ureq::Agent::config_builder()
@@ -182,7 +180,6 @@ pub fn agent(timeout: std::time::Duration) -> ureq::Agent {
         .into()
 }
 
-#[cfg(windows)]
 pub fn fetch_latest() -> Result<Release, Box<dyn std::error::Error + Send + Sync>> {
     let body = agent(std::time::Duration::from_secs(15))
         .get(LATEST_API)

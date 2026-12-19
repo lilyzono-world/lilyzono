@@ -1,9 +1,10 @@
-//! Studio, carried by the app in `studio.pack` next to `Lilyzono.exe`.
+//! Studio, carried by the app in `studio.pack`.
 //!
 //! The pack is a ZIP whose entries are named after the address they answer,
 //! such as `lilyzono.pages.dev/index.html`. WebView2 hands requests for the
 //! hosts in [`HOSTS`] to the app instead of the network, for this WebView only,
-//! so Studio opens without a connection. It keeps the website's address: that is
+//! so Studio opens without a connection. On Linux and macOS server.rs answers
+//! them. On Windows it keeps the website's address: that is
 //! where drafts, fonts, settings and downloaded models of earlier versions are
 //! stored.
 
@@ -167,6 +168,7 @@ fn content_type(name: &str) -> &'static str {
 
 /// The name under which wry hands over requests for `https://{host}/`: it
 /// matches `https://{name}.*`, so everything up to the last dot.
+#[cfg(windows)]
 pub fn protocol(host: &str) -> &str {
     host.rsplit_once('.').map_or(host, |(name, _)| name)
 }
@@ -347,6 +349,7 @@ mod tests {
         assert!(Studio::new(Cursor::new(b"not a zip".to_vec())).is_err());
     }
 
+    #[cfg(windows)]
     #[test]
     fn protocol_names_cover_only_their_host() {
         assert_eq!(

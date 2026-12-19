@@ -4,7 +4,7 @@ version = "0.9.4"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
-description = "Lilyzono Studio for Windows"
+description = "Lilyzono Studio for Windows, Linux and macOS"
 
 [[bin]]
 name = "Lilyzono"
@@ -16,15 +16,36 @@ url = "2.5"
 sha2 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
-[target.'cfg(windows)'.dependencies]
 tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+ureq = { version = "3.6", default-features = false, features = ["native-tls"] }
+lilyzono-engine = { path = "../crates/engine" }
+
+[target.'cfg(windows)'.dependencies]
 wry = { version = "0.58.2", default-features = false }
 # The versions wry uses, for the one WebView2 call it does not offer.
 webview2-com = "0.39"
 windows-core = "0.62"
-ureq = { version = "3.6", default-features = false, features = ["native-tls"] }
-lilyzono-engine = { path = "../crates/engine" }
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+
+[target.'cfg(not(windows))'.dependencies]
+wry = { version = "0.58.2", default-features = false, features = ["os-webview"] }
+# Serves Studio to WebKit, which cannot hand https requests to the app (src/server.rs).
+tiny_http = "0.12"
+dirs = "7"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"] }
+wry = { version = "0.58.2", default-features = false, features = ["os-webview", "x11"] }
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rfd = { version = "0.18", default-features = false }
+# The Edit menu, without which macOS sends no Cmd+C and Cmd+V to the page.
+muda = { version = "0.22", default-features = false }
+
+# The server's tests also run on Windows.
+[dev-dependencies]
+tiny_http = "0.12"
 
 [target.'cfg(all(windows, target_env = "msvc"))'.build-dependencies]
 tauri-winres = "0.3"

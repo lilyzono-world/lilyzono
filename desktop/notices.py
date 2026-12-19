@@ -1,12 +1,23 @@
-"""Collect the license texts of the locked Windows dependency tree for distribution."""
+"""Collect the license texts of the locked dependency tree for distribution.
+
+Usage: python desktop/notices.py [target triple, Windows by default]
+"""
 import json
 from pathlib import Path
 import subprocess
+import sys
 
+# Crates published without the license file of their repository.
+UPSTREAM = {
+    'webview2-com': 'webview2-rs.txt',
+    'dlopen2': 'dlopen2.txt',
+    'objc2': 'objc2.txt', 'block2': 'objc2.txt', 'dispatch2': 'objc2.txt',
+}
+target = sys.argv[1] if len(sys.argv) > 1 else 'x86_64-pc-windows-msvc'
 root = Path(__file__).resolve().parent
 metadata = json.loads(subprocess.check_output([
     'cargo', 'metadata', '--format-version', '1', '--locked', '--manifest-path', str(root / 'Cargo.toml'),
-    '--filter-platform', 'x86_64-pc-windows-msvc',
+    '--filter-platform', target,
 ]))
 # The workspace also holds the server and Studio's WASM core; keep only what
 # the app links: its normal dependencies, followed from the app's own package.
@@ -26,8 +37,9 @@ for package in metadata['packages']:
     label = f"{package['name']} {package['version']} ({package['license']})"
     files = [p for p in sorted(folder.iterdir()) if p.is_file() and
              p.name.lower().startswith(('license', 'licence', 'copying', 'notice')) and p.suffix != '.spdx']
-    if package['name'].startswith('webview2-com'):
-        files.append(root.parent / 'licenses' / 'webview2-rs.txt')
+    for prefix, name in UPSTREAM.items():
+        if not files and package['name'].startswith(prefix):
+            files.append(root.parent / 'licenses' / name)
     if not files:
         raise RuntimeError('Missing license: ' + label)
     for path in files:

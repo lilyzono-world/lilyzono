@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
-description = "Native ONNX Runtime engine for the Lilyzono Windows app: layout detection and LaMa cleanup"
+description = "Native ONNX Runtime engine for the Lilyzono app: layout detection and LaMa cleanup"
 
 [dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24", "directml", "cuda", "openvino"] }
