@@ -191,6 +191,10 @@ fn query_rect(boxes: &[f32], query: usize, side: f64) -> (Rect, f64, f64) {
 /// Compact lettering the model missed, kept only where a second query
 /// agrees on its location: at most six, each with up to three agreeing
 /// dialogue queries whose masks complete it.
+///
+/// An effect only completes one the model is sure of, so one of the queries
+/// that agree must be `retained`. Weak queries also agree on thick lines of the
+/// drawing, such as the frame of a pair of glasses.
 pub fn corroborated_lettering(
     logits: &[f32],
     boxes: &[f32],
@@ -250,7 +254,8 @@ pub fn corroborated_lettering(
                 other.query != query && other.scores[label] >= 0.135 && agrees(&rect, &other.rect)
             })
             .collect();
-        if support.is_empty() {
+        let sure = |other: &&Option_| retained.contains(&(other.query as u32));
+        if support.is_empty() || label == 1 && !support.iter().any(sure) {
             continue;
         }
         support.sort_by(|a, b| b.scores[label].total_cmp(&a.scores[label]));
@@ -1357,6 +1362,26 @@ mod tests {
             .map(|(d, support)| (d.query, d.label, support))
             .collect();
         assert_eq!(found, vec![(0, 0, vec![1])]);
+    }
+
+    #[test]
+    fn a_weak_effect_needs_one_the_model_is_sure_of() {
+        let boxes = [
+            0.17, 0.72, 0.10, 0.20, 0.18, 0.72, 0.12, 0.22, 0.17, 0.73, 0.11, 0.20,
+        ];
+        let found = |second: f64| -> Vec<u32> {
+            let mut logits = vec![-20.0f32; 15];
+            for (query, score) in [(0, 0.254), (1, second), (2, 0.18)] {
+                logits[query * 5 + 1] = logit(score);
+            }
+            let retained = selected_queries(&logits).iter().map(|d| d.query).collect();
+            corroborated_lettering(&logits, &boxes, 800, 1137, &retained)
+                .iter()
+                .map(|(d, _)| d.query)
+                .collect()
+        };
+        assert!(found(0.23).is_empty(), "weak queries agree on a drawing");
+        assert_eq!(found(0.5), [0]);
     }
 
     #[test]
