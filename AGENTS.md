@@ -7,7 +7,7 @@ Rules that hold however the code is arranged. Where files live, commands and cra
 - Rust does the work; TypeScript shows it. Image processing, detection and OCR post-processing, cleanup, lettering, project state and file formats belong in Rust crates. TypeScript in `frontend/` draws the interface, handles input and moves data to and from the core.
 - Processing that both the web Studio and the Windows app need goes in `crates/pipeline`, as plain functions over pixels and model outputs: no browser, file system or model runtime in it. `crates/wasm-editor` and `crates/engine` only carry data across their boundaries.
 - Do not add processing in TypeScript. When a change touches processing still written in TypeScript, move that part to Rust in the same change or in the one before it.
-- The web Studio is served from the website and updates on every push to `main`; the Windows app updates when it is released. Studio must keep working with the engine of the last released app. Check what the engine reports in `/status` before using a new route, and keep the older route until releases no longer need it.
+- The web Studio is served from the website and updates on every push to `main`; the Windows app carries its own copy of Studio (`studio.pack`) and updates when it is released. Apps up to v0.8.0 open the website, so Studio there must keep working with their engine. Check what the engine reports in `/status` before using a new route, and keep the older route until releases no longer need it.
 
 ## Moving code to Rust
 

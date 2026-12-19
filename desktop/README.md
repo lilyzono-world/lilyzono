@@ -2,13 +2,13 @@
 
 [Download a Windows release](https://github.com/lilyzono-world/lilyzono/releases) · [Use Studio in your browser](https://lilyzono.pages.dev/#studio)
 
-Extract the entire ZIP and launch **Lilyzono.exe**. You need Windows 10/11 x64, the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and an internet connection to the live Studio. You don't need Node.js or Rust to run the release. Builds are not code-signed. Verify the ZIP using its SHA-256 checksum before opening it.
+Extract the entire ZIP and launch **Lilyzono.exe**. You need Windows 10/11 x64, and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Studio is in the package (`studio.pack`) and opens without an internet connection. The AI models download once, the first time you use them; after that they work offline too. Google Translate and API keys always need a connection. You don't need Node.js or Rust to run the release. Builds are not code-signed. Verify the ZIP using its SHA-256 checksum before opening it.
 
-**Tiếng Việt:** Giải nén toàn bộ gói rồi mở **Lilyzono.exe**. Bản Windows dùng Rust để quản lý cửa sổ và WebView2 để chạy Studio. Cần mạng để tải giao diện và tải model lần đầu. Nếu đã tải model bằng Chrome hoặc Edge, ứng dụng vẫn có thể cần tải lại vì sử dụng vùng lưu trữ riêng.
+**Tiếng Việt:** Giải nén toàn bộ gói rồi mở **Lilyzono.exe**. Bản Windows dùng Rust để quản lý cửa sổ và WebView2 để chạy Studio. Giao diện Studio nằm sẵn trong gói (`studio.pack`) nên mở được khi không có mạng. Model AI tải một lần khi dùng lần đầu, sau đó chạy ngoại tuyến. Google Dịch và API Key luôn cần mạng. Nếu đã tải model bằng Chrome hoặc Edge, ứng dụng vẫn có thể cần tải lại vì sử dụng vùng lưu trữ riêng.
 
 ## What runs where
 
-- Rust owns the native window, start-up screen, update notices, application icon, profile location and navigation policy. WebView2 opens the production `#studio` route with `?shell=desktop`, which switches Studio to its app layout. OCR, JVR, typesetting, projects and export use the hosted Studio, including its model downloads and provider-specific data policies. No private Studio source, models or font binaries are embedded.
+- Rust owns the native window, start-up screen, update notices, application icon, profile location and navigation policy. WebView2 opens `https://lilyzono.pages.dev/?shell=desktop#studio`, which switches Studio to its app layout. The app answers that address itself from `studio.pack`, inside its own window only, so the website is never contacted for the interface. The address stays the same because WebView2 stores drafts, fonts, settings and downloaded models under it. The pack also holds the web fonts Studio uses (licenses in `licenses/fonts/`) and ONNX Runtime's WebGPU file. No models are included.
 - The application uses `%LOCALAPPDATA%\Lilyzono\WebView2` for its own web profile. Save projects and export your work before closing the app or clearing this directory. A new profile does not import your browser's models, logins, or drafts.
 - Text detection (HighRes) and cleanup (LaMa Manga) run in the app itself with ONNX Runtime: DirectML on the high-performance GPU, or up to 8 CPU threads without one. On NVIDIA cards the app can also download a CUDA pack (about 1.5 GB, into `%LOCALAPPDATA%\Lilyzono\engine\cuda`), which is faster and is used from the next start. Studio reaches this engine at `https://lilyzono-engine.localhost`, an address WebView2 answers inside the app and that no website can use. It exchanges image tensors only and never touches your files. The two models (about 380 MB) download once into `%LOCALAPPDATA%\Lilyzono\engine\models` from the same pinned Hugging Face commits Studio uses. If the engine cannot start, Studio runs the models in WebView2 as before. `onnxruntime.dll` and `DirectML.dll` ship in the ZIP; their licenses are in `licenses/`.
 - The window only navigates within Lilyzono's production origin. HTTPS popups open in the system browser. There is no local server, script injection or native file-command bridge for Studio. The start-up screen and update notice are local pages drawn by the app itself. Use Studio's file picker, download and save actions.
@@ -18,17 +18,19 @@ Extract the entire ZIP and launch **Lilyzono.exe**. You need Windows 10/11 x64, 
 
 ## Build from source
 
-Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. The build needs Node.js 22.18+ on `PATH` (no npm install): `build.rs` removes the types of the page scripts in `desktop/pages/`, and the release script runs on it. From the repository root:
+Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. The build needs Node.js 22.18+ on `PATH` and the `wasm32-unknown-unknown` target for Studio. From the repository root:
 
 ```powershell
 cargo test --locked --release -p lilyzono-desktop
-node tools/build_desktop.ts      # target/release/Lilyzono.exe
+npm ci
+npm run build                    # Studio, into dist/site/
+node tools/build_desktop.ts      # target/release/Lilyzono.exe and studio.pack
 .\target\release\Lilyzono.exe
 ```
 
 For distribution, use the build script instead of a plain `cargo build`. It remaps local Rust paths and rejects binaries that still contain the builder’s home, Cargo, rustup or checkout path. `npm run build:editor` runs the same checks on WASM.
 
-The Windows release workflow uses MSVC and links Microsoft's WebView2 loader statically. GNU builds are for development and require MinGW binutils plus the matching x64 `WebView2Loader.dll` beside the executable. A desktop tag pins the native host and its dependencies, **not** the online Studio revision.
+The Windows release workflow uses MSVC and links Microsoft's WebView2 loader statically. GNU builds are for development and require MinGW binutils plus the matching x64 `WebView2Loader.dll` beside the executable. A desktop tag pins the native host and the Studio it carries. Studio on the website updates separately.
 
 ## Publish an update
 

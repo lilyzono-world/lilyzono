@@ -40,7 +40,7 @@ fn page(lang_texts: &str, body: &str, script: &str) -> String {
     )
 }
 
-/// Shown while WebView2 starts and the online Studio loads, so the person
+/// Shown while WebView2 starts and Studio loads, so the person
 /// never sees an empty white window.
 pub fn splash_html() -> String {
     let version = env!("CARGO_PKG_VERSION");

@@ -1507,6 +1507,8 @@ dependencies = [
  "tauri-winres",
  "ureq",
  "url",
+ "webview2-com",
+ "windows-core",
  "windows-sys 0.101.0",
  "wry",
  "zip 9.10.0",
@@ -4072,6 +4074,11 @@ dependencies = [
 [[package]]
 name = "xtask"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2 0.10.9",
+ "zip 9.10.0",
+]
 
 [[package]]
 name = "yoke"

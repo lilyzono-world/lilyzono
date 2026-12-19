@@ -9,7 +9,7 @@
 Lilyzono is a tool for reading, translating, cleaning and lettering manga pages. Detection, cleanup and lettering run locally with WebGPU or WebAssembly. Pages leave your device only if you choose an online translator.
 
 - [Lilyzono Web](https://lilyzono.pages.dev/): reader, chapter scan, OCR, translation (Google, your own API key, Index-Translate 9B and Hy-MT3 on device, JVR for Japanese to Vietnamese), cleanup, lettering, PNG/PSD/ZIP export.
-- [Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest): opens the Studio in a WebView2 window with its own profile and checks for new versions. See [desktop/](desktop/README.md).
+- [Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest): carries the Studio, opens it in a WebView2 window with its own profile, with or without an internet connection, and checks for new versions. See [desktop/](desktop/README.md).
 - [Engine](docs/engine.md): detection, cleanup and lettering as a small browser API, with a demo page.
 
 User guide (Vietnamese): [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md).
@@ -27,7 +27,7 @@ npm run build        # WASM engine + website into dist/site/
 npm start            # http://127.0.0.1:4173/
 ```
 
-`cargo run --release -- desktop` serves the same build through the local Rust server. The Windows app is built with `cargo build --release -p lilyzono-desktop`.
+`cargo run --release -- desktop` serves the same build through the local Rust server. The Windows app is built with `node tools/build_desktop.ts` after `npm run build`.
 
 ## Repository layout
 

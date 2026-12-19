@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    paths: ['desktop/**', 'tools/build_desktop.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'tools/build_desktop.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'crates/engine/**', 'crates/pipeline/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -16,11 +16,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # desktop/build.rs removes the types of the app's page scripts with Node.js.
+      # Node.js builds the Studio that the app carries, and desktop/build.rs removes
+      # the types of the app's own page scripts with it.
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: npm
       - run: rustup update stable --no-self-update
+      - run: rustup target add wasm32-unknown-unknown --toolchain stable
+      - run: npm ci
+      - name: Build Studio
+        run: npm run build
+        env:
+          RUSTUP_TOOLCHAIN: stable
       - run: cargo +stable test --locked -p lilyzono-desktop --release
       - name: Build and verify Windows release paths
         run: node tools/build_desktop.ts
@@ -66,7 +74,9 @@ jobs:
           $file = 'Lilyzono-Windows-x64.zip'
           python desktop/notices.py
           if ($LASTEXITCODE) { throw 'Could not collect dependency notices' }
-          Compress-Archive -Path target/release/Lilyzono.exe, engine-runtime/onnxruntime.dll, engine-runtime/DirectML.dll, engine-runtime/licenses, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
+          New-Item -ItemType Directory -Force engine-runtime/licenses/fonts | Out-Null
+          Copy-Item desktop/offline/licenses/*.txt engine-runtime/licenses/fonts
+          Compress-Archive -Path target/release/Lilyzono.exe, target/release/studio.pack, engine-runtime/onnxruntime.dll, engine-runtime/DirectML.dll, engine-runtime/licenses, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $file" | Set-Content "$file.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v7
@@ -102,7 +112,7 @@ jobs:
           # goes under its own heading.
           awk -v tag="## [$GITHUB_REF_NAME]" 'index($0, tag) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
           if ! grep -q '[^[:space:]]' notes.md; then echo "CHANGELOG.md has no entry for $GITHUB_REF_NAME"; exit 1; fi
-          printf '\n### Install\n\nWindows x64 · Extract the ZIP over the previous folder and open Lilyzono.exe. Requires Microsoft Edge WebView2 Runtime and an internet connection for Studio. The desktop version identifies the Rust host; Studio updates separately.\n' >> notes.md
+          printf '\n### Install\n\nWindows x64 · Extract the ZIP over the previous folder and open Lilyzono.exe. Requires Microsoft Edge WebView2 Runtime. Studio is part of the package and opens without an internet connection. AI models download once on first use; Google Translate and API keys need a connection.\n' >> notes.md
           gh release create "$GITHUB_REF_NAME" Lilyzono-Windows-x64.zip Lilyzono-Windows-x64.zip.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Lilyzono Desktop $GITHUB_REF_NAME" \
             --notes-file notes.md

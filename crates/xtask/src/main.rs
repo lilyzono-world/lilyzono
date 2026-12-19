@@ -1,4 +1,6 @@
-//! Developer tasks: `cargo run --locked -p xtask -- <wasm-budget | lang-report>`.
+//! Developer tasks: `cargo run --locked -p xtask -- <wasm-budget | lang-report | studio-pack>`.
+
+mod studio_pack;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,7 +19,11 @@ fn main() -> ExitCode {
     let result = match task.as_deref() {
         Some("wasm-budget") => wasm_budget(&root),
         Some("lang-report") => lang_report(&root),
-        _ => Err("usage: cargo run --locked -p xtask -- <wasm-budget | lang-report>".to_string()),
+        Some("studio-pack") => studio_pack::run(&root, &root.join("target/release/studio.pack")),
+        _ => Err(
+            "usage: cargo run --locked -p xtask -- <wasm-budget | lang-report | studio-pack>"
+                .to_string(),
+        ),
     };
     match result {
         Ok(text) => {

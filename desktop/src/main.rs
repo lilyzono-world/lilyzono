@@ -6,6 +6,7 @@
 mod engine;
 mod install;
 mod state;
+mod studio;
 mod ui;
 mod update;
 
@@ -31,8 +32,10 @@ fn studio_navigation(input: &str) -> bool {
         .is_some_and(|url| url.host_str() == Some("lilyzono.pages.dev") && url.port().is_none())
 }
 
-const STUDIO_BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu";
+/// The last rule keeps Studio's address off the network. Requests the app
+/// answers never get that far; what WebView2 does not hand over (the update
+/// check of a service worker) must fail instead of fetching the website's copy.
+const STUDIO_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu --host-resolver-rules=\"MAP lilyzono.pages.dev ~NOTFOUND\"";
 
 /// Window title for a Studio page title. Studio names the open chapter and
 /// page in the app layout; anything else (such as the website's long title)
@@ -73,6 +76,7 @@ mod desktop {
     use crate::{
         install,
         state::{Placement, State},
+        studio::{self, Studio},
         update::{self, Release, Version},
     };
     use std::{
@@ -81,7 +85,9 @@ mod desktop {
         fs, io,
         path::{Path, PathBuf},
         process::Command,
-        ptr, thread,
+        ptr,
+        sync::Arc,
+        thread,
         time::Duration,
     };
     use tao::{
@@ -105,7 +111,7 @@ mod desktop {
     };
 
     /// The longest the splash waits for Studio before showing the window anyway
-    /// (WebView2 then shows its own offline or error page).
+    /// (WebView2 then shows its own error page).
     const REVEAL_TIMEOUT: Duration = Duration::from_secs(25);
     const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(6);
     const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
@@ -116,6 +122,7 @@ mod desktop {
 
     #[derive(Debug)]
     enum UserEvent {
+        OpenStudio,
         StudioReady,
         Title(String),
         Splash(String),
@@ -404,12 +411,29 @@ mod desktop {
         let mut profile = WebContext::new(Some(data));
         // Studio gets no filesystem bridge, IPC handlers, injected scripts or
         // localhost server. WebView2 handles file pickers, exports and
-        // downloads through its normal UI. The one native service is the
-        // inference engine (see engine.rs), which only exchanges tensors.
+        // downloads through its normal UI. The app answers two kinds of
+        // request itself: Studio's own files (see studio.rs) and the inference
+        // engine (see engine.rs), which only exchanges tensors.
+        let pack = install_dir()
+            .ok_or_else(|| io::Error::other("Missing install folder"))?
+            .join(studio::PACK);
+        let files = Arc::new(Studio::open(&pack).map_err(|error| {
+            io::Error::other(format!(
+                "{}: {error}. Extract the whole release ZIP again.",
+                pack.display()
+            ))
+        })?);
         let ready = proxy.clone();
         let native = engine::create(&home);
-        let view = WebViewBuilder::new_with_web_context(&mut profile)
-            .with_url(STUDIO)
+        let mut builder = WebViewBuilder::new_with_web_context(&mut profile);
+        for host in studio::HOSTS {
+            let files = Arc::clone(&files);
+            builder = builder.with_asynchronous_custom_protocol(
+                studio::protocol(host).into(),
+                move |_, request, responder| studio::serve(&files, host, &request, responder),
+            );
+        }
+        let view = builder
             .with_https_scheme(true)
             .with_asynchronous_custom_protocol(
                 engine::SCHEME.into(),
@@ -437,6 +461,16 @@ mod desktop {
                 }
             })
             .build(&window)?;
+        let cleared = proxy.clone();
+        if studio::forget_service_workers(&view, move || {
+            let _ = cleared.send_event(UserEvent::OpenStudio);
+        })
+        .is_err()
+        {
+            // An older WebView2 without this call. Studio replaces the worker
+            // with the one in the pack, as it does after a website update.
+            let _ = proxy.send_event(UserEvent::OpenStudio);
+        }
         {
             let proxy = proxy.clone();
             thread::spawn(move || {
@@ -452,6 +486,11 @@ mod desktop {
             let _keep_alive = (&profile, &view);
             *flow = ControlFlow::Wait;
             match event {
+                Event::UserEvent(UserEvent::OpenStudio) => {
+                    if let Err(error) = view.load_url(STUDIO) {
+                        report_error(&error);
+                    }
+                }
                 Event::UserEvent(UserEvent::StudioReady) => {
                     if splash.take().is_some() {
                         if maximize {

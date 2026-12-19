@@ -5,3 +5,8 @@ edition = "2024"
 license = "MIT"
 publish = false
 description = "Developer tasks: WASM size limits and how much of the code is Rust"
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
