@@ -5,7 +5,6 @@ use crate::{
         build_vision_api_prompts, extract_json_object, normalize_vision_discovery,
         normalize_vision_regions,
     },
-    glossary_extract::{GlossaryEntryInput, extract_glossary_suggestions},
     jvr_manga::{
         JvrPromptOptions, PageSummary, build_jvr_system_prompt, classify_jvr_pronoun_registers,
         clean_jvr_translation_text, detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift,
@@ -109,20 +108,6 @@ struct Jvr9BuildPromptReq {
 struct Jvr9ParseReq {
     raw: String,
     keys: Vec<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct GlossaryExtractReq {
-    entries: Vec<GlossaryEntryInput>,
-    #[serde(default)]
-    existing_glossary: String,
-    #[serde(default = "default_glossary_limit")]
-    limit: usize,
-}
-
-fn default_glossary_limit() -> usize {
-    12
 }
 
 #[derive(Deserialize)]
@@ -331,12 +316,6 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
                 Value::Object(map)
             });
             Some(json!({ "lines": lines }))
-        }
-        31 => {
-            let req: GlossaryExtractReq = serde_json::from_value(value.clone()).ok()?;
-            Some(json!({
-                "suggestions": extract_glossary_suggestions(&req.entries, &req.existing_glossary, req.limit)
-            }))
         }
         32 => {
             let req: PronounParseReq = serde_json::from_value(value.clone()).ok()?;

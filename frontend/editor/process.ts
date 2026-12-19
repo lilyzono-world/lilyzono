@@ -295,7 +295,7 @@ async function prefetchChapter(
     }));
     const regions = await readJapaneseLayout(
       files[targets[k]], () => {}, settings.readingOrder !== 'ltr', undefined, settings.sfxMode,
-      settings.sourceLang, false, undefined, settings.cleanupStrategy === 'medium',
+      settings.sourceLang, settings.cleanupStrategy === 'medium',
       cleanupLayoutDetector(settings.cleanupStrategy),
     );
     prefetched.set(targets[k], regions);
@@ -366,7 +366,7 @@ function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSessi
       }
     }
     const regions = known?.some(region => region.ja.trim()) ? known : await readJapaneseLayout(
-      image, progress, rtl, undefined, sfxMode, sourceLang, false, undefined, cpuOnly, detector,
+      image, progress, rtl, undefined, sfxMode, sourceLang, cpuOnly, detector,
     );
     return {
       ...await translateWithApiKey(regions, { ...options, ...(config.sendImage !== false ? { image } : {}) }), ocr: true,

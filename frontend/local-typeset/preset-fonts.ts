@@ -1,11 +1,12 @@
 import { trackFeatureUse } from '../analytics.js';
 import { maybeById } from '../types/dom.js';
 import { type DialogueEntry, type FontRole } from '../types/domain.js';
-import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
+import { tf } from '../i18n.js';
+import { setStatus } from '../status.js';
 import { PageJsonOp, type FontDefinition } from '../types/wasm.js';
 import { fontNames } from '../types/wasm-rules.js';
 import { DISPLAY_FONT, DISPLAY_POSTSCRIPT } from './display-lettering.js';
-import { editorCore, pageJson, requireEditorCore } from './wasm.js';
+import { editorCore, pageJson } from './wasm.js';
 
 const STORE = 'gai-bang';
 const MAX_FONT_BYTES = 8 * 1024 * 1024;
@@ -256,12 +257,12 @@ export function preparePresetFonts(): Promise<FontDefinition[]> {
 export async function importUserFonts(
   files: ReadonlyArray<File>,
 ): Promise<{ imported: string[]; definitions: FontDefinition[] }> {
-  const definitions = await preparePresetFonts();
+  const [core, definitions] = await Promise.all([editorCore(), preparePresetFonts()]);
   const found = new Map<string, StoredFont & { face: FontFace }>();
   for (const file of files) {
     if (file.size <= 0 || file.size > MAX_FONT_BYTES || !/\.(ttf|otf|woff2)$/i.test(file.name)) continue;
     const bytes = await file.arrayBuffer();
-    const { postscript, family: detected } = fontNames(requireEditorCore(), bytes, file.name);
+    const { postscript, family: detected } = fontNames(core, bytes, file.name);
     const ps = postscript.toLowerCase();
     const spec = definitions.find(({ postscript }) => postscript.toLowerCase() === ps)
       ?? (!ps ? definitions.find(({ family }) => family.toLowerCase() === detected.toLowerCase()) : undefined);
@@ -296,105 +297,23 @@ export async function importUserFonts(
   return { imported: Array.from(found.keys()), definitions };
 }
 
-export async function removeCustomFont(family: string): Promise<void> {
-  if (typeof indexedDB !== 'undefined') {
-    const db = await openFonts();
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(STORE, 'readwrite');
-      transaction.objectStore(STORE).delete(family);
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-      transaction.onerror = () => reject(transaction.error);
-    });
-  }
-  const previous = faces.get(family);
-  if (previous) document.fonts?.delete?.(previous);
-  faces.delete(family);
-  customFonts.delete(family);
-  document.dispatchEvent?.(new Event('lilyzono:preset-fonts'));
-}
-
 export function setupPresetFonts(): void {
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void })
     .requestIdleCallback;
   if (typeof idle === 'function') idle(() => ensureExtraFontsLoaded(), { timeout: 2500 });
   else setTimeout(() => ensureExtraFontsLoaded(), 1200);
-  const reader = maybeById<HTMLDetailsElement>('reader-preset-fonts');
-  if (reader) setupFontPicker(reader);
-}
-
-function setupFontPicker(section: HTMLDetailsElement): void {
-  const picker = section.querySelector('input');
-  const status = section.querySelector<HTMLElement>('[role="status"]');
-  const list = maybeById<HTMLUListElement>('custom-font-list');
-  if (!picker || !status) return;
-
-  function renderCustomList(definitions: FontDefinition[]): void {
-    if (!list) return;
-    const savedCustom = Array.from(customFonts).sort((a, b) => a.localeCompare(b, 'vi'));
-    list.hidden = !savedCustom.length;
-    list.replaceChildren(
-      ...savedCustom.map(family => {
-        const row = document.createElement('li');
-        const label = document.createElement('span');
-        label.textContent = family;
-        label.style.fontFamily = `"${family}", sans-serif`;
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.className = 'custom-font-remove';
-        del.textContent = '×';
-        del.setAttribute('aria-label', `Xóa font ${family}`);
-        del.addEventListener('click', () => {
-          void removeCustomFont(family)
-            .then(() => report(definitions))
-            .catch(error => {
-              status!.textContent = error instanceof Error ? error.message : String(error);
-            });
-        });
-        row.append(label, del);
-        return row;
-      }),
-    );
-  }
-
-  function report(definitions: FontDefinition[]): void {
-    renderCustomList(definitions);
-    const en = getUiLanguage() === 'en';
-    const roles = en ? { normal: 'Dialogue', thought: 'Thought', square: 'Caption', sfx: 'SFX' }
-      : { normal: 'Thoại thường', thought: 'Suy nghĩ', square: 'Ô vuông', sfx: 'SFX' };
-    status!.textContent = definitions.map(({ role, family }) => {
-      const state = faces.has(family) ? '✓' : en ? 'fallback' : 'dự phòng';
-      return `${roles[role]}: ${family} · ${state}`;
-    }).join('\n');
-  }
-
-  const refresh = () => {
-    if (section.open && prepared) void prepared.then(report).catch(() => {});
-  };
-  document.addEventListener('lilyzono:preset-fonts', refresh);
-  onUiLanguageChange(refresh);
-  section.addEventListener('toggle', () => {
-    if (section.open) {
-      preparePresetFonts()
-        .then(report)
-        .catch(error => {
-          status.textContent = error instanceof Error ? error.message : String(error);
-        });
-    }
-  });
-  picker.addEventListener('change', async () => {
+  const picker = maybeById<HTMLInputElement>('font-file');
+  maybeById('add-fonts')?.addEventListener('click', () => picker?.click());
+  picker?.addEventListener('change', async () => {
     const selected = Array.from(picker.files ?? []);
+    picker.value = '';
     if (!selected.length) return;
-    picker.disabled = true;
     try {
-      const { definitions } = await importUserFonts(selected);
-      report(definitions);
+      const { imported } = await importUserFonts(selected);
+      setStatus(tf('dyn.fonts.added', 'Đã thêm font: {fonts}. Chọn font trên thanh chỉnh chữ.', { fonts: imported.join(', ') }));
       trackFeatureUse('import_fonts');
     } catch (error) {
-      status.textContent = error instanceof Error ? error.message : String(error);
-    } finally {
-      picker.value = '';
-      picker.disabled = false;
+      setStatus(error instanceof Error ? error.message : String(error), true);
     }
   });
 }

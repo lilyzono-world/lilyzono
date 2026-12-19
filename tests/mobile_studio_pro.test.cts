@@ -10,12 +10,7 @@ const proBundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
   export { attachTouchZoom } from './editor/page-zoom.js';
   export { createDialogueInspector } from './local-typeset/dialogue-inspector.js';
-  export { createChapterReader } from './raw/reader.js';
-  export { encodeQrMatrix, renderQrSvg } from './raw/qr-encode.js';
-  export { setReaderCore } from './raw/reader-wasm.js';
-  export { extractGlossarySuggestions } from './translation/glossary-extract.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
-const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 
 function createMockDom() {
   const nodes = new Map();
@@ -170,7 +165,6 @@ function loadProModule(extra = {}) {
   };
   const mod = runInNewContext(`${proBundle}\nfrontend;`, context);
   mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
-  mod.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   return { mod, nodes, docHandlers, winHandlers, storage, windowObj, makeEl };
 }
 
@@ -208,60 +202,6 @@ test('attachTouchZoom handles 2-finger pinch scaling, double-tap zoom, and suppr
   host.dispatchEvent({ type: 'touchstart', touches: [{ clientX: 124, clientY: 302 }], target: host });
   host.dispatchEvent({ type: 'touchend', touches: [], changedTouches: [{ clientX: 124, clientY: 302 }], target: host });
   assert.equal(doubleTapCalls.length, 1);
-});
-
-test('mobile reader supports Webtoon seamless toggle/auto-detect, swipe-down bottom sheet close, and live pill', () => {
-  const { mod, nodes, storage, makeEl } = loadProModule();
-  for (const id of [
-    'chapter-reader', 'chapter-reader-heading', 'chapter-reader-status', 'chapter-reader-jump',
-    'chapter-reader-pages', 'chapter-reader-version', 'chapter-reader-fit', 'chapter-reader-retry',
-    'chapter-reader-seamless', 'chapter-reader-controls', 'chapter-reader-mobile-controls',
-    'chapter-reader-controls-close', 'chapter-reader-sheet-backdrop', 'chapter-reader-live-pill',
-    'reader-view',
-  ]) {
-    makeEl(id, id.includes('pages') || id.includes('controls') ? 'div' : 'button');
-  }
-  const reader = mod.createChapterReader();
-  const list = nodes.get('chapter-reader-pages');
-  const seamlessBtn = nodes.get('chapter-reader-seamless');
-  const controls = nodes.get('chapter-reader-controls');
-  const sec = nodes.get('chapter-reader');
-
-  // Toggle seamless manually and verify persistence
-  seamlessBtn.click();
-  assert.equal(list.getAttribute('data-reader-seamless'), 'true');
-  assert.equal(seamlessBtn.getAttribute('aria-pressed'), 'true');
-  assert.equal(storage.get('lilyzono.reader.seamless'), 'true');
-  seamlessBtn.click();
-  assert.equal(list.getAttribute('data-reader-seamless'), undefined);
-
-  // Fresh reader without stored preference auto-enables seamless when long Webtoon image loads
-  const fresh = loadProModule();
-  for (const id of [
-    'chapter-reader', 'chapter-reader-heading', 'chapter-reader-status', 'chapter-reader-jump',
-    'chapter-reader-pages', 'chapter-reader-version', 'chapter-reader-fit', 'chapter-reader-retry',
-    'chapter-reader-seamless', 'chapter-reader-controls', 'chapter-reader-mobile-controls',
-    'chapter-reader-controls-close', 'chapter-reader-sheet-backdrop', 'reader-view',
-  ]) {
-    fresh.makeEl(id, 'div');
-  }
-  const r2 = fresh.mod.createChapterReader();
-  r2.open(1, { id: 'w1', manga: 'wt', chapter: '1', title: 'Webtoon' });
-  const list2 = fresh.nodes.get('chapter-reader-pages');
-  const img2 = list2.children[0].children[0].children[0];
-  img2.naturalWidth = 800;
-  img2.naturalHeight = 2400; // ratio 3.0 >= 2.2
-  for (const fn of img2.handlers.load || []) fn();
-  assert.equal(list2.getAttribute('data-reader-seamless'), 'true');
-  assert.equal(fresh.nodes.get('chapter-reader-seamless').getAttribute('aria-pressed'), 'true');
-
-  // Swipe-down closes mobile controls sheet when controls.scrollTop <= 0
-  nodes.get('chapter-reader-mobile-controls').click();
-  assert.equal(sec.classList.contains('is-controls-open'), true);
-  controls.scrollTop = 0;
-  controls.dispatchEvent({ type: 'touchstart', touches: [{ clientX: 150, clientY: 400 }] });
-  controls.dispatchEvent({ type: 'touchend', changedTouches: [{ clientX: 155, clientY: 500 }] });
-  assert.equal(sec.classList.contains('is-controls-open'), false);
 });
 
 test('Studio dialogue inspector supports duplicateSelected, rotate/shadow styles, batch apply, and find/replace', () => {
@@ -309,22 +249,6 @@ test('Studio dialogue inspector supports duplicateSelected, rotate/shadow styles
   assert.equal(inspector.entries[0].translation, 'Zoro đang tới!');
   assert.equal(inspector.entries[1].translation, 'Zoro đang tới!');
   assert.ok(changes >= 3);
-});
-
-test('extractGlossarySuggestions crosses the WASM boundary', () => {
-  const { mod } = loadProModule();
-  const suggestions = mod.extractGlossarySuggestions([
-    { ja: 'ルフィは強いな', translation: 'Tên Luffy mạnh thật đấy!' },
-    { ja: 'おいルフィ！', translation: 'Này Luffy ơi!' },
-  ]);
-  assert.deepEqual(Array.from(suggestions, s => [s.source, s.target, s.count]), [['ルフィ', 'Luffy', 2]]);
-});
-
-test('QR TS SVG renderer and matrix capacity guard cross the WASM boundary', () => {
-  const { mod } = loadProModule();
-  const svg = mod.renderQrSvg('https://lilyzono.pages.dev/');
-  assert.ok(svg && svg.tagName === 'SVG' && svg.children.length === 2);
-  assert.equal(mod.encodeQrMatrix('A'.repeat(2500)), null);
 });
 
 test('Service Worker stays lean on App Shell', () => {

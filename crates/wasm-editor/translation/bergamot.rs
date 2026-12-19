@@ -1,6 +1,4 @@
-use super::glossary;
 use serde_json::{Value, json};
-use std::collections::HashMap;
 
 // Mozilla Remote Settings release attachments. File hashes and sizes are pinned with the models.
 pub fn models() -> Value {
@@ -16,69 +14,4 @@ pub fn models() -> Value {
             "vocab": ["vocab.envi.spm.gz", "76daa9a49e393e50c865c889290e4dc36e9453e5e1ec9df7b9f3bc39ea782537", 785200]
         } }
     ])
-}
-
-pub fn plan(input: &Value) -> Option<Value> {
-    let target = input["language"].as_str()?;
-    if !matches!(target, "en" | "vi") {
-        return None;
-    }
-    let terms = glossary::terms(input["instructions"].as_str().unwrap_or_default());
-    let mut texts = Vec::new();
-    let mut indexes = HashMap::new();
-    let rows: Option<Vec<_>> = input["texts"]
-        .as_array()?
-        .iter()
-        .map(|source| {
-            let text = source.as_str()?;
-            Some(
-                glossary::segments(text, &terms)
-                    .into_iter()
-                    .map(|(value, fixed)| {
-                        if fixed || !value.chars().any(|ch| ch.is_alphanumeric()) {
-                            json!(value)
-                        } else {
-                            let index = *indexes.entry(value).or_insert_with(|| {
-                                texts.push(value);
-                                texts.len() - 1
-                            });
-                            json!(index)
-                        }
-                    })
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .collect();
-    Some(json!({"from": "ja", "to": target, "texts": texts, "rows": rows?}))
-}
-
-pub fn finish(input: &Value) -> Option<Value> {
-    let translated = input["translated"].as_array()?;
-    let rows: Option<Vec<_>> = input["rows"]
-        .as_array()?
-        .iter()
-        .map(|row| {
-            let mut result = String::new();
-            for piece in row.as_array()? {
-                let text = if let Some(fixed) = piece.as_str() {
-                    fixed
-                } else {
-                    let index = usize::try_from(piece.as_u64()?).ok()?;
-                    translated.get(index)?.as_str()?.trim()
-                };
-                if text.is_empty() {
-                    return None;
-                }
-                if !result.is_empty()
-                    && !text.starts_with(|c: char| ",.!?;:。！？、)]…".contains(c))
-                    && !result.ends_with(|c: char| "([/-".contains(c))
-                {
-                    result.push(' ');
-                }
-                result.push_str(text);
-            }
-            Some(result)
-        })
-        .collect();
-    Some(json!(rows?))
 }

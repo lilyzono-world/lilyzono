@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { readFileSync, readdirSync } = require('node:fs');
+const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
@@ -7,30 +7,7 @@ const { runInNewContext } = require('node:vm');
 const docs = join(__dirname, '../dist/site');
 const read = path => readFileSync(join(docs, path), 'utf8');
 
-test('Reader keeps one library', () => {
-  const main = read('index.html');
-  assert.equal(main.match(/id="home-tab-library"/g)?.length, 1);
-  assert.doesNotMatch(main, /Tủ minh họa|Đọc thử|reader_sample_open|shelf-grid|href="\/read\//i);
-  assert.doesNotMatch(main, /<link[^>]*pre(?:load|fetch)[^>]*studio-sample/i);
-});
-
-test('shipped reader starts from files, without a public catalog, chapter calls or AniList data', () => {
-  const html = read('index.html');
-  assert.match(html, /id="home-tab-local"[^>]+aria-selected="true"/);
-  assert.match(html, /id="home-panel-local"[^>]+data-home-panel="local">/);
-  assert.doesNotMatch(html, /id="(?:home-tab-official|official-detail-dialog|weekly-shelf|official-search-form|discovery-shelves)"/);
-  assert.match(html, /id="scan-rights"/);
-  assert.match(html, /id="scan-share"[^>]*disabled/);
-  const blocked = /anilist\.co|api\.jikan\.moe|myanimelist\.net|\/api\/official\/chapters|shonenjumpplus\.com|mangaplus\.shueisha\.co\.jp/i;
-  assert.doesNotMatch(html, blocked);
-  for (const dir of ['assets/bundles', 'assets/chunks']) {
-    for (const name of readdirSync(join(docs, dir)).filter(file => file.endsWith('.js'))) {
-      assert.equal(read(`${dir}/${name}`).match(blocked)?.[0], undefined, name);
-    }
-  }
-});
-
-test('offline library includes the full static module graph without preloading translation runtimes', () => {
+test('the offline cache includes the full static module graph without preloading translation runtimes', () => {
   const urls = JSON.parse(read('sw.js').match(/const PRECACHE_URLS = (\[[\s\S]*?\]);/)[1]);
   const entry = urls.find(path => path.startsWith('./assets/bundles/lilyzono-'));
   const visited = new Set();
@@ -44,7 +21,7 @@ test('offline library includes the full static module graph without preloading t
   }
   check(entry);
   assert.ok(visited.size > 1);
-  assert.ok(urls.every(path => !/\.wasm$|reader-review-trial-|index-page-|\/wllama\//.test(path)));
+  assert.ok(urls.every(path => !/\.wasm$|index-page-|\/wllama\//.test(path)));
 });
 
 test('the generated service worker keeps legacy redirects separate from the app shell', async () => {

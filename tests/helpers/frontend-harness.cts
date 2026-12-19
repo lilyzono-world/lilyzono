@@ -7,22 +7,18 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./bundle-frontend.cts');
 const pageWasm = readFileSync(join(__dirname, '../../dist/site/assets/koharu-page.wasm'));
 const pageModule = new WebAssembly.Module(pageWasm);
-const readerWasm = readFileSync(join(__dirname, '../../dist/site/assets/reader-core.wasm'));
-const readerModule = new WebAssembly.Module(readerWasm);
 
 const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
-  export { setReaderCore } from './raw/reader-wasm.js';
   export { createFeatureRun, getUsageSummary, trackDownload, trackFeatureUse, trackGoogleTranslation, trackUsage } from './analytics.js';
   export { altWheelZoom } from './editor/page-zoom.js';
-  export { setupAppMode, setAppMode, getAppMode, connectStudioReading, isStudioReading } from './app-mode.js';
+  export { setupAppMode, connectStudioReading, isStudioReading, setStudioReading } from './app-mode.js';
   export { setTranslationMode, setupTranslationSettings, uploadTypeset } from './editor/form.js';
   export { exportOcrProject, runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing } from './editor/process.js';
   export { readImageArchive } from './local-typeset/project.js';
   export {
     importUserFonts,
     listAvailableFonts,
-    removeCustomFont,
     vietnameseFallbackFont,
   } from './local-typeset/preset-fonts.js';
   export { createDialogueInspector } from './local-typeset/dialogue-inspector.js';
@@ -36,12 +32,7 @@ const bundle = bundleFrontend(`
     saveDraftRecord,
     scheduleDraftSave,
   } from './editor/draft-store.js';
-  export {
-    findGlossaryPresetByName,
-    loadGlossaryPresets,
-    mergeGlossaryPresets,
-    saveGlossaryPreset,
-  } from './editor/glossary-presets.js';
+  export { findGlossaryPresetByName } from './editor/glossary-presets.js';
   export { setupSharedTranslationSettings } from './editor/shared-settings.js';
   export { WORKER_DEFAULT_IDLE_LIMIT, WORKER_TIMEOUT_MESSAGE } from './local-typeset/cleanup-limit.js';
   export { googleProvider, scriptProvider, translateGoogleText } from './local-typeset/providers.js';
@@ -59,26 +50,8 @@ const bundle = bundleFrontend(`
   export { spreadSlices } from './local-typeset/spread-split.js';
   export { whiteInkView, whiteLetterMask } from './local-typeset/white-ink.js';
   export { completeSceneStrokes } from './local-typeset/scene-strokes.js';
-  export { createRawChapterArchive, readChapterArchive } from './raw/archive.js';
-  export {
-    buildBackupPayload,
-    decodeSyncCode,
-    encodeSyncCode,
-    importBackupPayload,
-    parseBackupPayload,
-  } from './raw/backup.js';
-  export { groupArchiveSeriesName, inferSharedSeriesTitle, setupLocalReader, setupRawDownload } from './raw/catalog.js';
-  export { setupFollowedLibraryUi } from './raw/library-ui.js';
-  export { getTitleMonogram } from './raw/library-presentation.js';
-  export { dataUrlToImageFile, unpackLocalFileBundles } from './raw/local-files.js';
-  export {
-    incrementChapterLabel,
-    loadFollowedManga,
-    mergeFollowedManga,
-    removeFollowedManga,
-    toggleFollowManga,
-    updateFollowedChapter,
-  } from './raw/official-library.js';
+  export { createRawChapterArchive } from './local-typeset/archive.js';
+  export { whiteDialogueInkMask } from './local-typeset/paper-sample.js';
   export {
     EN_UI_STRINGS,
     applyUiLanguage,
@@ -90,23 +63,10 @@ const bundle = bundleFrontend(`
     toggleUiLanguage,
   } from './i18n.js';
   export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
-  export {
-    clearAllChapterHistory,
-    deleteChapterHistory,
-    formatChapterTitle,
-    pruneOldLetteringPages,
-    readLettering,
-    saveChapterHistory,
-    saveLettering,
-  } from './raw/history.js';
-  export { createLocalChapterLoader } from './raw/images.js';
-  export { createChapterReader } from './raw/reader.js';
   export { createTypesetSession } from './local-typeset/session.js';
   export {
-    cancelJapaneseWorker,
     cleanJapanesePage,
     readJapaneseLayout,
-    WorkerCancelledError,
   } from './translation/japanese-page.js';
   export { translateIndexPage, checkedLines } from './translation/index-page.js';
   export { translateWithApiKey, testApiKeyConnection, extractJsonObject, validateApiKeyConfig } from './translation/api-key.js';
@@ -281,15 +241,11 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
     if (typeof url === 'string' && url.startsWith('/assets/koharu-page.wasm?')) {
       return Promise.resolve(new Response(pageWasm, { headers: { 'Content-Type': 'application/wasm' } }));
     }
-    if (typeof url === 'string' && url.startsWith('/assets/reader-core.wasm?')) {
-      return Promise.resolve(new Response(readerWasm, { headers: { 'Content-Type': 'application/wasm' } }));
-    }
     return globals.fetch(url, options);
   };
   const loadBundle = () => {
     const loaded = runInNewContext(`${bundle}\nfrontend;`, context);
     loaded.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
-    loaded.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
     return loaded;
   };
   const app = loadBundle();
@@ -299,4 +255,4 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
   return { app, events, listeners, fields, loadBundle, dataLayer: window.dataLayer };
 }
 
-module.exports = { pageWasm, pageModule, readerWasm, readerModule, bundle, mockElement, mockTranslationWorker, mockCanvas, loadFrontend };
+module.exports = { pageWasm, pageModule, bundle, mockElement, mockTranslationWorker, mockCanvas, loadFrontend };

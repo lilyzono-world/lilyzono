@@ -100,9 +100,9 @@ Rust does the processing; TypeScript draws the interface and passes data to it. 
 | Path | Contents |
 | --- | --- |
 | [crates/pipeline](crates/pipeline/) | Page processing: detection results, OCR, cleanup, lettering, PDF and projects |
-| [crates/wasm-editor](crates/wasm-editor/), [crates/wasm-reader](crates/wasm-reader/) | The Rust code compiled to WebAssembly for the Studio and the reader |
+| [crates/wasm-editor](crates/wasm-editor/) | The Rust code compiled to WebAssembly for the Studio |
 | [crates/engine](crates/engine/) | Detection and cleanup models in the Windows app, with ONNX Runtime |
-| [crates/](crates/) | Other libraries: reader, translation rules, PSD, scripts, build tasks |
+| [crates/](crates/) | Other libraries: translation rules, PSD, scripts, build tasks |
 | [desktop/](desktop/) | The Windows app |
 | [frontend/](frontend/), [site/](site/) | The Studio interface in TypeScript, and its static files |
 | [tests/](tests/), [tools/](tools/) | Tests and build scripts |

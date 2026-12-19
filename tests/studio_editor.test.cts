@@ -259,99 +259,41 @@ test('custom font upload registers any TTF/WOFF2, lists built-in Vietnamese font
   assert.equal(app.vietnameseFallbackFont('sfx'), 'Bangers');
   assert.equal(app.vietnameseFallbackFont('square'), 'Be Vietnam Pro');
   assert.equal(app.vietnameseFallbackFont('normal'), 'Shantell Sans');
-
-  await app.removeCustomFont('My Comic Font');
-  assert.equal(addedFaces.has('My Comic Font'), false);
-  assert.equal(fontStore.has('My Comic Font'), false);
+  assert.ok(fontStore.has('My Comic Font'));
 });
 
-test('setupAppMode defaults to read mode, switches to edit on tab click, and respects #workspace hash', () => {
+test('Studio opens in editing; Read and the logo switch the canvas and count one screen', () => {
   const { app, fields, events, dataLayer } = loadFrontend({
-    document: { body: { dataset: { appMode: 'read' } }, referrer: 'https://example.test/from?secret=1' },
+    document: { body: { dataset: { appMode: 'edit' } }, referrer: 'https://example.test/from?secret=1' },
   }, 'lilyzono.pages.dev', 'https://lilyzono.pages.dev/?secret#private');
-  fields.set('chapter-reader', Object.assign(mockElement(), { hidden: true }));
+  const changes = [];
+  app.connectStudioReading({ changed: reading => changes.push(reading) });
   app.setupAppMode();
-  const readerView = fields.get('reader-view');
-  const workspace = fields.get('workspace');
-  const readTab = fields.get('mode-read-tab');
-  const editTab = fields.get('mode-edit-tab');
+  const [readTab, editTab, logo] = ['mode-read-tab', 'mode-edit-tab', 'brand-home'].map(id => fields.get(id));
+  const tabs = () => [readTab.tabIndex, editTab.tabIndex, readTab.getAttribute('aria-selected'), editTab.getAttribute('aria-selected')];
+  assert.equal(app.isStudioReading(), false);
+  assert.deepEqual(tabs(), [-1, 0, 'false', 'true']);
 
-  assert.equal(app.getAppMode(), 'read');
-  assert.equal(readerView.hidden, false);
-  assert.equal(workspace.hidden, true);
-  assert.equal(readTab.tabIndex, 0);
-  assert.equal(editTab.tabIndex, -1);
+  readTab.click();
+  readTab.click();
+  assert.equal(app.isStudioReading(), true);
+  assert.deepEqual(tabs(), [0, -1, 'true', 'false']);
+  editTab.click();
+  assert.equal(app.isStudioReading(), false);
+  readTab.click();
+  logo.click({ preventDefault() {} });
+  assert.equal(app.isStudioReading(), false, 'the logo goes back to editing');
+  editTab.keydown({ key: 'ArrowLeft', preventDefault() {} });
+  assert.equal(app.isStudioReading(), true);
+  assert.deepEqual(changes, [true, false, true, false, true]);
 
-  editTab.click();
-  assert.equal(app.getAppMode(), 'edit');
-  assert.equal(readerView.hidden, true);
-  assert.equal(workspace.hidden, false);
-  assert.equal(editTab.tabIndex, 0);
-  editTab.click();
-  app.trackFeatureUse('test_studio');
   assert.deepEqual(Array.from(dataLayer[0]), ['set', 'send_page_view', false]);
   assert.equal(dataLayer.find(([command]) => command === 'config')[2].send_page_view, false);
-  assert.deepEqual(events('page_view'), [
-    { page_title: 'Lilyzono – Thư viện', page_location: 'https://lilyzono.pages.dev/',
-      page_referrer: 'https://example.test/from', transport_type: 'beacon' },
-    { page_title: 'Lilyzono – Studio', page_location: 'https://lilyzono.pages.dev/studio',
-      page_referrer: 'https://lilyzono.pages.dev/', transport_type: 'beacon' },
-  ]);
-  assert.deepEqual(events('lilyzono_feature_test_studio'), [events('page_view')[1]]);
-
-  const hashEnv = loadFrontend({}, 'lilyzono.pages.dev', 'https://lilyzono.pages.dev/#workspace');
-  hashEnv.app.setupAppMode();
-  assert.equal(hashEnv.app.getAppMode(), 'edit');
-  assert.equal(hashEnv.fields.get('workspace').hidden, false);
-  assert.equal(hashEnv.fields.get('reader-view').hidden, true);
-  assert.equal(hashEnv.events('page_view')[0].page_title, 'Lilyzono – Studio');
-});
-
-test('Read in Studio never opens the library, and leaves it for the open pages', () => {
-  const { app, fields } = loadFrontend({ document: { body: { dataset: {} } } });
-  let pages = 0;
-  const changes = [];
-  app.connectStudioReading({ hasPages: () => pages > 0, changed: reading => changes.push(reading) });
-  app.setupAppMode();
-  const [readTab, editTab, workspace] = ['mode-read-tab', 'mode-edit-tab', 'workspace'].map(id => fields.get(id));
-
-  editTab.click();
-  readTab.click();
-  assert.equal(app.getAppMode(), 'edit', 'no pages: still Studio');
-  assert.equal(app.isStudioReading(), true);
-
-  app.setAppMode('read');
-  readTab.click();
-  assert.equal(app.getAppMode(), 'read', 'in the library without open pages there is nothing to go back to');
-
-  pages = 2;
-  fields.set('chapter-reader', Object.assign(mockElement(), { hidden: false }));
-  readTab.click();
-  assert.equal(app.getAppMode(), 'read', 'a chapter being read stays open');
-  fields.get('chapter-reader').hidden = true;
-  readTab.click();
-  assert.equal(app.getAppMode(), 'edit');
-  assert.equal(app.isStudioReading(), true);
-  assert.equal(workspace.hidden, false);
-  assert.equal(readTab.tabIndex, 0);
-  assert.equal(editTab.tabIndex, -1);
-
-  editTab.click();
-  assert.equal(app.isStudioReading(), false);
-  readTab.click();
-  app.setAppMode('read');
-  assert.equal(app.getAppMode(), 'read', 'what the logo does: the library');
-  assert.equal(app.isStudioReading(), false);
-  assert.deepEqual(changes, [true, false, true, false, true, false]);
-});
-
-test('Studio and sample deep links open the editor without claiming unrelated hash routes', () => {
-  for (const [hash, mode] of [['#studio', 'edit'], ['#studio-demo', 'edit'], ['#studio-not-a-route', 'read']]) {
-    const env = loadFrontend({}, 'localhost', `http://localhost/${hash}`);
-    env.app.setupAppMode();
-    assert.equal(env.app.getAppMode(), mode, hash);
-    assert.equal(env.fields.get('workspace').hidden, mode !== 'edit', hash);
-  }
+  const view = { page_title: 'Lilyzono – Studio', page_location: 'https://lilyzono.pages.dev/studio',
+    page_referrer: 'https://example.test/from', transport_type: 'beacon' };
+  assert.deepEqual(events('page_view'), [view]);
+  app.trackFeatureUse('test_studio');
+  assert.deepEqual(events('lilyzono_feature_test_studio'), [view]);
 });
 
 test('TypesetSession.reset drops stale in-flight appends and invalidates mismatched pending page state', async () => {

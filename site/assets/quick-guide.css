@@ -1,4 +1,4 @@
-.studio :is(#open-guide, #about-feedback, #open-translator-config) { display: inline-flex; gap: 6px; align-items: center; justify-content: center; white-space: nowrap; }
+.studio :is(#open-guide, #about-feedback) { display: inline-flex; gap: 6px; align-items: center; justify-content: center; white-space: nowrap; }
 .studio #about-feedback { flex: none; min-width: 34px; }
 @media (max-width: 1140px) {
   #about-feedback span { display: none; }
@@ -6,7 +6,6 @@
 @media (min-width: 501px) and (max-width: 760px), (min-width: 761px) and (max-width: 1060px) {
   :is(#open-guide, #join-discord) span { display: none; }
   .studio .header-inner #open-guide { min-width: 34px; }
-  #open-translator-config svg { display: none; }
 }
 @media (min-width: 761px) and (max-width: 1060px) {
   .studio .header-inner { gap: 10px; }
@@ -17,7 +16,6 @@
   .studio .header-inner .header-actions { grid-area: 2 / 1 / auto / -1; justify-self: end; max-width: 100%; flex-wrap: wrap; }
   .studio .header-inner .project-tools { grid-area: 3 / 1 / auto / -1; }
   .studio[data-app-mode="edit"] :is(#open-guide, #join-discord) span { display: none; }
-  #open-translator-config svg { display: none; }
 }
 @media (max-width: 420px) {
   #join-discord span { display: none; }

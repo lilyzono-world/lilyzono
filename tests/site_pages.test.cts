@@ -62,7 +62,7 @@ test('i18n switcher toggles DOM text/placeholders cleanly between VI and EN with
   const storage = new Map();
   const htmlEl = { lang: 'vi', dataset: {} };
   const tabRead = { dataset: { i18n: 'nav.read' }, textContent: 'Đọc truyện' };
-  const searchInput = { dataset: { i18nPlaceholder: 'home.searchPlaceholder' }, placeholder: 'Tìm manga…' };
+  const searchInput = { dataset: { i18nPlaceholder: 'local.apiKeyPlaceholder' }, placeholder: 'Dán API Key vào đây' };
   const toggleBtn = {
     textContent: 'EN',
     title: '',
@@ -93,7 +93,7 @@ test('i18n switcher toggles DOM text/placeholders cleanly between VI and EN with
   assert.equal(storage.get('lilyzono.ui.lang'), 'en');
   assert.equal(htmlEl.lang, 'en');
   assert.equal(tabRead.textContent, app.EN_UI_STRINGS['nav.read']);
-  assert.equal(searchInput.placeholder, app.EN_UI_STRINGS['home.searchPlaceholder']);
+  assert.equal(searchInput.placeholder, app.EN_UI_STRINGS['local.apiKeyPlaceholder']);
   assert.equal(toggleBtn.textContent, 'VI');
 
   app.toggleUiLanguage(fakeDoc);
@@ -101,7 +101,7 @@ test('i18n switcher toggles DOM text/placeholders cleanly between VI and EN with
   assert.equal(storage.get('lilyzono.ui.lang'), 'vi');
   assert.equal(htmlEl.lang, 'vi');
   assert.equal(tabRead.textContent, 'Đọc truyện');
-  assert.equal(searchInput.placeholder, 'Tìm manga…');
+  assert.equal(searchInput.placeholder, 'Dán API Key vào đây');
   assert.equal(toggleBtn.textContent, 'EN');
 });
 
@@ -187,9 +187,9 @@ test('i18n tf, onUiLanguageChange, all HTML data-i18n keys, and live DialogueIns
 
   // 1. tf() interpolates Vietnamese default & English overrides without leaking placeholders
   app.setUiLanguage('vi', fakeDoc);
-  assert.equal(app.tf('dyn.reader.scrubPage', 'Trang {current} / {total}', { current: 2, total: 5 }), 'Trang 2 / 5');
+  assert.equal(app.tf('dyn.reader.pageProgress', 'Trang {current}/{total} · {message}', { current: 2, total: 5, message: 'OCR' }), 'Trang 2/5 · OCR');
   app.setUiLanguage('en', fakeDoc);
-  assert.equal(app.tf('dyn.reader.scrubPage', 'Trang {current} / {total}', { current: 2, total: 5 }), 'Page 2 / 5');
+  assert.equal(app.tf('dyn.reader.pageProgress', 'Trang {current}/{total} · {message}', { current: 2, total: 5, message: 'OCR' }), 'Page 2/5 · OCR');
   assert.equal(app.t('dyn.btn.start', 'Dịch và dàn chữ'), 'Translate & Typeset');
 
   // 2. onUiLanguageChange notifies subscribers and unsubscribes cleanly
@@ -234,35 +234,7 @@ test('i18n tf, onUiLanguageChange, all HTML data-i18n keys, and live DialogueIns
   assert.equal(created.find(n => n.dataset?.gaButton === 'dialogue_add')?.textContent, 'Thêm vùng chữ');
 });
 
-test('modularized raw/local-files helpers and the offline shell are complete', async () => {
-  const { app } = loadFrontend({ atob: b64 => Buffer.from(b64, 'base64').toString('binary'), File, Blob });
-
-  // 1. local-files helpers + catalog re-exports
-  assert.equal(app.inferSharedSeriesTitle(['Solo Leveling Chap 1.cbz', 'Solo Leveling Chap 2.cbz']), 'Solo Leveling');
-  const grouped = app.groupArchiveSeriesName([
-    { name: 'Vol1_01.cbz', relPath: 'My Series/Vol1_01.cbz' },
-    { name: 'Vol1_02.cbz', relPath: 'My Series/Vol1_02.cbz' },
-  ]);
-  assert.equal(grouped.get(0), 'My Series');
-  assert.equal(grouped.get(1), 'My Series');
-  assert.equal(app.dataUrlToImageFile('not-a-data-url', 'a.png'), null);
-  const decodedImg = app.dataUrlToImageFile(
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-    'capture.png',
-  );
-  assert.ok(decodedImg instanceof File);
-  assert.equal(decodedImg.name, 'capture.png');
-  assert.equal(decodedImg.type, 'image/png');
-
-  const pngBlob = new File([Buffer.from('89504e470d0a1a0a', 'hex')], 'page10.png', { type: 'image/png' });
-  const pngBlob2 = new File([Buffer.from('89504e470d0a1a0a', 'hex')], 'page2.png', { type: 'image/png' });
-  const unpacked = await app.unpackLocalFileBundles([pngBlob, pngBlob2], f => `Test Manga/Ch01/${f.name}`);
-  assert.equal(unpacked.bundles.length, 1);
-  assert.equal(unpacked.totalPages, 2);
-  assert.equal(unpacked.bundles[0].entries[0].filename, 'page2.png');
-  assert.equal(unpacked.bundles[0].entries[1].filename, 'page10.png');
-
-  // 2. Generated service worker
+test('the generated service worker caches the shell and leaves the API alone', () => {
   const sw = readFileSync(join(__dirname, '../dist/site/sw.js'), 'utf8');
   assert.match(sw, /const CACHE_NAME = "lilyzono-shell-[a-f0-9]+"/);
   assert.match(sw, /PRECACHE_URLS = \[/);

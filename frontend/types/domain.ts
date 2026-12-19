@@ -156,7 +156,6 @@ export interface PageState {
   translated?: TranslationOutput;
   styled?: DialogueEntry[];
   flush?: () => Promise<void>;
-  flushOnClose?: () => Promise<void>;
   refreshFonts?: () => void;
   showClean?: () => Promise<void>;
   renumber?: (next: number) => void;
@@ -317,8 +316,6 @@ export interface ApiKeyConfig {
 }
 
 export interface TypesetSettings {
-  liveTab?: boolean;
-  signal?: AbortSignal;
   sfxMode?: SfxMode;
   translationModel?: LocalTranslationMode;
   apiKeyConfig?: ApiKeyConfig;
@@ -336,35 +333,9 @@ export interface TypesetSettings {
   provider?: TranslationProvider;
   draft?: TranslationOutput;
   prefetchedRegions?: DetectedLayoutEntry[];
-  onRecognized?: (regions: DetectedLayoutEntry[]) => void;
   translationFeature?: string;
   onDetection?: (surface: string) => void;
-  onSave?: (saved: SavedPageData) => Promise<void>;
   reportFeature?: (name: string) => void;
-}
-
-export interface SavedPageData {
-  scene?: ImageScene;
-  cleanupStrategy?: CleanupStrategy;
-  baseClean?: Blob | null;
-  baseSkipped?: number[];
-  sfxMode?: SfxMode;
-  entries: DialogueEntry[];
-  font: string;
-  unplaced?: string[];
-  clean: Blob | null;
-  cleanKey?: string;
-  cleanupSkipped: number[];
-  sourceLang?: SourceLanguage;
-  language: TargetLanguage;
-  keepScreentone: boolean;
-  cleanupMode?: CleanupMode;
-  readingOrder?: ReadingOrder;
-  script?: boolean;
-  ocr?: boolean;
-  history?: PageHistory;
-  paint?: Blob;
-  mask?: Blob;
 }
 
 /** Cropped, page-pixel-aligned rasters. PNG alpha is the authoritative selection. */

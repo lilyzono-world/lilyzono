@@ -43,7 +43,3 @@ export function hasNvidiaGpu(): boolean {
 export function defaultCleanupStrategy(): ProcessingMode {
   return hasNvidiaGpu() ? NVIDIA_MODE : CPU_MODE;
 }
-
-// Increment when automatic cleanup changes, so raw chapters do not reuse
-// results produced by an older mask/reconstruction pipeline.
-export const CLEANUP_REVISION = 27;

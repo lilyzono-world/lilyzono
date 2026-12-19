@@ -15,7 +15,6 @@ macro_rules! js_dot {
 }
 
 pub mod api_key;
-pub mod glossary_extract;
 pub mod jvr9_quality;
 pub mod jvr_manga;
 pub mod ops;

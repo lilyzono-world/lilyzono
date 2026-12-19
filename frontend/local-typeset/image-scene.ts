@@ -78,7 +78,7 @@ export function sceneRenderKey(scene: ImageScene, entries: readonly DialogueEntr
   return `scene:1:${scene.revision}:${JSON.stringify(entries.map(entry => [entry.id, blockGeometry(entry)]))}`;
 }
 
-/** One compositor for preview, clean view, Reader/Live Tab and all exports. */
+/** One compositor for preview, clean view and all exports. */
 export async function composeScene(scene: ImageScene, entries: readonly DialogueEntry[], maskOnly = false): Promise<Blob> {
   const canvas = new OffscreenCanvas(scene.width, scene.height);
   const ctx = requireOffscreen2d(canvas);

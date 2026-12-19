@@ -1,10 +1,9 @@
 import { trackFeatureUse } from './analytics.js';
 import { setupAppShell } from './app-shell.js';
-import { getAppMode, setAppMode, setupAppMode, studioLink } from './app-mode.js';
+import { setStudioReading, setupAppMode } from './app-mode.js';
 import { setupUiLanguageToggle, t } from './i18n.js';
 import { setupStudioBatch } from './editor/batch.js';
 import { setupOnboarding } from './onboarding.js';
-import { readerCoreReady } from './raw/reader-wasm.js';
 import { openProjectFile, setTranslationMode } from './editor/form.js';
 import { editorState } from './editor/state.js';
 import { setupEditor } from './editor/index.js';
@@ -13,24 +12,15 @@ import { setupModelPicker } from './editor/model-picker.js';
 import { setupSharedTranslationSettings } from './editor/shared-settings.js';
 import { setupPresetFonts } from './local-typeset/preset-fonts.js';
 import { setupQualityTools } from './local-typeset/quality.js';
-import { setupBubbleTranslation } from './raw/bubble-translate.js';
-import { setupRawDownload, type ReaderExtensions } from './raw/catalog.js';
-import { onNewScan, personalNeighbor, personalSeries, setupPersonalLibrary } from './raw/personal-library.js';
-import { setupReaderEnhance } from './raw/reader-enhance.js';
-import { setupReaderFiles } from './raw/reader-files.js';
-import { setupReaderQueue } from './raw/reader-queue.js';
-import { setupReaderReview } from './raw/reader-review.js';
-import { setupOfflineReader } from './raw/offline.js';
 import { setStatus } from './status.js';
 import { byId, maybeById } from './types/dom.js';
 
 function bootstrap(): void {
-  void readerCoreReady();
   setupUiLanguageToggle();
   setupAppMode();
   setupAppShell();
   const openLayersLazy = async (file: File): Promise<boolean> => {
-    setAppMode('edit');
+    setStudioReading(false);
     const { openLayerEditor } = await import('./layer-editor/editor.js');
     return openLayerEditor(file);
   };
@@ -58,16 +48,7 @@ function bootstrap(): void {
     }
   });
 
-  const links: ReaderExtensions = { series: personalSeries, neighbor: personalNeighbor, newScan: onNewScan };
-  const reader = setupRawDownload(links);
   setupSharedTranslationSettings();
-  setupPersonalLibrary();
-  setupReaderQueue(reader);
-  setupReaderFiles(reader);
-  setupReaderReview(reader);
-  setupReaderEnhance(reader);
-  setupBubbleTranslation();
-  setupOfflineReader();
   setupStudioBatch();
   setupQualityTools();
   byId('theme-toggle').addEventListener('click', () => trackFeatureUse('theme_change'));
@@ -83,7 +64,7 @@ function setupStudioSample(): void {
   const button = maybeById<HTMLButtonElement>('welcome-sample-btn');
   let loading = false;
   // Never replace the user's pages, even if they import a file while the sample loads.
-  const canOpen = (): boolean => getAppMode() === 'edit' && !editorState.processing && !editorState.files.length;
+  const canOpen = (): boolean => !editorState.processing && !editorState.files.length;
   const open = async (): Promise<void> => {
     if (loading || !canOpen()) return;
     loading = true;
@@ -94,13 +75,13 @@ function setupStudioSample(): void {
       const blob = await response.blob();
       if (!canOpen()) return;
       await openProjectFile(new File([blob], 'studio-sample.lzp', { type: 'application/zip' }));
-      if (getAppMode() === 'edit' && editorState.files.length === 4) {
+      if (editorState.files.length === 4) {
         document.querySelectorAll<HTMLButtonElement>('#file-list .page-select')[2]?.click();
         setTranslationMode('jvr');
         const boxes = maybeById<HTMLButtonElement>('canvas-toggle-boxes');
         if (window.matchMedia?.('(min-width: 761px)').matches && boxes?.getAttribute('aria-pressed') === 'true') boxes.click();
       }
-      if (getAppMode() !== 'edit' || !editorState.files.length) return;
+      if (!editorState.files.length) return;
       // The sample's third page is its lettering spread; select it just like a thumbnail click.
       maybeById('file-list')?.querySelectorAll<HTMLButtonElement>('.page-select')[2]?.click();
       if (window.matchMedia?.('(min-width: 761px)').matches) maybeById<HTMLButtonElement>('dock-layers')?.click();
@@ -111,7 +92,7 @@ function setupStudioSample(): void {
       if (button) button.disabled = false;
     }
   };
-  const followLink = (): void => { if (studioLink() === 'demo') void open(); };
+  const followLink = (): void => { if (location.hash === '#studio-demo') void open(); };
   button?.addEventListener('click', () => void open());
   window.addEventListener?.('hashchange', followLink);
   followLink();

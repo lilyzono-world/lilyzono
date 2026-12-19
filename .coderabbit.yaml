@@ -29,7 +29,7 @@ reviews:
     - path: "desktop/**"
       instructions: "Windows app (tao + wry, WebView2). Watch Windows paths, the self-update flow, and anything that blocks the UI thread."
     - path: "frontend/**/*.ts"
-      instructions: "Studio and reader. The repo does not accept hand-written JavaScript; new code must be TypeScript."
+      instructions: "Studio. The repo does not accept hand-written JavaScript; new code must be TypeScript."
     - path: "tests/**"
       instructions: "Tests run with node --test on .cts files and read build output from dist/site."
 

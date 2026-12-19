@@ -76,7 +76,6 @@ await build({
 const baseDefine = {
   __HASH_KOHARU_LAYOUT_WORKER__: JSON.stringify(assetHash('assets/koharu-layout-worker.js')),
   __HASH_KOHARU_WASM__: JSON.stringify(assetHash('assets/koharu-page.wasm')),
-  __HASH_READER_WASM__: JSON.stringify(assetHash('assets/reader-core.wasm')),
   __HASH_SCENE_GPU_WORKER__: JSON.stringify(assetHash('assets/scene-gpu-worker.js')),
   __HASH_GLYPH_GPU_WORKER__: JSON.stringify(assetHash('assets/glyph-gpu-worker.js')),
   __HASH_LAMA_GPU_WORKER__: JSON.stringify(assetHash('assets/lama-gpu-worker.js')),
@@ -126,22 +125,12 @@ const cssBuild = await build({
       "@import './assets/local-typeset.css';",
       "@import './assets/workbench.css';",
       "@import './assets/canvas-tools.css';",
-      "@import './assets/reader-home.css';",
+      "@import './assets/studio-shell.css';",
       "@import './assets/studio-desk.css';",
       "@import './assets/studio-layers.css';",
-      "@import './assets/reader-desk.css';",
-      "@import './assets/library-plus.css';",
-      "@import './assets/smart-reader.css';",
-      "@import './assets/bubble-translate.css';",
-      "@import './assets/offline.css';",
       "@import './assets/studio-batch.css';",
       "@import './assets/studio-quality.css';",
       "@import './assets/quick-guide.css';",
-      "@import './assets/chapter-scan.css';",
-      "@import './assets/personal-library.css';",
-      "@import './assets/reader-enhance.css';",
-      "@import './assets/reader-queue.css';",
-      "@import './assets/reader-review.css';",
       "@import './assets/app-shell.css';",
     ].join('\n'),
     resolveDir: fileURLToPath(docsDir),
@@ -169,7 +158,7 @@ const stampedAssets = [
   'assets/local-typeset.css',
   'assets/workbench.css',
   'assets/canvas-tools.css',
-  'assets/reader-home.css',
+  'assets/studio-shell.css',
 ];
 const brandAssets = [
   'assets/icon.png',
@@ -221,7 +210,7 @@ copyFileSync(new URL('../node_modules/@wllama/wllama-compat/wasm/wllama.wasm', i
 copyFileSync(new URL('../node_modules/@wllama/wllama/LICENCE', import.meta.url), new URL('LICENSE.txt', llmAssets));
 
 // A fresh service worker may not control the page that installed it. Cache the
-// full static import graph so the library can start offline on the next visit.
+// full static import graph so the app can start offline on the next visit.
 // Dynamic imports (including model runtimes) still require a user action.
 const shellChunks = new Set<string>();
 function includeImports(path: string): void {
@@ -303,7 +292,6 @@ self.addEventListener('fetch', (event) => {
   const versionedWorkerOrWasm =
     url.searchParams.has('v') &&
     (url.pathname === '/assets/koharu-page.wasm' ||
-      url.pathname === '/assets/reader-core.wasm' ||
       url.pathname === '/assets/ort-wasm-simd-threaded.wasm' ||
       url.pathname === '/assets/ja-en-worker.js' ||
       url.pathname === '/assets/scene-gpu-worker.js' ||

@@ -1,4 +1,3 @@
-use lilyzono_translation::glossary_extract::{GlossaryEntryInput, extract_glossary_suggestions};
 use lilyzono_translation::jvr_manga::{
     PageEntrySummary, PageSummary, classify_jvr_pronoun_registers, clean_jvr_translation_text,
     detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift, has_jvr_english_leak,
@@ -218,31 +217,4 @@ fn jvr_v3_blocks_english_romaji_bridged_repeats_and_direct_honorific_drift() {
         )
         .is_some()
     );
-}
-
-#[test]
-fn glossary_suggestions_detect_recurring_terms_and_exclude_existing_lines() {
-    let entries = vec![
-        GlossaryEntryInput {
-            ja: Some("ルフィは強いな".to_string()),
-            translation: Some("Tên Luffy mạnh thật đấy!".to_string()),
-        },
-        GlossaryEntryInput {
-            ja: Some("おいルフィ！".to_string()),
-            translation: Some("Này Luffy ơi!".to_string()),
-        },
-        GlossaryEntryInput {
-            ja: Some("ゾロさん、こっち".to_string()),
-            translation: Some("Anh Zoro ơi, bên này!".to_string()),
-        },
-        GlossaryEntryInput {
-            ja: Some("ゾロさんはすごい".to_string()),
-            translation: Some("Chú ý Zoro giỏi quá!".to_string()),
-        },
-    ];
-    let suggestions = extract_glossary_suggestions(&entries, "ゾロさん → Zoro", 12);
-    assert_eq!(suggestions.len(), 1);
-    assert_eq!(suggestions[0].source, "ルフィ");
-    assert_eq!(suggestions[0].target, "Luffy");
-    assert_eq!(suggestions[0].count, 2);
 }

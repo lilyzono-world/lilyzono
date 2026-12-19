@@ -274,21 +274,6 @@ export function koharuSourcePad(sourceNorm: NormalizedBox, pageW: number, pageH:
   );
 }
 
-export function fitsLiveBalloon(box: PixelBox, balloon: PixelBox): boolean {
-  return Boolean(
-    requireEditorCore().plan_fits_live_balloon(
-      box.left,
-      box.top,
-      box.right,
-      box.bottom,
-      balloon.left,
-      balloon.top,
-      balloon.right,
-      balloon.bottom,
-    ),
-  );
-}
-
 export function printedPadding(isDialogue: boolean, automatic: boolean): number {
   return requireEditorCore().plan_printed_padding(isDialogue, automatic);
 }

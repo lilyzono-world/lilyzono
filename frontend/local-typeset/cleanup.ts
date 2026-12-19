@@ -48,7 +48,6 @@ import { restoreBackgroundBands } from './background-bands.js';
 import { includeIsolatedTextMarks } from './caption-mask.js';
 import { cleanupBoundaries, maskForGroup } from './cleanup-boundaries.js';
 import {
-  fitsLiveBalloon,
   flatPaperTolerance,
   hasGuardedAlpha,
   inkBoundsFits,
@@ -115,7 +114,7 @@ import { completeLetterKeylines } from './letter-keylines.js';
 import { restoreParallelLines } from './line-continuation.js';
 import { isNonTextLineRegion } from './line-filter.js';
 import { maskedPatch } from './masked-patch.js';
-import { flatLiveBalloonColor, sampleAround, whiteDialogueInkMask } from './paper-sample.js';
+import { sampleAround, whiteDialogueInkMask } from './paper-sample.js';
 import {
   MODEL_SIDE as SIZE,
   compactRedrawWindows,
@@ -952,7 +951,6 @@ export async function cleanPage(
     entries: initialEntries,
     keepScreentone = true,
     strategy = 'safe',
-    liveTab = false,
     unclippedExtra = false,
     reviewStartedAt,
     captureBlocks = false,
@@ -962,7 +960,6 @@ export async function cleanPage(
     entries: ReadonlyArray<CleanupRegionInput>;
     keepScreentone?: boolean;
     strategy?: CleanupStrategy;
-    liveTab?: boolean;
     unclippedExtra?: boolean;
     reviewStartedAt?: number;
     captureBlocks?: boolean;
@@ -1490,19 +1487,6 @@ export async function cleanPage(
     if (entry.kind === 'dialogue') {
       const box = pixelBox(entry.source, canvas.width, canvas.height, 4);
       const drawMask = rectangularMask(box);
-      // Require the entire padded text rectangle and sample ring to be inside
-      // the detected balloon. The normal boundary mask still protects neighbors.
-      const balloon = entry.balloon && pixelBox(entry.balloon, canvas.width, canvas.height);
-      if (liveTab && strategy === 'safe' && balloon && fitsLiveBalloon(box, balloon)) {
-        const color = flatLiveBalloonColor(context, box);
-        if (color) {
-          applyPaper(index, box, drawMask, target => {
-            target.fillStyle = color;
-            target.fillRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
-          });
-          continue;
-        }
-      }
       const paint =
         (await paperFill(context, box, drawMask, 0, 'white')) ||
         (await paperFill(context, box, drawMask, 0, 'enclosed')) ||

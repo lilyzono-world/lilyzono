@@ -1,4 +1,4 @@
-import { getAppMode, isStudioReading, setAppMode } from './app-mode.js';
+import { isStudioReading, setStudioReading } from './app-mode.js';
 import { onStudioProcessingChange } from './editor/form.js';
 import { editorState } from './editor/state.js';
 import { getWorkbenchSelection } from './editor/workbench.js';
@@ -215,7 +215,7 @@ export function setupOnboarding(openFiles: (files: File[]) => void): void {
 
   /** The practice page joins the open pages. It never replaces them, nor an unopened draft. */
   async function start(): Promise<void> {
-    if (getAppMode() !== 'edit' || isStudioReading()) setAppMode('edit', { track: true });
+    setStudioReading(false, { track: true });
     if (editorState.processing) {
       note = local('App đang xử lý trang khác. Đợi xong rồi bấm lại.', 'The app is still working on another page. Try again when it finishes.');
       render();
@@ -248,7 +248,7 @@ export function setupOnboarding(openFiles: (files: File[]) => void): void {
     const index = pageIndex();
     const row = thumbnail()?.parentElement;
     dismiss();
-    setAppMode('edit');
+    setStudioReading(false);
     if (index < 0) return;
     // Removing every page also clears the saved draft, which would otherwise offer the practice page again.
     if (editorState.files.length === 1) maybeById('confirm-clear-pages')?.click();
@@ -281,7 +281,7 @@ export function setupOnboarding(openFiles: (files: File[]) => void): void {
         'To have the app translate instead of typing, add an API key, then choose Translate & Typeset.');
       actions.replaceChildren(primary(local('Lắp API Key', 'Add an API key'), () => {
         dismiss();
-        setAppMode('edit');
+        setStudioReading(false);
         maybeById('dock-settings')?.click();
       }), second(local('Bỏ trang tập', 'Remove the practice page'), removePage));
     } else {
@@ -380,6 +380,6 @@ export function setupOnboarding(openFiles: (files: File[]) => void): void {
   });
   onUiLanguageChange(() => { if (!card.hidden) { render(); tick(); } });
   window.addEventListener('hashchange', () => { if (location.hash === '#guide') open(); });
-  // Never interrupt direct links to a series, Reader or Studio.
-  if (location.hash === '#guide' || (!location.hash && getAppMode() === 'read' && !hasSeen())) open();
+  // Never interrupt a direct link.
+  if (location.hash === '#guide' || (!location.hash && !hasSeen())) open();
 }

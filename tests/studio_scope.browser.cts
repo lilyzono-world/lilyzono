@@ -25,9 +25,8 @@ module.exports = async function verifyStudioScope(cdp, baseUrl) {
         terminate() {}
       };
       document.getElementById('mode-edit-tab').click();
-      const translator = document.getElementById('raw-translation-provider');
-      translator.value = 'free';
-      translator.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('model-picker-toggle').click();
+      document.querySelector('#model-picker-list button').click();
       const c = new OffscreenCanvas(100,100); const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,100,100);
       const image=await c.convertToBlob(); const dt=new DataTransfer();
       for(const name of ['01-first.png','02-middle.png','03-last.png']) dt.items.add(new File([image],name,{type:'image/png'}));

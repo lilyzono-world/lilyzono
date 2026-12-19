@@ -14,14 +14,12 @@
 | [frontend](../../frontend/) | TypeScript, HTML và worker của Studio |
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
-| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho Studio (qua WASM) và engine Windows (chạy trực tiếp): đầu vào/hậu xử lý HighRes, xóa chữ (`cleanup`: mask, lấy mẫu giấy, nối nét, LaMa patch/tone), OCR/phát hiện khung chữ và gán chữ do trình duyệt đọc, tên font (`font_names`), dàn chữ (`lettering`: bố cục, vẽ chữ ngang/dọc/cong, mở rộng SFX), nhập/xuất PDF (`pdf`), kiểm tra chất lượng (`quality`), và manifest/lọc archive/vùng cũ LZP + ma trận lớp PSD (`project`) |
+| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho Studio (qua WASM) và engine Windows (chạy trực tiếp): đầu vào/hậu xử lý HighRes, xóa chữ (`cleanup`: mask, lấy mẫu giấy, nối nét, LaMa patch/tone), OCR/phát hiện khung chữ và gán chữ do trình duyệt đọc, tên font (`font_names`), dàn chữ (`lettering`: bố cục, vẽ chữ ngang/dọc/cong, mở rộng SFX), nhập/xuất PDF (`pdf`), ghép ZIP (`archive`), kiểm tra chất lượng (`quality`), và manifest/lọc archive/vùng cũ LZP + ma trận lớp PSD (`project`) |
 | [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio (`koharu-page.wasm`): bọc `crates/pipeline`, `crates/translation-core`, `crates/psd`, `crates/script-core` cho trình duyệt |
-| [crates/reader-core](../../crates/reader-core/) | Phần xử lý của trình đọc: phục hồi ảnh, cắt viền trang và video, quét chương (`scan`: chụp tab, tách khung video, cắt khung dịch trực tiếp, ghép ảnh chụp chương; `scan_review`: soát trang quét và hồ sơ quét), tìm tên truyện, tủ truyện, hàng đợi, sao lưu và mã QR |
-| [crates/wasm-reader](../../crates/wasm-reader/) | Lõi WebAssembly của trình đọc (`reader-core.wasm`): bọc `crates/reader-core` cho trình duyệt |
-| [crates/translation-core](../../crates/translation-core/) | Quy tắc dịch: lời nhắc và kiểm tra câu trả lời của API, Vision và JVR, gợi ý sổ tay từ, bộ nhớ bộ truyện, nhân vật và xưng hô. Trình duyệt gọi qua `crates/wasm-editor` |
+| [crates/translation-core](../../crates/translation-core/) | Quy tắc dịch: lời nhắc và kiểm tra câu trả lời của API, Vision và JVR, nhân vật và xưng hô. Trình duyệt gọi qua `crates/wasm-editor` |
 | [crates/js-text](../../crates/js-text/) | Các quy tắc chuỗi và số của JavaScript mà mã chuyển sang Rust phải giữ đúng |
 | [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes và LaMa bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
-| [crates/xtask](../../crates/xtask/) | Lệnh cho người phát triển: kiểm tra dung lượng hai tệp WASM (`wasm-budget`), đếm dòng Rust/TypeScript (`lang-report`) và gói Studio cho app Windows (`studio-pack`) |
+| [crates/xtask](../../crates/xtask/) | Lệnh cho người phát triển: kiểm tra dung lượng tệp WASM (`wasm-budget`), đếm dòng Rust/TypeScript (`lang-report`) và gói Studio cho app Windows (`studio-pack`) |
 | [site](../../site/) | Tệp tĩnh nguồn của Studio (CSS, icon, font, giấy phép, `_headers`) |
 | `dist/` | Đầu ra build, không commit: `dist/site` (đầu vào để đóng gói `studio.pack`), `dist/app-fonts` |
 | [desktop](../../desktop/) | App Windows (Rust, tao + wry WebView2); `desktop/pages/` là script TypeScript của màn hình mở app và thông báo cập nhật; `desktop/offline/` ghim font web đi kèm Studio trong `studio.pack` |
@@ -39,11 +37,8 @@ Các cấu hình chuẩn vẫn ở gốc: [Cargo](../../Cargo.toml), [npm](../..
 | [editor](../../frontend/editor/) | Điều phối trình chỉnh sửa, form và trạng thái |
 | [local-typeset](../../frontend/local-typeset/) | Xử lý trang, xóa chữ, dàn chữ, dự án và xuất file |
 | [translation](../../frontend/translation/) | OCR, dịch trên thiết bị/API, model và worker |
-| [raw](../../frontend/raw/) | Trình đọc, thư viện và quản lý chương |
 | [layer-editor](../../frontend/layer-editor/) | Chỉnh lớp ảnh |
 | [types](../../frontend/types/) | Kiểu miền dữ liệu và khai báo chung |
-
-Tên `raw` được giữ lại để hạn chế thay đổi ngoài việc sắp xếp cấu trúc. Tìm theo tính năng trong thư mục này thay vì tạo thêm hệ thống trình đọc song song.
 
 ## Mã nguồn và đầu ra build
 
@@ -56,7 +51,6 @@ Tên `raw` được giữ lại để hạn chế thay đổi ngoài việc sắ
 | TypeScript trong [frontend](../../frontend/) | Bundle/chunk, worker và `sw.js` trong `dist/site/` |
 | CSS nguồn trong [site](../../site/) | CSS gộp có hash trong `dist/site/assets/bundles/` |
 | [crates/wasm-editor](../../crates/wasm-editor/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/koharu-page.wasm` |
-| [crates/wasm-reader](../../crates/wasm-reader/) + [build_wasm_editor.ts](../../tools/build_wasm_editor.ts) | `dist/site/assets/reader-core.wasm` |
 | [desktop/pages](../../desktop/pages/) + [desktop/build.rs](../../desktop/build.rs) | Script nhúng trong `Lilyzono.exe` (cần Node.js khi build) |
 
 Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và service worker dùng hash của tài nguyên.
@@ -64,7 +58,7 @@ Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và serv
 ## Ranh giới Cargo
 
 - `Cargo.toml` ở gốc là workspace gồm mọi crate trong `crates/` và `desktop/`. Một `Cargo.lock`, một thư mục `target/`; `cargo test --workspace` chạy hết, `-p <crate>` chạy một crate.
-- Profile chỉ đặt ở gốc: `release` cho app, `wasm` (kế thừa `release`, tối ưu kích thước) cho lõi WASM của Studio và trình đọc.
+- Profile chỉ đặt ở gốc: `release` cho app, `wasm` (kế thừa `release`, tối ưu kích thước) cho lõi WASM của Studio.
 
 ## Kiểm thử và dữ liệu cục bộ
 

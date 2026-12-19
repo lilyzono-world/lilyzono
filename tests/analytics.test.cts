@@ -153,9 +153,9 @@ test('analytics uses the clean page and referrer URLs for feature events', () =>
 test('counts Google OCR when no readable source exists and skips blank pages', () => {
   const { app, events } = loadFrontend();
   app.trackGoogleTranslation({ ocr_used: false, translation_used: false }, 'editor', 'en');
-  app.trackGoogleTranslation({ ocr_used: true, translation_used: false }, 'chapter_reader', 'vi');
+  app.trackGoogleTranslation({ ocr_used: true, translation_used: false }, 'batch', 'vi');
   app.trackGoogleTranslation({ ocr_used: true, translation_used: true, translated: 0 }, 'editor', 'en');
-  assert.deepEqual(events('lilyzono_ocr').map(event => event.surface), ['chapter_reader', 'editor']);
+  assert.deepEqual(events('lilyzono_ocr').map(event => event.surface), ['batch', 'editor']);
   assert.deepEqual(events('lilyzono_translation').map(event => event.target_language), ['en']);
 });
 
@@ -231,7 +231,7 @@ test('GA4 usage counter tracks actions, milestones, cross-bundle state, persiste
   assert.equal(beforeUse.totalUses, 10);
   assert.equal(beforeUse.sessionUses, 0);
   assert.equal(beforeUse.pagesProcessed, 14);
-  const afterUse = reloaded.trackUsage('read', { surface: 'reader', page_count: 5 });
+  const afterUse = reloaded.trackUsage('read', { surface: 'studio', page_count: 5 });
   assert.equal(afterUse.totalUses, 11);
   assert.equal(afterUse.sessionUses, 1);
   assert.equal(afterUse.pagesProcessed, 19);
@@ -242,7 +242,7 @@ test('GA4 usage counter tracks actions, milestones, cross-bundle state, persiste
     setItem() { throw new Error('quota'); },
   };
   const { app: fallbackApp, events: fallbackEvents } = loadFrontend({ localStorage: throwingStorage });
-  const fallbackSummary = fallbackApp.trackUsage('search', { surface: 'reader', format: 'search' });
+  const fallbackSummary = fallbackApp.trackUsage('search', { surface: 'studio', format: 'search' });
   assert.equal(fallbackSummary.totalUses, 1);
   assert.equal(fallbackEvents('lilyzono_usage').length, 1);
 });
@@ -251,10 +251,7 @@ test('all HTML page buttons carry valid data-ga-button tracking attributes', () 
   const pages = [
     'index.html',
     'canvas.html',
-    'raw-picker.html',
     'translation-settings.html',
-    'chapter-reader.html',
-    'chapter-scan.html',
     'layer-editor.html',
   ];
   const pagesDir = join(__dirname, '../frontend/pages');

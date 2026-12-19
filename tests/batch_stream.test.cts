@@ -8,13 +8,9 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const bundle = bundleFrontend(`
   export * from './editor/batch-export.js';
   export { setEditorCore } from './local-typeset/wasm.js';
-  export { setReaderCore } from './raw/reader-wasm.js';
-  export { createRawChapterArchive, readChapterArchive } from './raw/archive.js';
-  export { saveOriginalCbz } from './raw/reader-files.js';
-  export { downloadReaderPages } from './raw/smart-reader-export.js';
+  export { createRawChapterArchive } from './local-typeset/archive.js';
 `);
 const wasm = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
-const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
 const nop = () => {};
 function fixture(BlobClass = Blob) {
   const file = {
@@ -42,7 +38,6 @@ function fixture(BlobClass = Blob) {
     createImageBitmap: async () => ({ width: 2, height: 3, close: nop }),
   });
   app.setEditorCore(new WebAssembly.Instance(wasm, { canvas: { measure: () => 0 } }).exports);
-  app.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
   const controller = new AbortController();
   const save = (rows, format, progress = nop) => app.saveStudioBatchExport(rows, format, progress, controller.signal);
   return { app, file, picks, save, controller, window };
@@ -55,31 +50,6 @@ function chapter(id, count = 2) {
   return { status: 'completed', label: `../Chương ${id}`, id, result };
 }
 const bytes = async blob => Buffer.from(await blob.arrayBuffer());
-
-test('Reader streams separate original and translated CBZ archives without changing source bytes', async () => {
-  const { app, file, picks, window } = fixture();
-  const entries = chapter(1).result.map(({ image }, i) => ({ image, filename: `../source-${i}.png` }));
-  const reading = app.saveOriginalCbz(async () => ({ entries, title: 'Tập 1' }), 'Tập 1', window.showSaveFilePicker);
-  assert.equal(picks.length, 1, 'show picker during the click');
-  assert.equal(await reading, true);
-  assert.deepEqual([file.closes, file.aborts], [1, 0]);
-  const originals = await app.readChapterArchive(new Blob(file.parts));
-  assert.deepEqual(Array.from(originals, page => page.filename), ['001.png', '002.png']);
-  assert.equal(await originals[0].image.text(), 'source');
-  file.parts.length = 0;
-  const translated = chapter(1).result;
-  const handle = { createWritable: async () => file };
-  assert.equal(await app.downloadReaderPages(translated, 'Tập 1', 'cbz', nop, handle), 2);
-  assert.deepEqual([file.closes, file.aborts], [2, 0]);
-  const rendered = await app.readChapterArchive(new Blob(file.parts));
-  assert.equal(await rendered[0].image.text(), 'page 1-0');
-  assert.equal(await rendered[1].image.text(), 'page 1-1');
-  assert.equal(await entries[0].image.text(), 'source');
-  file.write = async () => { throw new Error('disk full'); };
-  await assert.rejects(app.downloadReaderPages(translated, 'Tập 1', 'cbz', nop, handle), /disk full/);
-  await assert.rejects(app.saveOriginalCbz(async () => ({ entries, title: 'Tập 1' }), 'Tập 1', window.showSaveFilePicker), /disk full/);
-  assert.deepEqual([file.closes, file.aborts], [2, 2]);
-});
 
 for (const format of ['png', 'psd', 'cbz']) {
   test(`direct ${format} save matches Rust download bytes, including paths and central directory`, async () => {

@@ -100,9 +100,9 @@ Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu.
 | Thư mục | Nội dung |
 | --- | --- |
 | [crates/pipeline](crates/pipeline/) | Xử lý trang: kết quả tìm chữ, OCR, xóa chữ, dàn chữ, PDF và dự án |
-| [crates/wasm-editor](crates/wasm-editor/), [crates/wasm-reader](crates/wasm-reader/) | Mã Rust biên dịch sang WebAssembly cho Studio và trình đọc |
+| [crates/wasm-editor](crates/wasm-editor/) | Mã Rust biên dịch sang WebAssembly cho Studio |
 | [crates/engine](crates/engine/) | Chạy model tìm chữ và xóa chữ trong app Windows bằng ONNX Runtime |
-| [crates/](crates/) | Thư viện khác: trình đọc, quy tắc dịch, PSD, tệp lời thoại, lệnh build |
+| [crates/](crates/) | Thư viện khác: quy tắc dịch, PSD, tệp lời thoại, lệnh build |
 | [desktop/](desktop/) | App Windows |
 | [frontend/](frontend/), [site/](site/) | Giao diện Studio viết bằng TypeScript và các tệp tĩnh của nó |
 | [tests/](tests/), [tools/](tools/) | Test và script build |

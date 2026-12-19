@@ -8,7 +8,7 @@ const press = label => `(() => {
   button.click();
 })()`;
 
-// Called by the Chromium smoke test before any navigation or Reader input.
+// Called by the Chromium smoke test before any navigation or input.
 async function onboarding(cdp) {
   await waitFor(() => cdp.evaluate(visible), 'First visit shows the guide card');
   const checkCard = async () => {
@@ -41,8 +41,7 @@ async function onboarding(cdp) {
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 
   await cdp.evaluate(`document.querySelector('#open-guide').click(); ${press('Bắt đầu')}`);
-  await waitFor(() => cdp.evaluate(`document.body.dataset.appMode === 'edit' &&
-    document.querySelectorAll('#file-list .page-select').length === 1 &&
+  await waitFor(() => cdp.evaluate(`document.querySelectorAll('#file-list .page-select').length === 1 &&
     document.querySelector('#quick-guide .guide-count').textContent === 'Bước 1/7'`), 'Practice opens its page in the real Studio');
   // The browser layout has Detect only in the menu bar; the ring goes from the menu to its entry.
   const ringOn = element => `(() => {
@@ -62,7 +61,6 @@ async function onboarding(cdp) {
 
   await cdp.evaluate(`document.querySelector('#file-list .page-close').click()`);
   await waitFor(() => cdp.evaluate(`!document.querySelector('#file-list .page-select')`), 'The practice page can be closed');
-  await cdp.evaluate(`document.querySelector('#brand-home').click()`);
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   console.log('✓ Guide: first visit, small screen, practice page in Studio, ring on the real control and keyboard dismissal.');
 }

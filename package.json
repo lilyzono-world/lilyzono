@@ -14,7 +14,7 @@
   },
   "scripts": {
     "build": "npm run build:editor && npm run build:web",
-    "build:editor": "node tools/build_wasm_editor.ts editor && node tools/build_wasm_editor.ts reader",
+    "build:editor": "node tools/build_wasm_editor.ts",
     "build:web": "node tools/build_frontend.ts",
     "start": "node tools/serve.ts dist/site",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",

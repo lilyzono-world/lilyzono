@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng Lilyzono
 
-**Lilyzono** giúp bạn đọc, dịch, xóa chữ và dàn chữ trên tệp truyện cá nhân ngay trên máy Windows. Ứng dụng không còn tích hợp AniList hay cung cấp danh mục truyện công khai.
+**Lilyzono** giúp bạn dịch, xóa chữ và dàn chữ trên tệp truyện cá nhân ngay trên máy Windows. App không có tủ truyện hay danh mục truyện công khai.
 
 [Tải app Windows](https://github.com/lilyzono-world/lilyzono/releases/latest) · [Trang dự án](../../README.md) · [Góp ý và báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose)
 
@@ -8,31 +8,16 @@
 
 Chưa có tệp? Mở **Hướng dẫn** để thực hành trên một trang tập ngay trong Studio: quét thoại, xóa chữ, gõ bản dịch, dàn chữ, dời khung, lưu và đọc. Mỗi bước khoanh nút cần bấm và tự sang bước sau khi bạn làm xong. Trang tập được thêm vào cạnh các trang đang mở. Hướng dẫn tự mở lần đầu chạy app. Bấm **Để sau** hoặc `Esc` để đóng, rồi mở lại bằng **Hướng dẫn** trên thanh đầu trang hoặc **Trợ giúp → Hướng dẫn** trong Studio.
 
-### Đọc và dịch
+### Mở, dịch và đọc
 
-1. Vào **Đọc → Mở từ máy**, chọn ảnh, CBZ, ZIP hoặc thư mục chương. Bạn cũng có thể kéo thả tệp hoặc dán ảnh bằng `Ctrl+V`.
-2. Chọn cách dịch phù hợp: **Google Dịch**, **API Key riêng** (hỗ trợ Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc tùy chỉnh, có tùy chọn chỉ nhớ trong phiên), **AI trên máy** (**Index-Translate 9B** / **Hy-MT3 1.8B**), hoặc **JVR 7** / **JVR 7 Lite** (chuyên Nhật → Việt).
-3. Chọn **Đọc gốc** để xem ngay hoặc dịch thử từng trang trước khi xử lý cả chương.
-
-### Quét chương
-
-Mở **Quét chương** và tích ô xác nhận bạn có quyền xử lý nội dung. Xác nhận chỉ áp dụng cho một lượt quét hoặc nhập, không lưu cho lần sau. Nếu hủy chọn tab, hãy xác nhận lại trước khi thử tiếp.
-
-| Nguồn | Thao tác |
-| --- | --- |
-| Tab hoặc cửa sổ | Bấm **Chia sẻ tab & quét**, chọn nguồn, rồi bấm **Xong · Xem chương** để kiểm tra kết quả. Nếu không chia sẻ được, dùng ảnh chụp. |
-| Ảnh chụp màn hình | Bấm **Chọn ảnh chụp** rồi kiểm tra thứ tự trang trước khi đọc hoặc dịch. |
-| Bản quay màn hình | Chọn **Quét video → Chọn video** (tối đa 10 phút và 512 MB). Dùng **Chỉnh khung** để sửa phần cắt tự động hoặc **Tải ảnh** để lưu trang mà không cần dịch. |
-
-### Tủ truyện và sao lưu
-
-Vào **Đọc → Tủ truyện** để lọc theo tên, đánh dấu yêu thích và đọc tiếp. Các bộ từng theo dõi vẫn giữ tiến độ và ghi chú. Ứng dụng dùng chữ viết tắt thay ảnh bìa ngoài và không khôi phục liên kết nhà xuất bản từ bản sao lưu cũ.
-
-Dùng **Sao lưu → Khôi phục** hoặc **Mã đồng bộ** để chuyển tiến độ, các mục trong tủ và sổ tay giữa các máy. **Bản sao lưu không chứa ảnh trang truyện.** Giữ riêng tệp gốc và dự án LZP. Không đăng bản sao lưu, mã đồng bộ hay API Key trong báo lỗi công khai.
+1. Bấm **Chọn ảnh / CBZ**, kéo thả tệp hoặc dán ảnh bằng `Ctrl+V`. App mở ảnh, PDF, CBZ và ZIP; thêm trang nữa bằng **Thêm ảnh**.
+2. Bấm tên model trên thanh đầu trang để chọn cách dịch: **Google Dịch**, **API Key riêng** (Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc tùy chỉnh, có tùy chọn chỉ nhớ trong phiên), **JVR** (chuyên Nhật → Việt), **AI trên máy** (**Index-Translate 9B** / **Hy-MT3 1.8B**) hoặc bản dịch có sẵn (`.txt`, `.docx`, `.xlsx`).
+3. **Xóa chữ** tìm vùng chữ và phục hồi nền; **Dàn chữ** dịch rồi đặt lời thoại vào khung. Chạy thử một trang trước khi xử lý mọi trang.
+4. Bấm **Đọc** để xem các trang toàn màn hình trên nền đen.
 
 ### Chỉnh sửa và xuất tệp
 
-1. Dùng tab **Chỉnh sửa** để mở Studio: **Xóa chữ** tìm vùng chữ và phục hồi nền; **Dàn chữ** đặt lời thoại từ bản dịch tự động hoặc tệp lời thoại trong tab **Chọn Model xử lý ảnh** (`.txt`, `.docx`, `.xlsx`); xuất một trang PNG/PSD hoặc cả bộ ZIP.
+1. Xuất một trang PNG/PSD hoặc cả bộ ZIP.
 
    Thanh công cụ nổi áp dụng cho trang đang chọn. Dùng **Chỉnh khung thoại** để kéo vùng chữ trên ảnh, **Cọ vẽ** để vẽ lên lớp riêng, **Tẩy nét vẽ** để bỏ nét trên lớp đó và các nút **+ / −** để thu phóng. PNG, PSD và LZP lưu nét vẽ, còn PSD giữ lớp **Nét vẽ** riêng.
 
@@ -42,15 +27,11 @@ Dùng **Sao lưu → Khôi phục** hoặc **Mã đồng bộ** để chuyển t
 
 ### Quyền sử dụng và dữ liệu
 
-Chỉ mở, quét, dịch hoặc chỉnh sửa nội dung bạn có quyền sử dụng cho mục đích đó và tuân thủ điều khoản của nguồn. Việc tích ô xác nhận không cấp quyền phát hành bản dịch hay chia sẻ tác phẩm. Xem thêm mục **Miễn trừ trách nhiệm** trong app.
+Chỉ mở, dịch hoặc chỉnh sửa nội dung bạn có quyền sử dụng cho mục đích đó và tuân thủ điều khoản của nguồn. Xem thêm mục **Miễn trừ trách nhiệm** trong app.
 
 Khi dùng **Google Dịch**, văn bản được gửi tới Google. Với **API Key** riêng, nhà cung cấp có thể nhận văn bản hoặc ảnh tùy thiết lập. Nếu không muốn gửi nội dung cho dịch vụ dịch trực tuyến, hãy chọn bộ dịch chạy trên máy. Lần đầu bạn vẫn cần mạng để tải mô hình.
 
 ### Tính năng nâng cao
-
-**Smart Reader:** Mở chương từ máy, rồi chọn **Dịch trang** hoặc bật **Tự dịch trước** (2–3 trang) nếu muốn. Tự dịch trước mặc định tắt. Reader chỉ gắn ảnh gốc vào các trang đang xem và vùng lân cận, thu hẹp vùng này khi đọc chương dài hoặc dùng thiết bị ít RAM. Việc này không xóa tệp gốc hay bản dịch. **Dịch bóng thoại** nhận dạng vùng bạn chọn trước; chỉ khi bấm nút dịch, bộ dịch mới xử lý đoạn văn bản đó. Chọn bố cục **Tự động** theo ảnh hoặc lưu chương ngoại tuyến để giữ các trang gốc trong app. Chương đã lưu đọc được khi mất mạng; bộ dịch trực tuyến vẫn cần mạng. Giới hạn ghim ngoại tuyến: 12 chương, tối đa 256 MiB.
-
-**Ngữ cảnh bản dịch:** Có thể lưu văn phong, tên nhân vật, xưng hô và thuật ngữ theo bộ truyện. Khả năng áp dụng tùy bộ dịch; các API hỗ trợ ngữ cảnh dùng các mục đã bật làm tham chiếu khi dịch.
 
 **Studio nhiều chương:** Mở **Theo lô** để thêm CBZ/ZIP hoặc thư mục chương, xử lý lần lượt, tạm dừng/thử lại và xuất PNG, CBZ, PDF hoặc PSD theo chương. **Lưu trực tiếp vào ổ đĩa…** ghi dần PNG/PSD trong ZIP hoặc CBZ vào tệp bạn chọn (nhiều CBZ đóng chung trong ZIP, tạo lần lượt từng chương). PDF vẫn dùng nút tải thông thường. Lõi Rust tính CRC theo khối tối đa 4 MiB mà không cần nạp cả tệp vào WASM. Giới hạn dữ liệu đóng ZIP là 512 MiB; nếu vượt, xuất riêng từng chương. Hàng đợi chỉ giữ khi app đang mở, nên lưu kết quả trước khi đóng; bản nháp tự lưu dùng cho dự án đang chỉnh. Dùng **Kiểm tra bản dịch** để rà soát toàn bộ trang của dự án trước khi xuất. Cảnh báo giúp tìm chữ chưa dịch, vùng thiếu hoặc tràn khung và thuật ngữ không nhất quán, không thay việc đọc soát.
 
@@ -62,7 +43,7 @@ Rust/WASM xử lý thứ tự đọc, ghép kết quả OCR với bóng thoại,
 
 ## Dùng Index-Translate 9B
 
-Trong **Thiết lập → Index / Hy-MT3**, chọn **Index-Translate 9B**, ngôn ngữ đích rồi bấm **Dịch và dàn chữ**. Áp dụng cả ảnh tải lên và chương raw. Không cần cài hay bật llama-server, không kết nối máy chủ của người phát triển.
+Trong **Thiết lập → Index / Hy-MT3**, chọn **Index-Translate 9B**, ngôn ngữ đích rồi bấm **Dịch và dàn chữ**. Không cần cài hay bật llama-server, không kết nối máy chủ của người phát triển.
 
 Lần đầu app tải [Index-Translate-9B Q4_K_M](https://huggingface.co/IndexTeam/Index-Translate-9B-GGUF) khoảng 5,8 GB vào bộ nhớ đệm OPFS. Model chạy bằng [wllama 4](https://github.com/ngxson/wllama), dùng WebGPU khi có và WASM đa luồng. Nên dùng máy tính có ít nhất 16 GB RAM; bộ nhớ GPU và dung lượng trống cũng ảnh hưởng khả năng chạy.
 
@@ -72,7 +53,7 @@ Nếu trình điều khiển WebGPU dừng trong lúc dịch, Lilyzono giải ph
 
 ## Dùng Hy-MT3 Nhật → English
 
-Trong **Thiết lập → Index / Hy-MT3**, chọn **Hy-MT3 · Nhật → English** ở mục **Model dịch trong trình duyệt**. Chế độ này khóa đích English, áp dụng cả ảnh tải lên và chương raw. Model mặc định vẫn là Index-Translate 9B.
+Trong **Thiết lập → Index / Hy-MT3**, chọn **Hy-MT3 · Nhật → English** ở mục **Model dịch trong trình duyệt**. Chế độ này khóa đích English. Model mặc định vẫn là Index-Translate 9B.
 
 Bấm **Dịch và dàn chữ** để tự tải bản chính thức [Hy-MT3-1.8B Q4_K_M](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF), khoảng 1,35 GB. Model được lưu trên thiết bị và chạy bằng WebGPU/WASM ngay trong app. Nên dùng thiết bị có ít nhất 8 GB RAM; máy yếu có thể không đủ bộ nhớ. Không cần llama-server hoặc quyền truy cập mạng cục bộ.
 
@@ -80,7 +61,7 @@ Lilyzono dùng OCR và dàn chữ hiện có, prompt dịch JSON với ngữ c�
 
 ## Dùng JVR (Nhật → Việt chuyên manga)
 
-Trong mục **Bản dịch**, chọn tab **JVR**, chọn phiên bản phù hợp rồi bấm **Cài đặt JVR** để tải model một lần (lưu trong vùng dữ liệu của app) hoặc bấm **Dịch và dàn chữ** / **Dịch JVR và dàn chữ chương này** để tự tải và dịch ngay:
+Trong mục **Bản dịch**, chọn tab **JVR**, chọn phiên bản phù hợp rồi bấm **Cài đặt JVR** để tải model một lần (lưu trong vùng dữ liệu của app) hoặc bấm **Dịch và dàn chữ** để tự tải và dịch ngay:
 - **JVR 9 Quality** ([Gemma 4 12B QAT, 4 phần GGUF](https://huggingface.co/surinatheworld/JVR/tree/cfb0cdcca07fdfe5741def2157f79281f1b2eb25/jvr9-quality), **~6,72 GB**, khuyến nghị **≥ 12 GB RAM**): dịch Nhật → Việt theo nhóm câu có đánh số, hỗ trợ từ điển tên riêng và cặp xưng hô. Giới hạn suy luận ở 768 token.
 - **JVR 7 Lite** (`gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf` từ [surinatheworld/JVR](https://huggingface.co/surinatheworld/JVR), **~4,2 GB**, khuyến nghị **≥ 8 GB RAM**): nhẹ, chạy ổn trên máy phổ thông.
 - **JVR 7** (`gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` từ [surinatheworld/JVR](https://huggingface.co/surinatheworld/JVR), **~15,8 GB**, khuyến nghị **≥ 24 GB RAM**): bản đầy đủ cho máy cấu hình mạnh.

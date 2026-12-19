@@ -1,6 +1,4 @@
 import type { TypesetSession } from '../local-typeset/session.js';
-import { RAW_MAX_PAGES } from '../raw/images.js';
-import { naturalNames } from '../raw/local-files.js';
 import type { PageState, ProgressCallback } from '../types/domain.js';
 
 export type BatchStage = 'full' | 'cleanup';
@@ -34,6 +32,8 @@ export interface BatchPlan {
 const archiveName = /\.(?:cbz|zip|pdf)$/i;
 const imageName = /\.(?:png|jpe?g|webp|gif|avif)$/i;
 const pagesFolder = /^(?:pages?|images?|scans?|trang|ảnh|part\s+\d+)$/iu;
+const MAX_CHAPTER_PAGES = 120;
+const naturalNames = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 const byName = (a: string, b: string): number => naturalNames.compare(a, b) || a.localeCompare(b, 'vi');
 
 /** Natural ordering within each selection. An archive is one chapter; images group by chapter directory. */
@@ -162,7 +162,7 @@ export function createStudioBatchQueue(services: BatchServices) {
           if (!active) {
             const input = row.input!;
             try {
-              const files = 'archive' in input ? await services.readArchive(input.archive, RAW_MAX_PAGES) : input.images;
+              const files = 'archive' in input ? await services.readArchive(input.archive, MAX_CHAPTER_PAGES) : input.images;
               active = { files };
               row.pageCount = files.length;
             } catch {
@@ -173,7 +173,7 @@ export function createStudioBatchQueue(services: BatchServices) {
           }
           if (stopping) { row.status = 'paused'; break; }
           const { files } = active;
-          if (!files.length || files.length > RAW_MAX_PAGES) { setIssue(row, 'pages'); break; }
+          if (!files.length || files.length > MAX_CHAPTER_PAGES) { setIssue(row, 'pages'); break; }
 
           let plan: BatchPlan;
           try {

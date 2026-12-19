@@ -17,8 +17,6 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
     'crates/psd/Cargo.toml',
     'crates/script-core/Cargo.toml',
     'crates/wasm-editor/Cargo.toml',
-    'crates/wasm-reader/Cargo.toml',
-    'crates/reader-core/Cargo.toml',
     'crates/pipeline/Cargo.toml',
     'crates/translation-core/Cargo.toml',
     'crates/js-text/Cargo.toml',
@@ -36,7 +34,7 @@ test('Cargo entry points and local dependencies resolve after source moves', () 
   assertFile('Cargo.lock');
   // One workspace at the root.
   assert.match(read('Cargo.toml'), /^\[workspace\]$/m);
-  for (const crate of ['crates/engine', 'crates/js-text', 'crates/pipeline', 'crates/reader-core', 'crates/translation-core', 'crates/wasm-editor', 'crates/wasm-reader', 'crates/xtask', 'desktop']) {
+  for (const crate of ['crates/engine', 'crates/js-text', 'crates/pipeline', 'crates/translation-core', 'crates/wasm-editor', 'crates/xtask', 'desktop']) {
     assert.ok(!existsSync(resolve(root, crate, 'Cargo.lock')), `${crate} must use the workspace lockfile`);
   }
 });
@@ -57,16 +55,12 @@ test('frontend build entries and TypeScript include roots exist', () => {
   }
 });
 
-test('the WASM build references real crate manifests', () => {
+test('the WASM build references a real crate manifest', () => {
   const build = read('tools/build_wasm_editor.ts');
-  const editor = build.match(/editor:\s*\['([^']+)',\s*'lilyzono_page',\s*'([^']+)'\]/);
-  assert.ok(editor, 'WASM editor build declaration missing');
-  assertFile(`${editor[1]}/Cargo.toml`);
-  assert.equal(editor[2], 'dist/site/assets/koharu-page.wasm');
-  const reader = build.match(/reader:\s*\['([^']+)',\s*'lilyzono_reader_wasm',\s*'([^']+)'\]/);
-  assert.ok(reader, 'WASM reader build declaration missing');
-  assertFile(`${reader[1]}/Cargo.toml`);
-  assert.equal(reader[2], 'dist/site/assets/reader-core.wasm');
+  const manifest = build.match(/'--manifest-path', '([^']+)'/);
+  assert.ok(manifest, 'WASM build manifest missing');
+  assertFile(manifest[1]);
+  assert.match(build, /'dist\/site\/assets\/koharu-page\.wasm'/);
 });
 
 test('developer navigation has no broken local documentation links', () => {

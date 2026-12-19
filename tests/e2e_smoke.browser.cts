@@ -44,13 +44,11 @@ const { createHash } = require('node:crypto');
     await cdp.send('Log.enable');
     await cdp.send('Network.enable');
     const sampleRequests = [];
-    const readerSampleRequests = [];
     const startupDownloads = [];
     const downloadAttempts = [];
     // Track attempts across onboarding reloads and direct links, including images and failed requests.
     const unexpectedRequests = [];
     const assertLocalRequests = () => assert.deepEqual(unexpectedRequests, [], 'Unexpected network requests in local-only flows');
-    await cdp.send('Network.setBlockedURLs', { urls: ['*://*.anilist.co/*', '*://shonenjumpplus.com/*'] });
     cdp.on('Browser.downloadWillBegin', event => downloadAttempts.push(event.suggestedFilename));
     cdp.on('Network.requestWillBeSent', ({ request }) => {
       if (/^https?:/.test(request.url)) {
@@ -62,7 +60,6 @@ const { createHash } = require('node:crypto');
         }
       }
       if (/sample-manga|studio-sample\.lzp/i.test(request.url)) sampleRequests.push(request.url);
-      if (/\/read\/img\/page-[1-4]-(ja|vi)\.webp/.test(request.url)) readerSampleRequests.push(request.url);
     });
     cdp.on('Page.downloadWillBegin', event => startupDownloads.push(event.suggestedFilename));
 
@@ -91,39 +88,18 @@ const { createHash } = require('node:crypto');
       }
     });
 
-    // A stale preference must not change the default for an unqualified home visit.
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
-      if (location.pathname === '/' && !location.hash) localStorage.setItem('lilyzono.home.tab', 'library');
-    ` });
-
     const loadDone = new Promise(resolve => {
       cdp.on('Page.loadEventFired', resolve);
     });
     await cdp.send('Page.navigate', { url: `${baseUrl}/` });
     await loadDone;
     await require('./onboarding.browser.cts').onboarding(cdp);
-    const assertLocalHome = async () => {
-      assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('[data-home-tab]')].map(tab => tab.id)`),
-        ['home-tab-local', 'home-tab-library']);
-      const removed = await cdp.evaluate(`[
-        '[data-comic-category]', '#weekly-shelf', '#weekly-list', '#discovery-shelves', '#official-search-input',
-        '#official-search-btn', '#official-results-card', '#official-manga-grid', '#official-detail-dialog',
-        'a[href^="#series/"]', '.reader-sample-open',
-      ].filter(selector => document.querySelector(selector))`);
-      assert.deepEqual(removed, [], 'Public discovery, search, results and series links must be absent, not hidden');
-      assertLocalRequests();
-    };
-    await assertLocalHome();
-    assert.ok(await cdp.evaluate(`document.querySelector('#home-tab-local').getAttribute('aria-selected') === 'true' &&
-      document.querySelector('#home-panel-library').hidden &&
-      ['#reader-open-files', '.reader-local-heading .scan-launch[href="#scan"]', '#home-panel-local .scan-banner a[href="#scan"]']
-        .every(selector => document.querySelector(selector)?.getClientRects().length)`), 'Local files and both scanner entries are visible by default');
-    if (process.argv.includes('--reader-fullscreen')) {
-      await require('./reader_fullscreen.browser.cts')(cdp);
-      assertLocalRequests();
-      assert.deepEqual(runtimeErrors, []);
-      return;
-    }
+    assertLocalRequests();
+    assert.deepEqual(await cdp.evaluate(`[
+      '#reader-view', '#chapter-reader', '#chapter-scan', '#home-tab-library', 'a[href="#scan"]', '#translator-config-dialog',
+    ].filter(selector => document.querySelector(selector))`), [], 'The library, the chapter reader and the scanner are gone');
+    assert.ok(await cdp.evaluate(`document.querySelector('#workspace').getClientRects().length > 0 &&
+      document.querySelector('#mode-edit-tab').getAttribute('aria-selected') === 'true'`), 'The app opens in Studio');
 
     // 3. Verify crossOriginIsolated + SEO metadata + Service Worker active
     await waitFor(
@@ -182,7 +158,7 @@ const { createHash } = require('node:crypto');
     assert.equal(envCheck.swState, 'activated', `Expected activated service worker, got ${envCheck.swState}`);
     assert.equal(envCheck.precacheOk, true, `Expected populated SW shell cache, got ${JSON.stringify(envCheck.cacheKeys)}`);
 
-    // 4. Test EN <-> VI full live language toggle across header, reader pill, Studio & Layer Editor modal
+    // 4. Test EN <-> VI full live language toggle across header, Studio & Layer Editor modal
     const enState = await cdp.evaluate(`(() => {
       const picker = document.getElementById('ui-language');
       const options = Array.from(picker.options, option => [option.value, option.text]);
@@ -194,7 +170,6 @@ const { createHash } = require('node:crypto');
         label: picker.getAttribute('aria-label'),
         lang: document.documentElement.lang,
         readTab: document.getElementById('mode-read-tab')?.textContent?.trim(),
-        pill: document.getElementById('reader-mode-pill')?.textContent?.trim(),
         translateBtn: document.getElementById('translate-submit-btn')?.textContent?.trim(),
         layerTitle: document.getElementById('layer-title')?.textContent?.trim(),
         layerSave: document.getElementById('layer-save')?.textContent?.trim(),
@@ -216,7 +191,6 @@ const { createHash } = require('node:crypto');
 
     assert.equal(enState.readTab, 'Read');
     assert.equal(await cdp.evaluate(`document.querySelector('#mode-edit-tab').textContent.trim()`), 'Edit');
-    assert.equal(enState.pill, 'Google Translate');
     assert.equal(enState.translateBtn, 'Translate & Typeset');
     assert.equal(enState.layerTitle, 'Layer Editor');
     assert.equal(enState.layerSave, 'Save PSD');
@@ -227,7 +201,6 @@ const { createHash } = require('node:crypto');
       return {
         lang: document.documentElement.lang,
         readTab: document.getElementById('mode-read-tab')?.textContent?.trim(),
-        pill: document.getElementById('reader-mode-pill')?.textContent?.trim(),
       };
     })()`);
     assert.equal(viState.lang, 'vi');
@@ -245,7 +218,7 @@ const { createHash } = require('node:crypto');
         const rect = tabs.getBoundingClientRect();
         const header = tabs.parentElement;
         const right = header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
-        if (document.body.dataset.appMode === 'read' || innerWidth <= 760) {
+        if (innerWidth <= 760) {
           const discord = header.querySelector('#join-discord').getBoundingClientRect();
           const project = header.querySelector('.project-tools').getBoundingClientRect();
           if (discord.width < 34 || discord.height < 34 || discord.left < 0 || discord.right > right + 1 ||
@@ -259,33 +232,23 @@ const { createHash } = require('node:crypto');
       assert.deepEqual(state, { labels: ['Đọc', 'Chỉnh sửa'], rightAligned: true, topRow: true });
     };
     await checkModeSwitch();
-    assert.equal(viState.pill, 'Google Dịch');
 
     assert.deepEqual(sampleRequests, [], 'Opening the site must not fetch sample manga');
     assert.deepEqual(startupDownloads, [], 'Opening the site must not start a file download');
-    assert.equal(await cdp.evaluate(`Boolean(document.getElementById('reader-open-sample'))`), false);
-    assert.equal(await cdp.evaluate(`document.getElementById('welcome-sample-btn').getClientRects().length`), 0,
-      'The opt-in Studio sample must not appear on the default reader homepage');
 
     // 5. Upload a test-only fixture (never shipped on the website), then exercise Studio and exports.
     const langSync = await cdp.evaluate(`(() => {
-      document.getElementById('mode-edit-tab').click();
       const src = document.getElementById('source-lang');
       src.value = 'ko';
       src.dispatchEvent(new Event('change', { bubbles: true }));
       const koState = {
-        appMode: document.body.dataset.appMode,
         orderAfterKo: document.getElementById('reading-order')?.value,
-        rawSrcAfterKo: document.getElementById('raw-source-lang')?.value,
       };
       src.value = 'ja';
       src.dispatchEvent(new Event('change', { bubbles: true }));
       return { ...koState, orderAfterJa: document.getElementById('reading-order')?.value };
     })()`);
-    assert.equal(langSync.appMode, 'edit');
-    await checkModeSwitch();
     assert.equal(langSync.orderAfterKo, 'ltr');
-    assert.equal(langSync.rawSrcAfterKo, 'ko');
     assert.equal(langSync.orderAfterJa, 'rtl');
 
     await cdp.evaluate(`(async () => {
@@ -1030,7 +993,6 @@ const { createHash } = require('node:crypto');
         selected: document.getElementById('mode-read-tab').getAttribute('aria-selected'),
         page: [...document.querySelectorAll('#canvas-surface img')].some(img => img.getClientRects().length),
         fills: Math.round(surface.width) === innerWidth && Math.round(surface.bottom) === innerHeight,
-        library: shown('#reader-view'),
       };
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await frame();
@@ -1039,310 +1001,29 @@ const { createHash } = require('node:crypto');
       return result;
     })()`);
     assert.deepEqual({ ...reading, title: /\S+\s+\/\s+(Trang|Page) \d+/.test(reading.title) }, {
-      left: [], title: true, selected: 'true', page: true, fills: true, library: false, back: 6, editing: 'true',
+      left: [], title: true, selected: 'true', page: true, fills: true, back: 6, editing: 'true',
     });
 
-    // 6. Switch to Reader Local tab, verify Multi-Chapter Series Shelf + End Nav
-    await cdp.evaluate(`(async () => {
-      document.getElementById('brand-home').click();
-      document.getElementById('home-tab-local').click();
-      const blob = window.__e2eImage;
-      const f1 = new File([blob], 'p01.png', { type: 'image/png' });
-      const f2 = new File([blob], 'p01.png', { type: 'image/png' });
-      Object.defineProperty(f1, 'webkitRelativePath', { value: 'E2E Manga/Chap 1/p01.png' });
-      Object.defineProperty(f2, 'webkitRelativePath', { value: 'E2E Manga/Chap 2/p01.png' });
-      const dt = new DataTransfer();
-      dt.items.add(f1);
-      for (let n = 2; n <= 36; n++) {
-        const name = 'p' + String(n).padStart(2, '0') + '.png';
-        const file = new File([blob], name, { type: 'image/png' });
-        Object.defineProperty(file, 'webkitRelativePath', { value: 'E2E Manga/Chap 1/' + name });
-        dt.items.add(file);
-      }
-      dt.items.add(f2);
-      const folderInput = document.getElementById('reader-folder-input');
-      folderInput.files = dt.files;
-      folderInput.dispatchEvent(new Event('change', { bubbles: true }));
-    })()`);
-    const multiChapCheck = await waitFor(
-      () => cdp.evaluate(`(() => {
-        const shelf = document.getElementById('raw-series-shelf');
-        const cards = document.querySelectorAll('#raw-chapter-grid .reader-chap-card');
-        if (!shelf || shelf.hidden || cards.length !== 2) return null;
-        return {
-          seriesCards: shelf.querySelectorAll('.local-series-card').length,
-          seriesText: shelf.querySelector('.local-series-card')?.textContent || '',
-          firstChap: cards[0].querySelector('strong')?.textContent || '',
-          secondChap: cards[1].querySelector('strong')?.textContent || '',
-          addFilesPresent: Boolean(document.getElementById('raw-add-files')),
-        };
-      })()`),
-      'Local multi-chapter series shelf & 2 chapter cards loaded',
-    );
-    assert.equal(multiChapCheck.seriesCards, 1);
-    assert.match(multiChapCheck.seriesText, /E2E Manga/);
-    assert.equal(multiChapCheck.firstChap, 'Chap 1');
-    assert.equal(multiChapCheck.secondChap, 'Chap 2');
-    assert.equal(multiChapCheck.addFilesPresent, true);
-
-    const chapSortFlow = await cdp.evaluate(`(() => {
-      const sortBtn = document.getElementById('raw-chapter-sort');
-      sortBtn.click();
-      const firstAfterSort = document.querySelector('#raw-chapter-grid .reader-chap-card strong')?.textContent || '';
-      sortBtn.click();
-      return { firstAfterSort };
-    })()`);
-    assert.equal(chapSortFlow.firstAfterSort, 'Chap 2');
-
-    await cdp.evaluate(`document.getElementById('raw-read').click()`);
-    const readerPage = await waitFor(
-      () => cdp.evaluate(`(() => {
-        const sec = document.getElementById('chapter-reader');
-        const img = document.querySelector('#chapter-reader-pages img');
-        const endNext = document.getElementById('chapter-end-next');
-        return sec && !sec.hidden && img && img.complete && img.naturalWidth > 0
-          ? { width: img.naturalWidth, endNextVisible: !document.getElementById('chapter-reader-end-nav')?.hidden, endNextText: endNext?.textContent || '' }
-          : null;
-      })()`),
-      'Chapter reader image & end-of-chapter next button visible',
-    );
-    assert.ok(readerPage.width > 0);
-    assert.equal(readerPage.endNextVisible, true);
-    assert.match(readerPage.endNextText, /Chap 2/);
     const analyticsPages = await cdp.evaluate(`window.dataLayer
       .filter(entry => entry[0] === 'event' && entry[1] === 'page_view')
       .map(entry => [entry[2].page_title, new URL(entry[2].page_location).pathname])`);
-    assert.deepEqual(analyticsPages[0], ['Lilyzono – Thư viện', '/']);
-    assert.ok(analyticsPages.some(([title, path]) => title === 'Lilyzono – Studio' && path === '/studio'));
-    assert.deepEqual(analyticsPages.filter(([title]) => title === 'Lilyzono – Đọc truyện'),
-      [['Lilyzono – Đọc truyện', '/reader']]);
+    assert.deepEqual(analyticsPages, [['Lilyzono – Studio', '/studio']]);
+    await cdp.evaluate(`document.getElementById('brand-home').click()`);
+    assert.ok(await cdp.evaluate(`document.querySelectorAll('#file-list .page-select').length > 0 &&
+      document.querySelector('#workspace').getClientRects().length > 0`), 'The logo stays in Studio with the open pages');
 
-    await waitFor(() => cdp.evaluate(`document.querySelector('#chapter-offline-save')?.disabled === false &&
-      !document.querySelector('#chapter-offline-tools')?.hidden`), 'Reader can pin the opened chapter offline');
-    assert.ok(await cdp.evaluate(`(() => {
-      const crop = document.querySelector('#chapter-reader-crop');
-      const initial = crop.getAttribute('aria-pressed');
-      const selected = document.querySelector('#chapter-reader-range').value;
-      const startsOptOut = document.querySelector('#chapter-reader-lookahead').value === '0' &&
-        document.querySelector('#chapter-reader-translate-page').disabled === false;
-      crop.click();
-      const changed = crop.getAttribute('aria-pressed') !== initial;
-      crop.click();
-      return startsOptOut && changed && crop.getAttribute('aria-pressed') === initial && document.querySelector('#chapter-reader-range').value === selected;
-    })()`), 'Selected-page translation is available, lookahead defaults off and auto crop preserves position');
-    assert.ok(await cdp.evaluate(`(() => {
-      const panel = document.querySelector('#reader-bubble-overlay');
-      document.querySelector('#reader-bubble-toggle').click();
-      const waitsForSelection = !panel.hidden && document.querySelector('#reader-bubble-send').hidden;
-      document.querySelector('#reader-bubble-close').click();
-      return waitsForSelection && panel.hidden;
-    })()`), 'Single-bubble tool opens without sending anything before selection');
-    await waitFor(() => cdp.evaluate(`document.querySelectorAll('#chapter-reader-jump option:enabled').length === 36`), 'Long local chapter is ready');
-    for (const index of [28, 0]) {
-      await cdp.evaluate(`(() => {
-        const jump = document.querySelector('#chapter-reader-jump');
-        jump.value = '${index}';
-        jump.dispatchEvent(new Event('change'));
-      })()`);
-      await waitFor(() => cdp.evaluate(`(() => {
-        const originals = [...document.querySelectorAll('#chapter-reader-pages .chapter-page-view > img')];
-        return originals[${index}]?.naturalWidth > 0 && !originals[${index === 0 ? 28 : 0}].hasAttribute('src') &&
-          originals.filter(img => img.hasAttribute('src')).length <= 5;
-      })()`), 'Reader wakes the jump target and retires distant image URLs');
-    }
-    await cdp.evaluate(`document.querySelector('#chapter-offline-save').click()`);
-    await waitFor(() => cdp.evaluate(`document.querySelector('#chapter-offline-tools')?.dataset.offlineState === 'saved' &&
-      document.querySelector('#chapter-offline-status')?.textContent.includes('36/36') &&
-      !document.querySelector('#chapter-offline-remove')?.hidden`), 'Offline copy includes every original page in IndexedDB');
-    await cdp.evaluate(`document.querySelector('#chapter-offline-remove').click()`);
-    await waitFor(() => cdp.evaluate(`document.querySelector('#chapter-offline-tools')?.dataset.offlineState !== 'saved' &&
-      document.querySelector('#chapter-offline-remove')?.hidden`), 'Removing the offline copy does not close the active chapter');
-
-    await cdp.evaluate(`document.getElementById('chapter-end-next').click()`);
-    const steppedToChap2 = await waitFor(
-      () => cdp.evaluate(`(() => {
-        const heading = document.getElementById('chapter-reader-heading')?.textContent || '';
-        return heading.includes('Chap 2') && document.getElementById('chapter-end-next')?.disabled ? heading : null;
-      })()`),
-      'End-of-chapter button advanced cleanly to Chap 2',
-    );
-    assert.match(steppedToChap2, /Chap 2/);
-
-    await cdp.evaluate(`document.getElementById('chapter-reader-open-edit').click()`);
-    await waitFor(
-      () => cdp.evaluate(`document.body.dataset.appMode === 'edit'`),
-      'Reader -> Studio handoff switches back to Studio mode',
-    );
-
-    // 6b. Only an explicit Share inside the scanner starts the synthetic blank stream.
-    const scanCheck = await cdp.evaluate(`(async () => {
-      // Return to the home screen, not the chapter still open behind the Studio handoff.
-      document.getElementById('brand-home').click();
-      document.getElementById('home-tab-local').click();
-      const origGdmDesc = navigator.mediaDevices
-        ? Object.getOwnPropertyDescriptor(navigator.mediaDevices, 'getDisplayMedia')
-        : undefined;
-      const fakeCvs = document.createElement('canvas');
-      fakeCvs.width = 640;
-      fakeCvs.height = 360;
-      const fakeCtx = fakeCvs.getContext('2d');
-      const stream = fakeCvs.captureStream(5);
-      fakeCtx.fillStyle = '#ffffff';
-      fakeCtx.fillRect(0, 0, 640, 360);
-      const tracks = stream.getTracks();
-      let gdmCalls = 0;
-      const gdmFn = async () => { gdmCalls++; return stream; };
-      if (navigator.mediaDevices) {
-        Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', {
-          configurable: true,
-          value: gdmFn,
-        });
-      }
-      try {
-        const dialog = document.getElementById('chapter-scan');
-        const links = [...document.querySelectorAll('a[href="#scan"][aria-controls="chapter-scan"]')];
-        // The launcher has two responsive labels. textContent on the whole link
-        // also includes its hidden mobile label, unlike the other entry points.
-        const labels = () => ({
-          desktop: links.map(link => (link.querySelector('[data-i18n="scan.title"]') ?? link).textContent.trim()),
-          mobile: document.querySelector('.scan-launch .scan-mobile-label').textContent.trim(),
-        });
-        const waitUntil = async (check, label) => {
-          const deadline = Date.now() + 3000;
-          while (!check()) {
-            if (Date.now() > deadline) throw new Error('Scan not ready: ' + label);
-            await new Promise(resolve => requestAnimationFrame(resolve));
-          }
-        };
-        document.getElementById('ui-lang-toggle').click();
-        const en = labels();
-        document.getElementById('ui-lang-toggle').click();
-        const vi = labels();
-        const idle = () => dialog.open && dialog.dataset.phase === 'idle';
-        const close = async () => {
-          document.getElementById('scan-close').click();
-          await waitUntil(() => !dialog.open && location.hash !== '#scan', 'closed');
-        };
-        const rights = document.getElementById('scan-rights');
-        const share = document.getElementById('scan-share');
-        const pick = document.getElementById('scan-pick-images');
-        const locked = () => !rights.checked && share.disabled && pick.disabled;
-        document.querySelector('.scan-launch').click();
-        await waitUntil(idle, 'toolbar');
-        if (!locked()) throw Error('Sharing and image import must start disabled');
-        await close();
-        document.querySelector('.scan-banner a').click();
-        await waitUntil(idle, 'banner');
-        if (!locked()) throw Error('Reopening the scanner requires fresh confirmation');
-        rights.click();
-        if (share.disabled || pick.disabled) throw Error('Confirmation did not enable scan sources');
-        const beforeShare = gdmCalls;
-        share.click();
-        await waitUntil(() => dialog.dataset.phase === 'live', 'shared');
-        const pause = document.getElementById('scan-pause');
-        pause.click();
-        const paused = dialog.dataset.phase;
-        pause.click();
-        const resumed = dialog.dataset.phase;
-        document.getElementById('scan-finish').click();
-        await waitUntil(idle, 'blank scan finished');
-        if (!locked()) throw Error('Confirmation must be consumed even for a blank scan');
-        await close();
-        return { en, vi, beforeShare, gdmCalls, paused, resumed, trackEnded: tracks.every(t => t.readyState === 'ended') };
-      } finally {
-        if (navigator.mediaDevices) {
-          if (origGdmDesc) Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', origGdmDesc);
-          else delete navigator.mediaDevices.getDisplayMedia;
-        }
-        for (const t of tracks) {
-          try { t.stop(); } catch {}
-        }
-      }
-    })()`);
-    assert.deepEqual(scanCheck.en, { desktop: Array(2).fill('Scan chapter'), mobile: 'Translate tab' });
-    assert.deepEqual(scanCheck.vi, { desktop: Array(2).fill('Quét chương'), mobile: 'Dịch tab' });
-    assert.equal(scanCheck.beforeShare, 0);
-    assert.equal(scanCheck.gdmCalls, 1);
-    assert.equal(scanCheck.paused, 'paused');
-    assert.equal(scanCheck.resumed, 'live');
-    assert.equal(scanCheck.trackEnded, true);
-
-    // 7. Legacy saved titles keep their local edits, without loading covers or linking out.
-    const checkSavedTitle = async () => {
-      const saved = await waitFor(() => cdp.evaluate(`(() => {
-        const card = document.querySelector('#official-library-grid [data-library-key="official:801"]');
-        if (!card?.getClientRects().length) return null;
-        return {
-          title: card.querySelector('h3')?.textContent,
-          progress: card.querySelector('.library-chapter-row input')?.value,
-          note: card.querySelector('.library-note-input')?.value,
-          links: card.querySelectorAll('a[href]').length,
-          remoteCovers: [...card.querySelectorAll('img')].filter(img => img.src && new URL(img.src).origin !== location.origin).length,
-        };
-      })()`), 'Legacy title in local library');
-      assert.deepEqual(saved, { title: 'Sync Test Manga', progress: '7', note: 'e2e sync', links: 0, remoteCovers: 0 });
-      assertLocalRequests();
-    };
+    // 6. A font picked from the File menu's entry is offered in the text style bar.
     await cdp.evaluate(`(() => {
-      document.getElementById('brand-home').click();
-      const publisher = 'https://shonenjumpplus.com/episode/801';
-      localStorage.setItem('lilyzono.official.library', JSON.stringify([{
-        id: 801,
-        title: 'Sync Test Manga',
-        nativeTitle: 'テスト',
-        subtitle: '',
-        genres: ['Action'],
-        status: 'Releasing',
-        chapters: 12,
-        score: 85,
-        coverUrl: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/801.jpg',
-        links: [{ url: publisher, label: 'Jump+' }],
-        preferredUrl: publisher,
-        preferredLabel: 'Jump+',
-        currentChapter: '7',
-        note: 'e2e sync',
-        addedAt: Date.now(),
-        updatedAt: Date.now()
-      }]));
-      document.getElementById('home-tab-library').click();
+      const files = new DataTransfer();
+      files.items.add(new File([new Uint8Array([1, 2, 3])], 'Broken.ttf'));
+      const input = document.getElementById('font-file');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
-    await checkSavedTitle();
+    await waitFor(() => cdp.evaluate(`document.querySelector('#status-banner').classList.contains('error') &&
+      document.querySelector('#status-banner').textContent.length > 0`), 'A file that is not a font says so');
 
-    // Cross-device sync code roundtrip in Library.
-    await cdp.evaluate(`document.getElementById('reader-sync-code-btn').click()`);
-    const generatedCode = await waitFor(
-      () => cdp.evaluate(`(() => {
-        const val = document.getElementById('sync-code-textarea')?.value || '';
-        return val.startsWith('LZSYNC') ? val : null;
-      })()`),
-      'Generated LZSYNC code in modal',
-    );
-    assert.ok(generatedCode.startsWith('LZSYNC1:'), `Expected LZSYNC1 gzip code, got ${generatedCode.slice(0, 12)}`);
-    const qrCheck = await cdp.evaluate(`(() => {
-      const stats = document.querySelectorAll('#reader-insights-metrics .reader-insight-stat').length;
-      document.getElementById('sync-code-qr').click();
-      const wrap = document.getElementById('sync-qr-wrap');
-      const hasSvg = Boolean(wrap && !wrap.hidden && wrap.querySelector('svg'));
-      localStorage.removeItem('lilyzono.official.library');
-      const ta = document.getElementById('sync-code-textarea');
-      ta.value = ${JSON.stringify(generatedCode)};
-      document.getElementById('sync-code-import').click();
-      return { stats, hasSvg };
-    })()`);
-    assert.ok(qrCheck.stats >= 4, `Expected Insights cards >= 4, got ${qrCheck.stats}`);
-    assert.equal(qrCheck.hasSvg, true, 'Clicking QR Code button must render inline QR SVG');
-    const restored = await waitFor(
-      () => cdp.evaluate(`(() => {
-        if (document.getElementById('sync-code-dialog')?.open) return null;
-        const items = JSON.parse(localStorage.getItem('lilyzono.official.library') || '[]');
-        const entry = items.find(item => item.id === 801);
-        return entry && [entry.title, entry.currentChapter, entry.note, entry.coverUrl, entry.preferredUrl, entry.links];
-      })()`),
-      'Sync code imported back into localStorage library',
-    );
-    assert.deepEqual(restored, ['Sync Test Manga', '7', 'e2e sync', '', '', []]);
-
-    // 8. Mobile Viewport (390x844) Zero Horizontal Overflow + Full-Screen Reader & Studio UX
+    // 8. Mobile Viewport (390x844) Zero Horizontal Overflow + Studio UX
     await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: 390,
       height: 844,
@@ -1350,22 +1031,7 @@ const { createHash } = require('node:crypto');
       mobile: true,
     });
     const mobileOverflow = await cdp.evaluate(`(() => {
-      const checks = [];
-      document.getElementById('brand-home').click();
-      for (const tabId of ['home-tab-local', 'home-tab-library']) {
-        document.getElementById(tabId).click();
-        checks.push({
-          view: tabId,
-          scrollWidth: document.documentElement.scrollWidth,
-          innerWidth: window.innerWidth,
-        });
-      }
-      document.getElementById('mode-edit-tab').click();
-      checks.push({
-        view: 'studio',
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      });
+      const checks = [{ view: 'studio', scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }];
       return checks;
     })()`);
     await checkModeSwitch();
@@ -1376,83 +1042,8 @@ const { createHash } = require('node:crypto');
       );
     }
 
-    // 8b. Mobile Full-Screen Chapter Reader + On-Demand Controls Sheet
-    await cdp.evaluate(`(() => {
-      document.getElementById('brand-home').click();
-      document.getElementById('home-tab-local').click();
-      document.getElementById('raw-read').click();
-    })()`);
-    const mobileReader = await waitFor(
-      () => cdp.evaluate(`(() => {
-        const sec = document.getElementById('chapter-reader');
-        const img = document.querySelector('#chapter-reader-pages img');
-        const heading = document.querySelector('#chapter-reader .chapter-reader-heading');
-        const controls = document.getElementById('chapter-reader-controls');
-        if (!sec || sec.hidden || !img || !img.complete || !img.naturalWidth) return null;
-        const imgRect = img.getBoundingClientRect();
-        const headingRect = heading.getBoundingClientRect();
-        return {
-          siteHeaderDisplay: getComputedStyle(document.querySelector('.site-header')).display,
-          imgWidth: imgRect.width,
-          headingHeight: headingRect.height,
-          sheetOpenInitially: sec.classList.contains('is-controls-open'),
-          controlsVisibility: getComputedStyle(controls).visibility,
-          scrollWidth: document.documentElement.scrollWidth,
-          innerWidth: window.innerWidth,
-        };
-      })()`),
-      'Mobile full-screen chapter reader rendered',
-    );
-    assert.equal(mobileReader.siteHeaderDisplay, 'none');
-    assert.ok(mobileReader.imgWidth >= 380, `Expected full-width mobile reader image >= 380px, got ${mobileReader.imgWidth}`);
-    assert.ok(mobileReader.headingHeight <= 76, `Expected compact mobile top bar <= 76px, got ${mobileReader.headingHeight}`);
-    assert.equal(mobileReader.sheetOpenInitially, false);
-    assert.equal(mobileReader.controlsVisibility, 'hidden');
-    assert.ok(mobileReader.scrollWidth <= mobileReader.innerWidth + 2);
-
-    const readerTapFlow = await cdp.evaluate(`(async () => {
-      const sec = document.getElementById('chapter-reader');
-      const pages = document.getElementById('chapter-reader-pages');
-      const heading = document.querySelector('#chapter-reader .chapter-reader-heading');
-      const controls = document.getElementById('chapter-reader-controls');
-      const menuBtn = document.getElementById('chapter-reader-mobile-controls');
-      const closeBtn = document.getElementById('chapter-reader-controls-close');
-      pages.click();
-      await new Promise(r => setTimeout(r, 260));
-      const hiddenClassAfterTap = sec.classList.contains('is-chrome-hidden');
-      const headingBottomAfterTap = heading.getBoundingClientRect().bottom;
-      menuBtn.click();
-      await new Promise(r => setTimeout(r, 280));
-      const openAfterBtn = sec.classList.contains('is-controls-open');
-      const controlsVisOpen = getComputedStyle(controls).visibility;
-      const seamlessBtn = document.getElementById('chapter-reader-seamless');
-      const seamlessBefore = pages.getAttribute('data-reader-seamless');
-      seamlessBtn.click();
-      const seamlessAttr = pages.getAttribute('data-reader-seamless');
-      if (seamlessBefore !== seamlessAttr) seamlessBtn.click();
-      closeBtn.click();
-      await new Promise(r => setTimeout(r, 280));
-      const openAfterClose = sec.classList.contains('is-controls-open');
-      return {
-        hiddenClassAfterTap,
-        headingBottomAfterTap,
-        openAfterBtn,
-        controlsVisOpen,
-        seamlessAttr,
-        openAfterClose,
-      };
-    })()`);
-    assert.equal(readerTapFlow.hiddenClassAfterTap, true);
-    assert.ok(readerTapFlow.headingBottomAfterTap <= 1, `Top bar must slide completely off-screen, bottom=${readerTapFlow.headingBottomAfterTap}`);
-    assert.equal(readerTapFlow.openAfterBtn, true);
-    assert.equal(readerTapFlow.controlsVisOpen, 'visible');
-    assert.equal(readerTapFlow.seamlessAttr, 'true');
-    assert.equal(readerTapFlow.openAfterClose, false);
-
     // 8c. Mobile Studio Fullscreen Toggle
     const studioFs = await cdp.evaluate(`(async () => {
-      document.getElementById('chapter-reader-back').click();
-      document.getElementById('mode-edit-tab').click();
       const fsBtn = document.getElementById('canvas-fullscreen');
       const wb = document.querySelector('.workbench');
       const board = document.querySelector('.canvas-board');
@@ -1502,50 +1093,10 @@ const { createHash } = require('node:crypto');
     await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.hidden === false && !location.hash`), 'Explicit guide link opens once without leaving a reload trigger');
     await cdp.evaluate(`document.querySelector('#quick-guide .guide-close').click()`);
 
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    await cdp.send('Page.navigate', { url: `${baseUrl}/#library` });
-    const libraryReady = () => cdp.evaluate(`location.pathname === '/' && location.hash === '#library' &&
-      document.querySelector('#home-tab-library')?.getAttribute('aria-selected') === 'true' &&
-      document.querySelector('#home-panel-library')?.hidden === false`);
-    await waitFor(libraryReady, 'The library link opens the personal library');
-    assert.deepEqual(readerSampleRequests, [], 'No sample pages are requested');
-    assert.equal(await cdp.evaluate(`document.querySelectorAll('#home-tab-library').length === 1 &&
-      !document.querySelector('a[href^="/read/"]') && !document.querySelector('#shelf-grid')`), true);
-
-    // Test old bookmarks from the opposite tab, as well as both native Reader routes.
-    const expectReaderRoute = async (hash, tab) => {
-      await waitFor(() => cdp.evaluate(`location.hash === '#${hash}' && document.body?.dataset.appMode === 'read' &&
-        document.querySelector('#home-tab-${tab}')?.getAttribute('aria-selected') === 'true' &&
-        document.querySelector('#home-panel-${tab}')?.hidden === false`), `Reader route #${hash} selects ${tab}`);
-      await assertLocalHome();
-    };
-    for (const [hash, tab] of [['discover', 'local'], ['library', 'library'], ['local', 'local']]) {
-      await cdp.evaluate(`location.hash = '#${hash}'`);
-      await expectReaderRoute(hash, tab);
-    }
-    await checkModeSwitch();
-    await cdp.send('Page.navigate', { url: `${baseUrl}/?e2e=shared-series#series/801` });
-    await expectReaderRoute('series/801', 'library');
-    await checkSavedTitle();
-    assert.ok(await cdp.evaluate(`document.documentElement.scrollWidth <= innerWidth`), 'Library fits mobile on a legacy series bookmark');
-    await cdp.evaluate(`localStorage.removeItem('lilyzono.official.library')`);
-
-    // A previously imported chapter remains readable from local history, without a public title page.
-    await waitFor(() => cdp.evaluate(`(() => {
-      const chapter = [...document.querySelectorAll('#raw-history-list .reader-history-open')]
-        .find(button => button.textContent.includes('Chap 2'));
-      if (!chapter) return false;
-      chapter.click();
-      return true;
-    })()`), 'Reopen cached chapter from Library history');
-    await waitFor(() => cdp.evaluate(`document.querySelector('#home-tab-local').getAttribute('aria-selected') === 'true' &&
-      !document.querySelector('#chapter-reader').hidden && document.querySelector('#chapter-reader-heading').textContent.includes('Chap 2') &&
-      document.querySelector('#chapter-reader-pages img')?.naturalWidth > 0`), 'Library opens local chapter without loading a series page');
     // The explicit Studio demo is an editable local project, not a screenshot.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 588, deviceScaleFactor: 1, mobile: false });
     await cdp.send('Page.navigate', { url: `${baseUrl}/?e2e=studio#studio-demo` });
-    await waitFor(() => cdp.evaluate(`document.body?.dataset.appMode === 'edit' &&
-      document.querySelector('#dock-layers')?.getAttribute('aria-selected') === 'true' &&
+    await waitFor(() => cdp.evaluate(`document.querySelector('#dock-layers')?.getAttribute('aria-selected') === 'true' &&
       !document.querySelector('#local-typeset-results')?.hidden &&
       document.querySelector('#file-list .page-select[aria-current="page"] strong')?.textContent === 'Trang 03' &&
       document.querySelectorAll('#file-list .page-select').length === 4 &&
@@ -1641,7 +1192,7 @@ const { createHash } = require('node:crypto');
     assert.deepEqual(runtimeErrors, [], `Unexpected Runtime exceptions: ${runtimeErrors.join(' | ')}`);
     assert.deepEqual(cspErrors, [], `Unexpected CSP violations: ${cspErrors.join(' | ')}`);
     assert.deepEqual(sameOriginErrors, [], `Unexpected same-origin console errors: ${sameOriginErrors.join(' | ')}`);
-    console.log('✓ Real Chromium E2E smoke test passed: crossOriginIsolated=true, SW precache, Layer/UI EN↔VI, WASM typeset + PNG/LZP export, Sync code, 390px mobile layout (0 errors).');
+    console.log('✓ Real Chromium E2E smoke test passed: crossOriginIsolated=true, SW precache, Layer/UI EN↔VI, WASM typeset + PNG/LZP export, 390px mobile layout (0 errors).');
   } finally {
     if (cdp) {
       await cdp.send('Browser.close').catch(() => {});

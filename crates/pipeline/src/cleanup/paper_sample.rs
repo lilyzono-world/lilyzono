@@ -1,16 +1,7 @@
-//! Paper ring sampling and isolated white-dialogue ink extraction.
+//! Isolated white-dialogue ink extraction.
 //!
-//! Ported from `frontend/local-typeset/paper-sample.ts` (`flatLiveBalloonColor`
-//! and `whiteDialogueInkMask`). Keeps JavaScript f64 arithmetic and `Math.round`
-//! half-up rounding so cleaned pages match byte-for-byte.
-
-use super::js_round;
-
-const LIVE_BALLOON_MARGIN: f64 = 2.0;
-const LIVE_BALLOON_MIN_SIDE: f64 = 6.0;
-const LIVE_BALLOON_MAX_SPREAD: u8 = 12;
-const LIVE_BALLOON_LIGHT_MIN: u8 = 210;
-const LIVE_BALLOON_DARK_MAX: u8 = 40;
+//! Ported from `frontend/local-typeset/paper-sample.ts` (`whiteDialogueInkMask`). Keeps its f64
+//! arithmetic so cleaned pages match byte for byte.
 
 const WHITE_DIALOGUE_MAX_AREA: usize = 160_000;
 const WHITE_DIALOGUE_SOURCE_MARGIN: usize = 2;
@@ -27,73 +18,6 @@ const WHITE_DIALOGUE_MIN_COMPONENT_DARK: usize = 3;
 const WHITE_DIALOGUE_MAX_FRINGE_LEN: usize = 4;
 const WHITE_DIALOGUE_MIN_CONFIRMED_DARK: usize = 6;
 const WHITE_DIALOGUE_FRINGE_RADIUS: isize = 2;
-
-/// Computes the four 2 px ring rectangles `[x, y, width, height]` around a
-/// live dialogue box (top, bottom, left, right), or `None` when the box does
-/// not have enough room or is smaller than 6 × 6 px.
-pub fn flat_live_balloon_ring_rects(
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
-    canvas_width: f64,
-    canvas_height: f64,
-) -> Option<[[f64; 4]; 4]> {
-    let w = right - left;
-    let h = bottom - top;
-    let margin = LIVE_BALLOON_MARGIN;
-    if !(left >= margin
-        && top >= margin
-        && right + margin <= canvas_width
-        && bottom + margin <= canvas_height
-        && w >= LIVE_BALLOON_MIN_SIDE
-        && h >= LIVE_BALLOON_MIN_SIDE)
-    {
-        return None;
-    }
-    Some([
-        [left - margin, top - margin, w + 2.0 * margin, margin],
-        [left - margin, bottom, w + 2.0 * margin, margin],
-        [left - margin, top, margin, h],
-        [right, top, margin, h],
-    ])
-}
-
-/// Checks whether a sampled ring around a dialogue box is uniform pale or dark
-/// paper (`max - min <= 12` per RGB channel, rounded mean `min >= 210` or
-/// `max <= 40`). Returns the rounded `[r, g, b]` fill color or `None`.
-pub fn flat_live_balloon_color(ring_rgba: &[u8]) -> Option<[u8; 3]> {
-    if ring_rgba.is_empty() || !ring_rgba.len().is_multiple_of(4) {
-        return None;
-    }
-    let mut min = [255u8; 3];
-    let mut max = [0u8; 3];
-    let mut sum = [0u64; 3];
-    let mut count = 0usize;
-    for px in ring_rgba.as_chunks::<4>().0 {
-        for c in 0..3 {
-            let value = px[c];
-            min[c] = min[c].min(value);
-            max[c] = max[c].max(value);
-            if max[c] - min[c] > LIVE_BALLOON_MAX_SPREAD {
-                return None;
-            }
-            sum[c] += u64::from(value);
-        }
-        count += 1;
-    }
-    let rgb = [
-        js_round(sum[0] as f64 / count as f64) as u8,
-        js_round(sum[1] as f64 / count as f64) as u8,
-        js_round(sum[2] as f64 / count as f64) as u8,
-    ];
-    let min_rgb = rgb[0].min(rgb[1]).min(rgb[2]);
-    let max_rgb = rgb[0].max(rgb[1]).max(rgb[2]);
-    if !(min_rgb >= LIVE_BALLOON_LIGHT_MIN || max_rgb <= LIVE_BALLOON_DARK_MAX) {
-        return None;
-    }
-    Some(rgb)
-}
 
 /// Validates and converts JavaScript floating-point dimensions and source box
 /// bounds for [`white_dialogue_ink_mask`] before copying the RGBA buffer.
@@ -304,53 +228,7 @@ pub fn white_dialogue_ink_mask(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        flat_live_balloon_color, flat_live_balloon_ring_rects, parse_white_dialogue_bounds,
-        white_dialogue_ink_mask,
-    };
-
-    #[test]
-    fn flat_live_balloon_ring_rects_checks_margin_and_min_size() {
-        assert_eq!(
-            flat_live_balloon_ring_rects(30.0, 25.0, 65.0, 80.0, 200.0, 200.0),
-            Some([
-                [28.0, 23.0, 39.0, 2.0],
-                [28.0, 80.0, 39.0, 2.0],
-                [28.0, 25.0, 2.0, 55.0],
-                [65.0, 25.0, 2.0, 55.0],
-            ])
-        );
-        assert!(flat_live_balloon_ring_rects(1.0, 25.0, 65.0, 80.0, 200.0, 200.0).is_none());
-        assert!(flat_live_balloon_ring_rects(30.0, 25.0, 35.0, 80.0, 200.0, 200.0).is_none());
-        assert!(flat_live_balloon_ring_rects(30.0, 25.0, 199.0, 80.0, 200.0, 200.0).is_none());
-    }
-
-    #[test]
-    fn flat_balloon_accepts_pale_cream_or_black_and_rejects_midtone_or_texture() {
-        let uniform = |rgb: [u8; 3]| -> Vec<u8> { [rgb[0], rgb[1], rgb[2], 255].repeat(20) };
-        assert_eq!(
-            flat_live_balloon_color(&uniform([255, 255, 255])),
-            Some([255, 255, 255])
-        );
-        assert_eq!(
-            flat_live_balloon_color(&uniform([251, 240, 220])),
-            Some([251, 240, 220])
-        );
-        assert_eq!(
-            flat_live_balloon_color(&uniform([17, 19, 20])),
-            Some([17, 19, 20])
-        );
-        assert_eq!(flat_live_balloon_color(&uniform([160, 160, 160])), None);
-        let mut textured = uniform([245, 245, 245]);
-        textured[4] = 65;
-        assert_eq!(flat_live_balloon_color(&textured), None);
-        // Exact boundary: spread 12 accepted, spread 13 rejected.
-        let mut edge = uniform([210, 210, 210]);
-        edge[0] = 222;
-        assert!(flat_live_balloon_color(&edge).is_some());
-        edge[0] = 223;
-        assert_eq!(flat_live_balloon_color(&edge), None);
-    }
+    use super::{parse_white_dialogue_bounds, white_dialogue_ink_mask};
 
     #[test]
     fn white_dialogue_ink_keeps_grazing_outline_out_and_keeps_nearby_fringe() {

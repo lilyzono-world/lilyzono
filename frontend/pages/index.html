@@ -5,35 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#e8eff8" />
   <script src="assets/theme.js?v=blue-workspace"></script>
-  <title>Lilyzono – Đọc &amp; Dịch Manga · Manhwa · Manhua Trên Trình Duyệt</title>
+  <title>Lilyzono – Dịch Manga · Manhwa · Manhua</title>
   <link rel="icon" type="image/png" href="assets/icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/app.min.css?v=bundle" />
 </head>
-<body class="studio" data-app-mode="read">
+<body class="studio" data-app-mode="edit">
   <header class="site-header">
     <div class="header-inner">
       <a id="brand-home" href="#top" class="brand" data-ga-button="brand_home">
         <img src="assets/icon.png" alt="" width="30" height="30" />
         <span>Lilyzono</span>
       </a>
-      <nav class="desk-menus" id="desk-menus" data-edit-only aria-label="Lệnh Studio"></nav>
-      <div class="desk-document" data-edit-only>
+      <nav class="desk-menus" id="desk-menus" aria-label="Lệnh Studio"></nav>
+      <div class="desk-document">
         <button type="button" id="desk-prev-page" class="desk-document-page" hidden aria-label="Trang trước" title="Trang trước (PageUp)" data-i18n-aria="studio.prevPage" data-i18n-title="studio.prevPageTitle" data-ga-button="desk_prev_page">‹</button>
         <span class="desk-document-title" id="desk-document-title"></span>
         <button type="button" id="desk-next-page" class="desk-document-page" hidden aria-label="Trang sau" title="Trang sau (PageDown)" data-i18n-aria="studio.nextPage" data-i18n-title="studio.nextPageTitle" data-ga-button="desk_next_page">›</button>
       </div>
-      <div class="project-tools" data-edit-only aria-label="Tệp dự án">
+      <div class="project-tools" aria-label="Tệp dự án">
         <button type="button" id="open-project" class="btn btn-ghost" data-ga-button="open_project" data-i18n="header.openLzp">Mở LZP</button>
         <input type="file" id="project-file" accept=".lzp" hidden />
         <button type="button" id="open-layer-file" class="btn btn-ghost" data-ga-button="open_layer_file" data-i18n="header.openPsd">Mở PSD</button>
         <input type="file" id="layer-file" accept=".psd,.psb,.png,.jpg,.jpeg,.webp,image/vnd.adobe.photoshop" hidden />
+        <button type="button" id="add-fonts" class="btn btn-ghost" title="Thêm font (.ttf, .otf, .woff2)" data-i18n-title="studio.addFonts" data-ga-button="import_fonts" data-i18n="header.addFonts">Thêm font</button>
+        <input type="file" id="font-file" accept=".ttf,.otf,.woff2" multiple hidden />
       </div>
       <div class="header-actions">
-        <button type="button" id="reader-mode-pill" class="reader-mode-pill" data-read-only title="Đổi cách dịch" data-i18n-title="header.modePillTitle" data-ga-button="reader_mode_pill">Google Dịch</button>
-        <div id="model-picker" class="model-picker" data-edit-only>
+        <div id="model-picker" class="model-picker">
           <button type="button" id="model-picker-toggle" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-picker-panel" title="Chọn model dịch" data-i18n-title="studio.pickerTitle" data-ga-button="model_picker_open">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"/><rect x="4" y="8" width="16" height="12" rx="2"/></svg>
             <span id="model-picker-name">Google Dịch</span>
@@ -49,10 +50,6 @@
             <button type="button" id="model-picker-settings" class="model-picker-settings" data-ga-button="model_picker_settings" data-i18n="studio.pickerSettings">Nhà cung cấp, API Key và cài đặt khác</button>
           </div>
         </div>
-        <button type="button" id="open-translator-config" data-read-only class="btn btn-ghost translator-config-btn" aria-haspopup="dialog" aria-controls="translator-config-dialog" title="Cấu hình model dịch" data-i18n-title="header.configTitle" aria-label="Cấu hình model dịch" data-i18n-aria="header.configTitle" data-ga-button="translator_config_open">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-          <span data-i18n="header.config">Cấu hình</span>
-        </button>
         <a id="join-discord" class="btn discord-link" href="https://discord.gg/H8TKBS5xdZ" target="_blank" rel="noopener noreferrer"
            data-ga-button="join_discord" title="Tham gia Discord của Lilyzono" data-i18n-title="header.discord"
            aria-label="Tham gia Discord của Lilyzono" data-i18n-aria="header.discord">
@@ -89,25 +86,14 @@
         </button>
       </div>
       <div class="app-mode-tabs" role="tablist" aria-label="Chế độ sử dụng">
-        <button type="button" id="mode-read-tab" role="tab" aria-selected="true" aria-controls="reader-view" data-ga-button="mode_read" data-i18n="nav.read">Đọc</button>
-        <button type="button" id="mode-edit-tab" role="tab" aria-selected="false" aria-controls="workspace" tabindex="-1" data-ga-button="mode_edit" data-i18n="nav.edit">Chỉnh sửa</button>
+        <button type="button" id="mode-read-tab" role="tab" aria-selected="false" aria-controls="workspace" tabindex="-1" data-ga-button="mode_read" data-i18n="nav.read">Đọc</button>
+        <button type="button" id="mode-edit-tab" role="tab" aria-selected="true" aria-controls="workspace" data-ga-button="mode_edit" data-i18n="nav.edit">Chỉnh sửa</button>
       </div>
     </div>
   </header>
 
   <main id="top" class="app-main">
-    <section id="reader-view" class="reader-view" role="tabpanel" aria-labelledby="mode-read-tab">
-      <!-- include: raw-picker -->
-      <!-- include: chapter-reader -->
-      <div id="reader-window-drop-overlay" class="reader-drop-overlay" hidden aria-hidden="true">
-        <div class="reader-drop-overlay-card">
-          <strong data-i18n="drop.overlayTitle">Thả tệp truyện để mở</strong>
-          <span data-i18n="drop.overlaySub">CBZ · ZIP · PDF · Thư mục · Ảnh</span>
-        </div>
-      </div>
-    </section>
-
-    <section id="workspace" class="workspace-card" role="tabpanel" aria-labelledby="mode-edit-tab" aria-label="Không gian dàn chữ" hidden>
+    <section id="workspace" class="workspace-card" role="tabpanel" aria-labelledby="mode-edit-tab" aria-label="Không gian dàn chữ">
       <form id="process-form" class="workbench">
         <!-- include: page-dock -->
 
@@ -118,7 +104,6 @@
             <button type="button" id="dock-layers" role="tab" aria-selected="false" aria-controls="dock-layers-panel" tabindex="-1" data-ga-button="dock_layers" data-i18n="studio.tabLayers">Lớp</button>
             <button type="button" id="dock-edit" role="tab" aria-selected="false" aria-controls="dock-edit-panel" tabindex="-1" hidden data-ga-button="dock_edit" data-i18n="studio.tabDialogue">Lời thoại</button>
             <button type="button" id="dock-settings" role="tab" aria-selected="true" aria-controls="dock-settings-panel" data-ga-button="dock_settings" data-i18n="header.config">Cấu hình</button>
-            <button type="button" id="dock-raw" role="tab" aria-selected="false" aria-controls="raw-download-section" tabindex="-1" hidden data-ga-button="dock_raw" data-i18n="studio.tabRead">Đọc truyện</button>
           </div>
           <div class="inspector-body">
             <section class="studio-layers" id="dock-layers-panel" role="tabpanel" aria-labelledby="dock-layers" tabindex="0" hidden></section>
@@ -132,7 +117,7 @@
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer.note">Lilyzono xử lý tệp cục bộ trên trình duyệt — không lưu trữ hay phân phối truyện bản quyền.</span>
+    <span data-i18n="footer.note">Lilyzono xử lý tệp ngay trên máy bạn — không lưu trữ hay phân phối truyện bản quyền.</span>
     <a href="disclaimer.html" data-ga-button="footer_disclaimer" data-i18n="footer.disclaimer">Miễn trừ trách nhiệm và bản quyền</a>
   </footer>
 
@@ -141,18 +126,6 @@
       <h2 id="shortcuts-title" data-i18n="dialog.shortcutsTitle">Phím tắt Lilyzono</h2>
       <button id="close-shortcuts" type="button" class="btn btn-ghost" aria-label="Đóng bảng phím tắt" data-ga-button="close_shortcuts">×</button>
     </div>
-    <p class="shortcuts-group-title" data-i18n="dialog.shortcutsReaderGroup">Đọc truyện</p>
-    <dl class="shortcuts-list">
-      <div><dt><kbd>←</kbd> / <kbd>→</kbd> / <kbd>A</kbd> / <kbd>D</kbd></dt><dd>Chuyển trang ở chế độ 1 Trang / 2 Trang</dd></div>
-      <div><dt><kbd>O</kbd></dt><dd>Chuyển bản gốc / bản dịch</dd></div>
-      <div><dt><kbd>V</kbd> (giữ phím)</dt><dd>Soi nhanh bản gốc trong khi giữ phím</dd></div>
-      <div><dt><kbd>T</kbd></dt><dd>Đổi nền trang đọc (Tự động / Sáng / Giấy ấm / Tối dịu)</dd></div>
-      <div><dt><kbd>F</kbd></dt><dd>Bật / tắt toàn màn hình đọc</dd></div>
-      <div><dt><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></dt><dd>Độ rộng đọc Hẹp / Vừa / Rộng</dd></div>
-      <div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Chap trước / Chap sau</dd></div>
-      <div><dt><kbd>Esc</kbd></dt><dd>Thoát toàn màn hình hoặc quay lại chọn chap</dd></div>
-    </dl>
-    <p class="shortcuts-group-title" data-i18n="dialog.shortcutsStudioGroup">Chỉnh sửa (Studio)</p>
     <dl class="shortcuts-list">
       <div><dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Chạy Dịch và dàn chữ</dd></div>
       <div><dt><kbd>Space</kbd> + kéo chuột</dt><dd>Di chuyển (pan) vùng trang</dd></div>
@@ -176,14 +149,6 @@
     </dl>
   </dialog>
 
-  <dialog id="translator-config-dialog" class="shortcuts-dialog translator-config-dialog" aria-labelledby="translator-config-title">
-    <div class="shortcuts-head">
-      <h2 id="translator-config-title" data-i18n="dialog.translatorConfigTitle">Cấu hình model dịch</h2>
-      <button id="close-translator-config" type="button" class="btn btn-ghost btn-sm" aria-label="Đóng" data-i18n-aria="dialog.close" data-i18n="dialog.close" data-ga-button="translator_config_close">Đóng</button>
-    </div>
-    <div id="translator-config-slot" class="translator-config-slot"></div>
-  </dialog>
-
   <div id="lilyzono-toast" class="lilyzono-toast" role="status" aria-live="polite" hidden></div>
   <div id="app-update-banner" class="app-update-banner" role="status" aria-live="polite" hidden>
     <span data-i18n="app.updateReady">Đã có bản cập nhật mới của Lilyzono.</span>
@@ -193,7 +158,6 @@
     </div>
   </div>
 
-  <!-- include: chapter-scan -->
   <!-- include: layer-editor -->
 
   <script type="module" src="assets/lilyzono.js?v=jvr-7"></script>

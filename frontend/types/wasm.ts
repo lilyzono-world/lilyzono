@@ -446,16 +446,6 @@ export interface EditorCoreExports
     pageW: number,
     pageH: number,
   ): number;
-  plan_fits_live_balloon(
-    xl: number,
-    xt: number,
-    xr: number,
-    xb: number,
-    bl: number,
-    bt: number,
-    br: number,
-    bb: number,
-  ): WasmBool;
   plan_printed_padding(isDialogue: boolean | number, automatic: boolean | number): number;
   plan_remaining_glyph_params(
     tl: number,
@@ -781,12 +771,12 @@ export interface EditorCoreExports
   zip_chunk?(): number;
   zip_append(name_len: number): number;
   zip_finish(): number;
+  zip_tail(): void;
+  zip_rebase(): number;
   zip_output(): WasmPtr;
 }
 
 export const PageJsonOp = {
-  BERGAMOT_PLAN: 0,
-  BERGAMOT_FINISH: 1,
   LAYOUT: 2,
   OCR_ASSIGN: 6,
   BERGAMOT_MODELS: 7,

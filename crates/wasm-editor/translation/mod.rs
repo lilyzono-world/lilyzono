@@ -1,5 +1,4 @@
 mod bergamot;
-mod glossary;
 
 use serde_json::json;
 use std::cell::RefCell;
@@ -26,8 +25,6 @@ pub extern "C" fn page_json(operation: u32) -> usize {
             .ok()
             .and_then(lilyzono_js_text::parse_json)
             .and_then(|value| match operation {
-                0 => bergamot::plan(&value),
-                1 => bergamot::finish(&value),
                 2 => super::lettering::layout(&value),
                 6 => super::ocr::assign(&value),
                 7 => Some(bergamot::models()),

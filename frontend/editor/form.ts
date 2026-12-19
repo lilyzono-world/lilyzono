@@ -1,8 +1,8 @@
 import { trackFeatureUse } from '../analytics.js';
-import { getAppMode, setAppMode } from '../app-mode.js';
+import { setStudioReading } from '../app-mode.js';
 import { t, tf } from '../i18n.js';
 import { readImageArchive, readProject } from '../local-typeset/project.js';
-import { createTypesetSession, type TypesetPageAction } from '../local-typeset/session.js';
+import { createTypesetSession } from '../local-typeset/session.js';
 import { setStatus } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
@@ -15,7 +15,6 @@ import {
 import { lockedTargetForModel, parseLocalModel } from './shared-settings.js';
 import { editorState as state, type TranslationMode } from './state.js';
 import { setWorkbenchBusy, showWorkbenchResults, updateWorkbenchFiles } from './workbench.js';
-import { type PageState } from '../types/domain.js';
 
 function hideRecoveryBanner(): void {
   const banner = maybeById('draft-recovery-banner');
@@ -47,46 +46,8 @@ function renderFiles(): void {
   updateWorkbenchFiles(state.files);
 }
 
-export async function importPagesIntoStudio(
-  pages: PageState[],
-  allFiles: File[],
-  pageAction?: TypesetPageAction,
-): Promise<void> {
-  if (state.processing) return;
-  setProcessing(true);
-  try {
-    const results = byId('local-typeset-results');
-    await uploadTypeset.restore(pages, results, setStatus, pageAction);
-    cancelScheduledDraftSave();
-    hideRecoveryBanner();
-    state.files = allFiles;
-    state.resultMode = state.translationMode;
-    state.translationJob = null;
-    manualTypeset.reset();
-    const manualResults = byId('manual-typeset-results');
-    manualResults.replaceChildren();
-    manualResults.hidden = true;
-    byId('manual-typeset-exports').hidden = true;
-    byId('local-typeset-exports').hidden = !pages.length;
-    showWorkbenchResults(results, state.files);
-    updateTranslateButton();
-    setStatus(
-      pages.length === allFiles.length
-        ? tf('dyn.form.importedAll', 'Đã chuyển {count} trang đã dịch sang Studio (không cần dịch lại).', {
-            count: pages.length,
-          })
-        : tf('dyn.form.importedPartial', 'Đã chuyển {done}/{total} trang đã dịch sang Studio.', {
-            done: pages.length,
-            total: allFiles.length,
-          }),
-    );
-  } finally {
-    setProcessing(false);
-  }
-}
-
 async function restoreStudioProject(file: File): Promise<void> {
-  setAppMode('edit');
+  setStudioReading(false);
   const pages = await readProject(file);
   const results = byId('local-typeset-results');
   await uploadTypeset.restore(pages, results, setStatus);
@@ -147,7 +108,7 @@ export function setupDropzone(
 
   function addImages(valid: File[]): void {
     hideRecoveryBanner();
-    setAppMode('edit');
+    setStudioReading(false);
     valid.sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
     if (!valid.length) return;
     if (state.files.length + valid.length > 50) {
@@ -206,7 +167,7 @@ export function setupDropzone(
       return;
     }
     if (psdFiles.length === 1 && !images.length && !archives.length && !projects.length && openLayerFile) {
-      setAppMode('edit');
+      setStudioReading(false);
       void openLayerFile(psdFiles[0]);
       return;
     }
@@ -258,7 +219,6 @@ export function setupDropzone(
   document.addEventListener('paste', event => {
     const target = event.target as { closest?: (selector: string) => Element | null } | null;
     if (
-      getAppMode() !== 'edit' ||
       state.processing ||
       event.defaultPrevented ||
       maybeById<HTMLDialogElement>('layer-dialog')?.open ||
@@ -550,8 +510,6 @@ export function onStudioProcessingChange(listener: () => void): void {
 export function setProcessing(active: boolean): void {
   state.processing = active;
   setWorkbenchBusy(active);
-  byId('raw-download-section').inert = active;
-  byId<HTMLButtonElement>('chapter-reader-retry').disabled = active;
   byId<HTMLButtonElement>('submit-btn').disabled = active;
   byId<HTMLButtonElement>('clean-submit-btn').disabled = active;
   const detectBtn = maybeById<HTMLButtonElement>('detect-submit-btn');
@@ -571,7 +529,6 @@ export function setProcessing(active: boolean): void {
   }
   for (const id of [
     'process-all-pages',
-    'raw-source-lang',
     'jvr-model',
     'jvr-install-model',
     'jvr-import-model',

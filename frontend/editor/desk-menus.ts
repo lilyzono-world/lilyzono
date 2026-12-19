@@ -7,13 +7,13 @@ const selectedPage = () => document.querySelector<HTMLElement>('.canvas-results:
 const commands: [string, string, Command[]][] = [
   ['Tệp', 'File', [
     ['Thêm trang', 'Add pages', '#add-pages'], ['Mở LZP', 'Open LZP', '#open-project'], ['Mở PSD', 'Open PSD', '#open-layer-file'],
+    ['Thêm font', 'Add fonts', '#add-fonts'],
     ['Lưu dự án LZP', 'Save LZP project', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="lzp"]'],
     ['Xuất PNG ZIP', 'Export PNG ZIP', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="png"]'],
     ['Xuất PSD ZIP', 'Export PSD ZIP', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="psd"]'],
     ['Xuất PDF', 'Export PDF', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="pdf"]'],
     ['Tải văn bản', 'Download text', '#local-download-text:not([hidden]):not(.inactive-export)'],
     ['Bỏ tất cả trang…', 'Remove all pages…', '#file-selection:not([hidden]) #clear-files'],
-    ['Tủ truyện', 'Library', '#brand-home'],
   ]],
   ['Chỉnh sửa', 'Edit', [
     ['Áp dụng cho tất cả trang', 'Apply to all pages', '#process-all-pages'], ['Quét thoại', 'Detect dialogue', '#detect-submit-btn'],
@@ -101,7 +101,7 @@ export function setupDeskMenus(): void {
     const selection = getWorkbenchSelection();
     const file = selection?.files[selection.index];
     const page = selection ? String(selection.index + 1).padStart(2, '0') : '';
-    const desktopEdit = media.matches && document.body.dataset.appMode === 'edit';
+    const desktopEdit = media.matches;
     if (title) {
       const docName = file?.name.replace(/\.[^.]+$/, '').replace(/\s*[—–-]\s*(?:Trang|Page)\s+\d+$/i, '');
       title.textContent = file ? `${docName}   /   ${local('Trang', 'Page')} ${page}` : 'Studio';
@@ -133,7 +133,6 @@ export function setupDeskMenus(): void {
   });
   maybeById('desk-add-pages')?.addEventListener('click', () => maybeById('add-pages')?.click());
   const observer = new MutationObserver(sync);
-  observer.observe(document.body, { attributes: true, attributeFilter: ['data-app-mode'] });
   const watch = [target('#canvas-page-label'), target('#process-all-pages')];
   for (const el of watch) if (el) observer.observe(el, { attributes: true, subtree: true, childList: true, attributeFilter: ['aria-selected', 'aria-pressed'] });
   media.addEventListener('change', sync);

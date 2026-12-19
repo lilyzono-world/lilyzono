@@ -47,11 +47,7 @@ interface GaPageContext {
   page_title?: string;
 }
 
-const APP_SCREENS = {
-  library: { path: '/', title: 'Lilyzono – Thư viện' },
-  reader: { path: '/reader', title: 'Lilyzono – Đọc truyện' },
-  studio: { path: '/studio', title: 'Lilyzono – Studio' },
-} as const;
+const STUDIO_SCREEN = { path: '/studio', title: 'Lilyzono – Studio' };
 
 function analyticsLocation(value: unknown): string | undefined {
   return typeof value === 'string' ? value.split(/[?#]/, 1)[0] : undefined;
@@ -116,8 +112,8 @@ export function trackEvent(name: string, params: Record<string, unknown> = {}): 
   }
 }
 
-export function trackAppScreen(screen: keyof typeof APP_SCREENS): void {
-  const { path, title } = APP_SCREENS[screen];
+export function trackStudioScreen(): void {
+  const { path, title } = STUDIO_SCREEN;
   if (pageContext.page_title === title) return;
   const previousLocation = pageContext.page_location;
   const origin = previousLocation?.match(/^https?:\/\/[^/]+/)?.[0];
