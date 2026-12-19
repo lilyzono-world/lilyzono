@@ -4,14 +4,11 @@
 
 [Tiếng Việt](README.md) · **English**
 
-[![Open Lilyzono Web — translate and letter manga in your browser](docs/brand/lilyzono-web.svg)](https://lilyzono.pages.dev/)
+[![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
 Lilyzono reads, translates, cleans and letters manga pages. Text detection, cleanup and lettering run on your own device. A page or its text leaves the device only when you choose an online translator.
 
-| | |
-| --- | --- |
-| **[Windows app](https://github.com/lilyzono-world/lilyzono/releases/latest)** | Carries the Studio, so it opens without a connection. Runs detection and cleanup on the GPU (DirectML, or CUDA on NVIDIA cards) or the CPU. Updates itself when you press **Update**. |
-| **[Lilyzono Web](https://lilyzono.pages.dev/)** | The same Studio and a chapter reader in the browser, with WebGPU or WebAssembly. Nothing to install. |
+The app opens without a connection. Detection and cleanup run on the GPU (DirectML, or CUDA on NVIDIA cards) or the CPU. It updates itself when you press **Update**. Installation steps are [below](#install-the-windows-app).
 
 ## Example and speed
 
@@ -68,7 +65,7 @@ Models download once, on first use, and are not part of this repository.
 
 ## Install the Windows app
 
-1. Download `Lilyzono-Windows-x64.zip` from the [latest release](https://github.com/lilyzono-world/lilyzono/releases/latest).
+1. Download [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Older versions and the SHA-256 file are on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest).
 2. Extract the whole ZIP and open `Lilyzono.exe`.
 
 It needs Windows 10 or 11 x64 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The builds are not code-signed, so Windows may warn at the first start; each release has a SHA-256 file to check the ZIP against. More in [desktop/README.md](desktop/README.md).
@@ -117,3 +114,7 @@ Bug reports, ideas and pull requests are welcome, in English or Vietnamese. Star
 ## License
 
 [Apache License 2.0](LICENSE) for original Lilyzono code. Third-party code, models, fonts and trademarks keep their own terms: see [NOTICE.md](NOTICE.md) and [site/licenses](site/licenses/). This independent project is not sponsored by NVIDIA or any publisher. Only process works you have the right to use.
+
+## Web version
+
+The same Studio and a chapter reader in the browser, with WebGPU or WebAssembly and nothing to install: [lilyzono.pages.dev](https://lilyzono.pages.dev/).

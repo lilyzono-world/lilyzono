@@ -4,14 +4,11 @@
 
 **Tiếng Việt** · [English](README.en.md)
 
-[![Mở Lilyzono Web](docs/brand/lilyzono-web.svg)](https://lilyzono.pages.dev/)
+[![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
 Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Tìm chữ, xóa chữ và dàn chữ chạy ngay trên máy bạn. Ảnh hoặc lời thoại chỉ rời khỏi máy khi bạn chọn bộ dịch trực tuyến.
 
-| | |
-| --- | --- |
-| **[App Windows](https://github.com/lilyzono-world/lilyzono/releases/latest)** | Có sẵn Studio nên mở được khi không có mạng. Tìm chữ và xóa chữ chạy bằng GPU (DirectML, hoặc CUDA với card NVIDIA) hoặc CPU. Bấm **Cập nhật** là app tự tải và cài bản mới. |
-| **[Lilyzono Web](https://lilyzono.pages.dev/)** | Cùng Studio đó và trình đọc chương, chạy trong trình duyệt bằng WebGPU hoặc WebAssembly. Không cần cài. |
+App mở được khi không có mạng. Tìm chữ và xóa chữ chạy bằng GPU (DirectML, hoặc CUDA với card NVIDIA) hoặc CPU. Bấm **Cập nhật** là app tự tải và cài bản mới. Cách cài ở [bên dưới](#cài-app-windows).
 
 ## Ví dụ và tốc độ
 
@@ -68,7 +65,7 @@ Model tải một lần khi dùng lần đầu và không nằm trong repo này.
 
 ## Cài app Windows
 
-1. Tải `Lilyzono-Windows-x64.zip` ở [bản phát hành mới nhất](https://github.com/lilyzono-world/lilyzono/releases/latest).
+1. Tải [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Các bản cũ và tệp SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest).
 2. Giải nén toàn bộ rồi mở `Lilyzono.exe`.
 
 App cần Windows 10 hoặc 11 x64 và [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Bản phát hành chưa ký số nên Windows có thể cảnh báo ở lần mở đầu; mỗi bản có tệp SHA-256 để đối chiếu. Xem thêm [desktop/README.md](desktop/README.md).
@@ -117,3 +114,7 @@ Báo lỗi, góp ý và pull request đều được chào đón, bằng tiếng
 ## Giấy phép
 
 Mã do Lilyzono viết phát hành theo [Apache License 2.0](LICENSE). Mã, model, font và nhãn hiệu bên thứ ba giữ điều khoản riêng: xem [NOTICE.md](NOTICE.md) và [site/licenses](site/licenses/). Dự án độc lập, không do NVIDIA hay nhà xuất bản nào bảo trợ. Chỉ xử lý tác phẩm bạn có quyền sử dụng.
+
+## Bản web
+
+Cùng Studio đó và trình đọc chương, chạy trong trình duyệt bằng WebGPU hoặc WebAssembly, không cần cài: [lilyzono.pages.dev](https://lilyzono.pages.dev/).
