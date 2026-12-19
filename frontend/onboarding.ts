@@ -1,4 +1,4 @@
-import { getAppMode } from './app-mode.js';
+import { getAppMode, isStudioReading, setAppMode } from './app-mode.js';
 import { lesson, local, topics, type Topic } from './guide-lessons.js';
 import { onUiLanguageChange, t } from './i18n.js';
 import { maybeById } from './types/dom.js';
@@ -54,7 +54,7 @@ function icon(kind: keyof typeof paths): SVGSVGElement {
 /** Keep the practice area isolated. Only the explicit final CTA can focus a real tool. */
 function launch(topic: Topic): void {
   const studio = topic === 'studio';
-  if ((getAppMode() === 'edit') !== studio) maybeById(studio ? 'mode-edit-tab' : 'mode-read-tab')?.click();
+  if (studio ? getAppMode() !== 'edit' || isStudioReading() : getAppMode() === 'edit') setAppMode(studio ? 'edit' : 'read', { track: true });
   if (!studio) maybeById(topic === 'read' ? 'home-tab-local' : 'home-tab-library')?.click();
   const id = studio ? 'welcome-sample-btn' : topic === 'read' ? 'reader-open-files' : 'official-library-filter';
   const control = maybeById(id);

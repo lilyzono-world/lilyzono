@@ -13,6 +13,7 @@ const commands: [string, string, Command[]][] = [
     ['Xuất PDF', 'Export PDF', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="pdf"]'],
     ['Tải văn bản', 'Download text', '#local-download-text:not([hidden]):not(.inactive-export)'],
     ['Bỏ tất cả trang…', 'Remove all pages…', '#file-selection:not([hidden]) #clear-files'],
+    ['Tủ truyện', 'Library', '#brand-home'],
   ]],
   ['Chỉnh sửa', 'Edit', [
     ['Áp dụng cho tất cả trang', 'Apply to all pages', '#process-all-pages'], ['Quét thoại', 'Detect dialogue', '#detect-submit-btn'],

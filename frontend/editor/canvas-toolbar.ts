@@ -1,4 +1,5 @@
 import { trackFeatureUse } from '../analytics.js';
+import { isStudioReading } from '../app-mode.js';
 import { type PageTool } from '../local-typeset/session.js';
 import { setStatus } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
@@ -13,6 +14,8 @@ export interface CanvasToolbarBrush {
 export interface CanvasToolbarHandle {
   show(next: HTMLImageElement | undefined, mode: PageTool, nextFile: File | undefined): void;
   setBusy(value: boolean): void;
+  /** Back to the default size: the whole page while editing, the reading width while reading. */
+  fit(): void;
 }
 
 export function setupCanvasToolbar(
@@ -98,7 +101,7 @@ export function setupCanvasToolbar(
         parseFloat(padding.paddingBottom) -
         (header ? header.offsetHeight + parseFloat(getComputedStyle(header).marginBottom) : 0);
       const byHeight = height >= 220 ? (height * image.naturalWidth) / image.naturalHeight : width;
-      const fitted = surface.classList.contains('natural-zoom')
+      const fitted = surface.classList.contains('natural-zoom') || isStudioReading()
         ? width
         : Math.max(Math.min(width, 220), Math.min(width, byHeight));
       if (fitted > 0) surface.style.setProperty('--fitted-page-width', `${Math.floor(fitted)}px`);
@@ -239,6 +242,7 @@ export function setupCanvasToolbar(
       updateTools();
       fitImage();
     },
+    fit: resetZoom,
     setBusy(value) {
       busy = value;
       updateTools();

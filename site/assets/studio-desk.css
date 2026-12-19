@@ -162,6 +162,31 @@
   .studio[data-app-mode="edit"] .inspector-tabs button { font-size: var(--desk-text); padding-inline: calc(12 * var(--desk-u)); }
 }
 
+/* Reading view: Read is pressed while pages are open. Only the header and the page are left. */
+.desk-document { display: contents; }
+.desk-document-page { display: none; }
+.is-studio-reading .desk-document { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; margin-inline: auto; }
+.studio.is-studio-reading .desk-document-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(12px, var(--desk-text, 12px)); font-weight: 600; }
+.is-studio-reading .desk-document-page:not([hidden]) { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0 0 3px; border: 0; border-radius: 99px; background: transparent; color: var(--ink); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.is-studio-reading .desk-document-page:hover:not(:disabled) { background: var(--muted-surface); }
+.is-studio-reading .desk-document-page:disabled { opacity: .35; cursor: default; }
+.studio.is-studio-reading :is(.header-actions, .project-tools, .site-footer, .page-dock, .inspector, .canvas-toolbar, .canvas-display-bar, .canvas-toolrail, .canvas-footer, .text-style-bar, .canvas-results .file-selection-head) { display: none !important; }
+.studio.is-studio-reading .workbench { grid-template-columns: minmax(0, 1fr); grid-template-areas: "canvas"; }
+/* The page is at most 900 px wide and scrolls; a zoomed page may use the whole width. */
+.studio.is-studio-reading .canvas-surface { align-items: start; padding: 0 max(0px, calc((100% - 900px) / 2)); background: #000; }
+.studio.is-studio-reading .canvas-surface[data-page-zoom] { padding-inline: 0; }
+.studio.is-studio-reading .canvas-results .qwen-page { margin: 0; }
+.studio.is-studio-reading .canvas-surface :is(.canvas-preview, .lettering-frame, img) { border-radius: 0; box-shadow: none; }
+@media (min-width: 761px) {
+  .is-studio-reading .desk-document { position: absolute; left: 50%; max-width: 36vw; transform: translateX(-50%); }
+  .studio.is-studio-reading .app-mode-tabs { margin-inline-start: auto; }
+}
+@media (max-width: 760px) {
+  .studio.is-studio-reading { height: 100dvh; overflow: hidden; }
+  .studio.is-studio-reading .brand span { display: none; }
+  .studio.is-studio-reading .header-inner { flex-wrap: nowrap; }
+}
+
 /* Translation model picker in the Studio header. */
 .model-picker { position: relative; min-width: 0; }
 .studio #model-picker-toggle { display: inline-flex; align-items: center; gap: 7px; max-width: 230px; padding-inline: 11px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--subtle-surface); }

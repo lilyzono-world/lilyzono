@@ -1039,9 +1039,35 @@ const { createHash } = require('node:crypto');
     assert.equal(koharuStudio.inlinePresetApplied, true);
     assert.equal(koharuStudio.maskBarHiddenAfter, true);
 
+    // 5b. Read with open pages: the page alone, then back to editing
+    const reading = await cdp.evaluate(`(async () => {
+      const shown = selector => Boolean(document.querySelector(selector)?.getClientRects().length);
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 60)));
+      const panels = ['.page-dock', '.inspector', '.canvas-toolbar', '.canvas-toolrail', '.canvas-footer', '.header-actions'];
+      document.getElementById('mode-read-tab').click();
+      await frame();
+      const surface = document.getElementById('canvas-surface').getBoundingClientRect();
+      const result = {
+        left: panels.filter(shown),
+        title: document.getElementById('desk-document-title').textContent,
+        selected: document.getElementById('mode-read-tab').getAttribute('aria-selected'),
+        page: [...document.querySelectorAll('#canvas-surface img')].some(img => img.getClientRects().length),
+        fills: Math.round(surface.width) === innerWidth && Math.round(surface.bottom) === innerHeight,
+        library: shown('#reader-view'),
+      };
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await frame();
+      result.back = panels.filter(shown).length;
+      result.editing = document.getElementById('mode-edit-tab').getAttribute('aria-selected');
+      return result;
+    })()`);
+    assert.deepEqual({ ...reading, title: /\S+\s+\/\s+(Trang|Page) \d+/.test(reading.title) }, {
+      left: [], title: true, selected: 'true', page: true, fills: true, library: false, back: 6, editing: 'true',
+    });
+
     // 6. Switch to Reader Local tab, verify Multi-Chapter Series Shelf + End Nav
     await cdp.evaluate(`(async () => {
-      document.getElementById('mode-read-tab').click();
+      document.getElementById('brand-home').click();
       document.getElementById('home-tab-local').click();
       const blob = window.__e2eImage;
       const f1 = new File([blob], 'p01.png', { type: 'image/png' });
@@ -1281,7 +1307,7 @@ const { createHash } = require('node:crypto');
       assertLocalRequests();
     };
     await cdp.evaluate(`(() => {
-      document.getElementById('mode-read-tab').click();
+      document.getElementById('brand-home').click();
       const publisher = 'https://shonenjumpplus.com/episode/801';
       localStorage.setItem('lilyzono.official.library', JSON.stringify([{
         id: 801,
@@ -1348,7 +1374,7 @@ const { createHash } = require('node:crypto');
     });
     const mobileOverflow = await cdp.evaluate(`(() => {
       const checks = [];
-      document.getElementById('mode-read-tab').click();
+      document.getElementById('brand-home').click();
       for (const tabId of ['home-tab-local', 'home-tab-library']) {
         document.getElementById(tabId).click();
         checks.push({
@@ -1375,7 +1401,7 @@ const { createHash } = require('node:crypto');
 
     // 8b. Mobile Full-Screen Chapter Reader + On-Demand Controls Sheet
     await cdp.evaluate(`(() => {
-      document.getElementById('mode-read-tab').click();
+      document.getElementById('brand-home').click();
       document.getElementById('home-tab-local').click();
       document.getElementById('raw-read').click();
     })()`);

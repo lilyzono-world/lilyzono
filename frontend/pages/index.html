@@ -37,7 +37,11 @@
         <span>Lilyzono</span>
       </a>
       <nav class="desk-menus" id="desk-menus" data-edit-only aria-label="Lệnh Studio"></nav>
-      <span class="desk-document-title" id="desk-document-title" data-edit-only></span>
+      <div class="desk-document" data-edit-only>
+        <button type="button" id="desk-prev-page" class="desk-document-page" aria-label="Trang trước" title="Trang trước (PageUp)" data-i18n-aria="studio.prevPage" data-i18n-title="studio.prevPageTitle" data-ga-button="desk_prev_page">‹</button>
+        <span class="desk-document-title" id="desk-document-title"></span>
+        <button type="button" id="desk-next-page" class="desk-document-page" aria-label="Trang sau" title="Trang sau (PageDown)" data-i18n-aria="studio.nextPage" data-i18n-title="studio.nextPageTitle" data-ga-button="desk_next_page">›</button>
+      </div>
       <div class="project-tools" data-edit-only aria-label="Tệp dự án">
         <button type="button" id="open-project" class="btn btn-ghost" data-ga-button="open_project" data-i18n="header.openLzp">Mở LZP</button>
         <input type="file" id="project-file" accept=".lzp" hidden />
@@ -175,7 +179,7 @@
       <div><dt><kbd>Tab</kbd></dt><dd data-i18n="dialog.shortcutCycleBox">Chuyển qua lại các vùng thoại trên trang</dd></div>
       <div><dt><kbd>R</kbd> / <kbd>B</kbd> / <kbd>E</kbd> / <kbd>S</kbd></dt><dd data-i18n="dialog.shortcutCanvasTools">Công cụ khung chữ / bút che / tẩy che / Clone Stamp</dd></div>
       <div><dt><kbd>Alt + Click</kbd> / <kbd>Shift + Click</kbd></dt><dd data-i18n="dialog.shortcutPaintPro">Hút màu / Vẽ đường thẳng bằng cọ</dd></div>
-      <div><dt><kbd>Esc</kbd></dt><dd>Thoát công cụ đang chọn</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Thoát công cụ đang chọn, hoặc từ màn Đọc về Chỉnh sửa</dd></div>
       <div><dt><kbd>?</kbd></dt><dd>Mở / đóng bảng phím tắt này</dd></div>
     </dl>
   </dialog>

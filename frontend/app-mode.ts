@@ -3,7 +3,35 @@ import { maybeById } from './types/dom.js';
 
 export type AppMode = 'read' | 'edit';
 
+/** What the Studio tells the mode switch, so that Read can show the open pages. */
+export interface StudioReading {
+  hasPages(): boolean;
+  changed(reading: boolean): void;
+}
+
 let currentMode: AppMode = 'read';
+let studioReading = false;
+let studio: StudioReading | undefined;
+
+export function connectStudioReading(next: StudioReading): void {
+  studio = next;
+}
+
+/** Read is pressed while pages are open in Studio: the page alone, without the editing panels. */
+export function isStudioReading(): boolean {
+  return studioReading;
+}
+
+export function setStudioReading(reading: boolean, { focusTab = false, track = false }: { focusTab?: boolean; track?: boolean } = {}): void {
+  const next = reading && currentMode === 'edit' && Boolean(studio?.hasPages());
+  const changed = next !== studioReading;
+  studioReading = next;
+  syncModeDom(currentMode);
+  if (focusTab) maybeById(next ? 'mode-read-tab' : 'mode-edit-tab')?.focus?.();
+  if (!changed) return;
+  studio?.changed(next);
+  if (track) trackFeatureUse(next ? 'mode_read' : 'mode_edit');
+}
 
 export function getAppMode(): AppMode {
   return currentMode;
@@ -19,13 +47,14 @@ function syncModeDom(mode: AppMode): void {
   const editTab = maybeById('mode-edit-tab');
   const readerView = maybeById('reader-view');
   const workspace = maybeById('workspace');
+  const reading = mode === 'read' || studioReading;
   if (readTab) {
-    readTab.setAttribute('aria-selected', String(mode === 'read'));
-    readTab.tabIndex = mode === 'read' ? 0 : -1;
+    readTab.setAttribute('aria-selected', String(reading));
+    readTab.tabIndex = reading ? 0 : -1;
   }
   if (editTab) {
-    editTab.setAttribute('aria-selected', String(mode === 'edit'));
-    editTab.tabIndex = mode === 'edit' ? 0 : -1;
+    editTab.setAttribute('aria-selected', String(!reading));
+    editTab.tabIndex = reading ? -1 : 0;
   }
   if (readerView) readerView.hidden = mode !== 'read';
   if (workspace) workspace.hidden = mode !== 'edit';
@@ -34,9 +63,11 @@ function syncModeDom(mode: AppMode): void {
     | null;
   if (body?.dataset) body.dataset.appMode = mode;
   else body?.setAttribute?.('data-app-mode', mode);
+  body?.classList?.toggle?.('is-studio-reading', studioReading);
 }
 
 export function setAppMode(mode: AppMode, { focusTab = false, track = false }: { focusTab?: boolean; track?: boolean } = {}): void {
+  if (studioReading) setStudioReading(false);
   const changed = currentMode !== mode;
   currentMode = mode;
   syncModeDom(mode);
@@ -70,8 +101,15 @@ export function setupAppMode(): void {
 
   const readTab = maybeById('mode-read-tab');
   const editTab = maybeById('mode-edit-tab');
-  readTab?.addEventListener('click', () => setAppMode('read', { track: true }));
-  editTab?.addEventListener('click', () => setAppMode('edit', { track: true }));
+  const choose = (mode: AppMode, focusTab = false): void => {
+    if (currentMode === 'edit' && (studioReading || studio?.hasPages())) {
+      setStudioReading(mode === 'read', { focusTab, track: true });
+    } else {
+      setAppMode(mode, { focusTab, track: true });
+    }
+  };
+  readTab?.addEventListener('click', () => choose('read'));
+  editTab?.addEventListener('click', () => choose('edit'));
 
   for (const tab of [readTab, editTab]) {
     tab?.addEventListener('keydown', (event: KeyboardEvent) => {
@@ -82,10 +120,10 @@ export function setupAppMode(): void {
           ? 'read'
           : event.key === 'End'
             ? 'edit'
-            : currentMode === 'read'
+            : currentMode === 'read' || studioReading
               ? 'edit'
               : 'read';
-      setAppMode(next, { focusTab: true, track: true });
+      choose(next, true);
     });
   }
 

@@ -1,5 +1,5 @@
 import { trackFeatureUse } from '../analytics.js';
-import { getAppMode } from '../app-mode.js';
+import { connectStudioReading, getAppMode, isStudioReading, setStudioReading } from '../app-mode.js';
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
 import { getPageEditor, type PageViewMode } from '../local-typeset/session.js';
 import { byId, maybeById } from '../types/dom.js';
@@ -50,6 +50,8 @@ export function setupWorkbench(
   const navigation = get('canvas-pages');
   const previous = get<HTMLButtonElement>('canvas-prev-page');
   const nextPage = get<HTMLButtonElement>('canvas-next-page');
+  const readingPrevious = maybeById<HTMLButtonElement>('desk-prev-page');
+  const readingNext = maybeById<HTMLButtonElement>('desk-next-page');
   const settings = get<HTMLButtonElement>('canvas-settings');
   const closeDialog = get<HTMLDialogElement>('close-page-dialog');
   const closeMessage = get('close-page-message');
@@ -277,6 +279,21 @@ export function setupWorkbench(
   }
   previous.addEventListener('click', () => select(selected - 1, true));
   nextPage.addEventListener('click', () => select(selected + 1, true));
+  readingPrevious?.addEventListener('click', () => select(selected - 1, true));
+  readingNext?.addEventListener('click', () => select(selected + 1, true));
+
+  connectStudioReading({
+    hasPages: () => files.length > 0,
+    changed(reading) {
+      if (reading) void getPageEditor(editedArticle)?.selectTool(undefined).then(syncToolbar);
+      if (canvasFullscreen) {
+        canvasFullscreen = false;
+        syncCanvasFullscreenUi();
+      }
+      toolbar.fit();
+      surface.scrollTo(0, 0);
+    },
+  });
 
   function syncEditTabVisibility(article: HTMLElement | undefined, edits: Element | null | undefined): void {
     const count = getPageEditor(article)?.entryCount ?? 0;
@@ -585,6 +602,11 @@ export function setupWorkbench(
     navigation.hidden = !file;
     previous.disabled = selected <= 0;
     nextPage.disabled = selected >= files.length - 1;
+    for (const [button, source] of [[readingPrevious, previous], [readingNext, nextPage]] as const) {
+      if (!button) continue;
+      button.hidden = files.length < 2;
+      button.disabled = source.disabled;
+    }
     title.textContent = file
       ? `${selected + 1}/${files.length} · ${file.name}${article ? '' : t('dyn.workbench.origBadge', ' · Ảnh gốc')}`
       : '';
@@ -618,6 +640,7 @@ export function setupWorkbench(
     if (index === selected) surface.scrollTo(0, 0);
     selected = Math.max(0, Math.min(selected - Number(index < selected), files.length - 1));
     if (!files.length) resultSource = undefined;
+    if (!files.length) setStudioReading(false);
     renderList();
     draw();
     const target =
@@ -1001,6 +1024,9 @@ export function setupWorkbench(
       const editor = getPageEditor(editedArticle);
       if (editor?.tool) {
         void editor.selectTool(undefined).then(syncToolbar);
+        event.preventDefault();
+      } else if (isStudioReading()) {
+        setStudioReading(false, { focusTab: true });
         event.preventDefault();
       }
       return;

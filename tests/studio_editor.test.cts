@@ -305,6 +305,36 @@ test('setupAppMode defaults to read mode, switches to edit on tab click, and res
   assert.equal(hashEnv.events('page_view')[0].page_title, 'Lilyzono – Studio');
 });
 
+test('Read shows the open Studio pages, and the library when there are none', () => {
+  const { app, fields } = loadFrontend({ document: { body: { dataset: {} } } });
+  let pages = 0;
+  const changes = [];
+  app.connectStudioReading({ hasPages: () => pages > 0, changed: reading => changes.push(reading) });
+  app.setupAppMode();
+  const [readTab, editTab, workspace] = ['mode-read-tab', 'mode-edit-tab', 'workspace'].map(id => fields.get(id));
+
+  editTab.click();
+  readTab.click();
+  assert.equal(app.getAppMode(), 'read', 'no pages: the library');
+
+  pages = 2;
+  editTab.click();
+  readTab.click();
+  assert.equal(app.getAppMode(), 'edit');
+  assert.equal(app.isStudioReading(), true);
+  assert.equal(workspace.hidden, false);
+  assert.equal(readTab.tabIndex, 0);
+  assert.equal(editTab.tabIndex, -1);
+
+  editTab.click();
+  assert.equal(app.isStudioReading(), false);
+  readTab.click();
+  app.setAppMode('read');
+  assert.equal(app.getAppMode(), 'read', 'what the logo does: the library');
+  assert.equal(app.isStudioReading(), false);
+  assert.deepEqual(changes, [true, false, true, false]);
+});
+
 test('Studio and sample deep links open the editor without claiming unrelated hash routes', () => {
   for (const [hash, mode] of [['#studio', 'edit'], ['#studio-demo', 'edit'], ['#studio-not-a-route', 'read']]) {
     const env = loadFrontend({}, 'localhost', `http://localhost/${hash}`);
