@@ -1,5 +1,7 @@
 use super::{Rect, WORDS, lettering_bounds::Bounds, lettering_style::LetteringStyle, shaped_lines};
 use hypher::{Lang, hyphenate_bounded};
+use lilyzono_pipeline::cleanup::windows::Rect as Area;
+use lilyzono_pipeline::lettering::caption;
 use serde_json::{Value, json};
 
 #[cfg(target_arch = "wasm32")]
@@ -355,6 +357,8 @@ struct Lettering<'a> {
     visible: bool,
     compact: bool,
     english: bool,
+    /// Placed by `place_caption`, at the size of the printed text.
+    caption: bool,
     bounds: Option<Bounds>,
     joins: Vec<usize>,
 }
@@ -596,6 +600,106 @@ fn left_balloon(item: &Value, partly: bool) -> bool {
     !inside(x, y) || partly && !(inside(room.left, room.top) && inside(room.right, room.bottom))
 }
 
+/// Large text printed on the artwork, styled by the caller as display lettering.
+fn is_caption(item: &Value) -> bool {
+    item["kind"] == "dialogue"
+        && item["style"]["displayLettering"] == true
+        && item["style"]["size"].is_null()
+        && item["balloon"].is_null()
+        && item["manual"] != true
+}
+
+/// Letters a caption at its printed size, over the printed text. A box the user
+/// moved or resized keeps its place and its width.
+fn place_caption(
+    entries: &[Value],
+    index: usize,
+    lettering: &Lettering,
+    w: f64,
+    h: f64,
+) -> Option<Placed> {
+    let item = &entries[index];
+    let area = |value: &Value| {
+        let [left, top, right, bottom] = pixels(value, w, h)?;
+        (right > left && bottom > top).then(|| Area::new(left, top, right, bottom))
+    };
+    let printed = area(&item["layoutSource"]).or_else(|| area(&item["source"]))?;
+    let source = area(&item["source"])?;
+    let target = caption::target_size(caption::printed_size(
+        printed.right - printed.left,
+        printed.bottom - printed.top,
+        item["ja"].as_str().unwrap_or(""),
+    ));
+    let fit = |width, height| {
+        caption::fit_caption(
+            lettering.text,
+            target,
+            width,
+            height,
+            lettering.style.leading,
+            &lettering.joins,
+            |text, size| advance(text, size, index),
+        )
+    };
+    let (found, frame) = if item["roomEdited"] == true {
+        let room = area(&item["room"])?;
+        // The saved box is normalised, so it can come back a fraction smaller.
+        let found = fit(room.right - room.left + 0.5, room.bottom - room.top + 0.5)?;
+        (found, room)
+    } else {
+        let page = Area::new(0.0, 0.0, w, h);
+        let panel = area(&item["panel"]).unwrap_or(page);
+        let neighbors: Vec<_> = entries
+            .iter()
+            .enumerate()
+            // Nothing is drawn for an empty line, so it takes no room.
+            .filter(|&(other, entry)| {
+                other != index
+                    && entry["visible"] != false
+                    && entry["translation"]
+                        .as_str()
+                        .is_some_and(|text| !text.trim().is_empty())
+            })
+            .filter_map(|(_, entry)| {
+                let caption = is_caption(entry);
+                let area = area(&entry["balloon"]).or_else(|| area(&entry["source"]))?;
+                Some(caption::Neighbor { area, caption })
+            })
+            .collect();
+        let (width, height) = (source.right - source.left, source.bottom - source.top);
+        // Turned on its side at most, so the block stays over the printed text.
+        let reach = width.max(height).max(4.0 * target);
+        // Fewer, longer lines can pass between neighbours that a tall block meets.
+        let mut best: Option<(caption::CaptionFit, (f64, f64))> = None;
+        for share in [1.0, 0.75, 0.5] {
+            let band = height * share;
+            let span = caption::caption_span(source, band, panel, &neighbors);
+            if let Some(found) = fit(reach.min(span.1 - span.0), band)
+                && (share == 1.0 || found.height <= band)
+                && best.as_ref().is_none_or(|(kept, _)| found.size > kept.size)
+            {
+                best = Some((found, span));
+            }
+        }
+        let (found, span) = best?;
+        let frame =
+            caption::caption_frame(source, panel, span, found.width.ceil(), found.height.ceil());
+        (found, frame)
+    };
+    Some(Placed {
+        frame: Rect {
+            left: frame.left,
+            top: frame.top,
+            right: frame.right,
+            bottom: frame.bottom,
+        },
+        size: found.size,
+        rows: found.rows,
+        outlined: false,
+        hyphenated: false,
+    })
+}
+
 fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Option<Value> {
     let w = input["width"].as_f64()?;
     let h = input["height"].as_f64()?;
@@ -696,7 +800,7 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
                 &input["glyphMetrics"][index],
             )
         });
-        let lettering = Lettering {
+        let mut lettering = Lettering {
             index,
             text,
             shape,
@@ -708,19 +812,28 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
             visible,
             compact,
             english: english_auto,
+            caption: false,
             bounds,
             joins: if let Some(gaps) = item["joins"].as_array() {
                 gaps.iter()
                     .filter_map(|gap| gap.as_u64())
                     .map(|gap| gap as usize)
                     .collect()
-            } else if input["language"] == "vi" && item["style"]["mangaVi"] == true {
+            } else if input["language"] == "vi"
+                && (item["style"]["mangaVi"] == true || is_caption(item))
+            {
                 lilyzono_pipeline::lettering::compound_gaps(text)
             } else {
                 Vec::new()
             },
         };
-        let mut placed = lettering.fit(frame, limit, shape);
+        let caption = if is_caption(item) {
+            place_caption(entries, index, &lettering, w, h)
+        } else {
+            None
+        };
+        lettering.caption = caption.is_some();
+        let mut placed = caption.or_else(|| lettering.fit(frame, limit, shape));
         // Give automatic Vietnamese dialogue breathing room instead of always
         // filling the balloon with the largest possible capitals. Do not
         // shrink small captions or override explicit font sizes or hard breaks.
@@ -797,7 +910,7 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
             .map(|fit| fit.size)
             .max()
             .unwrap_or(0);
-        if size > 0 && visible && dialogue && lettering.style.size.is_none() {
+        if size > 0 && visible && dialogue && !lettering.caption && lettering.style.size.is_none() {
             sizes.push(size);
         }
         letterings.push((lettering, placed, saved_fit));
@@ -807,6 +920,7 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
     let cap = f64::from(page_size) * 1.1;
     let mut positions = Vec::new();
     let mut layers = Vec::new();
+    let mut rooms = shares.to_vec();
     for (lettering, original, saved_fit) in letterings {
         let fit = if lettering.english {
             let target = if uniform {
@@ -828,6 +942,7 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
         } else if !english
             && uniform
             && lettering.dialogue
+            && !lettering.caption
             && lettering.style.size.is_none()
             && cap > 0.0
             && original
@@ -844,6 +959,7 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
             index,
             dialogue,
             visible,
+            caption,
             style,
             ..
         } = lettering;
@@ -860,6 +976,9 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
             }
             continue;
         };
+        if caption && entries[index]["roomEdited"] != true {
+            rooms[index] = Some(frame);
+        }
         let (left, top, width, height) = (frame.left, frame.top, frame.width(), frame.height());
         let leading = size as f64 * style.leading;
         let stroke = style
@@ -974,7 +1093,7 @@ fn layout_with(input: &Value, shares: &[Option<Rect>], outside: &[bool]) -> Opti
         }
         positions.push(position);
     }
-    let rooms: Vec<_> = shares
+    let rooms: Vec<_> = rooms
         .iter()
         .map(|share| {
             share.map(|r| json!({
@@ -1011,4 +1130,112 @@ pub fn balance_manga_vi_json(input: &Value) -> Option<Value> {
 pub fn compound_gaps_json(input: &Value) -> Option<Value> {
     let text = input["text"].as_str()?;
     Some(json!(lilyzono_pipeline::lettering::compound_gaps(text)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 60-pixel column printed straight on the artwork of a 1000 x 1000 page.
+    fn caption() -> Value {
+        json!({
+            "kind": "dialogue", "ja": "聖騎士スキル", "translation": "KỸ NĂNG THÁNH KỴ SĨ",
+            "source": {"left": 0.5, "top": 0.2, "right": 0.56, "bottom": 0.56},
+            "room": {"left": 0.5, "top": 0.2, "right": 0.56, "bottom": 0.56},
+            "style": {"displayLettering": true, "leading": 1.19}
+        })
+    }
+
+    fn run(entries: &[Value]) -> Value {
+        layout(&json!({
+            "width": 1000, "height": 1000, "language": "vi", "font": "Arial", "entries": entries
+        }))
+        .unwrap()
+    }
+
+    fn center(position: &Value) -> (f64, f64) {
+        let at = |key: &str| position["box"][key].as_f64().unwrap();
+        (
+            at("left") + at("width") / 2.0,
+            at("top") + at("height") / 2.0,
+        )
+    }
+
+    #[test]
+    fn caption_is_as_large_as_the_print_and_stays_over_it() {
+        let result = run(&[caption()]);
+        let position = &result["positions"][0];
+        assert_eq!(position["size"], 75);
+        let (x, y) = center(position);
+        assert!((x - 530.0).abs() <= 1.0 && (y - 380.0).abs() <= 1.0);
+        // The box shown in the editor is the one the text was set in.
+        let room = &result["dialogueRooms"][0];
+        let left = position["box"]["left"].as_f64().unwrap();
+        assert!((room["left"].as_f64().unwrap() * 1000.0 - left).abs() < 1e-9);
+    }
+
+    #[test]
+    fn moving_the_caption_keeps_its_size() {
+        let first = run(&[caption()]);
+        let mut moved = caption();
+        let room = &first["dialogueRooms"][0];
+        let by = |key: &str, d: f64| room[key].as_f64().unwrap() + d;
+        moved["room"] = json!({"left": by("left", -0.1), "right": by("right", -0.1),
+            "top": by("top", 0.2), "bottom": by("bottom", 0.2)});
+        moved["roomEdited"] = json!(true);
+        let second = run(&[moved]);
+        assert_eq!(
+            second["positions"][0]["size"],
+            first["positions"][0]["size"]
+        );
+        assert_eq!(
+            second["positions"][0]["lines"],
+            first["positions"][0]["lines"]
+        );
+        let (x, y) = center(&second["positions"][0]);
+        assert!((x - 430.0).abs() <= 2.0 && (y - 580.0).abs() <= 2.0);
+    }
+
+    #[test]
+    fn only_drawn_neighbours_take_room() {
+        let mut other = caption();
+        other["source"] = json!({"left": 0.6, "top": 0.2, "right": 0.66, "bottom": 0.56});
+        other["room"] = other["source"].clone();
+        let both = run(&[caption(), other.clone()]);
+        let edge = |i: usize, far: bool| {
+            let area = &both["positions"][i]["box"];
+            area["left"].as_f64().unwrap()
+                + if far {
+                    area["width"].as_f64().unwrap()
+                } else {
+                    0.0
+                }
+        };
+        assert!(edge(0, true) <= edge(1, false));
+        other["translation"] = json!("");
+        let alone = run(&[caption(), other]);
+        assert_eq!(
+            alone["positions"][0]["box"],
+            run(&[caption()])["positions"][0]["box"]
+        );
+    }
+
+    #[test]
+    fn balloons_manual_boxes_and_chosen_sizes_are_not_captions() {
+        assert!(is_caption(&caption()));
+        for (key, value) in [
+            (
+                "balloon",
+                json!({"left": 0.4, "top": 0.1, "right": 0.7, "bottom": 0.6}),
+            ),
+            ("manual", json!(true)),
+            ("kind", json!("free_text")),
+            ("style", json!({"displayLettering": true, "size": 20})),
+            ("style", json!({"mangaVi": true})),
+        ] {
+            let mut item = caption();
+            item[key] = value;
+            assert!(!is_caption(&item), "{key}");
+        }
+    }
 }

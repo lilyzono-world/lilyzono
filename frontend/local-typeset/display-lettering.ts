@@ -11,7 +11,6 @@ export function isDisplayLettering(entry: DialogueEntry, width: number, height: 
   if (
     entry.balloon ||
     entry.manual ||
-    entry.roomEdited ||
     entry.shape ||
     (entry.style && Object.keys(entry.style).length) ||
     (entry.fontRole != null && entry.fontRole !== 'normal' && entry.fontRole !== 'sfx')

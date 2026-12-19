@@ -1,5 +1,10 @@
 # Release history
 
+## Unreleased
+
+- Large text printed outside balloons, such as skill names, is lettered at the size of the original characters and centred on them. Before, it was squeezed into the width of the Japanese column. Lines may reach past the column but stay inside the panel and off other text.
+- Moving such a text box keeps its font and size.
+
 ## [v0.9.3](https://github.com/lilyzono-world/lilyzono/tree/v0.9.3) — Two-tab Settings and full-screen reading
 
 - Read, pressed in Studio, shows the page alone on black instead of opening the library: the panels and tools are hidden, and the file name, page number and page buttons are in the middle of the header. Edit or Esc goes back. The library is opened from the logo or File → Library.

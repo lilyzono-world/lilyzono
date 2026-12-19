@@ -35,8 +35,12 @@ test('explicit SFX can be square but must still be large', () => {
   }
 });
 
+test('a moved box keeps its display lettering', () => {
+  assert.ok(matches({ roomEdited: true }));
+});
+
 test('balloons, edits, other roles and malformed geometry opt out', () => {
-  for (const extra of [{ balloon: source }, { manual: true }, { roomEdited: true }, { shape: 'block' },
+  for (const extra of [{ balloon: source }, { manual: true }, { shape: 'block' },
     { style: { bold: false } }, { fontRole: 'square' }, { fontRole: 'thought' }, { source: null },
     { layoutSource: box(NaN, .24) }, { source: box(1.2, .05) }, { source: { ...source, top: .6 } }]) {
     assert.ok(!matches(extra));

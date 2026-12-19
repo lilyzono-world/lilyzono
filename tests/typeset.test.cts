@@ -175,9 +175,9 @@ test('large unboxed text uses ObelixPro with a final-size white stroke, even whe
   }
 });
 
-test('display detection ignores balloons, small glyphs, long passages and user edits', async () => {
+test('display detection ignores balloons, small glyphs, long passages and manual boxes', async () => {
   const { api } = browser();
-  for (const changes of [{ balloon: room }, { manual: true }, { roomEdited: true },
+  for (const changes of [{ balloon: room }, { manual: true },
       { ja: '話'.repeat(36) }, { style: { stroke: 0 } }, { fontRole: 'square' },
       { layoutSource: { ...column, right: .24 } }]) {
     const { positions: [pos] } = await api.typeset(original, [{ ...display, room, ...changes }]);

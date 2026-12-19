@@ -1,0 +1,313 @@
+//! Placement of large captions drawn straight on the artwork: skill names,
+//! titles and shouts without a balloon. The translation keeps the size of the
+//! printed characters and stays centred on them. A column of Japanese is far
+//! narrower than a Vietnamese word of the same height, so the lines may reach
+//! past the column, but not into another panel or another line of text.
+
+use crate::cleanup::windows::Rect;
+
+/// Space kept clear next to panel borders and neighbouring text, in pixels.
+const MARGIN: f64 = 6.0;
+/// Below this size a caption is left to the ordinary fitter.
+const MIN_SIZE: u32 = 5;
+/// A Latin capital is about three quarters of the font size tall, a printed
+/// Japanese character nearly all of it.
+const LATIN_SCALE: f64 = 1.25;
+/// Longer texts are narration, which the ordinary fitter handles.
+const MAX_WORDS: usize = 24;
+
+/// Something the caption must not cover.
+#[derive(Clone, Copy, Debug)]
+pub struct Neighbor {
+    pub area: Rect,
+    /// Another caption, which may grow too: the gap between them is shared.
+    pub caption: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CaptionFit {
+    pub size: u32,
+    pub rows: Vec<String>,
+    /// Width and height of the block of lines.
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Height of one printed character, from the box around the text and the
+/// number of characters in it. Punctuation and brackets take half a cell.
+pub fn printed_size(width: f64, height: f64, text: &str) -> f64 {
+    let (short, long) = (width.min(height), width.max(height));
+    let cells: f64 = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| if c.is_alphanumeric() { 1.0 } else { 0.5 })
+        .sum();
+    if cells <= 0.0 {
+        return short;
+    }
+    // The text may run over several columns (or rows).
+    (1..=8)
+        .map(f64::from)
+        .map(|lines| (short / lines).min(long * lines / cells))
+        .fold(0.0, f64::max)
+}
+
+/// Font size whose capitals look as tall as printed characters of `printed`.
+pub fn target_size(printed: f64) -> f64 {
+    printed * LATIN_SCALE
+}
+
+/// How far left and right lines in the middle `height` of `source` may reach.
+pub fn caption_span(source: Rect, height: f64, panel: Rect, neighbors: &[Neighbor]) -> (f64, f64) {
+    let middle = (source.top + source.bottom) / 2.0;
+    let (top, bottom) = (middle - height / 2.0, middle + height / 2.0);
+    let mut left = panel.left + MARGIN;
+    let mut right = panel.right - MARGIN;
+    let center = (source.left + source.right) / 2.0;
+    for Neighbor { area, caption } in neighbors {
+        if area.bottom <= top || area.top >= bottom {
+            continue;
+        }
+        if (area.left + area.right) / 2.0 < center {
+            let edge = if *caption {
+                (area.right + source.left) / 2.0
+            } else {
+                area.right
+            };
+            left = left.max(edge + MARGIN);
+        } else {
+            let edge = if *caption {
+                (area.left + source.right) / 2.0
+            } else {
+                area.left
+            };
+            right = right.min(edge - MARGIN);
+        }
+    }
+    (left.min(source.left), right.max(source.right))
+}
+
+/// Lines of `text` no wider than `width`, and how many of `joins` (gaps inside
+/// a two-syllable word) they break.
+fn wrap(
+    text: &str,
+    width: f64,
+    joins: &[usize],
+    measure: &mut impl FnMut(&str) -> f64,
+) -> Option<(Vec<String>, usize)> {
+    let mut rows = Vec::new();
+    let mut splits = 0;
+    let mut word_index = 0;
+    for paragraph in text.lines() {
+        let mut row = String::new();
+        for word in paragraph.split_whitespace() {
+            let next = if row.is_empty() {
+                word.to_owned()
+            } else {
+                format!("{row} {word}")
+            };
+            if measure(&next) <= width {
+                row = next;
+            } else if row.is_empty() || measure(word) > width {
+                return None;
+            } else {
+                splits += usize::from(joins.contains(&(word_index - 1)));
+                rows.push(std::mem::replace(&mut row, word.to_owned()));
+            }
+            word_index += 1;
+        }
+        if !row.is_empty() {
+            rows.push(row);
+        }
+    }
+    (!rows.is_empty()).then_some((rows, splits))
+}
+
+/// The largest size up to `target` at which `text` fits `max_width` ×
+/// `max_height`, in the narrowest block that size allows. One line may be
+/// taller than `max_height`: a printed row has no spare room above it.
+/// `measure` returns the width of a string at a size.
+pub fn fit_caption(
+    text: &str,
+    target: f64,
+    max_width: f64,
+    max_height: f64,
+    leading: f64,
+    joins: &[usize],
+    mut measure: impl FnMut(&str, u32) -> f64,
+) -> Option<CaptionFit> {
+    let paragraphs: Vec<Vec<&str>> = text
+        .lines()
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    if paragraphs.iter().map(Vec::len).sum::<usize>() > MAX_WORDS {
+        return None;
+    }
+    let mut at = |size: u32| -> Option<CaptionFit> {
+        let mut measure = |s: &str| measure(s, size);
+        // Only the width of a run of whole words can be the width of a line.
+        let mut widths: Vec<f64> = Vec::new();
+        for words in &paragraphs {
+            for start in 0..words.len() {
+                for end in start + 1..=words.len() {
+                    let width = measure(&words[start..end].join(" "));
+                    if width > max_width {
+                        break;
+                    }
+                    widths.push(width);
+                }
+            }
+        }
+        widths.sort_by(f64::total_cmp);
+        widths.dedup();
+        let line = f64::from(size) * leading;
+        let mut best: Option<(usize, CaptionFit)> = None;
+        for width in widths {
+            let Some((rows, splits)) = wrap(text, width, joins, &mut measure) else {
+                continue;
+            };
+            let height = rows.len() as f64 * line;
+            if (rows.len() == 1 || height <= max_height)
+                && best.as_ref().is_none_or(|(fewest, _)| splits < *fewest)
+            {
+                let fit = CaptionFit {
+                    size,
+                    rows,
+                    width,
+                    height,
+                };
+                if splits == 0 {
+                    return Some(fit);
+                }
+                best = Some((splits, fit));
+            }
+        }
+        best.map(|(_, fit)| fit)
+    };
+    let (mut low, mut high) = (MIN_SIZE, target.round() as u32);
+    let mut best = None;
+    while low <= high {
+        let size = low + (high - low) / 2;
+        if let Some(fit) = at(size) {
+            best = Some(fit);
+            low = size + 1;
+        } else {
+            high = size - 1;
+        }
+    }
+    best
+}
+
+/// The block centred on `source`, moved as little as needed to stay between
+/// `span` and inside the panel.
+pub fn caption_frame(source: Rect, panel: Rect, span: (f64, f64), width: f64, height: f64) -> Rect {
+    let place = |center: f64, size: f64, low: f64, high: f64| {
+        (center - size / 2.0).min(high - size).max(low)
+    };
+    let left = place((source.left + source.right) / 2.0, width, span.0, span.1);
+    let top = place(
+        (source.top + source.bottom) / 2.0,
+        height,
+        panel.top.min(source.top),
+        panel.bottom.max(source.bottom),
+    );
+    Rect::new(left, top, left + width, top + height)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn half(text: &str, size: u32) -> f64 {
+        text.chars().count() as f64 * f64::from(size) * 0.5
+    }
+
+    #[test]
+    fn printed_size_counts_columns_and_half_width_marks() {
+        // One column: eight full cells and two brackets in 81 x 423.
+        assert_eq!(printed_size(81.0, 423.0, "《聖騎士》スキル"), 423.0 / 7.0);
+        // A column is never wider than its box.
+        assert_eq!(printed_size(40.0, 900.0, "大発見"), 40.0);
+        // Two columns of four characters.
+        assert_eq!(printed_size(100.0, 200.0, "聖騎士団聖騎士団"), 50.0);
+        // A printed row is measured the same way.
+        assert_eq!(printed_size(423.0, 81.0, "《聖騎士》スキル"), 423.0 / 7.0);
+        assert_eq!(printed_size(30.0, 60.0, ""), 30.0);
+    }
+
+    #[test]
+    fn lines_grow_past_the_column_at_the_printed_size() {
+        let joins = crate::lettering::compound_gaps("KỸ NĂNG THÁNH KỴ SĨ");
+        let fit =
+            fit_caption("KỸ NĂNG THÁNH KỴ SĨ", 60.0, 423.0, 423.0, 1.1, &joins, half).unwrap();
+        assert_eq!(fit.size, 60);
+        assert!(fit.width > 81.0 && fit.height <= 423.0);
+        assert_eq!(fit.rows.join(" "), "KỸ NĂNG THÁNH KỴ SĨ");
+        // A narrow opening lowers the size instead of crossing its edge.
+        let tight = fit_caption("KỸ NĂNG THÁNH KỴ SĨ", 60.0, 90.0, 423.0, 1.1, &[], half).unwrap();
+        assert!(tight.size < 60 && tight.width <= 90.0);
+    }
+
+    #[test]
+    fn a_compound_stays_on_one_line_when_there_is_room() {
+        let fit = fit_caption("AA BB CC", 20.0, 200.0, 200.0, 1.0, &[0], half).unwrap();
+        assert_eq!(fit.rows, ["AA BB", "CC"]);
+        let free = fit_caption("AA BB CC", 20.0, 200.0, 200.0, 1.0, &[], half).unwrap();
+        assert_eq!(free.rows, ["AA", "BB", "CC"]);
+    }
+
+    #[test]
+    fn a_printed_row_takes_one_line_and_narration_is_left_alone() {
+        let fit = fit_caption("AA BB", 40.0, 400.0, 40.0, 1.2, &[], half).unwrap();
+        assert_eq!((fit.size, fit.rows.len()), (40, 1));
+        assert!(fit_caption(&"a ".repeat(25), 20.0, 900.0, 900.0, 1.0, &[], half).is_none());
+    }
+
+    #[test]
+    fn span_stops_at_the_panel_and_at_neighbours_on_the_same_height() {
+        let source = Rect::new(400.0, 100.0, 450.0, 300.0);
+        let panel = Rect::new(100.0, 0.0, 900.0, 500.0);
+        let at = |left, top, caption| Neighbor {
+            area: Rect::new(left, top, left + 50.0, top + 100.0),
+            caption,
+        };
+        assert_eq!(caption_span(source, 200.0, panel, &[]), (106.0, 894.0));
+        assert_eq!(
+            caption_span(source, 200.0, panel, &[at(600.0, 350.0, false)]),
+            (106.0, 894.0)
+        );
+        assert_eq!(
+            caption_span(source, 200.0, panel, &[at(600.0, 200.0, false)]),
+            (106.0, 594.0)
+        );
+        // Two captions share the gap between them.
+        assert_eq!(
+            caption_span(source, 200.0, panel, &[at(600.0, 200.0, true)]),
+            (106.0, 519.0)
+        );
+        assert_eq!(
+            caption_span(source, 200.0, panel, &[at(200.0, 200.0, true)]),
+            (331.0, 894.0)
+        );
+        // A low block passes beside a neighbour that only touches the end.
+        assert_eq!(
+            caption_span(source, 80.0, panel, &[at(600.0, 250.0, false)]),
+            (106.0, 894.0)
+        );
+        // Never narrower than the printed text.
+        assert_eq!(
+            caption_span(source, 200.0, panel, &[at(440.0, 200.0, false)]).1,
+            450.0
+        );
+    }
+
+    #[test]
+    fn frame_is_centred_on_the_printed_text_and_moves_only_at_an_edge() {
+        let source = Rect::new(400.0, 100.0, 450.0, 300.0);
+        let panel = Rect::new(100.0, 0.0, 900.0, 500.0);
+        let free = caption_frame(source, panel, (106.0, 894.0), 200.0, 100.0);
+        assert_eq!(free, Rect::new(325.0, 150.0, 525.0, 250.0));
+        let edge = caption_frame(source, panel, (106.0, 500.0), 200.0, 100.0);
+        assert_eq!(edge, Rect::new(300.0, 150.0, 500.0, 250.0));
+    }
+}

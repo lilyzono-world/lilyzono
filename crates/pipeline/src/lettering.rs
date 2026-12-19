@@ -430,4 +430,5 @@ mod tests {
     }
 }
 
+pub mod caption;
 pub mod render;

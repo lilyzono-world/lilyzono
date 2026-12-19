@@ -834,7 +834,6 @@ pub fn classify_render_entries(
         let is_display = is_default
             && !entry.has_balloon
             && !entry.manual
-            && !entry.room_edited
             && !entry.has_shape
             && !entry.has_style_keys
             && entry
