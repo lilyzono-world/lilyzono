@@ -1,6 +1,6 @@
 # Release history
 
-## Unreleased
+## [v0.9.5](https://github.com/lilyzono-world/lilyzono/tree/v0.9.5) — Cleaner repairs and better placed text
 
 - Text in a small balloon is painted over with the balloon's own paper. Before, the repair model redrew the whole area and could leave dots and specks where the letters were. It now only repairs a line that the letters touch.
 - When the graphics card stops responding while a page is scanned, the app tries again another way. Before, it could take the failed scan for a page without text, remember that, and leave the page uncleaned every time.
