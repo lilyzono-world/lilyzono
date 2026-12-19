@@ -8,6 +8,8 @@
 
 Lilyzono reads, translates, cleans and letters manga pages. Text detection, cleanup and lettering run on your own device. A page or its text leaves the device only when you choose an online translator.
 
+**It works on slower computers and without an NVIDIA card.** A slower computer only takes longer; the quality stays the same. An NVIDIA card only adds speed: see the [measured times](#example-and-speed).
+
 The app opens without a connection. Detection and cleanup run on the GPU (DirectML, or CUDA on NVIDIA cards) or the CPU. It updates itself when you press **Update**. Installation steps are [below](#install-the-windows-app).
 
 ## Example and speed
