@@ -129,6 +129,13 @@
 .dialogue-list .is-effect .dialogue-number { background: transparent; color: var(--accent); }
 .dialogue-number.is-hovered, .dialogue-number:hover { box-shadow: 0 0 0 3px var(--info-line); }
 .dialogue-line-label { align-self: center; min-height: 18px; padding-top: 3px; color: var(--muted); font-size: .68rem; letter-spacing: .05em; text-transform: uppercase; }
+.dialogue-list .needs-ocr-review .dialogue-line-label {
+  color: var(--ink);
+  font-size: .78rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  text-transform: none;
+}
 .dialogue-list textarea {
   min-height: 38px;
   padding: 8px 10px;

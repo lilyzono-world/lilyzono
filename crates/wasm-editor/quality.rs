@@ -1,6 +1,6 @@
 use lilyzono_pipeline::quality::{
     PageQualitySnapshot, QualityEntry, QualityIssue, QualityIssueKind, QualityPage,
-    check_project_quality, editor_issue_positions, has_visible_translation,
+    check_project_quality, editor_issue_positions, has_visible_translation, review_free_text_ocr,
 };
 use serde_json::{Map, Value, json};
 
@@ -248,6 +248,22 @@ pub fn dispatch(operation: u32, value: &Value) -> Option<Value> {
                 .collect::<Option<Vec<_>>>()?;
             Some(json!(has_visible_translation(&entries)))
         }
+        63 => {
+            let flags = obj
+                .get("entries")?
+                .as_array()?
+                .iter()
+                .map(|entry| {
+                    let entry = entry.as_object()?;
+                    Some(review_free_text_ocr(
+                        entry.get("kind")?.as_str()?,
+                        parse_opt_bool(entry, "manual", false)?,
+                        entry.get("ja")?.as_str()?,
+                    ))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some(json!(flags))
+        }
         _ => None,
     }
 }
@@ -256,6 +272,21 @@ pub fn dispatch(operation: u32, value: &Value) -> Option<Value> {
 mod tests {
     use super::dispatch;
     use serde_json::json;
+
+    #[test]
+    fn ocr_review_flags_keep_editor_order_and_reject_malformed_sources() {
+        let entries = json!({ "entries": [
+            {"kind": "dialogue", "ja": "それは、"},
+            {"kind": "free_text", "ja": "それは、"},
+            {"kind": "free_text", "ja": "それは、", "manual": true},
+            {"kind": "free_text", "ja": "それは、"}
+        ] });
+        assert_eq!(
+            dispatch(63, &entries),
+            Some(json!([false, true, false, true]))
+        );
+        assert!(dispatch(63, &json!({"entries": [{"kind": "free_text", "ja": 1}]})).is_none());
+    }
 
     #[test]
     fn dispatches_ops_60_to_62_and_rejects_invalid_inputs() {

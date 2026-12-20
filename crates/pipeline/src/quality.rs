@@ -723,6 +723,35 @@ pub fn editor_issue_positions(
     positions
 }
 
+/// A sentence in a sound-effect region can be fluent but invented. This is a
+/// prompt to compare with the artwork, not a confidence score or a rejection.
+pub fn review_free_text_ocr(kind: &str, manual: bool, text: &str) -> bool {
+    if kind != "free_text" || manual {
+        return false;
+    }
+    let text = ComposingNormalizerBorrowed::new_nfkc().normalize(text);
+    let mut hiragana = 0;
+    let mut katakana = 0;
+    let mut han = 0;
+    for ch in text.chars() {
+        match script(ch) {
+            Script::Hiragana => hiragana += 1,
+            Script::Katakana => katakana += 1,
+            Script::Han => han += 1,
+            _ => {}
+        }
+    }
+    if hiragana + katakana == 0 {
+        return false;
+    }
+    // Count letters rather than bytes, spaces or repeated punctuation. Long
+    // katakana alone is common in effects; a comma can betray a shorter phrase.
+    let letters = hiragana + katakana + han;
+    (letters >= 5 && hiragana > 0)
+        || (letters >= 3 && text.contains(['、', '。', ',']))
+        || (letters >= 4 && text.contains(['!', '?']))
+}
+
 pub fn has_visible_translation(entries: &[QualityEntry]) -> bool {
     entries.iter().any(|entry| {
         entry.visible
@@ -736,6 +765,48 @@ pub fn has_visible_translation(entries: &[QualityEntry]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flags_phrase_like_effect_readings_but_never_dialogue_or_manual_text() {
+        for text in [
+            "ダメにゃダメだ",
+            "アッシュ!",
+            "はぁっ、はぁっ、はぁ…",
+            "いいんじゃん",
+            "いわー、いつも",
+            "それは、",
+            "ｱｯｼｭ！",
+            "本当ですか",
+            "  そ れ は，\n",
+        ] {
+            assert!(review_free_text_ocr("free_text", false, text), "{text}");
+            assert!(!review_free_text_ocr("dialogue", false, text), "{text}");
+            assert!(!review_free_text_ocr("free_text", true, text), "{text}");
+        }
+    }
+
+    #[test]
+    fn leaves_short_effects_and_non_japanese_text_alone() {
+        for text in [
+            "",
+            "   ",
+            "カチ",
+            "ぽか",
+            "がばっ",
+            "コンコン",
+            "ドキドキドキ",
+            "キキーッ",
+            "かあ～っ",
+            "ドン！！！",
+            "ぽ か……",
+            "チョ",
+            "Hello, there!",
+            "你好世界！",
+            "안녕하세요?",
+        ] {
+            assert!(!review_free_text_ocr("free_text", false, text), "{text}");
+        }
+    }
 
     fn entry(ja: &str, translation: &str) -> QualityEntry {
         QualityEntry {

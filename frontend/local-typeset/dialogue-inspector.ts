@@ -1,6 +1,7 @@
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { QUICK_PRONOUN_PAIRS } from '../translation/pronoun-memory.js';
 import { hasBlockGeometry, identifyBlocks, sceneBlock } from './image-scene.js';
+import { freeTextOcrFlags } from './quality-check.js';
 import { maybeById } from '../types/dom.js';
 import {
   asNormalizedBox,
@@ -1114,11 +1115,15 @@ export function createDialogueInspector(
       lines = state.entries.map((_, i) => createLine(i));
       list.replaceChildren(...lines.map(line => line.row));
     }
+    const flags = page.ocr && (sourceLang === 'ja' || page.sourceLang === 'auto') &&
+      state.entries.some(entry => entry.kind === 'free_text') ? freeTextOcrFlags(state.entries) : [];
     for (const [i, entry] of state.entries.entries()) {
       const { row, pick, label, source, translation } = lines[i];
       const number = tf('dyn.inspector.boxNum', 'Vùng {num}', { num: i + 1 });
       const effect = entry.kind === 'free_text' || entry.fontRole === 'sfx';
+      const review = flags[i] ? t('dyn.inspector.reviewOcr', 'Đối chiếu với ảnh trước khi dịch') : '';
       row.className = [
+        review ? 'needs-ocr-review' : '',
         effect ? 'is-effect' : '', i === index ? 'is-selected' : '', entry.visible === false ? 'is-hidden' : '',
       ].filter(Boolean).join(' ');
       pick.textContent = String(i + 1);
@@ -1127,12 +1132,14 @@ export function createDialogueInspector(
       label.textContent = [
         effect ? t('dyn.inspector.effect', 'Chữ hiệu ứng') : '',
         entry.visible === false ? t('dyn.inspector.hiddenTag', 'Ẩn') : '',
+        review,
       ].filter(Boolean).join(' · ');
       label.hidden = !label.textContent;
       source.hidden = !page.ocr && !entry.ja;
       source.placeholder = t('dyn.inspector.unreadOcr', 'Chưa đọc được chữ');
       translation.placeholder = t('dyn.inspector.translation', 'Bản dịch');
-      source.setAttribute('aria-label', `${number}: ${t(sourceLabelKey[0], sourceLabelKey[1])}`);
+      const sourceLabel = `${number}: ${t(sourceLabelKey[0], sourceLabelKey[1])}`;
+      source.setAttribute('aria-label', review ? `${sourceLabel}. ${review}` : sourceLabel);
       translation.setAttribute('aria-label', `${number}: ${translation.placeholder}`);
       if (source.value !== entry.ja) source.value = entry.ja;
       if (translation.value !== entry.translation) translation.value = entry.translation;
