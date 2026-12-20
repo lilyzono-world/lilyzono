@@ -4,6 +4,10 @@
 
 - With **All** selected, Studio skips pages already finished for the chosen step: translate, scan, remove text or typeset. Leave **All** off to run the step again on the current page.
 
+- **Translate window** is now done by the app itself. Choose the comic's window from a list in Lilyzono instead of a browser sharing dialog and press **Start translating**: the translation is laid right over that window. It goes away when you scroll and the new place is translated about a third of a second after you stop. Scrolling and clicking still reach the comic. Drag over the picture first to translate only part of the window. It still needs a translation model on this computer.
+- **Remove text** no longer erases four kinds of drawn marks it took for text: the circles that trail from a thought balloon, strain lines beside a word, a broken line running along a tall sound effect, and a small piece of a drawing on clean paper. The rules added for this in v0.9.7 did not recognise them on real pages.
+- **Remove text** now repairs only the letters and their white edge where a drawing touches them, instead of a wider patch. Stairs, hatching and frame lines beside a caption stay as drawn, and so does the outline of most small balloons that are hardly larger than their words.
+
 ## [v0.9.7](https://github.com/lilyzono-world/lilyzono/tree/v0.9.7) — Translate another window, cleaner coloured titles
 
 - Translate window: choose another application window, drag over the comic and use **Auto translate**, **Translate this page** or **Pause**. The translation shows in the Studio and is not saved to a project. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer. This is its first version: choosing a window and translating it has not been tried from start to finish in the packaged app yet.

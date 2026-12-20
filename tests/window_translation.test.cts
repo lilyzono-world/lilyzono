@@ -24,13 +24,15 @@ const settings = {
 };
 const text = (ja, fields = {}) => ({ ja, source: { x: 10, y: 20, width: 30, height: 40 }, kind: 'dialogue', ...fields });
 const image = new Blob(['capture'], { type: 'image/webp' });
-const rendered = new Blob(['lettered output'], { type: 'image/webp' });
+const frame = { width: 800, height: 600 };
+const rendered = { lettered: true };
 
 function load(overrides = {}) {
   const calls = [];
+  const formats = [];
   const preview = {
     width: 800, height: 600,
-    toBlob(callback) { callback(rendered); },
+    getContext: () => ({ getImageData: (...area) => { calls.push(['read', ...area]); return rendered; } }),
   };
   const overlay = {};
   const deps = {
@@ -68,35 +70,31 @@ function load(overrides = {}) {
   };
   const api = runInNewContext(bundle + ';frontend', {
     require: name => deps[name],
+    OffscreenCanvas: class {
+      getContext() { return { putImageData() {} }; }
+      async convertToBlob({ type }) { formats.push(type); return (overrides.encode ?? (() => image))(type); }
+    },
   });
   const controller = new AbortController();
   return {
-    ...api, calls, preview, overlay, controller,
+    ...api, calls, formats, preview, overlay, controller,
     translate(onTranslating = () => calls.push(['status']), chosen = settings) {
-      return api.translateWindowFrame(image, chosen, controller.signal, onTranslating);
+      return api.translateWindowFrame(frame, chosen, controller.signal, onTranslating);
     },
   };
 }
 
 test('encoding prefers WebP and falls back to JPEG when the encoder returns PNG', async () => {
-  const { encodeFrame } = load();
-  const requests = [];
-  const canvas = (respond) => ({
-    toBlob(callback, mime) {
-      requests.push(mime);
-      callback(respond(mime));
-    },
-  });
-  assert.equal(await encodeFrame(canvas(() => rendered)), rendered);
-  assert.deepEqual(requests.splice(0), ['image/webp']);
-
   const jpeg = new Blob(['jpeg'], { type: 'image/jpeg' });
   const png = new Blob(['png'], { type: 'image/png' });
-  assert.equal(await encodeFrame(canvas(mime => mime === 'image/webp' ? png : jpeg)), jpeg);
-  assert.deepEqual(requests.splice(0), ['image/webp', 'image/jpeg']);
+  const fallback = load({ encode: type => type === 'image/webp' ? png : jpeg });
+  await fallback.translate();
+  assert.deepEqual(fallback.formats, ['image/webp', 'image/jpeg']);
+  assert.equal(fallback.calls[0][1], jpeg);
 
-  await assert.rejects(encodeFrame(canvas(mime => mime === 'image/webp' ? null : png)), /window\.error/);
-  assert.deepEqual(requests, ['image/webp', 'image/jpeg']);
+  const none = load({ encode: () => png });
+  await assert.rejects(none.translate(), /window\.error/);
+  assert.deepEqual(none.calls, []);
 });
 
 test('window translation shares Studio settings and requires an on-device model', () => {
@@ -113,7 +111,7 @@ test('translation uses the legacy detector and cleans and letters only replaceab
   const ui = load({ entries: [text('가', { translation: '  ' }), kept, text(' 나', { translation: '나 ' })] });
 
   assert.equal(await ui.translate(), rendered);
-  assert.deepEqual(ui.calls.map(([name]) => name), ['ocr', 'status', 'translate', 'effects', 'clean', 'render']);
+  assert.deepEqual(ui.calls.map(([name]) => name), ['ocr', 'status', 'translate', 'effects', 'clean', 'render', 'read']);
   const [ocr, , translation, effects, clean, render] = ui.calls;
   assert.equal(ocr[1], image);
   assert.deepEqual(ocr.slice(3), [false, undefined, 'keep', 'ko', true, 'legacy', ui.controller.signal]);
@@ -169,23 +167,15 @@ test('abort before OCR and while OCR is pending prevents translation', async () 
   const layout = Promise.withResolvers();
   const pending = load({ readLayout: () => layout.promise });
   const work = pending.translate();
+  await new Promise(resolve => setImmediate(resolve));
   pending.controller.abort(new Error('scrolled'));
   layout.resolve([text('안녕')]);
   await assert.rejects(work, { message: 'scrolled' });
   assert.deepEqual(pending.calls.map(([name]) => name), ['ocr']);
 });
 
-test('the rendered canvas is cleared when encoding fails or the job is aborted', async () => {
-  const failure = load();
-  failure.preview.toBlob = callback => callback(null);
-  await assert.rejects(failure.translate(), /window\.error/);
-  assert.deepEqual([failure.preview.width, failure.preview.height], [0, 0]);
-
-  const cancelled = load();
-  cancelled.preview.toBlob = callback => {
-    cancelled.controller.abort(new Error('closed during encode'));
-    callback(rendered);
-  };
-  await assert.rejects(cancelled.translate(), { message: 'closed during encode' });
+test('the rendered canvas is cleared when the job is aborted', async () => {
+  const cancelled = load({ onRender: () => cancelled.controller.abort(new Error('closed')) });
+  await assert.rejects(cancelled.translate(), { message: 'closed' });
   assert.deepEqual([cancelled.preview.width, cancelled.preview.height], [0, 0]);
 });
