@@ -1,4 +1,8 @@
-# Lilyzono
+<p align="center">
+  <a href="#đồng-hành"><img src="desktop/assets/pet/idle.webp" width="144" alt="Bạn đồng hành của Lilyzono – xem cách dịch khi đọc truyện"></a>
+</p>
+
+<h1 align="center">Lilyzono</h1>
 
 [![CI](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
 
@@ -6,13 +10,25 @@
 
 [![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
-Ứng dụng Windows để xóa chữ, dịch và dàn chữ trang manga. Mở ảnh hay cả chương, app tìm bóng thoại, xóa chữ gốc, vẽ lại nền phía sau rồi đặt bản dịch vào đúng chỗ.
+Lilyzono là ứng dụng Windows để dịch manga. Dùng **Studio** để xóa chữ, dịch và dàn chữ cho từng trang hoặc cả chương. Nếu chỉ muốn đọc, bật [**Đồng hành**](#đồng-hành) để xem bản dịch ngay trên cửa sổ đang mở truyện.
 
 ![Studio với trang mẫu: danh sách trang bên trái, trang truyện ở giữa, lời thoại bên phải](docs/images/studio-vi.webp)
 
 - **Chạy trên máy bạn.** Tìm chữ, xóa chữ và dàn chữ không gửi ảnh đi đâu, và dùng được khi không có mạng sau lần tải model đầu tiên.
 - **Không cần card NVIDIA.** Máy yếu chỉ quét và xóa chậm hơn; chất lượng không đổi vì app dùng cùng mô hình. Xem [thời gian đo](#ví-dụ-và-tốc-độ).
 - **Tự chọn cách dịch.** Google Dịch, API Key của bạn, model chạy trên máy, hoặc bản dịch bạn tự làm.
+
+## Đồng hành
+
+Từ v0.9.8, bạn có thể đọc truyện trong trình duyệt hoặc ứng dụng đọc truyện mà không cần tải từng trang vào Studio. Khi bạn cuộn, bản dịch cũ ẩn đi. Khi bạn dừng, Lilyzono dịch phần truyện đang hiện trên màn hình.
+
+1. Trong Studio, chọn Google Dịch, API Key hoặc model trên máy rồi bấm **Đồng hành**.
+2. Chọn cửa sổ đang mở truyện. Kéo chuột trên ảnh xem trước để khoanh vùng trang truyện, hoặc giữ nguyên cả cửa sổ.
+3. Bấm **Bắt đầu dịch**. Bạn có thể thu nhỏ Studio và tiếp tục đọc như bình thường.
+
+**Bấm vào nhân vật** để tạm dừng hoặc tiếp tục dịch. **Kéo** để di chuyển nhân vật nếu che mất chữ. **Bấm chuột phải** để xem bản gốc, chọn lại vùng dịch, đổi cửa sổ hoặc quay về Studio.
+
+Khi dùng Đồng hành, Google Dịch và các dịch vụ API chỉ nhận phần chữ Lilyzono đọc được, không nhận ảnh cửa sổ.
 
 ## Cài app
 
@@ -98,7 +114,7 @@ Chỉnh tay trong Studio:
 
 Chọn bộ dịch ở phía trên cửa sổ. Model tải một lần khi dùng lần đầu; máy ít RAM thì chọn model nhẹ hơn hoặc dịch trực tuyến.
 
-Dịch trực tuyến thì lời thoại được gửi tới dịch vụ bạn chọn. Với API Key của model đọc được ảnh, ảnh trang cũng được gửi kèm.
+Khi dịch trang truyện trong Studio, lời thoại được gửi tới dịch vụ trực tuyến bạn chọn. Với API Key của model đọc được ảnh, ảnh trang cũng được gửi kèm.
 
 ## Dựng từ mã nguồn
 

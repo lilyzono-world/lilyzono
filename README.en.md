@@ -1,4 +1,8 @@
-# Lilyzono
+<p align="center">
+  <a href="#companion"><img src="desktop/assets/pet/idle.webp" width="144" alt="Lilyzono’s companion – learn how to translate as you read"></a>
+</p>
+
+<h1 align="center">Lilyzono</h1>
 
 [![CI](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
 
@@ -6,13 +10,25 @@
 
 [![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
-A Windows app that cleans, translates and letters manga pages. Open a picture or a whole chapter: the app finds the balloons, removes the original text, redraws the artwork behind it and puts the translation in place.
+Lilyzono is a Windows app for translating manga. Use **Studio** to clean, translate and letter a page or a whole chapter. Just want to read? Turn on [**Companion**](#companion) to see translations right over the comic in its own window.
 
 ![The Studio with its sample page: page list on the left, the page in the middle, dialogue on the right](docs/images/studio-en.webp)
 
 - **Runs on your computer.** Finding, removing and lettering text sends no picture anywhere, and works offline once the models are downloaded.
 - **No NVIDIA card needed.** A slower computer only takes longer to scan and clean; the quality is the same because the app uses the same models. See the [measured times](#example-and-speed).
 - **Translate your way.** Google Translate, your own API key, a model on your computer, or lines you wrote yourself.
+
+## Companion
+
+Since v0.9.8, you can read in your browser or comic reader without importing pages into Studio. The translation disappears as you scroll. When you stop, Lilyzono translates the part of the comic now in view.
+
+1. In Studio, choose Google Translate, your API key or a local model, then click **Companion**.
+2. Select the window showing the comic. Drag over the preview to mark the page, or keep the whole window selected.
+3. Click **Start translating**. You can minimize Studio and keep reading as usual.
+
+**Click the character** to pause or resume translation. **Drag** it out of the way if it covers any text. **Right-click** to show the original, change the area or window, or return to Studio.
+
+In Companion, Google Translate and API providers receive only the text Lilyzono reads, never an image of the window.
 
 ## Install
 
@@ -98,7 +114,7 @@ Adjusting by hand in the Studio:
 
 Choose the translator at the top of the window. Models download once, on first use; with less RAM, choose a lighter model or translate online.
 
-Translating online sends the dialogue to the service you chose. With an API key for a model that can read pictures, the page picture is sent too.
+When you translate pages online in Studio, the service you choose receives the dialogue. With an API key for a model that can read pictures, the page picture is sent too.
 
 ## Build from source
 
