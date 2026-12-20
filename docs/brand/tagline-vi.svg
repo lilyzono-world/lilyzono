@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150" role="img" aria-labelledby="title">
+  <title id="title">Đọc truyện dịch mọi nền tảng ngay trên máy của bạn</title>
+  <style>
+    text { fill: #1f2328; font: 700 42px 'Segoe UI', Arial, sans-serif; }
+    @media (prefers-color-scheme: dark) { text { fill: #f0f6fc; } }
+  </style>
+  <g text-anchor="middle">
+    <text x="320" y="63" textLength="586" lengthAdjust="spacingAndGlyphs">Đọc truyện dịch mọi nền tảng</text>
+    <text x="320" y="117" textLength="448" lengthAdjust="spacingAndGlyphs">ngay trên máy của bạn</text>
+  </g>
+</svg>
