@@ -22,13 +22,16 @@ const progress = () => {};
 
 test('every region is translated in order, and a retry asks only for the rest', async () => {
   const asked = [];
+  const translations = new Map();
   let broken = true;
   const translate = load(async url => {
     const query = url.searchParams.get('q');
     asked.push(query);
-    return query === '三' && broken ? new Response('', { status: 403 }) : reply(query);
+    if (query !== '三' || !broken) return reply(query);
+    // Refused only once the first answer is in, whatever the order of the two requests.
+    while (!translations.has(0)) await new Promise(resolve => setImmediate(resolve));
+    return new Response('', { status: 403 });
   });
-  const translations = new Map();
   const options = { target: 'vi', progress, translations };
   await assert.rejects(translate(regions(['一', ' ', '三']), options), /HTTP 403/);
   broken = false;
