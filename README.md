@@ -1,6 +1,7 @@
-<p align="center">
-  <a href="#đồng-hành"><img src="desktop/assets/pet/idle.webp" width="144" alt="Bạn đồng hành của Lilyzono – xem cách dịch khi đọc truyện"></a>
-</p>
+<h3 align="left">
+  <a href="#đồng-hành"><img src="desktop/assets/pet/idle.webp" width="144" align="middle" alt="Bạn đồng hành của Lilyzono – xem cách dịch khi đọc truyện"></a>&emsp;
+  Đọc truyện dịch mọi nền tảng ngay trên máy của bạn
+</h3>
 
 <h1 align="center">Lilyzono</h1>
 

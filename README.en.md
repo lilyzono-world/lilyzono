@@ -1,6 +1,7 @@
-<p align="center">
-  <a href="#companion"><img src="desktop/assets/pet/idle.webp" width="144" alt="Lilyzono’s companion – learn how to translate as you read"></a>
-</p>
+<h3 align="left">
+  <a href="#companion"><img src="desktop/assets/pet/idle.webp" width="144" align="middle" alt="Lilyzono’s companion – learn how to translate as you read"></a>&emsp;
+  Read translated comics from any platform right on your computer
+</h3>
 
 <h1 align="center">Lilyzono</h1>
 
