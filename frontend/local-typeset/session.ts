@@ -31,7 +31,7 @@ import {
 import { pixelBox } from './geometry.js';
 import { maskBounds } from './cleanup-mask.js';
 import { createDialogueInspector, type DialogueInspectorHandle } from './dialogue-inspector.js';
-import { applyGaiBang } from './gai-bang.js';
+import { applyGaiBang, applyInk } from './gai-bang.js';
 import { addPagePaint, computeRegionContrast, renderPage } from './lettering.js';
 import { readPageMask, restorePageMask, setupMaskEditor } from './mask-editor.js';
 import { readPagePaint, restorePagePaint, setupPagePaint } from './page-paint.js';
@@ -1737,6 +1737,8 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         ja: region.ja ?? '',
         translation: region.translation ?? '',
       }));
+      entries = await applyInk(image, entries);
+      if (gen !== sessionGeneration) return;
       if (layoutDetector) {
         entries = await prepareImageScene(page, entries, progress, false);
         if (gen !== sessionGeneration) return;
@@ -1760,7 +1762,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       const result = provider ? await provider(image, progress, known) : draft;
       if (gen !== sessionGeneration) return;
       let entries = result?.entries ?? known ?? [];
-      if (provider) entries = await applyGaiBang(image, entries);
+      entries = await (provider ? applyGaiBang : applyInk)(image, entries);
       if (gen !== sessionGeneration) return;
       const background = provider ? cached ?? draft : draft ?? cached;
       const page: PageState = {
@@ -1840,6 +1842,8 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         page.entries = page.entries.map(entry => ({ ...entry, ja: texts.get(entry.id!) ?? entry.ja }));
         if (gen !== sessionGeneration) return;
       }
+      page.entries = await applyInk(image, page.entries);
+      if (gen !== sessionGeneration) return;
       // Scan/OCR leaves the background intact.
       page.cleanKey = sceneRenderKey(page.scene!, page.entries);
       await updatePage(page, page.entries, page.font, progress);

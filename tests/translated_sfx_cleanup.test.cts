@@ -9,7 +9,7 @@ const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './loca
 probes.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/site/assets/koharu-page.wasm')),{canvas:{measure:()=>0}}).exports);
 
 function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:[]}) {
-  const calls=[],layoutCalls=[],stageCalls=[],exports={};
+  const calls=[],layoutCalls=[],stageCalls=[],rendered=[],exports={};
   const cleanup=async(...args)=>{
     calls.push(args);
     const raster={box:{left:10,top:10,right:20,bottom:20},blob:new Blob()};
@@ -19,12 +19,13 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
     './geometry.js':{pixelBox:(box,w,h)=>({left:box.left*w,top:box.top*h,right:box.right*w,bottom:box.bottom*h})},
     './wasm.js':{editorCore:async()=>({})},
     './probes.js':probes,
-    '../translation/japanese-page.js':{cleanJapanesePage:cleanup,detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
+    '../translation/japanese-page.js':{cleanJapanesePage:cleanup,recognizeImageScene:async()=>[],detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
       stageCalls.push({stage,input});
       return input.entries.filter(e=>input.ids.includes(e.id)).map(e=>({id:e.id,geometry:JSON.stringify([e.source,e.balloon,e.panel,e.polygon,e.kind]),mask:{box:bounds,blob:new Blob()},...(stage==='inpaint'?{cleanup:{box:bounds,blob:new Blob()}}:{}),status:stage==='inpaint'?'cleaned':'detected'}));
     }},
-    './gai-bang.js':{applyGaiBang:async(_image,entries)=>entries},
-    './lettering.js':{renderPage:async()=>({preview:{toBlob:cb=>cb(new Blob())},overflow:[]})},
+    '../i18n.js':{t:(_key,text)=>text},
+    './gai-bang.js':{applyGaiBang:async(_image,entries)=>entries,applyInk:async(_image,entries)=>entries.map(e=>({...e,inked:true}))},
+    './lettering.js':{renderPage:async({entries})=>(rendered.push(entries),{preview:{toBlob:cb=>cb(new Blob())},overflow:[]})},
     './page-paint.js':{readPagePaint:async()=>null},
   };
   const sceneModule={exports:{}};
@@ -37,7 +38,7 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
   const code=transformSync(source,{loader:'ts',format:'cjs'}).code;
   const module={exports};
   runInNewContext(code,{module,exports,require:name=>modules[name]||{},Blob,Date,createImageBitmap:async()=>({width:100,height:100,close(){}}),document:{addEventListener(){}},URL,console});
-  return {...module.exports,calls,layoutCalls,stageCalls,sceneApi:sceneModule.exports};
+  return {...module.exports,calls,layoutCalls,stageCalls,rendered,sceneApi:sceneModule.exports};
 }
 const bounds={left:.1,top:.1,right:.2,bottom:.2};
 const entry=(kind,ja='',translation='',extra={})=>({kind,ja,translation,source:bounds,room:bounds,...extra});
@@ -285,4 +286,19 @@ test('lettering right after a scan keeps text that has no translation yet',async
   }},null,()=>{});
   const drafts=await session.prepareLettering();
   assert.equal(drafts.get(image).entries[0].ja,'はい');assert.equal(drafts.get(image).ocr,true);
+});
+
+test('lines the user types get their ink after a scan, text removal and lettering',async()=>{
+  // Every page is drawn before its card is built, which needs a DOM this test does not have.
+  const inked=async(run,card=true)=>{
+    const h=sessionHarness(),done=run(h.createTypesetSession());
+    await (card ? assert.rejects(done,/createElement/) : done);
+    return Array.from(h.rendered.at(-1),e=>e.inked===true);
+  };
+  const draft={entries:[entry('dialogue','はい','Vâng',{id:'a',balloon:bounds})],ocr:true};
+  assert.deepEqual(await inked(s=>s.appendDetect(new Blob(),scannedSettings,null,()=>{})),[true,true]);
+  assert.deepEqual(await inked(s=>s.appendCleanup(new Blob(),scannedSettings,null,()=>{}),false),[true,true]);
+  assert.deepEqual(await inked(s=>s.appendLettering(new Blob(),{language:'vi',draft},null,()=>{})),[true]);
+  const provider=async()=>draft;
+  assert.deepEqual(await inked(s=>s.appendLettering(new Blob(),{language:'vi',provider},null,()=>{})),[false],'a translated page gets the whole font profile');
 });

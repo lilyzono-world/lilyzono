@@ -326,6 +326,41 @@ fn text_on_dark_balloons_and_dark_art_is_white_with_a_black_outline() {
 }
 
 #[test]
+fn typed_text_gets_only_the_ink_and_keeps_a_chosen_colour() {
+    let side = 220;
+    let mut page = Page::new(side, side, 255);
+    page.rect([10, 10, 95, 95], 8);
+    page.load();
+    let entry = |edges: Edges, change: Value| {
+        let source = area(edges.map(|edge| edge / side as f64));
+        let entry = json!({"ja": "あ", "translation": "Chào", "kind": "dialogue",
+            "source": source, "room": source});
+        with(&entry, change)
+    };
+    let (dark, light) = ([24.0, 24.0, 80.0, 80.0], [24.0, 130.0, 80.0, 190.0]);
+    let entries = [
+        entry(dark, json!({})),
+        entry(light, json!({})),
+        entry(dark, json!({"style": {"fill": "#ff0000", "font": "Arial"}})),
+        entry(
+            dark,
+            json!({"style": {"size": 20.0}, "fontRole": "thought"}),
+        ),
+    ];
+    let inked = super::json(
+        8,
+        &json!({"width": side, "height": side, "inkOnly": true, "entries": entries}),
+    );
+    let white = json!({"fill": "#ffffff", "strokeFill": "#000000"});
+    assert_eq!(inked[0], with(&entries[0], json!({"style": white})));
+    assert_eq!(inked[1], entries[1]);
+    assert_eq!(inked[2]["style"]["fill"], "#ff0000");
+    assert_eq!(inked[2]["style"]["font"], "Arial");
+    assert_eq!(inked[3]["style"], with(&white, json!({"size": 20.0})));
+    assert_eq!(inked[3]["fontRole"], "thought");
+}
+
+#[test]
 fn vietnamese_dialogue_wraps_to_the_shape_of_its_balloon() {
     let room = area([0.14, 0.14, 0.41, 0.38]);
     let entry = json!({"ja": "おはよう、今日もいい天気だね！", "kind": "dialogue",

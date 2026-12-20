@@ -4,7 +4,17 @@ import { PageJsonOp } from '../types/wasm.js';
 import { uploadPixels } from './imaging.js';
 import { pageJson } from './wasm.js';
 
-export async function applyGaiBang(image: Blob, entries: DialogueEntry[]): Promise<DialogueEntry[]> {
+/** Fonts by role, and white letters on black, for a page translated automatically. */
+export function applyGaiBang(image: Blob, entries: DialogueEntry[]): Promise<DialogueEntry[]> {
+  return applyProfile(image, entries, false);
+}
+
+/** White letters on black alone, for lines the user types; their fonts are left as they are. */
+export function applyInk(image: Blob, entries: DialogueEntry[]): Promise<DialogueEntry[]> {
+  return applyProfile(image, entries, true);
+}
+
+async function applyProfile(image: Blob, entries: DialogueEntry[], inkOnly: boolean): Promise<DialogueEntry[]> {
   if (!entries.length) return entries;
   const raw = await createImageBitmap(image);
   const canvas = document.createElement('canvas');
@@ -22,6 +32,7 @@ export async function applyGaiBang(image: Blob, entries: DialogueEntry[]): Promi
   const styled: DialogueEntry[] = pageJson(core, PageJsonOp.FONT_PROFILE_APPLY, {
     width: canvas.width,
     height: canvas.height,
+    inkOnly,
     entries: entries.map(({ layoutMask: _mask, ...entry }) => entry),
   });
   // PNG masks are binary resources, not JSON. Keep them across the font-only pass.

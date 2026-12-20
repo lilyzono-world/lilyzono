@@ -874,7 +874,7 @@ export interface PageJsonContract
     res: BergamotModelEntry[];
   };
   8: {
-    req: { width: number; height: number; entries: DialogueEntry[] };
+    req: { width: number; height: number; inkOnly?: boolean; entries: DialogueEntry[] };
     res: DialogueEntry[];
   };
   9: {

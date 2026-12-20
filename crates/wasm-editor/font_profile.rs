@@ -210,6 +210,8 @@ fn background_is_dark(
     inside_total > 0 && inside_dark * 100 >= inside_total * min_inside_pct
 }
 
+/// Gives each entry the font of its role, and white letters where it was printed on black.
+/// With `inkOnly` the fonts and roles are left alone. A fill that is already set is kept.
 pub fn apply(value: &Value, rgba: &[u8]) -> Option<Value> {
     let [w, h] = [
         value["width"].as_u64()? as usize,
@@ -219,6 +221,7 @@ pub fn apply(value: &Value, rgba: &[u8]) -> Option<Value> {
         return None;
     }
     let regions = value["entries"].as_array()?;
+    let ink_only = value["inkOnly"] == true;
     Some(json!(
         regions
             .iter()
@@ -243,17 +246,24 @@ pub fn apply(value: &Value, rgba: &[u8]) -> Option<Value> {
                 });
                 let dark_bg = source_bounds
                     .is_some_and(|bounds| background_is_dark(rgba, w, h, bounds, role == "sfx"));
+                if ink_only && !dark_bg {
+                    return output;
+                }
                 if !output["style"].is_object() {
                     output["style"] = json!({});
                 }
                 let style = output["style"].as_object_mut().expect("style object");
-                style.entry("font").or_insert(json!(font));
-                style.entry("italic").or_insert(json!(role == "thought"));
+                if !ink_only {
+                    style.entry("font").or_insert(json!(font));
+                    style.entry("italic").or_insert(json!(role == "thought"));
+                }
                 if dark_bg && !style.contains_key("fill") {
                     style.insert("fill".to_owned(), json!("#ffffff"));
                     style.entry("strokeFill").or_insert(json!("#000000"));
                 }
-                output["fontRole"] = json!(role);
+                if !ink_only {
+                    output["fontRole"] = json!(role);
+                }
                 output
             })
             .collect::<Vec<_>>()
