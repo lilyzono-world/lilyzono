@@ -151,7 +151,9 @@ fn is_cjk_han_char(ch: char) -> bool {
 pub fn extract_json_object(raw: &str) -> Value {
     let mut s = js_trim(raw);
     if let Some(after_fence) = s.strip_prefix("```") {
-        let after_lang = if after_fence.len() >= 4 && after_fence[..4].eq_ignore_ascii_case("json")
+        let after_lang = if after_fence
+            .get(..4)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("json"))
         {
             &after_fence[4..]
         } else {
@@ -173,6 +175,36 @@ pub fn extract_json_object(raw: &str) -> Value {
         return val;
     }
     Value::Null
+}
+
+/// Only final, visible model output can be a translation, even on HTTP 200.
+pub(crate) fn gemini_reply(data: &Value, probe: bool) -> Value {
+    use serde_json::json;
+    let candidate = &data["candidates"][0];
+    if let Some(reason) = data["promptFeedback"]["blockReason"].as_str().or_else(|| {
+        candidate["finishReason"]
+            .as_str()
+            .filter(|reason| *reason != "STOP")
+    }) {
+        return json!({"error": "stopped", "reason": reason});
+    }
+    let text: String = candidate["content"]["parts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|part| part["thought"] != true)
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    if text.trim().is_empty() {
+        return json!({"error": "empty"});
+    }
+    let reply = extract_json_object(&text);
+    if !reply.is_object()
+        || (probe && !reply["B001"].as_str().is_some_and(|s| !s.trim().is_empty()))
+    {
+        return json!({"error": "invalid"});
+    }
+    json!({"value": reply})
 }
 
 pub fn source_language_label(source_lang: &str) -> &'static str {
@@ -840,6 +872,49 @@ pub fn normalize_vision_discovery(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn gemini_uses_only_visible_parts_and_checks_the_sample_line() {
+        let reply =
+            |parts| json!({"candidates": [{"content": {"parts": parts}, "finishReason": "STOP"}]});
+        let thought = json!({"thought": true, "text": r#"{"B001":"hidden"}"#});
+        let data =
+            reply(json!([thought, {"text": "```json\n{\"B001\":"}, {"text": "\"Hello\"}\n```"}]));
+        assert_eq!(
+            gemini_reply(&data, true),
+            json!({"value": {"B001": "Hello"}})
+        );
+        assert_eq!(
+            gemini_reply(&reply(json!([thought])), false)["error"],
+            "empty"
+        );
+        for text in [
+            "OK",
+            "```こんにちは",
+            "{}",
+            r#"{"B001":" "}"#,
+            r#"{"B001":12}"#,
+        ] {
+            assert_eq!(
+                gemini_reply(&reply(json!([{"text":text}])), true)["error"],
+                "invalid"
+            );
+        }
+        let vision = reply(json!([{"text": r#"{"entries":[]}"#}]));
+        assert_eq!(
+            gemini_reply(&vision, false),
+            json!({"value": {"entries":[]}})
+        );
+    }
+
+    #[test]
+    fn gemini_reports_stops_even_with_parseable_partial_output() {
+        let data = json!({"candidates":[{"finishReason":"MAX_TOKENS", "content":{"parts":[{"text":"{}"}]}}]});
+        assert_eq!(gemini_reply(&data, false)["reason"], "MAX_TOKENS");
+        let blocked = json!({"promptFeedback":{"blockReason":"SAFETY"}});
+        assert_eq!(gemini_reply(&blocked, true)["reason"], "SAFETY");
+        assert_eq!(gemini_reply(&json!({}), true)["error"], "empty");
+    }
 
     #[test]
     fn extracts_fenced_and_embedded_json() {

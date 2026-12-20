@@ -166,6 +166,7 @@ export function validateApiBaseUrl(raw: string): string {
 }
 
 export function defaultApiTimeoutSeconds(provider: ApiKeyProvider, baseUrl?: string): number {
+  if (provider === 'gemini') return 180;
   if (provider !== 'custom') return 90;
   return isLocalApiBaseUrl(baseUrl) ? 600 : 180;
 }

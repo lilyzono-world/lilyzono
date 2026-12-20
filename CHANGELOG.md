@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- Gemini now has 180 seconds by default to translate a page or a sample line during the connection check. Your own timeout still takes precedence. The check no longer reports success for an empty or incomplete answer, and Studio explains when Gemini blocks or cuts off a reply.
+
 ## [v0.9.8](https://github.com/lilyzono-world/lilyzono/tree/v0.9.8) — A companion on the screen that translates as you scroll
 
 - **Translate window** is now called **Companion** and is done by the app itself, without a browser sharing dialog. The button in Studio calls a small character onto the screen, in front of all windows. Choose the comic's window from its list, mark part of it if you like, and press **Start translating**; Studio can stay minimized from then on. The translation is laid right over the comic's window. It goes away when you scroll, and the new place is translated about a third of a second after you stop. Scrolling and clicking still reach the comic.
