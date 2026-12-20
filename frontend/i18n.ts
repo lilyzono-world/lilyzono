@@ -170,14 +170,14 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'window.none': 'No other open window found. Open the comic, then press Translate window again.',
   'window.failed': 'Could not list the open windows. Close this box and try again.',
   'window.gone': 'That window was closed or could not be captured. Choose another one.',
-  'window.needsLocal': 'Window translation uses a model on this computer. Choose JVR or Index / Hy-MT3 in Settings.',
+  'window.needsTranslator': 'A ready-made translation cannot be used here. Choose Google Translate, an API key or a model on this computer in the model box.',
   'window.paused': 'Stopped. Drag over the picture to change the area, or press Start translating to go on.',
   'window.stable': 'Waiting for you to stop scrolling…',
   'window.ocr': 'Reading text…',
   'window.translating': 'Translating…',
   'window.done': 'Translated. Keep scrolling and the translation follows.',
   'window.empty': 'No dialogue found here.',
-  'window.error': 'Could not process this region. Check the on-device models and try again.',
+  'window.error': 'Could not process this area. Try again, or choose another translator in Studio.',
   'scan.add': '+ Scan more',
 
   // Dynamic UI labels

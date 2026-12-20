@@ -13,7 +13,7 @@ const bundle = buildSync({
   supported: { 'dynamic-import': false },
   external: [
     '../editor/process.js', '../i18n.js', '../translation/japanese-page.js',
-    '../translation/index-page.js', './gai-bang.js', './lettering.js',
+    '../translation/index-page.js', '../translation/api-key.js', './gai-bang.js', './lettering.js', './providers.js',
   ],
   write: false,
 }).outputFiles[0].text;
@@ -36,7 +36,7 @@ function load(overrides = {}) {
   };
   const overlay = {};
   const deps = {
-    '../editor/process.js': { readLocalTranslationSettings: () => 'settings' in overrides ? overrides.settings : settings },
+    '../editor/process.js': { readStudioTranslationSettings: () => 'settings' in overrides ? overrides.settings : settings },
     '../i18n.js': { t: key => key },
     '../translation/japanese-page.js': {
       async readJapaneseLayout(...args) {
@@ -52,6 +52,18 @@ function load(overrides = {}) {
       async translateIndexPage(...args) {
         calls.push(['translate', ...args]);
         return { entries: overrides.entries ?? [text('안녕', { translation: 'Hello' })] };
+      },
+    },
+    '../translation/api-key.js': {
+      async translateWithApiKey(...args) {
+        calls.push(['api', ...args]);
+        return { entries: [text('안녕', { translation: 'Hello' })] };
+      },
+    },
+    './providers.js': {
+      async translateWithGoogle(...args) {
+        calls.push(['google', ...args]);
+        return [text('안녕', { translation: 'Hello' })];
       },
     },
     './gai-bang.js': {
@@ -97,12 +109,27 @@ test('encoding prefers WebP and falls back to JPEG when the encoder returns PNG'
   assert.deepEqual(none.calls, []);
 });
 
-test('window translation shares Studio settings and requires an on-device model', () => {
-  assert.deepEqual({ ...load().windowTranslator() }, settings);
-  // Google, API key and script files are not on-device: their settings are not read at all.
-  for (const remote of [undefined, { target: 'en' }]) {
-    const { windowTranslator } = load({ settings: remote });
-    assert.throws(windowTranslator, /window\.needsLocal/);
+test('window translation shares Studio settings, but has no pages for a ready-made script', () => {
+  assert.equal(load().windowTranslator(), settings);
+  const { windowTranslator } = load({ settings: undefined });
+  assert.throws(windowTranslator, /window\.needsTranslator/);
+});
+
+test('Google and APIs get the recognised text and never the captured picture', async () => {
+  const { translationModel: _, ...online } = settings;
+  const apiKeyConfig = { provider: 'gemini', apiKey: 'test', model: 'm' };
+  for (const [name, chosen] of [['google', online], ['api', { ...online, apiKeyConfig }]]) {
+    const ui = load();
+    assert.equal(await ui.translate(undefined, chosen), rendered);
+    assert.deepEqual(ui.calls.map(([call]) => call), ['ocr', 'status', name, 'effects', 'clean', 'render', 'read']);
+    const [, entries, options] = ui.calls[2];
+    assert.deepEqual(Array.from(entries, entry => entry.ja), ['안녕']);
+    assert.equal(options.signal, ui.controller.signal);
+    assert.equal(options.config, chosen.apiKeyConfig);
+    assert.equal('image' in options, false);
+    for (const value of [...Object.values(options), ...entries.flatMap(entry => Object.values(entry))]) {
+      assert.equal(value instanceof Blob, false);
+    }
   }
 });
 

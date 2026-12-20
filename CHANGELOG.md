@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Translate window** is now done by the app itself. Choose the comic's window from a list in Lilyzono instead of a browser sharing dialog and press **Start translating**: the translation is laid right over that window. It goes away when you scroll and the new place is translated about a third of a second after you stop. Scrolling and clicking still reach the comic. Drag over the picture first to translate only part of the window. It still needs a translation model on this computer.
+- **Translate window** is now done by the app itself. Choose the comic's window from a list in Lilyzono instead of a browser sharing dialog and press **Start translating**: the translation is laid right over that window. It goes away when you scroll and the new place is translated about a third of a second after you stop. Scrolling and clicking still reach the comic. Drag over the picture first to translate only part of the window. It uses the translator chosen in Studio: Google Translate, an API key or a model on this computer. Google and the API get the text read from the window, never its picture.
 - **Remove text** no longer erases four kinds of drawn marks it took for text: the circles that trail from a thought balloon, strain lines beside a word, a broken line running along a tall sound effect, and a small piece of a drawing on clean paper. The rules added for this in v0.9.7 did not recognise them on real pages.
 - **Remove text** now repairs only the letters and their white edge where a drawing touches them, instead of a wider patch. Stairs, hatching and frame lines beside a caption stay as drawn, and so does the outline of most small balloons that are hardly larger than their words.
 

@@ -3,7 +3,8 @@ import {
   finishFrame, followWindow, framePicture, listWindows, nextStep, stopFollowing, windowPicture,
   type Corner, type OpenWindow,
 } from './window-follow.js';
-import { translateWindowFrame, windowTranslator, type WindowTranslator } from './window-translation.js';
+import type { StudioTranslationSettings } from '../editor/process.js';
+import { translateWindowFrame, windowTranslator } from './window-translation.js';
 
 const THUMBNAIL = 320;
 const WHOLE: [Corner, Corner] = [[0, 0], [1, 1]];
@@ -151,7 +152,7 @@ export function openWindowReader(): void {
     }
   }
 
-  async function translate(current: number, job: number, translator: WindowTranslator): Promise<void> {
+  async function translate(current: number, job: number, translator: StudioTranslationSettings): Promise<void> {
     const controller = new AbortController();
     jobs.set(job, controller);
     const { signal } = controller;
@@ -168,7 +169,7 @@ export function openWindowReader(): void {
       // Keep following: the next page may work.
       say(error instanceof Error && error.message
         ? error.message
-        : t('window.error', 'Không xử lý được vùng này. Kiểm tra model trên máy rồi thử lại.'));
+        : t('window.error', 'Không xử lý được vùng này. Thử lại hoặc đổi cách dịch trong Studio.'));
     } finally {
       jobs.delete(job);
       const shown = await finishFrame(current, job, signal.aborted ? undefined : output ?? undefined).catch(() => false);
@@ -176,7 +177,7 @@ export function openWindowReader(): void {
     }
   }
 
-  async function follow(current: number, translator: WindowTranslator): Promise<void> {
+  async function follow(current: number, translator: StudioTranslationSettings): Promise<void> {
     while (session === current) {
       const step = await nextStep(current);
       if (session !== current) return;
@@ -192,7 +193,7 @@ export function openWindowReader(): void {
 
   start.onclick = async () => {
     if (!chosen) return;
-    let translator: WindowTranslator;
+    let translator: StudioTranslationSettings;
     try {
       translator = windowTranslator();
     } catch (error) {

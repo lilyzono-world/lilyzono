@@ -1,10 +1,12 @@
-import { readLocalTranslationSettings, type StudioTranslationSettings } from '../editor/process.js';
+import { readStudioTranslationSettings, type StudioTranslationSettings } from '../editor/process.js';
 import { t } from '../i18n.js';
 import { cleanJapanesePage, readJapaneseLayout } from '../translation/japanese-page.js';
 import { hasSourceScript } from '../translation/source-scripts.js';
+import type { DetectedLayoutEntry, DialogueEntry } from '../types/domain.js';
 import { LIGHT_CLEANUP } from './cleanup-version.js';
 import { applyGaiBang } from './gai-bang.js';
 import { renderPage } from './lettering.js';
+import { translateWithGoogle } from './providers.js';
 
 const progress = (): void => {};
 
@@ -17,25 +19,43 @@ async function encodeFrame(frame: ImageData): Promise<Blob> {
     // Browsers can silently return PNG when WebP encoding is unavailable.
     if (blob.type === type) return blob;
   }
-  throw new Error(t('window.error', 'Không xử lý được vùng này. Kiểm tra model trên máy rồi thử lại.'));
+  throw new Error(t('window.error', 'Không xử lý được vùng này. Thử lại hoặc đổi cách dịch trong Studio.'));
 }
 
-export type WindowTranslator = StudioTranslationSettings & Required<Pick<StudioTranslationSettings, 'translationModel'>>;
-
-/** The translator and languages chosen in Studio settings. Captured frames go only to a model on this computer. */
-export function windowTranslator(): WindowTranslator {
-  const settings = readLocalTranslationSettings();
-  const translationModel = settings?.translationModel;
-  if (!settings || !translationModel) {
-    throw new Error(t('window.needsLocal', 'Dịch cửa sổ dùng model trên máy. Chọn JVR hoặc Index / Hy-MT3 trong Cấu hình.'));
+/** The translator and languages chosen in Studio settings. */
+export function windowTranslator(): StudioTranslationSettings {
+  const settings = readStudioTranslationSettings();
+  if (!settings) {
+    throw new Error(t('window.needsTranslator', 'Dịch cửa sổ không dùng được bản dịch có sẵn. Chọn Google Dịch, API key hoặc model trên máy ở ô chọn model.'));
   }
-  return { ...settings, translationModel };
+  return settings;
+}
+
+/** Google and APIs get the recognised text only: a captured window can show more than the comic. */
+async function translateText(
+  source: DetectedLayoutEntry[],
+  { translationModel, apiKeyConfig, sourceLang, target }: StudioTranslationSettings,
+  signal: AbortSignal,
+): Promise<DialogueEntry[]> {
+  // A preview is not a page of the open chapter: no chapter context goes in, and nothing is remembered for it.
+  const options = { sourceLang, language: target, pages: [], progress, signal };
+  if (translationModel) {
+    const { translateIndexPage } = await import('../translation/index-page.js');
+    signal.throwIfAborted();
+    return (await translateIndexPage(source, { ...options, translationModel, keepHistory: false })).entries;
+  }
+  if (apiKeyConfig) {
+    const { translateWithApiKey } = await import('../translation/api-key.js');
+    signal.throwIfAborted();
+    return (await translateWithApiKey(source, { ...options, config: apiKeyConfig })).entries;
+  }
+  return translateWithGoogle(source, { target, sourceLang, progress, signal });
 }
 
 /** A transient preview: no Studio session, chapter context or usage reporting. */
 export async function translateWindowFrame(
   frame: ImageData,
-  settings: WindowTranslator,
+  settings: StudioTranslationSettings,
   signal: AbortSignal,
   onTranslating: () => void,
 ): Promise<ImageData | null> {
@@ -54,17 +74,11 @@ export async function translateWindowFrame(
 
   onTranslating();
   signal.throwIfAborted();
-  const { translateIndexPage } = await import('../translation/index-page.js');
+  const translated = await translateText(source, settings, signal);
   signal.throwIfAborted();
-  const translated = await translateIndexPage(source, {
-    sourceLang, language: target, translationModel: settings.translationModel, pages: [], progress, signal,
-    // A preview is not a page of the open chapter: keep it out of the chapter's translation history.
-    keepHistory: false,
-  });
-  signal.throwIfAborted();
-  const visible = translated.entries.filter(entry => entry.translation.trim() && entry.translation.trim() !== entry.ja.trim());
+  const visible = translated.filter(entry => entry.translation.trim() && entry.translation.trim() !== entry.ja.trim());
   if (!visible.length) {
-    throw new Error(t('window.error', 'Không xử lý được vùng này. Kiểm tra model trên máy rồi thử lại.'));
+    throw new Error(t('window.error', 'Không xử lý được vùng này. Thử lại hoặc đổi cách dịch trong Studio.'));
   }
 
   // Clean only regions we can replace. Without automatic discovery the cleanup and lettering indices match.

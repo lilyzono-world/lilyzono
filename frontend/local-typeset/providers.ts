@@ -4,6 +4,7 @@ import {
   type DetectedLayoutEntry,
   type DialogueEntry,
   type FontRole,
+  type ProgressCallback,
   type ReadingOrder,
   type SourceLanguage,
   type TargetLanguage,
@@ -173,6 +174,40 @@ export async function translateGoogleText(
   return translation;
 }
 
+/** Translates every region on its own, four at a time. A retry with the same `translations` asks only for the rest. */
+export async function translateWithGoogle(
+  regions: readonly DetectedLayoutEntry[],
+  { target, guide, sourceLang = 'ja', progress, translations = new Map(), signal }: {
+    target: TargetLanguage;
+    guide?: string;
+    sourceLang?: SourceLanguage;
+    progress: ProgressCallback;
+    translations?: Map<number, string>;
+    signal?: AbortSignal;
+  },
+): Promise<DialogueEntry[]> {
+  const entries: DialogueEntry[] = new Array(regions.length);
+  let nextIndex = 0;
+  let finished = 0;
+  if (regions.length) progress(`Google Dịch vùng 0/${regions.length}…`);
+  await Promise.all(
+    Array.from({ length: Math.min(4, regions.length) }, async () => {
+      while (nextIndex < regions.length) {
+        signal?.throwIfAborted();
+        const idx = nextIndex++;
+        const region = regions[idx];
+        const translation = translations.get(idx)
+          ?? (region.ja.trim() ? await translateGoogleText(region.ja, target, guide, 2, sourceLang) : '');
+        translations.set(idx, translation);
+        entries[idx] = { ...region, translation };
+        finished++;
+        progress(`Google Dịch vùng ${finished}/${regions.length}…`);
+      }
+    }),
+  );
+  return entries;
+}
+
 export function googleProvider({
   target,
   guide,
@@ -200,31 +235,7 @@ export function googleProvider({
       partialCache.set(image, cached);
     }
     const { regions, translations } = cached;
-    const entries: DialogueEntry[] = new Array(regions.length);
-    const concurrency = Math.min(4, regions.length);
-    let nextIndex = 0;
-    let finished = 0;
-    if (regions.length) progress(`Google Dịch vùng 0/${regions.length}…`);
-    await Promise.all(
-      Array.from({ length: concurrency }, async () => {
-        while (nextIndex < regions.length) {
-          const idx = nextIndex++;
-          const region = regions[idx];
-          let translation: string;
-          if (translations.has(idx)) {
-            translation = translations.get(idx)!;
-          } else {
-            translation = region.ja.trim()
-              ? await translateGoogleText(region.ja, target, guide, 2, sourceLang)
-              : '';
-            translations.set(idx, translation);
-          }
-          entries[idx] = { ...region, translation };
-          finished++;
-          progress(`Google Dịch vùng ${finished}/${regions.length}…`);
-        }
-      }),
-    );
+    const entries = await translateWithGoogle(regions, { target, guide, sourceLang, progress, translations });
     partialCache.delete(image);
     return { entries, unplaced: [], ocr: true };
   };
