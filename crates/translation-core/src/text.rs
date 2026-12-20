@@ -11,8 +11,3 @@ pub use lilyzono_js_text::{
 pub fn is_letter(ch: char) -> bool {
     GeneralCategoryGroup::Letter.contains(CodePointMapData::<GeneralCategory>::new().get(ch))
 }
-
-/// `\p{Lu}`
-pub fn is_upper_letter(ch: char) -> bool {
-    CodePointMapData::<GeneralCategory>::new().get(ch) == GeneralCategory::UppercaseLetter
-}

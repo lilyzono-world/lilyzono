@@ -4,7 +4,6 @@ export const TranslationJsonOp = {
   JVR_PAGE_REPETITION: 21,
   JVR_JA_PRONOUN_CUES: 22,
   JVR_SFX_HINTS: 23,
-  JVR_PRONOUN_REGISTERS: 24,
   JVR_PRONOUN_LOCK: 25,
   JVR_PRONOUN_DRIFT: 26,
   JVR_SYSTEM_PROMPT: 27,
@@ -67,10 +66,6 @@ export interface TranslationJsonContract {
     req: { source: Array<[string, string]>; sfxKeys: string[] };
     res: { hints: string[] };
   };
-  24: {
-    req: { lines: string[] };
-    res: { registers: string[] };
-  };
   25: {
     req: { pages: WasmPageSummary[] };
     res: { pairs: string[] };
@@ -132,11 +127,7 @@ export interface TranslationJsonContract {
     res: { suggestions: Array<{ source: string; target: string; count: number }> };
   };
   32: {
-    req:
-      | { kind: 'character'; raw: unknown }
-      | { kind: 'relation'; raw: unknown }
-      | { kind: 'term'; raw: unknown }
-      | { kind: 'structured_api_lines'; raw: unknown };
+    req: { kind: 'structured_api_lines'; raw: unknown };
     res: { result: unknown };
   };
   33: {

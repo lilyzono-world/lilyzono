@@ -260,35 +260,6 @@ pub extern "C" fn scene_zoom_match(left: f64, top: f64, right: f64, bottom: f64)
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn scene_overlap(
-    al: f64,
-    at: f64,
-    ar: f64,
-    ab: f64,
-    bl: f64,
-    bt: f64,
-    br: f64,
-    bb: f64,
-) -> f64 {
-    scene::overlap(Rect::new(al, at, ar, ab), Rect::new(bl, bt, br, bb))
-}
-
-/// Share of the first box covered by the second.
-#[unsafe(no_mangle)]
-pub extern "C" fn scene_coverage(
-    al: f64,
-    at: f64,
-    ar: f64,
-    ab: f64,
-    bl: f64,
-    bt: f64,
-    br: f64,
-    bb: f64,
-) -> f64 {
-    scene::coverage(Rect::new(al, at, ar, ab), Rect::new(bl, bt, br, bb))
-}
-
 /// The mask of a box from the prepared prototypes and weights, read
 /// through the view the prototypes came from. Returns the mask at
 /// prototype resolution (RGBA, alpha only) and writes `[width, height,

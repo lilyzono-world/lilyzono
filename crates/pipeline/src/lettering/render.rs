@@ -879,16 +879,6 @@ pub fn classify_render_entries(
     }
 }
 
-/// Selection is binary, irrespective of mask color or brush opacity: any
-/// nonzero alpha (`>= 1`) becomes `255` while RGB channels remain untouched.
-pub fn normalize_mask_alpha(rgba: &mut [u8]) {
-    for pixel in rgba.as_chunks_mut::<4>().0 {
-        if pixel[3] >= MASK_ALPHA_MIN {
-            pixel[3] = 255;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1094,7 +1084,7 @@ mod tests {
     }
 
     #[test]
-    fn sfx_expansion_decisions_and_mask_alpha_normalization_hold() {
+    fn sfx_expansion_decisions_hold() {
         assert_eq!(sfx_scale(true), 1.2);
         assert_eq!(sfx_scale(false), 1.5);
 
@@ -1113,17 +1103,6 @@ mod tests {
         assert_eq!(fitted, vec![true, false]);
         assert_eq!(final_limits, vec![Some(38.0), None]);
         assert!(need_refit);
-
-        let mut mask = vec![
-            255, 255, 255, 0, 10, 20, 30, 1, 40, 50, 60, 127, 70, 80, 90, 255,
-        ];
-        normalize_mask_alpha(&mut mask);
-        assert_eq!(
-            mask,
-            vec![
-                255, 255, 255, 0, 10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255
-            ]
-        );
     }
 
     #[test]

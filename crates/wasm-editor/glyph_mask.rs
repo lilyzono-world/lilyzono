@@ -92,11 +92,6 @@ pub extern "C" fn prepare_glyph_blocks(count: usize) -> *mut f32 {
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn glyph_rim(span: f64) -> f64 {
-    glyphs::rim(span)
-}
-
 /// Whether the page box holds glyphs on the mask; when it does, writes the
 /// mask window `[x0, y0, x1, y1]`.
 #[unsafe(no_mangle)]

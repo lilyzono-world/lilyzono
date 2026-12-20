@@ -413,40 +413,6 @@ test('enclosed paper follows the real frame and declines open lines and patterne
   }
 });
 
-test('cleanup finds a closed panel but rejects a disconnected artwork rule', async () => {
-  const wasm = await core();
-  const width = 144;
-  const height = 106;
-  const pixels = wasm.prepare_rgba(width * height);
-  const rgba = new Uint8Array(wasm.memory.buffer, pixels, width * height * 4);
-  rgba.fill(255);
-  const row = (y, start, end, shade = 0) => {
-    for (let x = start; x <= end; x++) rgba.fill(shade, 4*(y*width+x), 4*(y*width+x)+3);
-  };
-  for (let y = 9; y <= 94; y++) {
-    row(y, 10, 10);
-    row(y, 109, 109);
-  }
-  row(9, 10, 109);
-  row(94, 10, 109);
-  // A furniture edge passes the text box but does not form a panel.
-  for (let y = 30; y < 70; y++) row(y, 45, 45);
-  const ptr = wasm.cleanup_panel(width, height, 50, 30, 72, 69);
-  assert(ptr);
-  assert.deepEqual(Array.from(new Uint32Array(wasm.memory.buffer, ptr, 4)), [12, 11, 108, 93]);
-  row(94, 17, 42, 255);
-  assert.equal(wasm.cleanup_panel(width, height, 50, 30, 72, 69), 0);
-  row(94, 10, 109);
-  row(9, 11, 108, 255);
-  for (let y = 0; y < 9; y++) {
-    row(y, 10, 10);
-    row(y, 109, 109);
-  }
-  const cropped = wasm.cleanup_panel(width, height, 50, 30, 72, 69);
-  assert(cropped);
-  assert.deepEqual(Array.from(new Uint32Array(wasm.memory.buffer, cropped, 4)), [12, 0, 108, 93]);
-});
-
 test('a pointed caption retains the textured corners of its rectangular detection', async () => {
   const wasm = await core();
   const size = 100;
@@ -701,46 +667,6 @@ test('an isolated balloon fill requires plain paper between the lettering and ne
   assert.equal(fill(), 0);
 });
 
-test('scene cleanup masks the printed halo and leaves nearby unselected screentone intact', async () => {
-  const wasm = await core();
-  const width = 23, height = 13, area = width * height;
-  const ptr = wasm.prepare_rgba(area);
-  const maskPtr = wasm.prepare_image_mask(area);
-  const pixels = new Uint8Array(wasm.memory.buffer, ptr, area * 4);
-  const mask = new Uint8Array(wasm.memory.buffer, maskPtr, area * 4).fill(0);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const value = x === 0 ? 0 : x <= 3 ? 255 : (x + y) % 2 ? 180 : 205;
-      const i = 4 * (y * width + x);
-      pixels.set([value, value, value, 255], i);
-      if (x === 0 && y > 2 && y < 10) mask[i + 3] = 255;
-    }
-  }
-  assert.equal(wasm.scene_glyph_mask(width, height), maskPtr);
-  const alpha = (x, y) => mask[4 * (y * width + x) + 3];
-  assert.equal(alpha(3, 6), 255);
-  assert.equal(alpha(8, 6), 0);
-  assert.equal(alpha(width - 1, 5), 0);
-});
-
-test('a chiefly black mask protects isolated coloured art and retains coloured text outlines', async () => {
-  const wasm = await core();
-  const width = 48, height = 24, area = width * height;
-  const ptr = wasm.prepare_rgba(area);
-  const maskPtr = wasm.prepare_image_mask(area);
-  const pixels = new Uint8Array(wasm.memory.buffer, ptr, area * 4).fill(255);
-  const mask = new Uint8Array(wasm.memory.buffer, maskPtr, area * 4).fill(255);
-  for (let y = 5; y < 15; y++) {
-    for (let x = 5; x < 17; x++) pixels.set([0, 0, 0, 255], 4 * (y * width + x));
-    pixels.set([30, 50, 160, 255], 4 * (y * width + 17));
-    pixels.set([30, 50, 160, 255], 4 * (y * width + 35));
-  }
-  assert.equal(wasm.scene_glyph_mask(width, height), maskPtr);
-  assert.equal(mask[4 * (10 * width + 35) + 3], 0);
-  assert.equal(mask[4 * (10 * width + 17) + 3], 255);
-  assert.equal(mask[4 * (10 * width + 16) + 3], 255);
-});
-
 test('PSD round trip restores nested layers, visibility, text and RGBA in Rust', async () => {
   const wasm = await core();
   const rgba = Buffer.from([20, 40, 80, 255, 10, 30, 70, 128]);
@@ -973,7 +899,7 @@ test('tight_scene_mask follows white keyline halos and stops at connected dark a
   assert.equal(alpha(4, 10), 0);
 });
 
-test('tighten_mask_on_page carves outside-connected art lines while preserving interior glyphs', async () => {
+test('trim_mask carves outside-connected art lines while preserving interior glyphs', async () => {
   const wasm = await core();
   const side = 48, area = side * side;
   const rgbaPtr = wasm.prepare_rgba(area);
@@ -988,9 +914,13 @@ test('tighten_mask_on_page carves outside-connected art lines while preserving i
   for (let y = 14; y < 34; y++) {
     for (let x = 10; x < 30; x++) mask[at(x, y) + 3] = 255;
   }
-  assert.equal(wasm.tighten_mask_on_page(side, side, 2), maskPtr);
-  assert.equal(mask[at(21, 24) + 3], 255);
-  assert.equal(mask[at(12, 24) + 3], 0);
+  const trimmed = wasm.trim_mask(side, side, 2, true);
+  assert(trimmed);
+  const [x0, y0, x1, y1] = new Float64Array(wasm.memory.buffer, wasm.trim_bounds_ptr(), 4);
+  const left = new Uint8Array(wasm.memory.buffer, trimmed, 4 * (x1 - x0) * (y1 - y0));
+  const alpha = (x, y) => x < x0 || x >= x1 || y < y0 || y >= y1 ? 0 : left[4 * ((y - y0) * (x1 - x0) + x - x0) + 3];
+  assert.equal(alpha(21, 24), 255);
+  assert.equal(alpha(12, 24), 0);
 });
 
 test('non-repeated outlined SFX mask protects adjacent connected drawing lines', async () => {

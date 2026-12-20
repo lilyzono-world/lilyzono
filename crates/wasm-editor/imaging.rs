@@ -331,21 +331,6 @@ pub extern "C" fn isolated_scene_ink(width: usize, height: usize) -> *const u8 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn protect_glyph_mask(width: usize, height: usize) -> *const u8 {
-    refine_glyph_mask(width, height, 0)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn scene_glyph_mask(width: usize, height: usize) -> *const u8 {
-    refine_glyph_mask(width, height, 4)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn scene_glyph_mask_with_rim(width: usize, height: usize, radius: u8) -> *const u8 {
-    refine_glyph_mask(width, height, radius.clamp(1, 9))
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn tight_scene_mask(
     width: usize,
     height: usize,
@@ -364,24 +349,6 @@ pub extern "C" fn tight_scene_mask(
             &mut tile.mask,
             core_radius,
             halo_radius,
-        );
-        tile.mask.as_ptr()
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn tighten_mask_on_page(width: usize, height: usize, core_radius: u8) -> *const u8 {
-    TILE.with_borrow_mut(|tile| {
-        let len = width.saturating_mul(height).saturating_mul(4);
-        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
-            return std::ptr::null();
-        }
-        super::glyph_protection::tighten_mask_on_page(
-            width,
-            height,
-            &tile.rgba,
-            &mut tile.mask,
-            core_radius,
         );
         tile.mask.as_ptr()
     })
@@ -425,24 +392,6 @@ pub extern "C" fn complete_outlined_glyphs(width: usize, height: usize) -> *cons
             &mut tile.mask,
         );
         tile.mask.as_ptr()
-    })
-}
-
-fn refine_glyph_mask(width: usize, height: usize, radius: u8) -> *const u8 {
-    TILE.with_borrow_mut(|tile| {
-        let len = width.saturating_mul(height).saturating_mul(4);
-        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
-            return std::ptr::null();
-        }
-        if radius > 0 {
-            super::glyph_protection::include_outline(width, height, &mut tile.mask, radius);
-        }
-        let protected = super::glyph_protection::protect(width, height, &tile.rgba, &mut tile.mask);
-        if radius > 0 || protected {
-            tile.mask.as_ptr()
-        } else {
-            std::ptr::null()
-        }
     })
 }
 

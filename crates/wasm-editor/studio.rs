@@ -185,46 +185,6 @@ pub extern "C" fn studio_balloon_contour(
     })
 }
 
-/// Extracts `height` `[left, right]` contour rows directly from the uploaded
-/// RGBA mask buffer (`prepare_rgba`).
-#[unsafe(no_mangle)]
-pub extern "C" fn studio_contour_rows(w: usize, h: usize, x: i32, y: i32) -> usize {
-    let rows = with_rgba(|rgba| studio::contour_rows(rgba, w, h, x, y));
-    STATE.with_borrow_mut(|s| {
-        s.rows.clear();
-        for [left, right] in &rows {
-            s.rows.push(*left);
-            s.rows.push(*right);
-        }
-        rows.len()
-    })
-}
-
-#[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
-pub extern "C" fn studio_is_display_lettering(
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
-    width: f64,
-    height: f64,
-    ja_len: usize,
-    force_sfx: bool,
-) -> bool {
-    STATE.with_borrow(|s| {
-        let slice = s.text.get(..ja_len).unwrap_or(&[]);
-        let ja = std::str::from_utf8(slice).unwrap_or("");
-        studio::is_display_lettering(
-            Rect::new(left, top, right, bottom),
-            width,
-            height,
-            ja,
-            force_sfx,
-        )
-    })
-}
-
 /// Writes `[left, top, right, bottom]` to `studio_output`.
 #[unsafe(no_mangle)]
 pub extern "C" fn studio_sfx_occupied_box(

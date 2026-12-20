@@ -5,18 +5,17 @@ use crate::{
         normalize_vision_discovery, normalize_vision_regions,
     },
     jvr_manga::{
-        JvrPromptOptions, PageSummary, build_jvr_system_prompt, classify_jvr_pronoun_registers,
-        clean_jvr_translation_text, detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift,
-        has_jvr_english_leak, has_jvr_page_repetition_defect, has_jvr_repetition_defect,
-        has_jvr_romaji_dialogue_leak, is_jvr_romaji_sfx_leak, lookup_jvr_sfx_hints,
-        repair_jvr_translation_text, summarize_jvr_pronoun_lock,
+        JvrPromptOptions, PageSummary, build_jvr_system_prompt, clean_jvr_translation_text,
+        detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift, has_jvr_english_leak,
+        has_jvr_page_repetition_defect, has_jvr_repetition_defect, has_jvr_romaji_dialogue_leak,
+        is_jvr_romaji_sfx_leak, lookup_jvr_sfx_hints, repair_jvr_translation_text,
+        summarize_jvr_pronoun_lock,
     },
     jvr9_quality::{Jvr9Row, build_jvr9_block_prompt, parse_jvr9_numbered, plan_jvr9},
     pronoun_memory::{
         ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox, TurnLineInput,
         compute_som_badge_rect, extract_structured_api_lines, format_chapter_memory_prompt,
-        merge_chapter_memory, parse_character_profile, parse_relation_entry,
-        parse_translation_term, previous_chapter_page_indices,
+        merge_chapter_memory, previous_chapter_page_indices,
     },
 };
 use serde::Deserialize;
@@ -70,11 +69,6 @@ struct JvrSfxHintsReq {
 }
 
 #[derive(Deserialize)]
-struct JvrLinesReq {
-    lines: Vec<String>,
-}
-
-#[derive(Deserialize)]
 struct JvrPagesReq {
     pages: Vec<PageSummary>,
 }
@@ -112,18 +106,6 @@ struct Jvr9ParseReq {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum PronounParseReq {
-    Character {
-        #[serde(default)]
-        raw: Value,
-    },
-    Relation {
-        #[serde(default)]
-        raw: Value,
-    },
-    Term {
-        #[serde(default)]
-        raw: Value,
-    },
     StructuredApiLines {
         #[serde(default)]
         raw: Value,
@@ -245,10 +227,6 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
             let req: JvrSfxHintsReq = serde_json::from_value(value.clone()).ok()?;
             Some(json!({ "hints": lookup_jvr_sfx_hints(&req.source, &req.sfx_keys) }))
         }
-        24 => {
-            let req: JvrLinesReq = serde_json::from_value(value.clone()).ok()?;
-            Some(json!({ "registers": classify_jvr_pronoun_registers(&req.lines) }))
-        }
         25 => {
             let req: JvrPagesReq = serde_json::from_value(value.clone()).ok()?;
             Some(json!({ "pairs": summarize_jvr_pronoun_lock(&req.pages) }))
@@ -299,15 +277,6 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         32 => {
             let req: PronounParseReq = serde_json::from_value(value.clone()).ok()?;
             match req {
-                PronounParseReq::Character { raw } => {
-                    Some(json!({ "result": parse_character_profile(&raw) }))
-                }
-                PronounParseReq::Relation { raw } => {
-                    Some(json!({ "result": parse_relation_entry(&raw) }))
-                }
-                PronounParseReq::Term { raw } => {
-                    Some(json!({ "result": parse_translation_term(&raw) }))
-                }
                 PronounParseReq::StructuredApiLines { raw } => {
                     Some(json!({ "result": extract_structured_api_lines(&raw) }))
                 }

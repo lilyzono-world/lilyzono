@@ -244,11 +244,6 @@ struct Detection {
     label: f64,
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn order_detections(width: f64, height: f64, include_balloons: bool) -> usize {
-    order_detections_in_direction(width, height, include_balloons, true)
-}
-
 fn order_page_detections(mut kept: Vec<Detection>, rtl: bool) -> Vec<Detection> {
     kept.sort_by(|a, b| a.rect.top.total_cmp(&b.rect.top));
     let mut rows: Vec<Vec<Detection>> = Vec::new();
