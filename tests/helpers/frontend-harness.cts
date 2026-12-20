@@ -11,9 +11,9 @@ const pageModule = new WebAssembly.Module(pageWasm);
 const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
   export { altWheelZoom } from './editor/page-zoom.js';
-  export { setupAppMode, connectStudioReading, isStudioReading, setStudioReading } from './app-mode.js';
+  export { setupAppMode, connectStudioReading, isStudioReading } from './app-mode.js';
   export { setTranslationMode, setupTranslationSettings, uploadTypeset } from './editor/form.js';
-  export { exportOcrProject, runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing } from './editor/process.js';
+  export { runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing } from './editor/process.js';
   export { readImageArchive } from './local-typeset/project.js';
   export {
     importUserFonts,
@@ -33,34 +33,19 @@ const bundle = bundleFrontend(`
   } from './editor/draft-store.js';
   export { findGlossaryPresetByName } from './editor/glossary-presets.js';
   export { setupSharedTranslationSettings } from './editor/shared-settings.js';
-  export { WORKER_DEFAULT_IDLE_LIMIT, WORKER_TIMEOUT_MESSAGE } from './local-typeset/cleanup-limit.js';
-  export { googleProvider, scriptProvider, translateGoogleText } from './local-typeset/providers.js';
-  export { redrawWindows, compactRedrawWindows, fullRedrawWindow, wideContextRedrawWindows, contextualRedrawWindow, redrawInputSize } from './local-typeset/redraw-windows.js';
-  export { retainedInk, residualImproved, seamError, confirmedMask } from './local-typeset/cleanup-review.js';
+  export { WORKER_DEFAULT_IDLE_LIMIT } from './local-typeset/cleanup-limit.js';
+  export { scriptProvider } from './local-typeset/providers.js';
+  export { redrawWindows, compactRedrawWindows, fullRedrawWindow } from './local-typeset/redraw-windows.js';
+  export { confirmedMask } from './local-typeset/cleanup-review.js';
   export { allowLamaWindows } from './local-typeset/lama-shape.js';
   export { confirmedZoomEffect, effectViews, nextFaintEffect, regionTraits, supplementalEffects, uncertainEffects, wholeDetections, zoomView } from './translation/comic-detections.js';
   export { numericCaptionEvidence, confirmedWhiteJapanese, confirmedJapanese, confirmedSceneJapanese, corroboratedJapaneseBlock, corroboratedJapanesePhrase, corroboratedOutlinedJapanese } from './translation/japanese-evidence.js';
-  export { fragmentOfUnverifiedCaption, overlapsExistingText, recoveredEntryIndex } from './local-typeset/scene-recovery.js';
+  export { fragmentOfUnverifiedCaption, overlapsExistingText } from './local-typeset/scene-recovery.js';
   export { detectedGlyphBlocks } from './local-typeset/automatic-mask.js';
-  export { continueBackgroundBands } from './local-typeset/background-bands.js';
-  export { completeLetterKeylines } from './local-typeset/letter-keylines.js';
-  export { includeIsolatedTextMarks } from './local-typeset/caption-mask.js';
   export { elongatedStripChunks } from './local-typeset/geometry.js';
-  export { spreadSlices } from './local-typeset/spread-split.js';
   export { whiteInkView, whiteLetterMask } from './local-typeset/white-ink.js';
-  export { completeSceneStrokes } from './local-typeset/scene-strokes.js';
   export { createRawChapterArchive } from './local-typeset/archive.js';
-  export { whiteDialogueInkMask } from './local-typeset/paper-sample.js';
-  export {
-    EN_UI_STRINGS,
-    applyUiLanguage,
-    getUiLanguage,
-    onUiLanguageChange,
-    setUiLanguage,
-    t,
-    tf,
-    toggleUiLanguage,
-  } from './i18n.js';
+  export { EN_UI_STRINGS, getUiLanguage, onUiLanguageChange, setUiLanguage, t, tf, toggleUiLanguage } from './i18n.js';
   export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
   export { createTypesetSession } from './local-typeset/session.js';
   export {
@@ -68,7 +53,7 @@ const bundle = bundleFrontend(`
     readJapaneseLayout,
   } from './translation/japanese-page.js';
   export { translateIndexPage, checkedLines } from './translation/index-page.js';
-  export { translateWithApiKey, testApiKeyConnection, extractJsonObject } from './translation/api-key.js';
+  export { translateWithApiKey } from './translation/api-key.js';
   export {
     isJvrRomajiSfxLeak,
     lookupJvrSfxHints,
@@ -83,9 +68,7 @@ const bundle = bundleFrontend(`
   } from './translation/jvr-manga.js';
   export { inferenceWeights } from './local-typeset/inference-weights.js';
   export { BROWSER_MODELS, browserChat, inspectBrowserModels, installBrowserModel, clearBrowserModelCache, abortBrowserModelDownload } from './translation/browser-llm.js';
-  export { parseSourceLanguage, readSourceLangFromDom } from './editor/shared-settings.js';
-  export { isVisionCapableApiConfig, reasoningField, validateApiKeyConfig } from './translation/api-providers.js';
-  export { translatePageWithVisionApi, VisionUnsupportedError } from './translation/api-key.js';
+  export { translatePageWithVisionApi } from './translation/api-key.js';
   export {
     decodeLine,
     lineInput,

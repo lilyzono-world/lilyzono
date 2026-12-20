@@ -390,6 +390,20 @@ mod tests {
     }
 
     #[test]
+    fn a_single_pixel_takes_the_white_around_it() {
+        let mut page = vec![255u8; 16 * 16 * 4];
+        let mut mask = vec![0u8; page.len()];
+        let p = (8 * 16 + 8) * 4;
+        page[p..p + 3].fill(0);
+        mask[p + 3] = 255;
+        assert!(smooth_boundary(&page, &mask, 16, 16, 26.0));
+        let fixed = inpaint(&page, &mask, 16, 16, 5.0);
+        assert!(fixed.iter().all(|&value| value == 255));
+        page[p + 4..p + 7].fill(0);
+        assert!(!smooth_boundary(&page, &mask, 16, 16, 26.0));
+    }
+
+    #[test]
     fn a_fill_that_runs_away_is_refused() {
         // Dashes of a screen that end at the mask, whose slope leads the fill
         // down to half their tone.

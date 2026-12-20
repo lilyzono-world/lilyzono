@@ -234,3 +234,6 @@ mod screentone;
 mod studio;
 mod telea;
 mod translation;
+
+#[cfg(test)]
+mod page_tests;

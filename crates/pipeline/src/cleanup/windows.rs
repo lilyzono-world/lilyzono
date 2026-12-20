@@ -504,12 +504,33 @@ mod tests {
                 .all(|w| w.rect.width() >= 288.0 && w.rect.height() >= 288.0)
         );
         assert!(windows[0].rect.right <= 480.0 && windows[1].rect.left >= 520.0);
+
+        let near = |left: f64, top: f64| Region {
+            rect: Rect::new(left, top, left + 40.0, top + 40.0),
+            panel: regions[0].panel,
+        };
+        let windows = wide_context(
+            &[near(60.0, 100.0), near(140.0, 110.0), regions[1]],
+            1000.0,
+            900.0,
+            192.0,
+        );
+        let pieces: Vec<_> = windows.iter().map(|w| w.pieces.len()).collect();
+        assert_eq!(
+            pieces,
+            [2, 1],
+            "only neighbours on one panel share a window"
+        );
     }
 
     #[test]
     fn input_size_and_contextual_window() {
         let rect = Rect::new(0.0, 0.0, 200.0, 460.0);
         assert_eq!(input_size(rect, true), (512.0, 512.0));
+        assert_eq!(
+            input_size(Rect::new(10.0, 20.0, 321.0, 788.0), false),
+            (224.0, 512.0)
+        );
         assert_eq!(
             input_size(Rect::new(0.0, 0.0, 320.0, 288.0), false),
             (320.0, 288.0)
@@ -522,5 +543,43 @@ mod tests {
         let wide = contextual(None, &ink, 1411.0, 2000.0).unwrap();
         assert_eq!((wide.width(), wide.height()), (800.0, 800.0));
         assert!(wide.contains(ink[0]));
+    }
+
+    #[test]
+    fn contextual_window_stays_inside_its_panel() {
+        let panel = Rect::new(100.0, 600.0, 1100.0, 1500.0);
+        let ink = [Rect::new(850.0, 650.0, 950.0, 1030.0)];
+        let wide = contextual(Some(panel), &ink, 1411.0, 2000.0).unwrap();
+        assert!(wide.width() >= 768.0);
+        assert!(panel.contains(wide) && wide.contains(ink[0]));
+        let narrow = Rect::new(1100.0, 0.0, 1411.0, 580.0);
+        let ink = [Rect::new(1300.0, 0.0, 1411.0, 300.0)];
+        assert_eq!(contextual(Some(narrow), &ink, 1411.0, 2000.0), Some(narrow));
+    }
+
+    #[test]
+    fn wide_context_covers_every_tile_of_a_large_selection() {
+        let selected = Rect::new(30.0, 8.0, 1050.0, 530.0);
+        let tiles = crate::cleanup::regions::split_oversized(&[selected], 420.0, 48.0);
+        let regions: Vec<_> = tiles
+            .iter()
+            .map(|t| region(t.left, t.top, t.right, t.bottom))
+            .collect();
+        let windows = wide_context(&regions, 1100.0, 610.0, 192.0);
+        assert!(pieces_inside(&windows));
+        let fits = |size: f64| size <= 512.0 && size % 32.0 == 0.0;
+        assert!(
+            windows
+                .iter()
+                .all(|w| fits(w.rect.width()) && fits(w.rect.height()))
+        );
+        let mut covered = vec![false; 1100 * 610];
+        for rect in windows.iter().flat_map(|w| &w.pieces).map(|p| p.rect) {
+            for y in rect.top as usize..rect.bottom as usize {
+                covered[y * 1100 + rect.left as usize..y * 1100 + rect.right as usize].fill(true);
+            }
+        }
+        let area = (selected.width() * selected.height()) as usize;
+        assert_eq!(covered.iter().filter(|&&on| on).count(), area);
     }
 }
