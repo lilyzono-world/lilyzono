@@ -101,6 +101,16 @@ pub(crate) fn fill(
         return false;
     }
     let median = medians(&ring);
+    let [r, g, b] = median;
+    let neutral = r.max(g).max(b) - r.min(g).min(b) < 16.0;
+    // Light screens can fit the usual 14-level paper tolerance. With coloured
+    // lettering, leave them to the lattice fit rather than flattening a strip.
+    let tolerance =
+        if neutral && lilyzono_pipeline::cleanup::borders::coloured_lettering(rgba, mask) {
+            tolerance.min(4.0)
+        } else {
+            tolerance
+        };
     let flat = ring.iter().all(|p| {
         p.rgb
             .iter()
