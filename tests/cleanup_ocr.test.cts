@@ -258,6 +258,21 @@ test('preserved unverified caption fragments stay intact even for SFX boxes', ()
   assert.equal(app.fragmentOfUnverifiedCaption({ source: word, sfx: true }, [{ source, kind: 'free_text', index: 0, preserveCaption: true }], new Set([0])), true);
 });
 
+test('OCR readings reach the core when its memory grows between the buffers', () => {
+  const { app } = loadFrontend();
+  const core = app.requireEditorCore();
+  app.setEditorCore({
+    ...core,
+    prepare_evidence_reads(count) {
+      const ptr = core.prepare_evidence_reads(count);
+      core.memory.grow(1);
+      return ptr;
+    },
+  });
+  const read = text => ({ text, confidence: .95 });
+  assert.equal(app.confirmedJapanese([read('ドキッ…'), read('どき')], 'free_text'), true);
+});
+
 test('keep-SFX worker runs enforce 90s idle timeout, reset on progress, and fallback to CPU when stalled', async () => {
   const timers = new Map();
   let nextTimerId = 0;

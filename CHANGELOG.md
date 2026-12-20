@@ -7,6 +7,7 @@
 - Fonts are added from **File → Add fonts**.
 - Two API key options that only the chapter reader's settings could change are removed. The page picture is now always sent along with the text to a model that can read pictures, **also if you had turned that off**; text-only models such as DeepSeek still get the text alone. The extra request that read the whole chapter first to list its characters is gone; names and forms of address are still carried over from earlier pages.
 - The app no longer sends usage statistics to Google Analytics. Until now, opening the Studio contacted Google and reported that it was opened, which buttons and features were used, how many pages were processed, the languages, the translator and the export format. Pictures, text and API keys were not part of these reports. The app's content policy no longer allows Google's script either. **v0.9.6 and earlier keep sending them until you update.**
+- Sound effects and text on artwork are no longer sometimes left on a page. When the cleanup's working memory grew just as it was checking what it had read, that check failed and the rest of such text on the page was skipped.
 
 ## [v0.9.6](https://github.com/lilyzono-world/lilyzono/tree/v0.9.6) — Glasses and black backgrounds are kept
 
