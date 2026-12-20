@@ -215,7 +215,7 @@ export function setupOnboarding(openFiles: (files: File[]) => void): void {
 
   /** The practice page joins the open pages. It never replaces them, nor an unopened draft. */
   async function start(): Promise<void> {
-    setStudioReading(false, { track: true });
+    setStudioReading(false);
     if (editorState.processing) {
       note = local('App đang xử lý trang khác. Đợi xong rồi bấm lại.', 'The app is still working on another page. Try again when it finishes.');
       render();

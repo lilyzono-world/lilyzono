@@ -21,11 +21,6 @@ declare global {
     readonly deviceMemory?: number;
   }
 
-  interface Window {
-    dataLayer?: unknown[];
-    gtag?: (...args: unknown[]) => void;
-  }
-
   interface RequestInit {
     targetAddressSpace?: string;
   }

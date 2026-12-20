@@ -1,12 +1,12 @@
 <div id="dock-settings-panel" role="tabpanel" aria-labelledby="dock-settings">
   <div class="settings-tabs" role="tablist" aria-label="Cấu hình" data-i18n-aria="header.config">
-    <button type="button" id="settings-api-tab" role="tab" aria-selected="true" aria-controls="settings-api-panel" data-ga-button="settings_api" data-i18n="studio.tabApi">API Key</button>
-    <button type="button" id="settings-cleanup-tab" role="tab" aria-selected="false" aria-controls="workspace-settings" tabindex="-1" data-ga-button="settings_cleanup" data-i18n="studio.cleanupStrategy">Chế độ xóa chữ</button>
+    <button type="button" id="settings-api-tab" role="tab" aria-selected="true" aria-controls="settings-api-panel" data-i18n="studio.tabApi">API Key</button>
+    <button type="button" id="settings-cleanup-tab" role="tab" aria-selected="false" aria-controls="workspace-settings" tabindex="-1" data-i18n="studio.cleanupStrategy">Chế độ xóa chữ</button>
   </div>
   <section id="settings-api-panel" class="input-section script-section" role="tabpanel" aria-labelledby="settings-api-tab">
     <div id="script-local-panel" class="script-panel" hidden>
       <label class="field"><span class="field-label" data-i18n="local.localModel">Model dịch trong trình duyệt</span>
-        <select id="local-model" data-ga-button="local_model">
+        <select id="local-model">
           <option value="index-translate-9b">Index-Translate 9B</option>
           <option value="hy-mt3-vi">Hy-MT3 1.8B · Nhật → Việt (nhẹ ~1,4 GB)</option>
           <option value="hy-mt3">Hy-MT3 · Nhật → English</option>
@@ -17,32 +17,32 @@
       <p id="index-model-note" class="field-note">Index-Translate 9B · ~5,8 GB, nên dùng máy có ≥ 16 GB RAM.</p>
       <p id="local-model-storage" class="field-note" role="status"></p>
       <div class="workspace-actions">
-        <button type="button" id="cancel-browser-model" class="btn btn-secondary" hidden data-ga-button="cancel_model_dl" data-i18n="studio.cancelModel">Hủy tải model</button>
-        <button type="button" id="clear-browser-models" class="btn btn-secondary" hidden data-ga-button="clear_model_cache" data-i18n="studio.clearModels">Xóa model đã lưu</button>
+        <button type="button" id="cancel-browser-model" class="btn btn-secondary" hidden data-i18n="studio.cancelModel">Hủy tải model</button>
+        <button type="button" id="clear-browser-models" class="btn btn-secondary" hidden data-i18n="studio.clearModels">Xóa model đã lưu</button>
       </div>
     </div>
     <div hidden id="script-file-panel" class="script-panel">
-      <button type="button" id="export-ocr-project" class="btn btn-secondary" data-ga-button="export_ocr_project" data-i18n="studio.exportOcr">Tải dự án OCR cho Index-Translate</button>
+      <button type="button" id="export-ocr-project" class="btn btn-secondary" data-i18n="studio.exportOcr">Tải dự án OCR cho Index-Translate</button>
       <div class="script-file-row">
-        <input type="file" id="translation-file" class="visually-hidden" name="translation_file" accept=".txt,.docx,.xlsx" data-ga-button="choose_translation_file" />
+        <input type="file" id="translation-file" class="visually-hidden" name="translation_file" accept=".txt,.docx,.xlsx" />
         <label for="translation-file" class="script-upload">
           <span class="script-upload-action" data-i18n="studio.pickScript">Chọn bản dịch</span>
           <span id="script-file-name" class="script-file-name">TXT, DOCX, XLSX</span>
         </label>
-        <button type="button" id="clear-script-file" class="text-button" hidden data-ga-button="clear_script_file" data-i18n="studio.clearScript">Bỏ file</button>
+        <button type="button" id="clear-script-file" class="text-button" hidden data-i18n="studio.clearScript">Bỏ file</button>
       </div>
       <div class="field">
         <label class="field-label" for="translation-text" data-i18n="studio.orPaste">Hoặc dán thoại</label>
         <textarea id="translation-text" name="translation_text" rows="3" placeholder="Mỗi câu thoại một dòng" data-i18n-placeholder="studio.pastePlaceholder"></textarea>
       </div>
       <details class="inline-details">
-        <summary data-ga-button="script_format_toggle" data-i18n="studio.scriptFormat">Định dạng bản dịch</summary>
+        <summary data-i18n="studio.scriptFormat">Định dạng bản dịch</summary>
         <p>TXT UTF-8, DOCX hoặc XLSX, tối đa 2 MB. Xếp mỗi câu một dòng theo thứ tự đọc. Lilyzono nhận tên ảnh từ VisionBox, tiêu đề “Trang 1”, “Trang 2”… và cột Page cùng Translation trong XLSX. Câu dư hiện ở Câu chưa gán.</p>
       </details>
     </div>
     <div id="script-jvr-panel" class="script-panel" hidden>
       <label class="field"><span class="field-label" data-i18n="local.jvrModel">Phiên bản JVR</span>
-        <select id="jvr-model" data-ga-button="jvr_model">
+        <select id="jvr-model">
           <option value="jvr-9-quality">JVR 9 Quality · ~6,7 GB (≥ 12 GB RAM)</option>
           <option value="jvr-lite" selected>JVR 7 Lite · ~4,2 GB (≥ 8 GB RAM)</option>
           <option value="jvr">JVR 7 · ~15,8 GB (≥ 24 GB RAM)</option>
@@ -51,11 +51,11 @@
       <p id="jvr-model-note" class="field-note">JVR 7 Lite · Manga Nhật → Việt (~4,2 GB · ≥ 8 GB RAM)</p>
       <p id="jvr-model-storage" class="field-note" role="status"></p>
       <div class="workspace-actions">
-        <button type="button" id="jvr-install-model" class="btn btn-secondary" data-ga-button="install_jvr_model" data-i18n="studio.jvrInstall">Cài đặt JVR</button>
-        <button type="button" id="jvr-import-model" class="btn btn-secondary" hidden aria-describedby="jvr-import-note" data-ga-button="import_jvr_model" data-i18n="studio.jvrImport">Nhập GGUF từ máy</button>
+        <button type="button" id="jvr-install-model" class="btn btn-secondary" data-i18n="studio.jvrInstall">Cài đặt JVR</button>
+        <button type="button" id="jvr-import-model" class="btn btn-secondary" hidden aria-describedby="jvr-import-note" data-i18n="studio.jvrImport">Nhập GGUF từ máy</button>
         <input type="file" id="jvr-import-files" hidden multiple accept=".gguf" aria-labelledby="jvr-import-model" aria-describedby="jvr-import-note">
-        <button type="button" id="jvr-cancel-model" class="btn btn-secondary" hidden data-ga-button="cancel_jvr_dl" data-i18n="studio.jvrCancel">Hủy tải</button>
-        <button type="button" id="jvr-clear-models" class="btn btn-secondary" hidden data-ga-button="clear_jvr_cache" data-i18n="studio.jvrClear">Xóa model đã lưu</button>
+        <button type="button" id="jvr-cancel-model" class="btn btn-secondary" hidden data-i18n="studio.jvrCancel">Hủy tải</button>
+        <button type="button" id="jvr-clear-models" class="btn btn-secondary" hidden data-i18n="studio.jvrClear">Xóa model đã lưu</button>
       </div>
       <p id="jvr-import-note" class="field-note" hidden data-i18n="studio.jvrImportNote">Chọn cùng lúc cả 4 tệp GGUF hoặc 1 tệp GGUF gốc (6,72 GB). Tệp chỉ được đọc trên máy, không tải lên máy chủ. Nếu quá trình tải bị gián đoạn, nhấn lại “Cài đặt JVR” để tải tiếp khi được hỗ trợ.</p>
     </div>
@@ -66,7 +66,7 @@
         <li data-i18n="studio.apiStep3">Dán key vào ô API Key và bấm “Kiểm tra kết nối”. Hiện “Kết nối OK” là dùng được.</li>
       </ol>
       <label class="field"><span class="field-label" data-i18n="local.apiProvider">Nhà cung cấp</span>
-        <select id="api-provider" data-ga-button="api_provider">
+        <select id="api-provider">
           <option value="gemini" selected>Gemini (AI Studio / Vertex AI)</option>
           <option value="openai">OpenAI</option>
           <option value="openrouter">OpenRouter</option>
@@ -79,22 +79,22 @@
       <div class="field">
         <label class="field-label" for="api-key">API Key</label>
         <div class="api-key-row">
-          <input type="password" id="api-key" autocomplete="off" spellcheck="false" placeholder="Dán API Key vào đây" data-i18n-placeholder="local.apiKeyPlaceholder" data-ga-button="api_key_input" />
-          <button type="button" id="api-key-toggle" class="text-button" data-ga-button="api_key_toggle" data-i18n="studio.showKey">Hiện</button>
-          <button type="button" id="api-key-clear" class="text-button" hidden data-ga-button="api_key_clear" data-i18n="studio.clearKey">Xóa</button>
+          <input type="password" id="api-key" autocomplete="off" spellcheck="false" placeholder="Dán API Key vào đây" data-i18n-placeholder="local.apiKeyPlaceholder" />
+          <button type="button" id="api-key-toggle" class="text-button" data-i18n="studio.showKey">Hiện</button>
+          <button type="button" id="api-key-clear" class="text-button" hidden data-i18n="studio.clearKey">Xóa</button>
         </div>
         <label class="checkbox-label">
-          <input type="checkbox" id="api-key-session-only" data-ga-button="api_key_session" />
+          <input type="checkbox" id="api-key-session-only" />
           <span data-i18n="studio.apiSessionOnly">Chỉ nhớ API Key trong phiên này (tự xóa khi đóng trình duyệt)</span>
         </label>
       </div>
       <div class="workspace-actions">
-        <button type="button" id="api-test-connection" class="btn btn-secondary" data-ga-button="api_test_connection" data-i18n="studio.apiTest">Kiểm tra kết nối</button>
-        <a id="api-get-key" class="btn btn-secondary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" data-ga-button="api_get_key" data-i18n="studio.apiGetKey">Lấy API Key tại đây</a>
+        <button type="button" id="api-test-connection" class="btn btn-secondary" data-i18n="studio.apiTest">Kiểm tra kết nối</button>
+        <a id="api-get-key" class="btn btn-secondary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" data-i18n="studio.apiGetKey">Lấy API Key tại đây</a>
       </div>
       <p id="api-connection-status" class="api-status-note" role="status" hidden></p>
       <label class="field"><span class="field-label" data-i18n="local.apiModel">Model</span>
-        <select id="api-model" data-ga-button="api_model">
+        <select id="api-model">
           <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (khuyên dùng)</option>
           <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite</option>
           <option value="gemini-3-flash-preview">Gemini 3 Flash Preview</option>
@@ -105,19 +105,19 @@
         </select>
       </label>
       <label id="api-model-custom-field" class="field" hidden><span class="field-label" data-i18n="studio.apiModelCustom">Tên model tùy chỉnh</span>
-        <input type="text" id="api-model-custom" spellcheck="false" placeholder="gpt-4o-mini / deepseek-chat / qwen..." data-ga-button="api_model_custom" />
+        <input type="text" id="api-model-custom" spellcheck="false" placeholder="gpt-4o-mini / deepseek-chat / qwen..." />
       </label>
       <div id="api-base-url-field" class="field" hidden>
         <label for="api-base-url" class="field-label" data-i18n="studio.apiBaseUrl">Base URL (OpenAI-compatible)</label>
-        <input type="url" id="api-base-url" spellcheck="false" placeholder="https://api.example.com/v1" data-ga-button="api_base_url" aria-describedby="api-base-hint" />
+        <input type="url" id="api-base-url" spellcheck="false" placeholder="https://api.example.com/v1" aria-describedby="api-base-hint" />
         <p id="api-base-hint" class="field-note" data-i18n="studio.apiBaseHint">VPS / Tự host: dùng URL HTTPS kết thúc bằng /v1. Nhập tên model để bỏ qua bước tải danh sách.</p>
         <details class="inline-details api-cors-guide">
           <summary data-i18n="studio.apiCorsHelp">Hướng dẫn bật CORS trên VPS của bạn</summary>
           <p class="field-note" data-i18n="studio.apiCorsDesc">Web gọi trực tiếp từ trình duyệt để không gửi API Key qua máy chủ. Hãy dán đoạn sau vào cấu hình VPS của bạn:</p>
           <div class="api-cors-actions">
-            <button type="button" class="btn btn-ghost btn-sm api-cors-tab" data-cors-server="nginx" aria-pressed="true" data-ga-button="api_cors_nginx">Nginx</button>
-            <button type="button" class="btn btn-ghost btn-sm api-cors-tab" data-cors-server="caddy" aria-pressed="false" data-ga-button="api_cors_caddy">Caddy</button>
-            <button type="button" class="btn btn-secondary btn-sm api-cors-copy" data-i18n="dialog.copyUrl" data-ga-button="api_cors_copy">Sao chép</button>
+            <button type="button" class="btn btn-ghost btn-sm api-cors-tab" data-cors-server="nginx" aria-pressed="true">Nginx</button>
+            <button type="button" class="btn btn-ghost btn-sm api-cors-tab" data-cors-server="caddy" aria-pressed="false">Caddy</button>
+            <button type="button" class="btn btn-secondary btn-sm api-cors-copy" data-i18n="dialog.copyUrl">Sao chép</button>
           </div>
           <pre class="api-cors-code"><code></code></pre>
         </details>
@@ -127,7 +127,7 @@
     <div class="workspace-settings-grid">
       <label class="field">
         <span class="field-label" data-i18n="local.sourceLabel">Nguồn</span>
-        <select id="source-lang" name="source_lang" data-ga-button="source_lang">
+        <select id="source-lang" name="source_lang">
       <option value="ja" selected data-i18n="local.sourceJa">Nhật</option>
       <option value="ko" data-i18n="local.sourceKo">Hàn</option>
       <option value="zh" data-i18n="local.sourceZh">Trung</option>

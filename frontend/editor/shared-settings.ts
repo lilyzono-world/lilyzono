@@ -1,4 +1,3 @@
-import { trackFeatureUse } from '../analytics.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
 import {
@@ -125,7 +124,6 @@ export function setupSharedTranslationSettings(): void {
     clearUploadTypeset();
     state.translationJob = null;
     updateTranslateButton();
-    trackFeatureUse('sfx_mode');
   });
   const studioSource = maybeById<HTMLSelectElement>('source-lang');
   studioSource?.addEventListener('change', () => {
@@ -142,7 +140,6 @@ export function setupSharedTranslationSettings(): void {
     state.translationJob = null;
     updateTranslateButton();
     synchronizeMode();
-    trackFeatureUse('source_lang');
   });
   const field = <T extends HTMLElement = HTMLElement>(id: string): T => byId<T>(id);
   const hyViNote = maybeById('hy-mt3-vi-note');
@@ -356,7 +353,6 @@ export function setupSharedTranslationSettings(): void {
           'ok',
           tf('dyn.api.connOk', 'Kết nối OK · {model}{countNote}', { model: result.model, countNote }),
         );
-        trackFeatureUse('api_connection_ok');
       } else {
         setApiConnectionStatus('error', tf('dyn.api.connError', 'Lỗi kết nối: {error}', { error: result.error }));
       }
@@ -647,14 +643,12 @@ export function setupSharedTranslationSettings(): void {
   apiSessionOnlyEl?.addEventListener('change', () => {
     saveApiConfig();
     syncApiUi();
-    trackFeatureUse('api_key_session');
   });
   jvrModelEl?.addEventListener('change', () => {
     jvrStatusOverride = '';
     state.translationJob = null;
     updateTranslateButton();
     synchronizeMode();
-    trackFeatureUse('jvr_model');
   });
   const corsOrigin = globalThis.location?.origin?.startsWith('http')
     ? globalThis.location.origin
@@ -721,7 +715,6 @@ export function setupSharedTranslationSettings(): void {
     state.translationJob = null;
     updateTranslateButton();
     synchronizeMode();
-    trackFeatureUse('local_model');
   });
   async function installSelectedJvr(files?: File[]): Promise<void> {
     if (state.processing || downloadingModel) return;
@@ -737,7 +730,6 @@ export function setupSharedTranslationSettings(): void {
       if (files) await importJvr9Model(files, progress);
       else await installBrowserModel(chosenJvr, progress);
       jvrStatusOverride = '';
-      trackFeatureUse(files ? 'import_jvr' : 'install_jvr');
       await refreshStorageInfo(false);
     } catch (error) {
       jvrStatusOverride = error instanceof Error ? error.message : String(error);
@@ -793,7 +785,6 @@ export function setupSharedTranslationSettings(): void {
       jvrStatusOverride = '';
       try {
         await clearBrowserModelCache();
-        trackFeatureUse('clear_model_cache');
         await refreshStorageInfo(false);
       } finally {
         btn.disabled = false;
@@ -822,7 +813,6 @@ export function setupSharedTranslationSettings(): void {
       try {
         globalThis.localStorage?.setItem(CLEANUP_STRATEGY_KEY, value);
       } catch {}
-      trackFeatureUse('cleanup_strategy');
     });
   }
   refreshStorageInfo(true).catch(() => {});

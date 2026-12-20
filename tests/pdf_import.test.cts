@@ -19,7 +19,7 @@ const pdfBundle = bundleFrontend(`
 function loadPdfTools(extra = {}) {
   let lastImageData = null;
   const ctx = {
-    window: { dataLayer: [], location: { hostname: 'lilyzono.pages.dev', href: 'https://lilyzono.pages.dev/' } },
+    window: { location: { hostname: 'lilyzono.pages.dev', href: 'https://lilyzono.pages.dev/' } },
     document: { referrer: '', title: '', addEventListener() {}, createElement() { return null; } },
     URL,
     Blob,
@@ -228,7 +228,7 @@ test('bindServiceWorkerUpdates stays hidden on first visit and reveals update ba
     const registerCalls = [];
 
     const ctx = {
-      window: { dataLayer: [], location: { reload() { reloaded++; }, protocol: 'https:', hostname: 'lilyzono.pages.dev', href: 'https://lilyzono.pages.dev/' }, addEventListener() {} },
+      window: { location: { reload() { reloaded++; }, protocol: 'https:', hostname: 'lilyzono.pages.dev', href: 'https://lilyzono.pages.dev/' }, addEventListener() {} },
       TextEncoder,
       TextDecoder,
       URL,

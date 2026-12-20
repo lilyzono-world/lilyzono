@@ -215,9 +215,6 @@ test('quality panel mounts once, scans both Studio result trees, localizes, and 
   rows[4].children[0].click();
   assert.equal(h.selection.index, 2);
   assert.equal(h.focused(), h.ids('thumb-2'));
-  const analytics = h.ids('studio-quality-tools').flat().filter(n => n.tag === 'button').map(n => n.dataset.gaButton);
-  assert.equal(new Set(analytics).size, analytics.length);
-  assert.ok(analytics.every(value => /^[a-z][a-z0-9_]{0,23}$/.test(value)));
 });
 
 test('quality panel loads the WASM core before scanning when opened cold, without faking clean results', async () => {

@@ -44,7 +44,6 @@ import {
   encodeAnnotatedPageForVision,
   extractStructuredApiLines,
   mergeChapterMemory,
-  type StructuredApiExtraction,
   type StructuredMemoryUpdate,
 } from './pronoun-memory.js';
 import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';

@@ -1,4 +1,3 @@
-import { trackFeatureUse } from '../analytics.js';
 import { maybeById } from '../types/dom.js';
 import { type DialogueEntry, type FontRole } from '../types/domain.js';
 import { tf } from '../i18n.js';
@@ -311,7 +310,6 @@ export function setupPresetFonts(): void {
     try {
       const { imported } = await importUserFonts(selected);
       setStatus(tf('dyn.fonts.added', 'Đã thêm font: {fonts}. Chọn font trên thanh chỉnh chữ.', { fonts: imported.join(', ') }));
-      trackFeatureUse('import_fonts');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true);
     }

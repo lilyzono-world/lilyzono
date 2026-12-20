@@ -82,7 +82,6 @@ import {
 import {
   computeAdaptiveMaskDilation,
   dilateAlphaBuffer,
-  erodeAlphaBuffer,
   extractMaskRegions,
   featherMaskAlpha,
   guardMaskAgainstBorders,

@@ -1,4 +1,3 @@
-import { trackFeatureUse } from '../analytics.js';
 import { setStudioReading } from '../app-mode.js';
 import { t, tf } from '../i18n.js';
 import { readImageArchive, readProject } from '../local-typeset/project.js';
@@ -65,7 +64,6 @@ async function restoreStudioProject(file: File): Promise<void> {
   renderFiles();
   showWorkbenchResults(results, state.files);
   setStatus(tf('dyn.form.openedLzp', 'Đã mở {count} trang từ dự án.', { count: pages.length }));
-  trackFeatureUse('open_project');
 }
 
 export async function openProjectFile(file: File): Promise<void> {
@@ -122,7 +120,6 @@ export function setupDropzone(
       updateTranslateButton();
       setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count: valid.length }));
     }
-    trackFeatureUse('import_images');
   }
 
   async function importArchives(archives: File[], initialImages: File[]): Promise<void> {
@@ -138,7 +135,6 @@ export function setupDropzone(
         collected.push(...(await readImageArchive(archive, remaining)));
       }
       addImages(collected);
-      trackFeatureUse('import_archive');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true);
     } finally {
@@ -191,7 +187,6 @@ export function setupDropzone(
   byId('confirm-clear-pages').addEventListener('click', () => {
     clearPages.close();
     if (state.processing) return;
-    if (state.files.length) trackFeatureUse('clear_pages');
     setFiles([]);
     fileInput.value = '';
     dropzone.focus();
@@ -326,7 +321,6 @@ export function setupTranslationSettings(): void {
 
   scriptFile.addEventListener('change', renderScriptFile);
   clearScript.addEventListener('click', () => {
-    if (scriptFile.files?.length) trackFeatureUse('remove_script');
     scriptFile.value = '';
     renderScriptFile();
     scriptFile.focus();
@@ -410,13 +404,6 @@ export function setupTranslationSettings(): void {
     }
   });
 
-  for (const [id, feature] of [
-    ['reading-order', 'reading_order'],
-    ['keep-screentone', 'keep_screentone'],
-  ] as const) {
-    byId(id).addEventListener('change', () => trackFeatureUse(feature));
-  }
-
   if (typeof globalThis.window?.addEventListener === 'function') {
     globalThis.window.addEventListener('beforeunload', event => {
       if (state.processing || uploadTypeset.completed > 0 || manualTypeset.completed > 0) {
@@ -454,7 +441,6 @@ export function setupDraftRecovery(): void {
         return;
       }
       await restoreStudioProject(new File([record.blob], 'autosave.lzp', { type: 'application/zip' }));
-      trackFeatureUse('draft_restore');
     } catch (error) {
       // A failed restore should leave the saved copy (and retry/discard controls) intact.
       setStatus(error instanceof Error ? error.message : String(error), true);
@@ -466,7 +452,6 @@ export function setupDraftRecovery(): void {
     if (state.processing) return;
     void clearDraft();
     banner.hidden = true;
-    trackFeatureUse('draft_discard');
   });
 
   void peekDraft().then(summary => {

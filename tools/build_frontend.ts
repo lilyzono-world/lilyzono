@@ -28,13 +28,6 @@ await build({
   format: 'iife',
 });
 
-await build({
-  ...options,
-  entryPoints: [fileURLToPath(new URL('../frontend/analytics.ts', import.meta.url))],
-  outfile: fileURLToPath(new URL('../dist/site/assets/analytics.js', import.meta.url)),
-  format: 'iife',
-});
-
 const bergamot = new URL('../dist/site/assets/bergamot/', import.meta.url);
 const dependency = new URL('../node_modules/@browsermt/bergamot-translator/', import.meta.url);
 mkdirSync(new URL('worker/', bergamot), { recursive: true });
@@ -230,7 +223,6 @@ const precacheUrls = [
   `./${lilyzonoBundleRel}`,
   ...[...shellChunks].sort().map(path => `./${path}`),
   `./assets/theme.js?v=${assetHash('assets/theme.js')}`,
-  './assets/analytics.js',
   './assets/ComicNeue-Bold.ttf',
   './assets/ShantellSans-SemiBold.ttf',
   `./${brandUrl('assets/icon.png')}`,

@@ -327,12 +327,10 @@ export interface TypesetSettings {
   readingOrder?: ReadingOrder;
   pageCount?: number;
   pageIndex?: number;
-  surface?: string;
   provider?: TranslationProvider;
   draft?: TranslationOutput;
-  translationFeature?: string;
-  onDetection?: (surface: string) => void;
-  reportFeature?: (name: string) => void;
+  /** Recognize the text before asking the provider, which only translates. */
+  scanFirst?: boolean;
 }
 
 /** Cropped, page-pixel-aligned rasters. PNG alpha is the authoritative selection. */

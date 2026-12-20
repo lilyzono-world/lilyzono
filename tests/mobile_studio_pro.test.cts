@@ -108,7 +108,6 @@ function loadProModule(extra = {}) {
     innerWidth: 390,
     innerHeight: 844,
     scrollY: 0,
-    dataLayer: [],
     location: { hostname: 'localhost' },
     addEventListener(type, fn) { (winHandlers[type] ||= []).push(fn); },
     ...extra.window,

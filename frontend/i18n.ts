@@ -1,4 +1,3 @@
-import { trackFeatureUse } from './analytics.js';
 import { maybeById } from './types/dom.js';
 
 export type UiLanguage = 'vi' | 'en';
@@ -638,7 +637,6 @@ export function setUiLanguage(lang: UiLanguage, root: Document | HTMLElement = d
 
 export function toggleUiLanguage(root: Document | HTMLElement = document): UiLanguage {
   const next = setUiLanguage(currentLang === 'vi' ? 'en' : 'vi', root);
-  trackFeatureUse(next === 'en' ? 'ui_lang_en' : 'ui_lang_vi');
   return next;
 }
 
@@ -647,10 +645,7 @@ export function setupUiLanguageToggle(root: Document | HTMLElement = document): 
   applyUiLanguage(root);
   const picker = root.querySelector?.<HTMLSelectElement>('#ui-language');
   picker?.addEventListener('change', () => {
-    if (picker.value === 'vi' || picker.value === 'en') {
-      const lang = setUiLanguage(picker.value, root);
-      trackFeatureUse(lang === 'en' ? 'ui_lang_en' : 'ui_lang_vi');
-    }
+    if (picker.value === 'vi' || picker.value === 'en') setUiLanguage(picker.value, root);
   });
   const btn =
     typeof (root as Document).getElementById === 'function'

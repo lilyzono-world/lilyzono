@@ -15,62 +15,60 @@
 <body class="studio" data-app-mode="edit">
   <header class="site-header">
     <div class="header-inner">
-      <a id="brand-home" href="#top" class="brand" data-ga-button="brand_home">
+      <a id="brand-home" href="#top" class="brand">
         <img src="assets/icon.png" alt="" width="30" height="30" />
         <span>Lilyzono</span>
       </a>
       <nav class="desk-menus" id="desk-menus" aria-label="Lệnh Studio"></nav>
       <div class="desk-document">
-        <button type="button" id="desk-prev-page" class="desk-document-page" hidden aria-label="Trang trước" title="Trang trước (PageUp)" data-i18n-aria="studio.prevPage" data-i18n-title="studio.prevPageTitle" data-ga-button="desk_prev_page">‹</button>
+        <button type="button" id="desk-prev-page" class="desk-document-page" hidden aria-label="Trang trước" title="Trang trước (PageUp)" data-i18n-aria="studio.prevPage" data-i18n-title="studio.prevPageTitle">‹</button>
         <span class="desk-document-title" id="desk-document-title"></span>
-        <button type="button" id="desk-next-page" class="desk-document-page" hidden aria-label="Trang sau" title="Trang sau (PageDown)" data-i18n-aria="studio.nextPage" data-i18n-title="studio.nextPageTitle" data-ga-button="desk_next_page">›</button>
+        <button type="button" id="desk-next-page" class="desk-document-page" hidden aria-label="Trang sau" title="Trang sau (PageDown)" data-i18n-aria="studio.nextPage" data-i18n-title="studio.nextPageTitle">›</button>
       </div>
       <div class="project-tools" aria-label="Tệp dự án">
-        <button type="button" id="open-project" class="btn btn-ghost" data-ga-button="open_project" data-i18n="header.openLzp">Mở LZP</button>
+        <button type="button" id="open-project" class="btn btn-ghost" data-i18n="header.openLzp">Mở LZP</button>
         <input type="file" id="project-file" accept=".lzp" hidden />
-        <button type="button" id="open-layer-file" class="btn btn-ghost" data-ga-button="open_layer_file" data-i18n="header.openPsd">Mở PSD</button>
+        <button type="button" id="open-layer-file" class="btn btn-ghost" data-i18n="header.openPsd">Mở PSD</button>
         <input type="file" id="layer-file" accept=".psd,.psb,.png,.jpg,.jpeg,.webp,image/vnd.adobe.photoshop" hidden />
-        <button type="button" id="add-fonts" class="btn btn-ghost" title="Thêm font (.ttf, .otf, .woff2)" data-i18n-title="studio.addFonts" data-ga-button="import_fonts" data-i18n="header.addFonts">Thêm font</button>
+        <button type="button" id="add-fonts" class="btn btn-ghost" title="Thêm font (.ttf, .otf, .woff2)" data-i18n-title="studio.addFonts" data-i18n="header.addFonts">Thêm font</button>
         <input type="file" id="font-file" accept=".ttf,.otf,.woff2" multiple hidden />
       </div>
       <div class="header-actions">
         <div id="model-picker" class="model-picker">
-          <button type="button" id="model-picker-toggle" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-picker-panel" title="Chọn model dịch" data-i18n-title="studio.pickerTitle" data-ga-button="model_picker_open">
+          <button type="button" id="model-picker-toggle" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-picker-panel" title="Chọn model dịch" data-i18n-title="studio.pickerTitle">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"/><rect x="4" y="8" width="16" height="12" rx="2"/></svg>
             <span id="model-picker-name">Google Dịch</span>
           </button>
           <div id="model-picker-panel" class="model-picker-panel" role="dialog" aria-labelledby="model-picker-title" hidden>
             <div class="model-picker-head">
-              <button type="button" id="model-picker-back" aria-label="Đóng" data-i18n-aria="dialog.close" data-ga-button="model_picker_close">‹</button>
+              <button type="button" id="model-picker-back" aria-label="Đóng" data-i18n-aria="dialog.close">‹</button>
               <strong id="model-picker-title" data-i18n="studio.pickerTitle">Chọn model dịch</strong>
             </div>
             <input type="search" id="model-picker-search" autocomplete="off" spellcheck="false" placeholder="Tìm model" aria-label="Tìm model" data-i18n-placeholder="studio.pickerSearch" data-i18n-aria="studio.pickerSearch" />
             <div id="model-picker-list" class="model-picker-list"></div>
             <p id="model-picker-empty" class="model-picker-empty" data-i18n="studio.pickerEmpty" hidden>Không có model nào khớp.</p>
-            <button type="button" id="model-picker-settings" class="model-picker-settings" data-ga-button="model_picker_settings" data-i18n="studio.pickerSettings">Nhà cung cấp, API Key và cài đặt khác</button>
+            <button type="button" id="model-picker-settings" class="model-picker-settings" data-i18n="studio.pickerSettings">Nhà cung cấp, API Key và cài đặt khác</button>
           </div>
         </div>
-        <a id="join-discord" class="btn discord-link" href="https://discord.gg/H8TKBS5xdZ" target="_blank" rel="noopener noreferrer"
-           data-ga-button="join_discord" title="Tham gia Discord của Lilyzono" data-i18n-title="header.discord"
+        <a id="join-discord" class="btn discord-link" href="https://discord.gg/H8TKBS5xdZ" target="_blank" rel="noopener noreferrer" title="Tham gia Discord của Lilyzono" data-i18n-title="header.discord"
            aria-label="Tham gia Discord của Lilyzono" data-i18n-aria="header.discord">
           <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
             <path fill-rule="evenodd" d="M20.3 4.4a20 20 0 0 0-4.9-1.5l-.6 1.3a18.4 18.4 0 0 0-5.6 0l-.6-1.3a20 20 0 0 0-4.9 1.5C.6 9 .1 13.5.5 17.9a20 20 0 0 0 6 3l1.3-2.1a13 13 0 0 1-2.1-1l.5-.4a14.3 14.3 0 0 0 11.6 0l.5.4a13 13 0 0 1-2.1 1l1.3 2.1a20 20 0 0 0 6-3c.5-5.2-.7-9.7-3.2-13.5ZM8.1 14.9a2.1 2.4 0 1 1 0-4.8 2.1 2.4 0 1 1 0 4.8Zm7.8 0a2.1 2.4 0 1 1 0-4.8 2.1 2.4 0 1 1 0 4.8Z"/>
           </svg>
           <span>Discord</span>
         </a>
-        <a id="about-feedback" class="btn btn-ghost" href="https://github.com/lilyzono-world/lilyzono/issues" target="_blank" rel="noopener noreferrer"
-           data-ga-button="about_feedback" title="Feedback trên GitHub" data-i18n-title="header.feedbackTitle"
+        <a id="about-feedback" class="btn btn-ghost" href="https://github.com/lilyzono-world/lilyzono/issues" target="_blank" rel="noopener noreferrer" title="Feedback trên GitHub" data-i18n-title="header.feedbackTitle"
            aria-label="Feedback trên GitHub" data-i18n-aria="header.feedbackTitle">
           <svg class="github-mark" aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
             <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
           </svg>
           <span>Feedback</span>
         </a>
-        <button type="button" id="open-guide" class="btn btn-ghost" data-ga-button="quick_guide_open" aria-controls="quick-guide" title="Hướng dẫn" data-i18n-title="header.quickGuide" aria-label="Hướng dẫn" data-i18n-aria="header.quickGuide">
+        <button type="button" id="open-guide" class="btn btn-ghost" aria-controls="quick-guide" title="Hướng dẫn" data-i18n-title="header.quickGuide" aria-label="Hướng dẫn" data-i18n-aria="header.quickGuide">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 1v14"/></svg>
           <span data-i18n="header.quickGuide">Hướng dẫn</span>
         </button>
-        <button id="ui-lang-toggle" class="btn btn-ghost lang-toggle" type="button" aria-label="Switch interface to English" aria-pressed="false" title="Switch UI to English" data-ga-button="ui_lang_toggle">EN</button>
+        <button id="ui-lang-toggle" class="btn btn-ghost lang-toggle" type="button" aria-label="Switch interface to English" aria-pressed="false" title="Switch UI to English">EN</button>
         <label class="btn btn-ghost desktop-language">
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
           <span data-i18n="header.language">Ngôn ngữ</span>
@@ -80,14 +78,14 @@
             <option value="en" lang="en">English</option>
           </select>
         </label>
-        <button id="open-shortcuts" class="btn btn-ghost shortcuts-toggle" type="button" aria-label="Phím tắt Studio" title="Phím tắt (?)" data-ga-button="shortcuts_open" data-i18n-aria="header.shortcutsAria" data-i18n-title="header.shortcutsTitle">?</button>
-        <button id="theme-toggle" class="btn btn-ghost theme-toggle" type="button" aria-label="Giao diện tối" aria-pressed="false" hidden data-ga-button="theme_toggle" data-i18n-aria="header.themeAria">
+        <button id="open-shortcuts" class="btn btn-ghost shortcuts-toggle" type="button" aria-label="Phím tắt Studio" title="Phím tắt (?)" data-i18n-aria="header.shortcutsAria" data-i18n-title="header.shortcutsTitle">?</button>
+        <button id="theme-toggle" class="btn btn-ghost theme-toggle" type="button" aria-label="Giao diện tối" aria-pressed="false" hidden data-i18n-aria="header.themeAria">
           <span class="theme-icon" aria-hidden="true"></span>
         </button>
       </div>
       <div class="app-mode-tabs" role="tablist" aria-label="Chế độ sử dụng">
-        <button type="button" id="mode-read-tab" role="tab" aria-selected="false" aria-controls="workspace" tabindex="-1" data-ga-button="mode_read" data-i18n="nav.read">Đọc</button>
-        <button type="button" id="mode-edit-tab" role="tab" aria-selected="true" aria-controls="workspace" data-ga-button="mode_edit" data-i18n="nav.edit">Chỉnh sửa</button>
+        <button type="button" id="mode-read-tab" role="tab" aria-selected="false" aria-controls="workspace" tabindex="-1" data-i18n="nav.read">Đọc</button>
+        <button type="button" id="mode-edit-tab" role="tab" aria-selected="true" aria-controls="workspace" data-i18n="nav.edit">Chỉnh sửa</button>
       </div>
     </div>
   </header>
@@ -101,9 +99,9 @@
 
         <aside class="inspector" aria-label="Bảng công cụ">
           <div class="inspector-tabs" role="tablist" aria-label="Bảng công cụ">
-            <button type="button" id="dock-layers" role="tab" aria-selected="false" aria-controls="dock-layers-panel" tabindex="-1" data-ga-button="dock_layers" data-i18n="studio.tabLayers">Lớp</button>
-            <button type="button" id="dock-edit" role="tab" aria-selected="false" aria-controls="dock-edit-panel" tabindex="-1" hidden data-ga-button="dock_edit" data-i18n="studio.tabDialogue">Lời thoại</button>
-            <button type="button" id="dock-settings" role="tab" aria-selected="true" aria-controls="dock-settings-panel" data-ga-button="dock_settings" data-i18n="header.config">Cấu hình</button>
+            <button type="button" id="dock-layers" role="tab" aria-selected="false" aria-controls="dock-layers-panel" tabindex="-1" data-i18n="studio.tabLayers">Lớp</button>
+            <button type="button" id="dock-edit" role="tab" aria-selected="false" aria-controls="dock-edit-panel" tabindex="-1" hidden data-i18n="studio.tabDialogue">Lời thoại</button>
+            <button type="button" id="dock-settings" role="tab" aria-selected="true" aria-controls="dock-settings-panel" data-i18n="header.config">Cấu hình</button>
           </div>
           <div class="inspector-body">
             <section class="studio-layers" id="dock-layers-panel" role="tabpanel" aria-labelledby="dock-layers" tabindex="0" hidden></section>
@@ -118,13 +116,13 @@
 
   <footer class="site-footer">
     <span data-i18n="footer.note">Lilyzono xử lý tệp ngay trên máy bạn — không lưu trữ hay phân phối truyện bản quyền.</span>
-    <a href="disclaimer.html" data-ga-button="footer_disclaimer" data-i18n="footer.disclaimer">Miễn trừ trách nhiệm và bản quyền</a>
+    <a href="disclaimer.html" data-i18n="footer.disclaimer">Miễn trừ trách nhiệm và bản quyền</a>
   </footer>
 
   <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-title">
     <div class="shortcuts-head">
       <h2 id="shortcuts-title" data-i18n="dialog.shortcutsTitle">Phím tắt Lilyzono</h2>
-      <button id="close-shortcuts" type="button" class="btn btn-ghost" aria-label="Đóng bảng phím tắt" data-ga-button="close_shortcuts">×</button>
+      <button id="close-shortcuts" type="button" class="btn btn-ghost" aria-label="Đóng bảng phím tắt">×</button>
     </div>
     <dl class="shortcuts-list">
       <div><dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Chạy Dịch và dàn chữ</dd></div>
@@ -153,8 +151,8 @@
   <div id="app-update-banner" class="app-update-banner" role="status" aria-live="polite" hidden>
     <span data-i18n="app.updateReady">Đã có bản cập nhật mới của Lilyzono.</span>
     <div class="app-update-actions">
-      <button type="button" id="app-update-reload" class="btn btn-primary btn-sm" data-ga-button="app_update_reload" data-i18n="app.updateReload">Tải lại</button>
-      <button type="button" id="app-update-dismiss" class="btn btn-ghost btn-sm" data-ga-button="app_update_dismiss" data-i18n="app.updateLater">Để sau</button>
+      <button type="button" id="app-update-reload" class="btn btn-primary btn-sm" data-i18n="app.updateReload">Tải lại</button>
+      <button type="button" id="app-update-dismiss" class="btn btn-ghost btn-sm" data-i18n="app.updateLater">Để sau</button>
     </div>
   </div>
 

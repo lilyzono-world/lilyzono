@@ -124,7 +124,6 @@ function createMod() {
     setTimeout,
     clearTimeout,
     window: {
-      dataLayer: [],
       location: { href: 'https://lilyzono.pages.dev/', hostname: 'lilyzono.pages.dev' },
       addEventListener() {},
     },

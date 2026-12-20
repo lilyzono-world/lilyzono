@@ -1,4 +1,3 @@
-import { trackFeatureUse } from '../analytics.js';
 import { connectStudioReading, isStudioReading, setStudioReading } from '../app-mode.js';
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
 import { getPageEditor, type PageViewMode } from '../local-typeset/session.js';
@@ -122,7 +121,6 @@ export function setupWorkbench(
     canvasFullscreen = !canvasFullscreen;
     canvasScrollY = 0;
     syncCanvasFullscreenUi();
-    if (canvasFullscreen) trackFeatureUse('canvas_fullscreen');
   });
   surface.addEventListener?.('click', (event: MouseEvent) => {
     if (!canvasFullscreen) return;
@@ -190,7 +188,7 @@ export function setupWorkbench(
           if (!current) return;
           current.setBoxesVisible(true);
           openPanel(dialogueTab);
-          editPanel.querySelector<HTMLButtonElement>('[data-ga-button="dialogue_add"]')?.click();
+          editPanel.querySelector<HTMLButtonElement>('[data-action="dialogue_add"]')?.click();
           syncDisplayBar();
         });
       },
@@ -227,7 +225,6 @@ export function setupWorkbench(
       });
       return;
     }
-    if (tab === dialogueTab && !tab.hidden && tab !== visiblePanel) trackFeatureUse('dialogue_editor');
     openPanel(tab, focus);
   }
 
@@ -267,7 +264,6 @@ export function setupWorkbench(
     if (reveal) {
       list.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
-    trackFeatureUse('page_navigate');
   }
   previous.addEventListener('click', () => select(selected - 1, true));
   nextPage.addEventListener('click', () => select(selected + 1, true));
@@ -455,7 +451,6 @@ export function setupWorkbench(
       if (!editor) return;
       editor.setBoxesVisible(!editor.boxesVisible);
       syncDisplayBar();
-      trackFeatureUse('toggle_boxes');
     });
   });
   maskDetectBtn?.addEventListener('click', () => {
@@ -739,7 +734,6 @@ export function setupWorkbench(
           });
         }
         const button = document.createElement('button');
-        button.dataset.gaButton = 'page_thumbnail';
         button.type = 'button';
         button.className = 'page-select';
         if (index === selected) button.setAttribute('aria-current', 'page');
@@ -787,7 +781,6 @@ export function setupWorkbench(
           itemActions.append(up, down);
         }
         const close = document.createElement('button');
-        close.dataset.gaButton = 'page_close_request';
         close.type = 'button';
         close.className = 'page-close';
         close.disabled = busy;

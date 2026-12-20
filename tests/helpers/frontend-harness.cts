@@ -10,7 +10,6 @@ const pageModule = new WebAssembly.Module(pageWasm);
 
 const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
-  export { createFeatureRun, getUsageSummary, trackDownload, trackFeatureUse, trackGoogleTranslation, trackUsage } from './analytics.js';
   export { altWheelZoom } from './editor/page-zoom.js';
   export { setupAppMode, connectStudioReading, isStudioReading, setStudioReading } from './app-mode.js';
   export { setTranslationMode, setupTranslationSettings, uploadTypeset } from './editor/form.js';
@@ -159,7 +158,7 @@ function mockCanvas(blob = new Blob(['rendered'], { type: 'image/png' })) {
 function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = 'localhost', href) {
   const listeners = new Map();
   const fields = new Map();
-  const window = { dataLayer: [], location: { hostname, href } };
+  const window = { location: { hostname, href } };
   const context = {
     window,
     isSecureContext: true,
@@ -220,7 +219,7 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
     },
     ...globals,
   };
-  // These tests exercise UI/analytics with synthetic rasters. The image-scene
+  // These tests exercise the UI with synthetic rasters. The image-scene
   // suite separately runs actual masks and inpainting in a real Chromium worker.
   if (context.Worker) {
     const LegacyWorker = context.Worker;
@@ -249,10 +248,7 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
     return loaded;
   };
   const app = loadBundle();
-  const events = name => window.dataLayer
-    .filter(([kind, event]) => kind === 'event' && event === name)
-    .map(([, , params]) => ({ ...params }));
-  return { app, events, listeners, fields, loadBundle, dataLayer: window.dataLayer };
+  return { app, listeners, fields, loadBundle };
 }
 
 module.exports = { pageWasm, pageModule, bundle, mockElement, mockTranslationWorker, mockCanvas, loadFrontend };

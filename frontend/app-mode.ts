@@ -1,4 +1,3 @@
-import { trackFeatureUse, trackStudioScreen } from './analytics.js';
 import { maybeById } from './types/dom.js';
 
 /** What Studio does with its canvas when Read is switched on or off. */
@@ -18,14 +17,13 @@ export function isStudioReading(): boolean {
   return studioReading;
 }
 
-export function setStudioReading(reading: boolean, { focusTab = false, track = false }: { focusTab?: boolean; track?: boolean } = {}): void {
+export function setStudioReading(reading: boolean, { focusTab = false }: { focusTab?: boolean } = {}): void {
   const changed = reading !== studioReading;
   studioReading = reading;
   syncTabs();
   if (focusTab) maybeById(reading ? 'mode-read-tab' : 'mode-edit-tab')?.focus?.();
   if (!changed) return;
   studio?.changed(reading);
-  if (track) trackFeatureUse(reading ? 'mode_read' : 'mode_edit');
 }
 
 function syncTabs(): void {
@@ -40,21 +38,20 @@ function syncTabs(): void {
 
 export function setupAppMode(): void {
   setStudioReading(false);
-  trackStudioScreen();
   const readTab = maybeById('mode-read-tab');
   const editTab = maybeById('mode-edit-tab');
-  readTab?.addEventListener('click', () => setStudioReading(true, { track: true }));
-  editTab?.addEventListener('click', () => setStudioReading(false, { track: true }));
+  readTab?.addEventListener('click', () => setStudioReading(true));
+  editTab?.addEventListener('click', () => setStudioReading(false));
   for (const tab of [readTab, editTab]) {
     tab?.addEventListener('keydown', (event: KeyboardEvent) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       const reading = event.key === 'Home' || (event.key !== 'End' && !studioReading);
-      setStudioReading(reading, { focusTab: true, track: true });
+      setStudioReading(reading, { focusTab: true });
     });
   }
   maybeById('brand-home')?.addEventListener('click', event => {
     event.preventDefault?.();
-    setStudioReading(false, { track: true });
+    setStudioReading(false);
   });
 }

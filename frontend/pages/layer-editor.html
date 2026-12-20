@@ -2,11 +2,11 @@
   <header class="layer-header">
     <h2 id="layer-title" data-i18n="layer.title">Chỉnh lớp ảnh</h2>
     <div class="workspace-actions">
-      <button type="button" id="layer-undo" class="btn btn-secondary" data-ga-button="layer_undo" data-i18n="layer.undo">Hoàn tác</button>
-      <button type="button" id="layer-redo" class="btn btn-secondary" data-ga-button="layer_redo" data-i18n="layer.redo">Làm lại</button>
-      <button type="button" id="layer-png" class="btn btn-secondary" data-ga-button="layer_png" data-i18n="layer.png">Tải PNG</button>
-      <button type="button" id="layer-save" class="btn btn-primary" data-ga-button="layer_save" data-i18n="layer.save">Tải PSD</button>
-      <button type="button" id="layer-close" class="btn btn-secondary" data-ga-button="layer_close" data-i18n="layer.close">Đóng</button>
+      <button type="button" id="layer-undo" class="btn btn-secondary" data-i18n="layer.undo">Hoàn tác</button>
+      <button type="button" id="layer-redo" class="btn btn-secondary" data-i18n="layer.redo">Làm lại</button>
+      <button type="button" id="layer-png" class="btn btn-secondary" data-i18n="layer.png">Tải PNG</button>
+      <button type="button" id="layer-save" class="btn btn-primary" data-i18n="layer.save">Tải PSD</button>
+      <button type="button" id="layer-close" class="btn btn-secondary" data-i18n="layer.close">Đóng</button>
     </div>
   </header>
   <p id="layer-status" class="local-typeset-status" role="status" hidden></p>
@@ -22,12 +22,12 @@
         </select></label>
         <label><span data-i18n="layer.brushSize">Cỡ cọ</span> <input type="number" id="layer-brush-size" min="1" max="300" value="24" /></label>
         <label><span data-i18n="layer.brushColor">Màu cọ</span> <input type="color" id="layer-brush-color" value="#000000" /></label>
-        <button type="button" class="btn btn-secondary" id="layer-clone-source" hidden data-ga-button="layer_clone_source" data-i18n="layer.cloneSource">Lấy mẫu trên ảnh</button>
+        <button type="button" class="btn btn-secondary" id="layer-clone-source" hidden data-i18n="layer.cloneSource">Lấy mẫu trên ảnh</button>
         <div class="workspace-actions" id="layer-selection-actions" hidden>
-          <button type="button" class="btn btn-secondary" id="layer-fill-selection" data-ga-button="layer_fill_selection" data-i18n="layer.fillSel">Tô vùng chọn</button>
-          <button type="button" class="btn btn-secondary" id="layer-clear-selection" data-ga-button="layer_clear_selection" data-i18n="layer.clearSel">Xóa điểm ảnh</button>
-          <button type="button" class="btn btn-secondary" id="layer-clean-selection" data-ga-button="layer_clean_selection" data-i18n="layer.cleanSel">Xóa chữ bằng LaMa</button>
-          <button type="button" class="btn btn-secondary" id="layer-drop-selection" data-ga-button="layer_drop_selection" data-i18n="layer.dropSel">Bỏ chọn</button>
+          <button type="button" class="btn btn-secondary" id="layer-fill-selection" data-i18n="layer.fillSel">Tô vùng chọn</button>
+          <button type="button" class="btn btn-secondary" id="layer-clear-selection" data-i18n="layer.clearSel">Xóa điểm ảnh</button>
+          <button type="button" class="btn btn-secondary" id="layer-clean-selection" data-i18n="layer.cleanSel">Xóa chữ bằng LaMa</button>
+          <button type="button" class="btn btn-secondary" id="layer-drop-selection" data-i18n="layer.dropSel">Bỏ chọn</button>
         </div>
         <label><span data-i18n="layer.zoom">Thu phóng</span> <input type="range" id="layer-zoom" min="25" max="300" value="100" /></label>
       </fieldset>
@@ -35,11 +35,11 @@
         <label for="layer-list" data-i18n="layer.layersLabel">Lớp</label>
         <select size="6" id="layer-list"></select>
         <div class="workspace-actions">
-          <button type="button" class="btn btn-secondary" id="layer-add" data-ga-button="layer_add" data-i18n="layer.addImage">Thêm lớp ảnh</button>
-          <button type="button" class="btn btn-secondary" id="layer-add-text" data-ga-button="layer_add_text" data-i18n="layer.addText">Thêm lớp chữ</button>
-          <button type="button" class="btn btn-secondary" id="layer-up" aria-label="Đưa lớp lên" data-ga-button="layer_up" data-i18n-aria="layer.upAria">↑</button>
-          <button type="button" class="btn btn-secondary" id="layer-down" aria-label="Đưa lớp xuống" data-ga-button="layer_down" data-i18n-aria="layer.downAria">↓</button>
-          <button type="button" class="btn btn-secondary" id="layer-remove" data-ga-button="layer_remove" data-i18n="layer.remove">Xóa lớp</button>
+          <button type="button" class="btn btn-secondary" id="layer-add" data-i18n="layer.addImage">Thêm lớp ảnh</button>
+          <button type="button" class="btn btn-secondary" id="layer-add-text" data-i18n="layer.addText">Thêm lớp chữ</button>
+          <button type="button" class="btn btn-secondary" id="layer-up" aria-label="Đưa lớp lên" data-i18n-aria="layer.upAria">↑</button>
+          <button type="button" class="btn btn-secondary" id="layer-down" aria-label="Đưa lớp xuống" data-i18n-aria="layer.downAria">↓</button>
+          <button type="button" class="btn btn-secondary" id="layer-remove" data-i18n="layer.remove">Xóa lớp</button>
         </div>
       </div>
       <fieldset class="layer-panel" id="layer-properties">
@@ -65,7 +65,7 @@
           <label><span data-i18n="layer.font">Font</span> <input id="layer-font" maxlength="150" /></label>
           <label><span data-i18n="layer.textSize">Cỡ chữ</span> <input id="layer-text-size" type="number" min="4" max="1024" /></label>
           <label><span data-i18n="layer.textColor">Màu chữ</span> <input id="layer-text-color" type="color" /></label>
-          <button type="button" class="btn btn-secondary" id="layer-apply-text" data-ga-button="layer_apply_text" data-i18n="layer.applyText">Cập nhật chữ</button>
+          <button type="button" class="btn btn-secondary" id="layer-apply-text" data-i18n="layer.applyText">Cập nhật chữ</button>
         </div>
       </fieldset>
     </aside>

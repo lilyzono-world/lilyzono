@@ -262,10 +262,8 @@ test('custom font upload registers any TTF/WOFF2, lists built-in Vietnamese font
   assert.ok(fontStore.has('My Comic Font'));
 });
 
-test('Studio opens in editing; Read and the logo switch the canvas and count one screen', () => {
-  const { app, fields, events, dataLayer } = loadFrontend({
-    document: { body: { dataset: { appMode: 'edit' } }, referrer: 'https://example.test/from?secret=1' },
-  }, 'lilyzono.pages.dev', 'https://lilyzono.pages.dev/?secret#private');
+test('Studio opens in editing; Read and the logo switch the canvas', () => {
+  const { app, fields } = loadFrontend();
   const changes = [];
   app.connectStudioReading({ changed: reading => changes.push(reading) });
   app.setupAppMode();
@@ -287,13 +285,6 @@ test('Studio opens in editing; Read and the logo switch the canvas and count one
   assert.equal(app.isStudioReading(), true);
   assert.deepEqual(changes, [true, false, true, false, true]);
 
-  assert.deepEqual(Array.from(dataLayer[0]), ['set', 'send_page_view', false]);
-  assert.equal(dataLayer.find(([command]) => command === 'config')[2].send_page_view, false);
-  const view = { page_title: 'Lilyzono – Studio', page_location: 'https://lilyzono.pages.dev/studio',
-    page_referrer: 'https://example.test/from', transport_type: 'beacon' };
-  assert.deepEqual(events('page_view'), [view]);
-  app.trackFeatureUse('test_studio');
-  assert.deepEqual(events('lilyzono_feature_test_studio'), [view]);
 });
 
 test('TypesetSession.reset drops stale in-flight appends and invalidates mismatched pending page state', async () => {
@@ -362,7 +353,6 @@ test('TypesetSession.reset drops stale in-flight appends and invalidates mismatc
         await firstGate;
         return { entries: [{ ...region, translation: 'Vâng' }], ocr: true };
       },
-      reportFeature() {},
     },
     results,
     () => {},
@@ -389,7 +379,6 @@ test('TypesetSession.reset drops stale in-flight appends and invalidates mismatc
           }
           return { entries: [{ ...region, translation: 'Ổn' }], ocr: true };
         },
-        reportFeature() {},
       },
       results,
       () => {},
@@ -407,7 +396,6 @@ test('TypesetSession.reset drops stale in-flight appends and invalidates mismatc
         assert.equal(img, fileB);
         return { entries: [{ ...region, translation: 'Trang B' }], ocr: true };
       },
-      reportFeature() {},
     },
     results,
     () => {},
@@ -551,9 +539,9 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
   inlineTa.dispatch('input');
   assert.deepEqual(textEdits, [[0, 'Chào buổi sáng']]);
 
-  findAll(popover, n => n.dataset?.gaButton === 'inline_size_inc')[0].dispatch('click');
+  findAll(popover, n => n.dataset?.action === 'inline_size_inc')[0].dispatch('click');
   assert.deepEqual(sizeNudges, [2]);
-  findAll(popover, n => n.dataset?.gaButton === 'inline_visibility')[0].dispatch('click');
+  findAll(popover, n => n.dataset?.action === 'inline_visibility')[0].dispatch('click');
   assert.deepEqual(visToggles, [0]);
 
   popover.dispatch('keydown', { key: 'Escape' });
@@ -682,4 +670,48 @@ test('single-page lettering uses the original page number for numbered scripts',
   const box = {left:.1,top:.1,right:.8,bottom:.8};
   const result = await provide(new File(['image'],'last.png'),()=>{},[{ja:'原文',kind:'dialogue',source:box,room:box}]);
   assert.equal(result.entries[0].translation,'Third');
+});
+
+test('Remove text runs over every page in both sound effect modes and leaves after a failure', async () => {
+  let fail = true;
+  const cleanupLayouts = [];
+  const { app, fields } = loadFrontend({
+    File, URL,
+    Worker: class {
+      postMessage({ type, input }) {
+        if (type === 'layout') cleanupLayouts.push(input.prepareCleanup);
+        assert.ok(type === 'layout' || type === 'ocr-layout' || type === 'clean');
+        const result = type === 'clean' ? { overlay: null, added: [], rejected: [], skipped: [] } : [];
+        queueMicrotask(() => this.onmessage({ data: fail ? { error: 'OCR failed' } : { result } }));
+      }
+      terminate() {}
+    },
+  });
+  app.editorState.files = ['first.png', 'second.png'].map(name => new File(['image'], name, { type: 'image/png' }));
+  const submit = { preventDefault() {}, submitter: { id: 'clean-submit-btn' } };
+  fields.set('process-all-pages', mockElement());
+  fields.get('process-all-pages').setAttribute('aria-pressed', 'true');
+  await app.handleProcessSubmit(submit);
+  assert.match(fields.get('status-banner').textContent, /OCR failed/);
+
+  fail = false;
+  for (const mode of ['keep', 'remove']) {
+    fields.get('sfx-mode').value = mode;
+    await app.handleProcessSubmit(submit);
+    assert.match(fields.get('status-banner').textContent, /Đã xử lý xóa chữ/);
+    assert.equal(fields.get('local-typeset-results').childElementCount, 2);
+  }
+  assert.ok(cleanupLayouts.length >= 2 && cleanupLayouts.every(Boolean));
+});
+
+test('Alt and the wheel zoom the page and keep the browser from scrolling', () => {
+  const { app } = loadFrontend();
+  const element = mockElement();
+  let steps = 0;
+  let prevented = 0;
+  app.altWheelZoom(element, () => ++steps !== 4);
+  for (const altKey of [false, true, true, true, true, true]) {
+    element.wheel({ altKey, deltaY: 1, preventDefault() { prevented++; } });
+  }
+  assert.deepEqual([steps, prevented], [5, 4]);
 });

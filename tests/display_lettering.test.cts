@@ -56,7 +56,7 @@ const studio = bundleFrontend(`
 `);
 function renderer(installed) {
   return runInNewContext(studio + ';frontend', {
-    TextEncoder, TextDecoder, Event, window: { location: { hostname: 'localhost' }, dataLayer: [] },
+    TextEncoder, TextDecoder, Event, window: { location: { hostname: 'localhost' } },
     fetch: () => new Response(wasm, { headers: { 'Content-Type': 'application/wasm' } }),
     createImageBitmap: async image => ({ ...image, close() {} }),
     FontFace: class {

@@ -1,5 +1,4 @@
 import { editorCore } from '../local-typeset/wasm.js';
-import { createFeatureRun, trackEvent, trackFeatureUse, trackUsage } from '../analytics.js';
 import { t, tf } from '../i18n.js';
 import { cleanupLayoutDetector } from '../local-typeset/cleanup-version.js';
 import { googleProvider, readScript, scriptProvider, translateGoogleText } from '../local-typeset/providers.js';
@@ -84,8 +83,6 @@ interface DeviceJob {
     target: TargetLanguage;
     series?: string;
     pageCount: number;
-    surface: string;
-    onDetection: (surface: string) => void;
   };
   drafts?: Map<File, TranslationOutput>;
 }
@@ -105,7 +102,6 @@ export function requestStopProcessing(): void {
     stopBtn.textContent = t('dyn.process.stopping', 'Đang dừng…');
   }
   setStatus(t('dyn.process.stopAfterPage', 'Đang dừng sau khi hoàn tất trang hiện tại…'));
-  trackFeatureUse('stop_process');
 }
 
 export function closeEditorPage(files: File[], index: number): boolean {
@@ -129,7 +125,6 @@ export function closeEditorPage(files: File[], index: number): boolean {
     state.resultMode = null;
   }
   setStatus(tf('dyn.process.closedPage', 'Đã đóng {name}.', { name: filename }));
-  trackFeatureUse('close_page');
   updateTranslateButton();
   return true;
 }
@@ -154,7 +149,6 @@ export function moveEditorPage(files: File[], from: number, to: number): boolean
     state.translationJob = null;
     updateTranslateButton();
   }
-  trackFeatureUse('reorder_page');
   return true;
 }
 
@@ -192,7 +186,6 @@ export async function exportOcrProject(): Promise<void> {
   const sfxMode = readSfxModeFromDom();
   const sourceLang = readSourceLangFromDom();
   const pages: PageState[] = [];
-  const reportFeature = createFeatureRun();
   setProcessing(true);
   try {
     const label =
@@ -207,7 +200,6 @@ export async function exportOcrProject(): Promise<void> {
       const progress = thinkingProgress(setStatus, index, state.files.length);
       progress(label);
       const regions = await readJapaneseLayout(image, progress, rtl, undefined, sfxMode, sourceLang);
-      reportFeature('ocr');
       pages.push({
         image,
         clean: null,
@@ -224,8 +216,6 @@ export async function exportOcrProject(): Promise<void> {
     }
     download(await writeProject(pages), 'lilyzono-ocr.lzp');
     setStatus(tf('dyn.process.exportedOcr', 'Đã xuất OCR cho {count} trang.', { count: pages.length }));
-    trackFeatureUse('export_ocr_project');
-    trackUsage('export', { surface: 'studio', format: 'ocr_lzp', page_count: pages.length });
   } catch (error) {
     setStatus(error instanceof Error ? error.message : String(error), true);
   } finally {
@@ -257,8 +247,6 @@ function processSettings(
     sourceLang: readSourceLangFromDom(),
     target,
     pageCount,
-    surface: 'editor',
-    onDetection: surface => trackEvent('lilyzono_text_detection', { surface, page_count: 1 }),
   };
 }
 
@@ -280,13 +268,12 @@ function processSignature(
 
 function pageSettings(
   settings: DeviceJob['settings'], mode: TranslationMode | undefined, pageIndex: number, provider: TranslationProvider | undefined,
-  reportFeature: (name: string) => void,
 ): TypesetSettings {
   return {
     ...(mode ? {
       translationModel: settings.translationModel,
       apiKeyConfig: settings.apiKeyConfig,
-      translationFeature: mode === 'free' ? 'translate_google' : mode === 'api' ? 'translate_api_key' : undefined,
+      scanFirst: mode === 'free',
     } : {}),
     language: settings.target,
     sourceLang: settings.sourceLang,
@@ -296,7 +283,6 @@ function pageSettings(
     sfxMode: settings.sfxMode,
     readingOrder: settings.readingOrder,
     pageIndex,
-    reportFeature,
   };
 }
 
@@ -343,13 +329,12 @@ export async function prepareStudioBatch(files: File[], stage: BatchStage): Prom
   const targets = files.map((_, i) => i);
   const settings = processSettings(mode, stage, files.length);
   const provider = stage === 'full' && mode === 'free' ? googleProvider(settings) : undefined;
-  const reportFeature = createFeatureRun();
   return {
     signature: processSignature(settings, mode, stage, targets),
     async run(session, stopping, onPage, progress) {
       for (let i = session.completed; i < files.length && !stopping(); i++) {
         const pageProvider = provider ?? batchApiProvider(settings, session, i);
-        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, pageProvider, reportFeature);
+        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, pageProvider);
         if (pageProvider && mode === 'api') options.apiKeyConfig = undefined;
         const pageProgress = thinkingProgress(progress, i, files.length);
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, null, pageProgress);
@@ -405,7 +390,6 @@ export async function runEditorProcess({
     stopBtn.disabled = false;
     stopBtn.textContent = t('dyn.process.stop', 'Dừng');
   }
-  const reportFeature = createFeatureRun();
   try {
     if (manual) {
       session = manualTypeset;
@@ -414,7 +398,7 @@ export async function runEditorProcess({
       prepareManual(source, results);
       showWorkbenchResults(results, files);
       for (const index of targets) {
-        await session.appendManual(files[index], results, index, reportFeature);
+        await session.appendManual(files[index], results, index);
       }
     } else {
       setStatus('Thinking 0%');
@@ -453,12 +437,6 @@ export async function runEditorProcess({
         let provider: TranslationProvider | undefined;
         if (usesScript && (scriptFile || scriptText.trim())) {
           provider = scriptProvider(await readScript(scriptFile, scriptText), { ...settings, pageOffset: targets[0] });
-          reportFeature('import_script');
-          if (scriptFile) {
-            trackEvent('lilyzono_script_upload', {
-              file_extension: scriptFile.name.split('.').at(-1)!.toLowerCase(),
-            });
-          }
         } else if (stage === 'full' && mode === 'file') {
           setStatus(t('dyn.process.needScript', 'Chọn tệp bản dịch hoặc dán lời thoại trong tab “Chọn Model xử lý ảnh”.'), true);
           return;
@@ -484,7 +462,7 @@ export async function runEditorProcess({
         currentIndex = i;
         setWorkbenchActivePage(i);
         setStatusProgress(completed, targets.length, true);
-        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, deviceJob.provider, reportFeature);
+        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, deviceJob.provider);
         options.draft = deviceJob.drafts?.get(files[i]);
         const progress = thinkingProgress(setStatus, completed, targets.length);
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);
@@ -527,10 +505,6 @@ export async function runEditorProcess({
             )
           : tf('dyn.process.doneTypeset', 'Đã mở {count} trang trong trình dàn chữ.', { count: targets.length }),
     );
-    trackEvent('lilyzono_editor_process', {
-      mode: manual ? 'manual' : stage === 'full' ? mode : stage,
-      page_count: targets.length,
-    });
   } catch (error) {
     if (toolbar) toolbar.hidden = !session?.completed;
     const message = error instanceof Error ? error.message : String(error);
@@ -605,16 +579,6 @@ export async function retranslateEntries(
         }
       }),
     );
-    if (pending.length) {
-      trackUsage('translate', {
-        surface: 'studio',
-        provider: 'google_translate',
-        source_language: sourceLang,
-        target_language: target,
-        format: 'retranslate',
-        page_count: 1,
-      });
-    }
     return out;
   }
 
@@ -629,14 +593,6 @@ export async function retranslateEntries(
       config: readApiKeyConfigFromDom(),
       ...(pageImage ? { image: pageImage } : {}),
     });
-    trackUsage('translate', {
-      surface: 'studio',
-      provider: 'api_key',
-      source_language: sourceLang,
-      target_language: target,
-      format: 'retranslate',
-      page_count: 1,
-    });
     return entries.map((entry, idx) =>
       entry.ja?.trim() ? result.entries[idx]?.translation || entry.translation : entry.translation,
     );
@@ -650,14 +606,6 @@ export async function retranslateEntries(
     progress,
     pages,
     translationModel: localModel,
-  });
-  trackUsage('translate', {
-    surface: 'studio',
-    provider: localModel,
-    source_language: sourceLang,
-    target_language: target,
-    format: 'retranslate',
-    page_count: 1,
   });
   return entries.map((entry, idx) =>
     entry.ja?.trim() ? result.entries[idx]?.translation || entry.translation : entry.translation,

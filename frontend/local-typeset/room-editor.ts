@@ -1,4 +1,3 @@
-import { trackFeatureUse, trackUsage } from '../analytics.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { asNormalizedBox, type DialogueEntry, type NormalizedBox, type Point } from '../types/domain.js';
 import { type EditorCoreExports, wasmF64 } from '../types/wasm.js';
@@ -117,7 +116,6 @@ export function setupRoomEditor(
   const inlineDone = document.createElement('button');
   inlineDone.type = 'button';
   inlineDone.className = 'btn btn-ghost btn-sm inline-bubble-done';
-  inlineDone.dataset.gaButton = 'inline_bubble_done';
   inlineHead.append(inlineBadge, inlineSource, inlineDone);
 
   const inlineTextarea = document.createElement('textarea');
@@ -126,12 +124,12 @@ export function setupRoomEditor(
 
   const inlineTools = document.createElement('div');
   inlineTools.className = 'inline-bubble-actions';
-  const makeInlineBtn = (label: string, gaName: string, title = ''): HTMLButtonElement => {
+  const makeInlineBtn = (label: string, action: string, title = ''): HTMLButtonElement => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn btn-secondary btn-sm';
     b.textContent = label;
-    b.dataset.gaButton = gaName;
+    b.dataset.action = action;
     if (title) b.title = title;
     return b;
   };
@@ -252,8 +250,6 @@ export function setupRoomEditor(
     syncInlineEditor();
     inlineTextarea.focus?.({ preventScroll: true });
     inlineTextarea.select?.();
-    trackFeatureUse('inline_bubble_edit');
-    trackUsage('edit', { surface: 'studio', format: 'inline_bubble', page_count: 1 });
   }
 
   function closeInlineEditor(): void {

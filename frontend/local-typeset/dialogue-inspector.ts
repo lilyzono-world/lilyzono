@@ -1,4 +1,3 @@
-import { trackFeatureUse } from '../analytics.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { QUICK_PRONOUN_PAIRS } from '../translation/pronoun-memory.js';
 import { hasBlockGeometry, identifyBlocks, sceneBlock } from './image-scene.js';
@@ -282,9 +281,9 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): 
   return node;
 }
 
-function button(text: string, analyticsName: string): HTMLButtonElement {
+function button(text: string, action: string): HTMLButtonElement {
   const node = element('button', text);
-  node.dataset.gaButton = analyticsName;
+  node.dataset.action = action;
   node.type = 'button';
   node.className = 'btn btn-secondary';
   return node;
@@ -476,7 +475,7 @@ export function createDialogueInspector(
     replace(
       index,
       { style: { ...current.style, size: next } },
-      { keepFields: true, merge: `${index}:size`, feature: 'typography_size' },
+      { keepFields: true, merge: `${index}:size` },
     );
   };
   const resetAutoSize = (): void => {
@@ -486,13 +485,12 @@ export function createDialogueInspector(
     if (inputEl) inputEl.value = '';
     const nextStyle: EntryStyle = { ...current.style };
     delete nextStyle.size;
-    replace(index, { style: nextStyle }, { keepFields: true, label: 'Cỡ chữ tự động', feature: 'typography_size_auto' });
+    replace(index, { style: nextStyle }, { keepFields: true, label: 'Cỡ chữ tự động' });
   };
   const presetStrip = element('div');
   presetStrip.className = 'koharu-style-presets';
   const presetSelect = element('select');
   presetSelect.className = 'text-style-preset';
-  presetSelect.dataset.gaButton = 'preset_style';
   const applyPreset = (presetId: string): boolean => {
     const preset = KOHARU_STYLE_PRESETS.find(item => item.id === presetId);
     const current = state.entries[index];
@@ -510,7 +508,7 @@ export function createDialogueInspector(
         ...(preset.kind ? { kind: preset.kind } : {}),
         style: nextStyle,
       },
-      { label: `Mẫu ${t(preset.i18nKey, preset.viLabel)}`, feature: 'preset_style' },
+      { label: `Mẫu ${t(preset.i18nKey, preset.viLabel)}` },
     );
     return true;
   };
@@ -539,7 +537,7 @@ export function createDialogueInspector(
         ...(preset.fontRole ? { fontRole: preset.fontRole } : {}),
         style: { ...current.style, ...preset.style },
       },
-      { label: `Mẫu ${preset.name}`, feature: 'preset_custom' },
+      { label: `Mẫu ${preset.name}` },
     );
   };
   const renderPresetChoices = (): void => {
@@ -641,7 +639,7 @@ export function createDialogueInspector(
           replace(
             targetIndex,
             { style: applyContrastStyle(state.entries[targetIndex].style, res.dark) },
-            { label: 'Tự cân màu nền', feature: 'typography_contrast' },
+            { label: 'Tự cân màu nền' },
           );
         })
         .catch(error => notify(error instanceof Error ? error.message : String(error), true))
@@ -769,7 +767,7 @@ export function createDialogueInspector(
       replace(
         index,
         { style: { ...state.entries[index]?.style, align: value } },
-        { merge: `${index}:align`, feature: 'typography_align' },
+        { merge: `${index}:align` },
       );
     });
     return named(btn, (
@@ -868,7 +866,6 @@ export function createDialogueInspector(
           });
           commit({ ...state, entries: nextEntries }, index, {
             label: 'Tự cân màu cả trang',
-            feature: 'batch_contrast',
           });
           notify(
             tf('dyn.inspector.batchContrastDone', 'Đã tự cân màu nền cho {count} khung thoại.', {
@@ -912,7 +909,6 @@ export function createDialogueInspector(
   const findDetails = element('details');
   findDetails.className = 'inline-details dialogue-find-replace';
   const findSummary = element('summary', t('dyn.inspector.findReplace', 'Tìm & thay thế (cả chương)'));
-  findSummary.dataset.gaButton = 'dialogue_find_toggle';
   const findGrid = element('div');
   findGrid.className = 'dialogue-find-grid';
   const findInput = element('input');
@@ -941,7 +937,6 @@ export function createDialogueInspector(
   history.className = 'inline-details dialogue-history';
   const historyList = element('ol');
   const historyToggle = element('summary', t('dyn.inspector.editHistory', 'Lịch sử chỉnh sửa'));
-  historyToggle.dataset.gaButton = 'dialogue_history_toggle';
   history.append(historyToggle, historyList);
   // The tab is the list of lines. Page tools stay behind one closed row. Studio moves the style bar
   // onto the canvas; the reader has no canvas bar and keeps it here.
@@ -1039,7 +1034,6 @@ export function createDialogueInspector(
             past.splice(0, past.length, ...timeline.slice(0, step));
             future.splice(0, future.length, ...timeline.slice(step + 1).reverse());
             restoreSnapshot(timeline[step]);
-            trackFeatureUse('edit_history');
             history.querySelector('summary')?.focus();
           });
           row.append(restore);
@@ -1074,7 +1068,6 @@ export function createDialogueInspector(
   function createLine(i: number): LineRow {
     const row = element('li');
     const pick = element('button');
-    pick.dataset.gaButton = 'dialogue_select';
     pick.type = 'button';
     pick.className = 'dialogue-number';
     const label = element('small');
@@ -1099,7 +1092,6 @@ export function createDialogueInspector(
             merge: `${i}:${key}`,
             keepFields: true,
             label: key === 'ja' ? 'Sửa chữ Nhật' : 'Sửa bản dịch',
-            feature: key === 'ja' ? 'edit_source_text' : 'edit_translation',
           },
         );
       });
@@ -1218,13 +1210,12 @@ export function createDialogueInspector(
     merge?: string;
     keepFields?: boolean;
     label?: string;
-    feature?: string;
   }
 
   function commit(
     next: HistoryState,
     selection = index,
-    { merge, keepFields, label = 'Chỉnh kiểu chữ', feature = 'edit_typography' }: CommitOptions = {},
+    { merge, keepFields, label = 'Chỉnh kiểu chữ' }: CommitOptions = {},
   ): void {
     const newEdit = !merge || lastEdit?.key !== merge || Date.now() - lastEdit.time > 750;
     if (newEdit) {
@@ -1241,7 +1232,6 @@ export function createDialogueInspector(
     syncStyleBar();
     renderHistory();
     onChange();
-    if (newEdit) trackFeatureUse(feature);
   }
 
   function replace(i: number, patch: Partial<DialogueEntry>, options?: CommitOptions): void {
@@ -1288,7 +1278,6 @@ export function createDialogueInspector(
         : state.unplaced.filter((_, i) => i !== unplacedIndex);
     commit({ ...state, entries, unplaced }, entries.length - 1, {
       label: 'Thêm vùng chữ',
-      feature: unplacedIndex === undefined ? 'add_dialogue' : 'assign_line',
     });
     renderRemaining();
     onSelect(true);
@@ -1306,7 +1295,6 @@ export function createDialogueInspector(
           : state.unplaced;
       commit({ ...state, entries, unplaced }, Math.min(index, entries.length - 1), {
         label: 'Xóa vùng chữ',
-        feature: 'remove_dialogue',
       });
       renderRemaining();
       return true;
@@ -1315,28 +1303,9 @@ export function createDialogueInspector(
     if (!from.length) return false;
     to.push(snapshot());
     restoreSnapshot(from.pop()!);
-    trackFeatureUse(name === 'undo' ? 'edit_undo' : 'edit_redo');
     return true;
   }
 
-  const typographyFeatures: Record<StyleKey, string> = {
-    font: 'typography_font',
-    size: 'typography_size',
-    leading: 'typography_spacing',
-    align: 'typography_align',
-    fill: 'typography_color',
-    stroke: 'typography_outline',
-    strokeFill: 'typography_outline',
-    bold: 'typography_emphasis',
-    italic: 'typography_emphasis',
-    uppercase: 'typography_uppercase',
-    letterSpacing: 'typography_spacing',
-    vertical: 'typography_vertical',
-    fillEnd: 'typography_color',
-    curve: 'typography_curve',
-    rotate: 'typography_rotate',
-    shadow: 'typography_shadow',
-  };
   for (const [key, input] of Object.entries(styleInputs) as Array<
     [StyleKey, HTMLInputElement | HTMLSelectElement]
   >) {
@@ -1371,7 +1340,6 @@ export function createDialogueInspector(
         {
           keepFields: true,
           merge: `${index}:${key}`,
-          feature: typographyFeatures[key],
         },
       );
     });
@@ -1384,7 +1352,7 @@ export function createDialogueInspector(
     const nextStyle: EntryStyle = { ...state.entries[index]?.style };
     if (enabled) nextStyle.fillEnd = hexToRgb(colorInput.value) ?? [249, 115, 22];
     else delete nextStyle.fillEnd;
-    replace(index, { style: nextStyle }, { keepFields: true, merge: `${index}:fillEnd`, feature: 'typography_color' });
+    replace(index, { style: nextStyle }, { keepFields: true, merge: `${index}:fillEnd` });
   });
   fontQuickSelect.addEventListener('change', () => {
     const selectedFont = fontQuickSelect.value.trim();
@@ -1392,7 +1360,7 @@ export function createDialogueInspector(
     replace(
       index,
       { style: { ...state.entries[index]?.style, font: selectedFont || undefined } },
-      { keepFields: true, merge: `${index}:font`, feature: 'typography_font' },
+      { keepFields: true, merge: `${index}:font` },
     );
   });
   document.addEventListener?.('lilyzono:preset-fonts', syncFontChoices);
@@ -1401,7 +1369,7 @@ export function createDialogueInspector(
     commit(
       { ...state, font: pageFont.value },
       index,
-      { merge: 'page-font', keepFields: true, feature: 'typography_font' },
+      { merge: 'page-font', keepFields: true },
     ),
   );
   role.addEventListener('change', async () => {
@@ -1421,7 +1389,6 @@ export function createDialogueInspector(
             kind: value === 'sfx' ? 'free_text' : target.kind,
             style: { ...target.style, font: match.family, italic: value === 'thought' },
           },
-          { feature: 'typography_role' },
         );
       }
     } catch (error) {
@@ -1459,7 +1426,7 @@ export function createDialogueInspector(
     commit(
       { ...state, font: targetFont || state.font, entries },
       index,
-      { label: 'Áp dụng kiểu hàng loạt', feature: 'typography_apply_page' },
+      { label: 'Áp dụng kiểu hàng loạt' },
     );
   };
   applyPageStyle.addEventListener('click', () => {
@@ -1483,7 +1450,7 @@ export function createDialogueInspector(
     commit(
       { ...state, entries },
       index,
-      { label: 'Áp dụng kiểu cho cả trang', feature: 'typography_apply_page' },
+      { label: 'Áp dụng kiểu cho cả trang' },
     );
     notify(`Đã áp dụng kiểu chữ cho ${entries.length} thoại trên trang.`);
   });
@@ -1491,7 +1458,6 @@ export function createDialogueInspector(
     const source = state.entries[index];
     if (!source || !onApplyChapterStyle) return;
     const count = onApplyChapterStyle(source.style ?? {}, state.font);
-    trackFeatureUse('dialogue_apply_all');
     notify(
       tf('dyn.inspector.appliedChapter', 'Đã áp dụng kiểu chữ cho {count} trang.', { count }),
     );
@@ -1518,7 +1484,6 @@ export function createDialogueInspector(
     const entries = [...state.entries.slice(0, nextIdx), clone, ...state.entries.slice(nextIdx)];
     commit({ ...state, entries }, nextIdx, {
       label: 'Nhân bản vùng chữ',
-      feature: 'duplicate_dialogue',
     });
     onSelect(true);
     return true;
@@ -1539,7 +1504,6 @@ export function createDialogueInspector(
     if (count > 0) {
       commit({ ...state, entries }, index, {
         label: `Thay thế "${find}"`,
-        feature: 'dialogue_replace_all',
       });
     }
     return count;
@@ -1574,13 +1538,13 @@ export function createDialogueInspector(
     }
   });
   shape.addEventListener('change', () =>
-    replace(index, { shape: (shape.value || undefined) as TextShape | undefined }, { feature: 'typography_shape' }),
+    replace(index, { shape: (shape.value || undefined) as TextShape | undefined }),
   );
   visibility.addEventListener('click', () =>
     replace(
       index,
       { visible: state.entries[index]?.visible === false },
-      { label: 'Đổi hiển thị chữ', feature: 'dialogue_visibility' },
+      { label: 'Đổi hiển thị chữ' },
     ),
   );
   addButton.addEventListener('click', () => {
@@ -1602,7 +1566,7 @@ export function createDialogueInspector(
     void onRetranslateEntry(target, extraInstruction)
       .then(nextText => {
         if (state.entries[selected] === target && !sceneBlock(page.scene, target)?.locked && nextText.trim()) {
-          replace(selected, { translation: nextText }, { label: 'Dịch lại thoại', feature: 'retranslate_bubble' });
+          replace(selected, { translation: nextText }, { label: 'Dịch lại thoại' });
           notify('Đã dịch lại thoại.');
         }
       })
@@ -1647,7 +1611,6 @@ export function createDialogueInspector(
           merge: `${i}:translation`,
           keepFields: true,
           label: 'Sửa bản dịch',
-          feature: 'edit_translation',
         },
       );
     },
@@ -1662,7 +1625,7 @@ export function createDialogueInspector(
       replace(
         targetIndex,
         { visible: current.visible === false },
-        { label: 'Đổi hiển thị chữ', feature: 'dialogue_visibility' },
+        { label: 'Đổi hiển thị chữ' },
       );
     },
     retranslateSelected() {
@@ -1674,13 +1637,13 @@ export function createDialogueInspector(
         const nextText = translations[i];
         return typeof nextText === 'string' && nextText.trim() ? { ...entry, translation: nextText } : entry;
       });
-      commit({ ...state, entries: nextEntries }, index, { label, feature: 'retranslate_page' });
+      commit({ ...state, entries: nextEntries }, index, { label });
     },
     applySources(sources) {
       const texts = new Map(sources.map(source => [source.id, source.text]));
       const entries = state.entries.map(entry => texts.has(entry.id!) && !sceneBlock(page.scene, entry)?.locked
         ? { ...entry, ja: texts.get(entry.id!)! } : entry);
-      commit({ ...state, entries }, index, { label: 'Đọc lại chữ gốc', feature: 'scene_recognize' });
+      commit({ ...state, entries }, index, { label: 'Đọc lại chữ gốc' });
     },
     renumber: renderList,
     get entries() {
@@ -1699,7 +1662,7 @@ export function createDialogueInspector(
       return { past: past.slice(), future: future.slice(), current: revision };
     },
     changeRoom(i, room) {
-      replace(i, { room, roomEdited: true }, { label: 'Chỉnh khung chữ', feature: 'resize_dialogue' });
+      replace(i, { room, roomEdited: true }, { label: 'Chỉnh khung chữ' });
     },
   };
 }

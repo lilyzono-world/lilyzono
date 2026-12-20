@@ -249,7 +249,7 @@ function createHarness({ userAgent = '', coarsePhoneViewport = false, gpu = '' }
     }
   }
   const context = {
-    window: { innerWidth: 1280, innerHeight: 800, dataLayer: [], location: { hostname: 'localhost' } },
+    window: { innerWidth: 1280, innerHeight: 800, location: { hostname: 'localhost' } },
     navigator: { userAgent },
     matchMedia: query => ({ matches: query === '(max-width: 760px) and (pointer: coarse)' && coarsePhoneViewport }),
     Event,
@@ -714,7 +714,7 @@ test('custom style presets enforce 12-item cap and onAutoContrast adapts dark in
   });
   const findByGa = (node, ga) => {
     if (!node) return null;
-    if (node.dataset?.gaButton === ga || node.attributes?.['data-ga-button'] === ga) return node;
+    if (node.dataset?.action === ga || node.attributes?.['data-action'] === ga) return node;
     for (const child of node.children || []) {
       const hit = findByGa(child, ga);
       if (hit) return hit;
@@ -840,7 +840,7 @@ test('createDialogueInspector batch_contrast updates all entries in one undoable
   });
   const findByGa = (node, ga) => {
     if (!node) return null;
-    if (node.dataset?.gaButton === ga || node.attributes?.['data-ga-button'] === ga) return node;
+    if (node.dataset?.action === ga || node.attributes?.['data-action'] === ga) return node;
     for (const child of node.children || []) {
       const hit = findByGa(child, ga);
       if (hit) return hit;

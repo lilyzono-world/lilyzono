@@ -1,4 +1,3 @@
-import { trackGoogleTranslation } from '../analytics.js';
 import { detectLayout } from '../translation/japanese-page.js';
 import {
   type CleanupStrategy,
@@ -55,16 +54,12 @@ export function scriptProvider(
   {
     readingOrder,
     pageCount,
-    surface,
-    onDetection,
     sfxMode = 'remove',
     cleanupStrategy,
     pageOffset = 0,
   }: {
     readingOrder: ReadingOrder;
     pageCount: number;
-    surface: string;
-    onDetection?: (surface: string) => void;
     sfxMode?: 'keep' | 'remove';
     cleanupStrategy?: CleanupStrategy;
     pageOffset?: number;
@@ -83,7 +78,6 @@ export function scriptProvider(
   return async (image, progress, detected) => {
     const regions: DetectedLayoutEntry[] =
       detected ?? await detectLayout(image, readingOrder !== 'ltr', false, progress, undefined, sfxMode, 'ja', { detector });
-    onDetection?.(surface);
     const stem = image.name.replace(/\.[^.]+$/, '');
     const number = Number(stem.match(/\d+(?!.*\d)/)?.[0] ?? pageOffset + pageIndex + 1);
     const lines = numbered ? pageRows.get(image.name.toLowerCase()) ?? pageRows.get(number) ?? [] : queued;
@@ -183,7 +177,6 @@ export function googleProvider({
   target,
   guide,
   readingOrder,
-  surface,
   sfxMode = 'remove',
   sourceLang = 'ja',
   cleanupStrategy,
@@ -191,7 +184,6 @@ export function googleProvider({
   target: TargetLanguage;
   guide?: string;
   readingOrder: ReadingOrder;
-  surface: string;
   sfxMode?: 'keep' | 'remove';
   sourceLang?: SourceLanguage;
   cleanupStrategy?: CleanupStrategy;
@@ -234,8 +226,6 @@ export function googleProvider({
       }),
     );
     partialCache.delete(image);
-    const translated = entries.filter(entry => entry.translation).length;
-    trackGoogleTranslation({ ocr_used: true, translation_used: translated > 0, translated }, surface, target);
     return { entries, unplaced: [], ocr: true };
   };
 }

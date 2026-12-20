@@ -391,9 +391,6 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   app.setupStudioBatch();
   app.setupStudioBatch();
   assert.equal(all(body).filter(el => el.id === 'studio-batch-open').length, 1);
-  const tracked = all(body).filter(el => el.tagName === 'BUTTON').map(el => el.dataset.gaButton);
-  assert.ok(tracked.length && tracked.every(name => /^[a-z][a-z0-9_]{0,23}$/.test(name)));
-  assert.equal(new Set(tracked).size, tracked.length);
   assert.equal(get('studio-batch-open').textContent, 'Theo lô');
   app.setUiLanguage('en');
   get('studio-batch-open').click();
@@ -432,7 +429,7 @@ test('Studio cleanup never reads or forwards JVR settings, even for a non-Japane
     completed: 0,
     async appendCleanup(_file, settings) {
       assert.equal(settings.sourceLang, 'ko');
-      for (const key of ['translationModel', 'provider', 'apiKeyConfig', 'instructions', 'translationFeature']) {
+      for (const key of ['translationModel', 'provider', 'apiKeyConfig', 'instructions', 'scanFirst']) {
         assert.equal(key in settings, false, key);
       }
       this.completed++;
@@ -474,7 +471,7 @@ test('retranslating a restored page loads the core first', async () => {
     export { retranslateEntries } from './editor/process.js';
     export { editorState } from './editor/state.js';
     export { loadedEditorCore } from './local-typeset/wasm.js';
-  `, ['../local-typeset/session.js', '../analytics.js', './analytics.js']);
+  `, ['../local-typeset/session.js']);
   const requests = [];
   const app = runInNewContext(`${bundle}; frontend`, {
     Blob, URL, URLSearchParams, Response, TextEncoder, TextDecoder, AbortController, AbortSignal, setTimeout, clearTimeout,
