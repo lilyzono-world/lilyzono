@@ -907,6 +907,39 @@ fn holder<'a>(d: &Detection, candidates: &[&'a Detection]) -> Option<&'a Detecti
     shares.first().map(|(c, _)| *c)
 }
 
+/// At miniature scale the repair margin can swallow the drawing. Require
+/// repeated sharp changes on opposite sides of the text, not just a nearby
+/// border or the lettering itself. Measure before growing the glyphs.
+fn tiny_on_artwork(page: &RgbImage, source: Rect) -> bool {
+    let limit = (f64::from(page.width().min(page.height())) * 0.035).clamp(12.0, 40.0);
+    if (source.right - source.left).max(source.bottom - source.top) > limit {
+        return false;
+    }
+    let (l, t) = (source.left.floor() as u32, source.top.floor() as u32);
+    let (r, b) = (source.right.ceil() as u32, source.bottom.ceil() as u32);
+    if r <= l || b <= t || r > page.width() || b > page.height() {
+        return false;
+    }
+    // Across an eight-pixel strip, a single outline has only two edges.
+    let light = |x, y| image::Pixel::to_luma(page.get_pixel(x, y))[0];
+    let busy = |x: u32, y: u32, w: u32, h: u32| {
+        let mut edges = 0;
+        for yy in y..y + h {
+            for xx in x..x + w {
+                let v = light(xx, yy);
+                if (xx > x && v.abs_diff(light(xx - 1, yy)) >= 64)
+                    || (yy > y && v.abs_diff(light(xx, yy - 1)) >= 64)
+                {
+                    edges += 1;
+                }
+            }
+        }
+        edges * 4 > w * h
+    };
+    (l >= 8 && page.width() - r >= 8 && busy(l - 8, t, 8, b - t) && busy(r, t, 8, b - t))
+        || (t >= 8 && page.height() - b >= 8 && busy(l, t - 8, r - l, 8) && busy(l, b, r - l, 8))
+}
+
 /// A block of lettering found on the page, in reading order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Text {
@@ -917,7 +950,7 @@ pub struct Text {
     /// The balloon and panel holding it.
     pub balloon: Option<Rect>,
     pub panel: Option<Rect>,
-    /// The pixels to clean up, absent when nothing is left to clean.
+    /// Absent when nothing is left to clean or a repair risks erasing miniature artwork.
     pub mask: Option<InstanceMask>,
     /// Recovered from weak evidence or strengthened by it: its mask is
     /// completed with the lettering's light keylines afterwards.
@@ -1239,7 +1272,9 @@ impl Plan {
                 rect: d.rect,
                 balloon,
                 panel,
-                mask: grown.pixels.iter().any(|&v| v != 0).then_some(grown),
+                // Keep the detection editable, but leave it out of automatic cleanup.
+                mask: (grown.pixels.iter().any(|&v| v != 0) && !tiny_on_artwork(page, d.rect))
+                    .then_some(grown),
                 assisted,
             });
         }
@@ -1465,6 +1500,62 @@ mod tests {
 
     fn white(width: u32, height: u32) -> RgbImage {
         RgbImage::from_pixel(width, height, Rgb([255, 255, 255]))
+    }
+
+    #[test]
+    fn tiny_lettering_keeps_its_box_but_not_a_destructive_mask_on_busy_art() {
+        let mut page = white(800, 1137);
+        for y in 224..236 {
+            for x in 146..154 {
+                page.put_pixel(x, y, Rgb([20; 3]));
+            }
+        }
+        let source = rect(144.0, 222.0, 156.0, 238.0);
+        let balloon = rect(134.0, 211.0, 166.0, 249.0);
+        let masks = HashMap::from([
+            (0, mask(146, 224, 154, 236, &[255; 96])),
+            (1, mask(134, 211, 166, 249, &[255; 32 * 38])),
+        ]);
+        let detect = |page: &RgbImage, bounds| {
+            let plan = Plan {
+                width: page.width(),
+                height: page.height(),
+                detections: vec![
+                    detection(0, DIALOGUE, 0.98, bounds, masks[&0].clone()),
+                    detection(1, BALLOON, 0.99, balloon, masks[&1].clone()),
+                ],
+                queries: vec![0, 1],
+                support: HashMap::new(),
+                recovered: HashSet::new(),
+            };
+            plan.finish(&masks, page, true).unwrap().texts.remove(0)
+        };
+        let plain = detect(&page, source);
+        assert!(plain.mask.is_some(), "small print on plain paper is safe");
+        for x in [137, 140] {
+            for y in 220..240 {
+                page.put_pixel(x, y, Rgb([12; 3]));
+            }
+        }
+        assert!(
+            detect(&page, source).mask.is_some(),
+            "detail on just one side is not enough"
+        );
+        for x in [159, 162] {
+            for y in 220..240 {
+                page.put_pixel(x, y, Rgb([12; 3]));
+            }
+        }
+        let busy = detect(&page, source);
+        assert_eq!(busy.rect, plain.rect);
+        assert_eq!(busy.balloon, Some(balloon));
+        assert!(busy.mask.is_none(), "do not erase the miniature");
+        assert!(
+            detect(&page, rect(144.0, 195.0, 156.0, 265.0))
+                .mask
+                .is_some(),
+            "a narrow column of ordinary dialogue is not a miniature"
+        );
     }
 
     #[test]

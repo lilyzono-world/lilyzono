@@ -9,9 +9,18 @@ test('HighRes masks survive worker restart and edits cannot mutate cached origin
  const b=fresh(),two=await b.readHighresCache('page-a');assert.equal(two[0].layoutModel,'koharu-highres');assert.deepEqual([...new Uint8Array(await two[0].layoutMask.blob.arrayBuffer())],[1,2,3]);
  assert.equal(await b.readHighresCache('new-model-version'),undefined);
 });
+test('HighRes ignores masks cached before the miniature artwork guard', async () => {
+  storage.clear();
+  await fresh().writeHighresCache('miniature', entry());
+  const [current] = storage.keys();
+  const saved = storage.get(current);
+  storage.clear();
+  storage.set('https://test.local/__highres_mask_cache__/2/miniature', saved);
+  assert.equal(await fresh().readHighresCache('miniature'), undefined);
+});
 test('HighRes cache is bounded and ignores corrupt records',async()=>{
  storage.clear();const a=fresh();for(let i=0;i<8;i++)await a.writeHighresCache('page-'+i,entry());assert.equal(storage.size,6);assert.equal(await fresh().readHighresCache('page-0'),undefined);
- storage.set('https://test.local/__highres_mask_cache__/2/bad',new Response('broken'));assert.equal(await fresh().readHighresCache('bad'),undefined);
+ storage.set('https://test.local/__highres_mask_cache__/3/bad',new Response('broken'));assert.equal(await fresh().readHighresCache('bad'),undefined);
 });
 
 test('a page without detections is not cached',async()=>{
