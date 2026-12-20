@@ -1337,9 +1337,25 @@ impl Plan {
                 );
             }
             let spared = (d.label == EFFECT || strengthened.contains(&d.query)).then_some(&glyphs);
+            // Keep only the missing arc when artwork protection or the tight
+            // lettering fit would cut it out of the editable mask.
+            let m = grown.rect();
+            let crossing = balloons.iter().map(|b| b.rect).find(|r| {
+                intersection(r, &m) > 0.0
+                    && (m.left < r.left
+                        || m.top < r.top
+                        || m.right > r.right
+                        || m.bottom > r.bottom)
+            });
+            let before = crossing.map(|r| (r, grown.clone()));
             protect_connected_artwork(&mut grown, page, spared);
             if d.label == DIALOGUE {
                 artwork::fit_lettering(&mut grown, &d.rect, page);
+            }
+            if let Some((r, before)) = before
+                && before != grown
+            {
+                retain_arc(page, r, &before, &mut grown);
             }
             if d.label == EFFECT && d.rect.area() >= f64::from(width) * f64::from(height) * 0.30 {
                 fill_outlined_counters(&mut grown, page);
@@ -1366,6 +1382,39 @@ impl Plan {
             texts: result,
             balloons: balloons.iter().map(|b| b.rect).collect(),
         })
+    }
+}
+
+// Use the same 12 px context as the Studio cleanup crop. Only pixels in the
+// original grown mask can be restored to the fitted mask.
+fn retain_arc(page: &RgbImage, r: Rect, before: &InstanceMask, fitted: &mut InstanceMask) {
+    let left = (r.left.floor() as i64 - 12).max(0);
+    let top = (r.top.floor() as i64 - 12).max(0);
+    let right = (r.right.ceil() as i64 + 12).min(page.width() as i64);
+    let bottom = (r.bottom.ceil() as i64 + 12).min(page.height() as i64);
+    let (w, h) = (right - left, bottom - top);
+    if w.min(h) < 40 || w * h > 1_000_000 {
+        return;
+    }
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    let mut mask = Vec::with_capacity(rgba.capacity());
+    for y in top..bottom {
+        for x in left..right {
+            rgba.extend(page.get_pixel(x as u32, y as u32).0);
+            rgba.push(255);
+            mask.extend([0, 0, 0, before.at(x, y)]);
+        }
+    }
+    if let Some(layer) =
+        crate::cleanup::balloon_outline::repair(&rgba, &mask, w as usize, h as usize)
+    {
+        for (i, pixel) in layer.as_chunks::<4>().0.iter().enumerate() {
+            if pixel[3] != 0 {
+                let x = left + i as i64 % w;
+                let y = top + i as i64 / w;
+                fitted.set(x, y, before.at(x, y));
+            }
+        }
     }
 }
 

@@ -97,6 +97,7 @@ export interface EditorCoreExports
   mask_for_repair(width: number, height: number, radius: number): WasmPtr;
   balloon_paper(width: number, height: number): WasmPtr;
   balloon_paper_covers(): WasmBool;
+  balloon_outline(width: number, height: number): WasmPtr;
   mask_cover_outline(width: number, height: number, reach: number): WasmPtr;
   telea_smooth_boundary(width: number, height: number, maxGrad: number): WasmBool;
   telea_fill(width: number, height: number, radius: number): WasmPtr;

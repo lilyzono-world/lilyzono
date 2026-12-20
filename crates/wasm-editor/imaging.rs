@@ -956,6 +956,20 @@ pub extern "C" fn balloon_paper(width: usize, height: usize) -> *const u8 {
     })
 }
 
+/// The masked arc of a balloon interrupted by a white-edged note.
+#[unsafe(no_mangle)]
+pub extern "C" fn balloon_outline(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let Some(layer) = lilyzono_pipeline::cleanup::balloon_outline::repair(
+            &tile.rgba, &tile.mask, width, height,
+        ) else {
+            return std::ptr::null();
+        };
+        tile.rgba = layer;
+        tile.rgba.as_ptr()
+    })
+}
+
 /// Whether the layer from `balloon_paper` covers the whole mask.
 #[unsafe(no_mangle)]
 pub extern "C" fn balloon_paper_covers() -> bool {
