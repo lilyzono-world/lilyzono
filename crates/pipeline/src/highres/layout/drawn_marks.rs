@@ -155,20 +155,89 @@ fn three_exclamations_keep_their_stems_and_dots() {
 }
 
 #[test]
-fn compact_black_silhouettes_are_not_an_unballooned_word() {
+fn a_drawing_cut_off_by_the_proposal_is_not_a_word() {
+    // A hanging sign: its arm carries on to the left of the proposal.
     let mut p = page();
-    black(&mut p, 631, 1038, 19, 26);
-    black(&mut p, 637, 1068, 13, 21);
-    let region = (DIALOGUE, [630, 1037, 652, 1091]);
+    black(&mut p, 637, 1051, 9, 18);
+    black(&mut p, 612, 1060, 26, 8);
+    black(&mut p, 600, 1055, 12, 18);
+    black(&mut p, 643, 1082, 3, 3);
+    let region = (EFFECT, [634, 1043, 650, 1089]);
     assert!(layout(&p, &[region]).texts.is_empty());
-    // Two real glyphs in exactly the same box.
+    // Two whole glyphs in the same box, one of them touching the drawing.
     let mut p = page();
-    for y in [1038, 1066] {
-        black(&mut p, 632, y, 18, 3);
-        black(&mut p, 639, y, 3, 21);
-        black(&mut p, 632, y + 12, 18, 3);
+    black(&mut p, 600, 1056, 35, 2);
+    for y in [1045, 1067] {
+        black(&mut p, 635, y, 13, 3);
+        black(&mut p, 640, y, 3, 19);
+        black(&mut p, 635, y + 11, 13, 3);
     }
     assert_eq!(layout(&p, &[region]).texts.len(), 1);
+}
+
+#[test]
+fn a_short_trail_under_a_balloon_drawn_in_one_line_is_left_alone() {
+    // As on a scaled page: the outline dips into the proposal and the last
+    // circle is seven pixels across.
+    let mut p = page();
+    black(&mut p, 199, 1033, 21, 3);
+    black(&mut p, 208, 1023, 3, 22);
+    black(&mut p, 165, 1059, 38, 2);
+    black(&mut p, 203, 1059, 2, 12);
+    black(&mut p, 203, 1069, 19, 2);
+    black(&mut p, 220, 1059, 2, 12);
+    black(&mut p, 220, 1059, 40, 2);
+    ring(&mut p, 215, 1091, 7);
+    for x in 215..222 {
+        for y in 1106..1113 {
+            if x == 215 || x == 221 || y == 1106 || y == 1112 {
+                black(&mut p, x, y, 1, 1);
+            }
+        }
+    }
+    let result = layout(
+        &p,
+        &[
+            (DIALOGUE, [193, 1017, 228, 1115]),
+            (BALLOON, [165, 974, 260, 1072]),
+        ],
+    );
+    let mask = result.texts[0].mask.as_ref().unwrap();
+    assert_ne!(mask.at(209, 1044), 0);
+    for y in 1059..1115 {
+        for x in 193..228 {
+            assert_eq!(mask.at(x, y), 0, "{x},{y}");
+        }
+    }
+}
+
+#[test]
+fn grey_strain_lines_count_as_whole_strokes() {
+    let mut p = page();
+    let grey = |p: &mut RgbImage, x, y, h| {
+        for yy in y..y + h {
+            let v = if yy % 5 == 0 { 130 } else { 90 };
+            p.put_pixel(x, yy, Rgb([v; 3]));
+        }
+    };
+    for (x, y, h) in [
+        (609, 982, 16),
+        (614, 984, 18),
+        (618, 987, 16),
+        (622, 983, 18),
+    ] {
+        grey(&mut p, x, y, h);
+    }
+    black(&mut p, 606, 1009, 4, 4);
+    let balloon = (BALLOON, [530, 920, 660, 1040]);
+    let region = (EFFECT, [600, 978, 630, 1027]);
+    assert!(layout(&p, &[balloon, region]).texts.is_empty());
+    // Two strokes and a comma are a word.
+    let mut p = page();
+    grey(&mut p, 609, 982, 16);
+    grey(&mut p, 622, 988, 12);
+    black(&mut p, 606, 1009, 4, 4);
+    assert_eq!(layout(&p, &[balloon, region]).texts.len(), 1);
 }
 
 #[test]
@@ -245,4 +314,58 @@ fn a_single_bold_exclamation_on_art_is_not_a_pair_of_silhouettes() {
     let mask = result.texts[0].mask.as_ref().unwrap();
     assert_ne!(mask.at(104, 304), 0);
     assert_ne!(mask.at(104, 338), 0);
+}
+
+#[test]
+fn a_slanted_line_through_a_wide_effect_survives_in_every_effect_mask() {
+    let mut p = page();
+    let line = |y: u32| 278 + (y - 765) * 19 / 100;
+    for y in 765..1137 {
+        // Screentone getting darker towards the bottom.
+        for x in 200..440 {
+            if (x + y) % 2 == 0 {
+                p.put_pixel(x, y, Rgb([250 - ((y - 765) / 2) as u8; 3]));
+            }
+        }
+        if y % 90 < 82 {
+            black(&mut p, line(y), y, 3, 1);
+        }
+    }
+    for y in [830, 920, 1010] {
+        black(&mut p, 370, y, 8, 70);
+        black(&mut p, line(y + 15), y + 15, 110, 4);
+        black(&mut p, 350, y + 40, 60, 4);
+        black(&mut p, 230, y, 12, 60);
+    }
+    let result = layout(
+        &p,
+        &[
+            (EFFECT, [265, 765, 438, 1137]),
+            (EFFECT, [210, 820, 300, 1100]),
+        ],
+    );
+    assert_eq!(result.texts.len(), 2);
+    for text in &result.texts {
+        let mask = text.mask.as_ref().unwrap();
+        for y in (765..1137).filter(|y| y % 90 < 82) {
+            for x in line(y)..line(y) + 3 {
+                assert_eq!(mask.at(x.into(), y.into()), 0, "{x},{y}");
+            }
+        }
+    }
+    let wide = result.texts[0].mask.as_ref().unwrap();
+    assert_ne!(wide.at(372, 850), 0);
+    assert_ne!(wide.at(360, 847), 0);
+}
+
+#[test]
+fn a_long_stroke_of_the_effect_itself_is_not_a_line_of_the_drawing() {
+    let mut p = page();
+    black(&mut p, 320, 600, 4, 190);
+    for x in [300, 345] {
+        black(&mut p, x, 810, 5, 40);
+    }
+    let result = layout(&p, &[(EFFECT, [295, 595, 355, 855])]);
+    let mask = result.texts[0].mask.as_ref().unwrap();
+    assert_ne!(mask.at(321, 700), 0);
 }

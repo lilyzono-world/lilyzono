@@ -1303,6 +1303,7 @@ impl Plan {
             windows::Rect::new(r.left, r.top, r.right, r.bottom)
         });
         let mut result = Vec::with_capacity(texts.len());
+        let mut lines = Vec::new();
         for &index in &texts {
             let mut d = detections[index].clone();
             // A mask alone cannot veto OCR: even a maskless entry gets read.
@@ -1326,7 +1327,7 @@ impl Plan {
             let mut grown = grow_mask(&glyphs, &d.rect, width, height, radius);
             if d.label == EFFECT {
                 trim_large_effect_islands(&mut grown, width, height);
-                artwork::spare_line(&mut grown, &d.rect, page);
+                lines.extend(artwork::line_beside(&d.rect, page));
             }
             if d.rect.bottom < original_bottom {
                 // Do not dilate back across the thought balloon's outline.
@@ -1351,6 +1352,12 @@ impl Plan {
                     .then_some(grown),
                 assisted,
             });
+        }
+        // One line can run on through the mask of the next effect.
+        for text in result.iter_mut().filter(|t: &&mut Text| t.label == EFFECT) {
+            if let Some(mask) = &mut text.mask {
+                lines.iter().for_each(|line| line.spare(mask));
+            }
         }
         Ok(Layout {
             texts: result,

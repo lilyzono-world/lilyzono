@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- **Remove text** no longer erases four kinds of drawn marks it took for text: the circles that trail from a thought balloon, strain lines beside a word, a broken line running along a tall sound effect, and a small piece of a drawing on clean paper. The rules added for this in v0.9.7 did not recognise them on real pages.
+
 ## [v0.9.7](https://github.com/lilyzono-world/lilyzono/tree/v0.9.7) — Translate another window, cleaner coloured titles
 
 - Translate window: choose another application window, drag over the comic and use **Auto translate**, **Translate this page** or **Pause**. The translation shows in the Studio and is not saved to a project. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer. This is its first version: choosing a window and translating it has not been tried from start to finish in the packaged app yet.
