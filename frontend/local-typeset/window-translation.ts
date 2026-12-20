@@ -2,13 +2,13 @@ import { readStudioTranslationSettings, type StudioTranslationSettings } from '.
 import { t } from '../i18n.js';
 import { cleanJapanesePage, readJapaneseLayout } from '../translation/japanese-page.js';
 import { hasSourceScript } from '../translation/source-scripts.js';
-import type { DetectedLayoutEntry, DialogueEntry } from '../types/domain.js';
+import type { DetectedLayoutEntry, DialogueEntry, ProgressCallback } from '../types/domain.js';
 import { LIGHT_CLEANUP } from './cleanup-version.js';
 import { applyGaiBang } from './gai-bang.js';
 import { renderPage } from './lettering.js';
 import { translateWithGoogle } from './providers.js';
 
-const progress = (): void => {};
+export type FrameStep = 'reading' | 'translating';
 
 /** The frame as WebP, or JPEG where WebP cannot be encoded. */
 async function encodeFrame(frame: ImageData): Promise<Blob> {
@@ -26,7 +26,7 @@ async function encodeFrame(frame: ImageData): Promise<Blob> {
 export function windowTranslator(): StudioTranslationSettings {
   const settings = readStudioTranslationSettings();
   if (!settings) {
-    throw new Error(t('window.needsTranslator', 'Dịch cửa sổ không dùng được bản dịch có sẵn. Chọn Google Dịch, API key hoặc model trên máy ở ô chọn model.'));
+    throw new Error(t('window.needsTranslator', 'Đồng hành không dùng được bản dịch có sẵn. Mở Studio rồi chọn Google Dịch, API key hoặc model trên máy ở ô chọn model.'));
   }
   return settings;
 }
@@ -36,6 +36,7 @@ async function translateText(
   source: DetectedLayoutEntry[],
   { translationModel, apiKeyConfig, sourceLang, target }: StudioTranslationSettings,
   signal: AbortSignal,
+  progress: ProgressCallback,
 ): Promise<DialogueEntry[]> {
   // A preview is not a page of the open chapter: no chapter context goes in, and nothing is remembered for it.
   const options = { sourceLang, language: target, pages: [], progress, signal };
@@ -57,8 +58,10 @@ export async function translateWindowFrame(
   frame: ImageData,
   settings: StudioTranslationSettings,
   signal: AbortSignal,
-  onTranslating: () => void,
+  report: (step: FrameStep, note: string) => void,
 ): Promise<ImageData | null> {
+  let step: FrameStep = 'reading';
+  const progress = (note: string): void => { if (!signal.aborted) report(step, note); };
   const image = await encodeFrame(frame);
   signal.throwIfAborted();
   const { sourceLang, sfxMode, cleanupStrategy, keepScreentone, target } = settings;
@@ -72,9 +75,9 @@ export async function translateWindowFrame(
   const source = layout.filter(entry => hasSourceScript(entry.ja, sourceLang));
   if (!source.length) return null;
 
-  onTranslating();
-  signal.throwIfAborted();
-  const translated = await translateText(source, settings, signal);
+  step = 'translating';
+  progress('');
+  const translated = await translateText(source, settings, signal, progress);
   signal.throwIfAborted();
   const visible = translated.filter(entry => entry.translation.trim() && entry.translation.trim() !== entry.ja.trim());
   if (!visible.length) {

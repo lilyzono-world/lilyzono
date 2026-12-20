@@ -1,13 +1,14 @@
-//! Translate window: watches another window of this computer and lays the
+//! Companion: watches another window of this computer and lays the
 //! translation over it.
 //!
 //! The app takes the pictures itself, so no browser sharing dialog is
-//! involved. Studio asks for a list of windows, starts following one and then
-//! waits for steps at https://lilyzono-windows.localhost. Waiting on a request
-//! also works while Studio is behind the window being read, where WebView2
-//! slows the page's timers down to one a second.
+//! involved. The companion's page (companion.rs) lists the windows and starts,
+//! pauses and ends following one; Studio calls the companion and waits for
+//! frames to translate. Both ask at https://lilyzono-windows.localhost.
+//! Waiting on a request also works while Studio is behind the window being
+//! read, where WebView2 slows the page's timers down to one a second.
 //!
-//! Pictures stay in memory and are handed to Studio only.
+//! Pictures stay in memory and are handed to those two pages only.
 
 use crate::overlay::{Change, Place};
 use image::{GenericImageView, RgbaImage, imageops};
@@ -16,18 +17,23 @@ use lilyzono_pipeline::window_frames::{WindowFrames, luma_grid, window_selection
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU32, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Foundation::POINT,
-    UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, WindowFromPoint},
+    UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, SetForegroundWindow, WindowFromPoint},
 };
 use wry::{RequestAsyncResponder, http};
 use xcap::Window;
 
 pub const SCHEME: &str = "lilyzono-windows";
+/// Where the companion's page is, and so the origin of its requests.
+pub const ORIGIN: &str = "https://lilyzono-windows.localhost";
 
 /// Pause between two pictures of the followed window.
 const PERIOD: Duration = Duration::from_millis(100);
@@ -44,7 +50,6 @@ struct Step {
     moved: bool,
     cancel: Option<u32>,
     start: Option<u32>,
-    closed: bool,
 }
 
 #[derive(Default)]
@@ -55,6 +60,49 @@ struct State {
     step: Step,
     /// The frame sent for translation, until the area moves.
     frame: Option<(u32, RgbaImage)>,
+    /// The frame being translated.
+    working: Option<u32>,
+}
+
+/// What the companion shows.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Mood {
+    name: &'static str,
+    /// Progress or the reason of an error, in Studio's language.
+    note: String,
+    /// The window is covered or minimized.
+    away: bool,
+    following: bool,
+    original: bool,
+    /// The window chosen last, followed or not.
+    chosen: Option<Chosen>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Chosen {
+    id: u32,
+    title: String,
+    from: (f64, f64),
+    to: (f64, f64),
+}
+
+impl Mood {
+    fn json(&self) -> Value {
+        json!({
+            "name": self.name, "note": self.note, "away": self.away,
+            "following": self.following, "original": self.original,
+            "window": self.chosen.as_ref().map(|c| json!({ "id": c.id, "title": c.title })),
+        })
+    }
+}
+
+/// For the app's window thread.
+#[derive(Debug)]
+pub enum News {
+    Overlay(Change),
+    /// Studio calls the companion; `true` for Vietnamese.
+    Call(bool),
+    Mood(Value),
 }
 
 impl State {
@@ -63,6 +111,7 @@ impl State {
         let step = self.frames.sample(grid, now);
         if step.moved {
             self.frame = None;
+            self.working = None;
             self.step.moved = true;
             match self.step.start.take() {
                 // Studio never heard of this job, so it cannot finish it.
@@ -72,6 +121,7 @@ impl State {
         }
         if let Some(job) = step.start {
             self.step.start = Some(job);
+            self.working = Some(job);
             self.frame = Some((job, area()));
         }
         step.moved
@@ -91,18 +141,26 @@ impl State {
     }
 }
 
-type Show = Box<dyn Fn(Change) + Send + Sync>;
+type Tell = Box<dyn Fn(News) + Send + Sync>;
 
 pub struct Follower {
     state: Mutex<State>,
     news: Condvar,
-    show: Show,
+    mood: Mutex<Mood>,
+    /// The companion's window handle.
+    companion: AtomicU32,
+    tell: Tell,
 }
 
 type Reply = Result<(Vec<u8>, Option<(u32, u32)>), (u16, String)>;
 
 fn refuse<T>(status: u16, message: impl ToString) -> Result<T, (u16, String)> {
     Err((status, message.to_string()))
+}
+
+/// A short line for the companion.
+fn note(body: Vec<u8>) -> String {
+    String::from_utf8_lossy(&body).chars().take(400).collect()
 }
 
 fn picture(image: RgbaImage) -> Reply {
@@ -134,8 +192,8 @@ fn windows() -> Result<Value, (u16, String)> {
 
 /// Whether the reader sees this part of the window: at least three of five
 /// points belong to it and not to a window in front. The overlay itself lets
-/// the pointer through and is not counted.
-fn in_view(id: u32, x: i32, y: i32, width: u32, height: u32) -> bool {
+/// the pointer through and is not counted, and neither is the companion.
+fn in_view(id: u32, companion: u32, x: i32, y: i32, width: u32, height: u32) -> bool {
     let at = |fx: f64, fy: f64| POINT {
         x: x + (f64::from(width) * fx) as i32,
         y: y + (f64::from(height) * fy) as i32,
@@ -144,54 +202,104 @@ fn in_view(id: u32, x: i32, y: i32, width: u32, height: u32) -> bool {
         .into_iter()
         // SAFETY: both calls take plain values and accept any point or handle.
         .filter(|&(fx, fy)| unsafe {
-            GetAncestor(WindowFromPoint(at(fx, fy)), GA_ROOT) as usize as u32 == id
+            let root = GetAncestor(WindowFromPoint(at(fx, fy)), GA_ROOT) as usize as u32;
+            root == id || (root == companion && root != 0)
         })
         .count()
         >= 3
 }
 
 impl Follower {
-    pub fn new(show: impl Fn(Change) + Send + Sync + 'static) -> Arc<Self> {
+    pub fn new(tell: impl Fn(News) + Send + Sync + 'static) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::default(),
             news: Condvar::new(),
-            show: Box::new(show),
+            mood: Mutex::default(),
+            companion: AtomicU32::new(0),
+            tell: Box::new(tell),
         })
+    }
+
+    pub fn set_companion(&self, window: u32) {
+        self.companion.store(window, Ordering::Relaxed);
+    }
+
+    fn show(&self, change: Change) {
+        (self.tell)(News::Overlay(change));
+    }
+
+    /// Changes what the companion shows and tells it once, if it did change.
+    fn mood(&self, change: impl FnOnce(&mut Mood)) {
+        let mut mood = self.mood.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = mood.clone();
+        change(&mut mood);
+        if *mood != before {
+            (self.tell)(News::Mood(mood.json()));
+        }
+    }
+
+    fn feel(&self, name: &'static str, note: String) {
+        self.mood(|mood| {
+            mood.name = name;
+            mood.note = note;
+        });
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn stop(&self) -> u32 {
+    /// Ends following, which `name` tells the companion.
+    pub fn stop(&self, name: &'static str) -> u32 {
+        let session = self.renew();
+        self.mood(|mood| {
+            mood.name = name;
+            mood.note.clear();
+            (mood.away, mood.following, mood.original) = (false, false, false);
+        });
+        session
+    }
+
+    fn renew(&self) -> u32 {
         let mut state = self.lock();
         let session = state.session + 1;
         *state = State {
             session,
             ..State::default()
         };
-        (self.show)(Change::Hide);
+        self.show(Change::Hide);
+        self.show(Change::Original(false));
         self.news.notify_all();
         session
     }
 
     /// Follows the area between two corners given as fractions of the window,
     /// so that it survives a resize.
-    fn follow(
-        self: &Arc<Self>,
-        id: u32,
-        from: (f64, f64),
-        to: (f64, f64),
-    ) -> Result<u32, (u16, String)> {
+    fn follow(self: &Arc<Self>, chosen: Chosen) -> Result<(), (u16, String)> {
+        let Chosen { id, from, to, .. } = chosen;
         let window = window(id)?;
         let size = |side: xcap::XCapResult<u32>| side.map_or(0.0, f64::from);
         if !window_selection(from, to, size(window.width()), size(window.height())).is_ready() {
             return refuse(400, "The area is too small");
         }
-        let session = self.stop();
+        let session = self.renew();
+        self.mood(|mood| {
+            *mood = Mood {
+                name: "scroll",
+                following: true,
+                chosen: Some(Chosen {
+                    title: window.title().unwrap_or_default(),
+                    ..chosen
+                }),
+                ..Mood::default()
+            }
+        });
+        // The companion was just clicked, so the app may pass the focus on.
+        // SAFETY: a call on a plain value; an invalid handle is refused.
+        unsafe { SetForegroundWindow(id as usize as _) };
         let this = Arc::clone(self);
         thread::spawn(move || this.watch(session, &window, id, from, to));
-        Ok(session)
+        Ok(())
     }
 
     fn watch(&self, session: u32, window: &Window, id: u32, from: (f64, f64), to: (f64, f64)) {
@@ -203,7 +311,8 @@ impl Follower {
                 return;
             }
             if window.is_minimized().unwrap_or(false) {
-                (self.show)(Change::Place(None));
+                self.show(Change::Place(None));
+                self.mood(|mood| mood.away = true);
                 continue;
             }
             let Ok(page) = window.capture_image() else {
@@ -216,7 +325,7 @@ impl Follower {
             let (x, y) = (area.x as u32, area.y as u32);
             let (w, h) = (area.width as u32, area.height as u32);
             if !area.is_ready() {
-                (self.show)(Change::Place(None));
+                self.show(Change::Place(None));
                 continue;
             }
             let part = page.view(x, y, w, h);
@@ -224,7 +333,8 @@ impl Follower {
             let grid = luma_grid(&small, f64::from(GRID), f64::from(GRID));
             let left = window.x().unwrap_or(0) + x as i32;
             let top = window.y().unwrap_or(0) + y as i32;
-            let seen = in_view(id, left, top, w, h);
+            let companion = self.companion.load(Ordering::Relaxed);
+            let seen = in_view(id, companion, left, top, w, h);
 
             let mut state = self.lock();
             if state.session != session {
@@ -232,22 +342,23 @@ impl Follower {
             }
             let now = clock.elapsed().as_secs_f64() * 1000.0;
             if state.sample(|| part.to_image(), &grid, now) {
-                (self.show)(Change::Hide);
+                self.show(Change::Hide);
+                self.feel("scroll", String::new());
             }
-            (self.show)(Change::Place(seen.then_some(Place { left, top })));
+            self.show(Change::Place(seen.then_some(Place { left, top })));
+            self.mood(|mood| mood.away = !seen);
             if state.step != Step::default() {
                 self.news.notify_all();
             }
         }
-        let mut state = self.lock();
-        if state.session == session {
-            state.step.closed = true;
-            (self.show)(Change::Hide);
-            self.news.notify_all();
+        if self.lock().session == session {
+            self.stop("closed");
+            self.mood(|mood| mood.chosen = None);
         }
     }
 
-    /// The next step, or an empty one after a while.
+    /// The next step and the session it belongs to, or an empty step after a
+    /// while. Returns at once when following started or ended meanwhile.
     fn next(&self, session: u32) -> Value {
         let (mut state, _) = self
             .news
@@ -255,15 +366,8 @@ impl Follower {
                 s.session == session && s.step == Step::default()
             })
             .unwrap_or_else(PoisonError::into_inner);
-        let step = if state.session == session {
-            std::mem::take(&mut state.step)
-        } else {
-            Step {
-                closed: true,
-                ..Step::default()
-            }
-        };
-        json!({ "moved": step.moved, "cancel": step.cancel, "start": step.start, "closed": step.closed })
+        let step = std::mem::take(&mut state.step);
+        json!({ "session": state.session, "moved": step.moved, "cancel": step.cancel, "start": step.start })
     }
 
     fn handle(self: &Arc<Self>, method: &str, path: &str, query: &str, body: Vec<u8>) -> Reply {
@@ -304,7 +408,41 @@ impl Follower {
             ("POST", "/follow") => {
                 let from = (fraction("x0")?, fraction("y0")?);
                 let to = (fraction("x1")?, fraction("y1")?);
-                json(json!({ "session": self.follow(id("id")?, from, to)? }))
+                self.follow(Chosen {
+                    id: id("id")?,
+                    title: String::new(),
+                    from,
+                    to,
+                })?;
+                json(json!({}))
+            }
+            ("POST", "/pause") => {
+                self.stop("paused");
+                json(json!({}))
+            }
+            ("POST", "/resume") => {
+                let mood = self.mood.lock().unwrap_or_else(PoisonError::into_inner);
+                let chosen = mood.chosen.clone();
+                drop(mood);
+                match chosen {
+                    Some(chosen) => self.follow(chosen)?,
+                    None => return refuse(410, "No window is chosen"),
+                }
+                json(json!({}))
+            }
+            ("POST", "/original") => {
+                let on = id("on")? != 0;
+                self.mood(|mood| mood.original = on);
+                self.show(Change::Original(on));
+                json(json!({}))
+            }
+            ("GET", "/mood") => {
+                let mood = self.mood.lock().unwrap_or_else(PoisonError::into_inner);
+                json(mood.json())
+            }
+            ("POST", "/companion") => {
+                (self.tell)(News::Call(text("lang")? == "vi"));
+                json(json!({}))
             }
             ("GET", "/next") => json(self.next(id("session")?)),
             ("GET", "/frame") => {
@@ -312,29 +450,56 @@ impl Follower {
                 let state = self.lock();
                 match &state.frame {
                     Some((sent, image)) if state.session == session && *sent == job => {
+                        self.feel("reading", String::new());
                         picture(image.clone())
                     }
                     _ => refuse(410, "The window has moved on"),
                 }
             }
-            // Without a body nothing was found or the translation failed.
+            // What Studio is doing with a frame, in words for the companion.
+            ("POST", "/report") => {
+                let (session, job) = (id("session")?, id("job")?);
+                let name = match text("step")?.as_ref() {
+                    "reading" => "reading",
+                    "translating" => "translating",
+                    _ => return refuse(400, "Invalid step"),
+                };
+                let state = self.lock();
+                if state.session == session && state.working == Some(job) {
+                    self.feel(name, note(body));
+                }
+                json(json!({}))
+            }
+            ("POST", "/fail") => {
+                let (session, job) = (id("session")?, id("job")?);
+                let mut state = self.lock();
+                if state.session == session {
+                    let current = state.working.take_if(|working| *working == job);
+                    state.finish(job, Vec::new());
+                    if current.is_some() {
+                        self.feel("error", note(body));
+                    }
+                }
+                json(json!({}))
+            }
+            // Without a body nothing was found.
             ("POST", "/finish") => {
                 let (session, job) = (id("session")?, id("job")?);
                 let mut state = self.lock();
+                if state.session == session
+                    && state.working.take_if(|working| *working == job).is_some()
+                {
+                    let name = if body.is_empty() { "empty" } else { "done" };
+                    self.feel(name, String::new());
+                }
                 let shown = (state.session == session)
                     .then(|| state.finish(job, body))
                     .flatten();
                 let value = json!({ "shown": shown.is_some() });
                 if let Some(image) = shown {
-                    (self.show)(Change::Show(image));
+                    self.show(Change::Show(image));
                 }
                 json(value)
-            }
-            ("POST", "/stop") => {
-                if self.lock().session == id("session")? {
-                    self.stop();
-                }
-                json(json!({}))
             }
             _ => refuse(404, "Unknown request"),
         }
@@ -347,11 +512,15 @@ pub fn serve(
     responder: RequestAsyncResponder,
 ) {
     let (parts, body) = request.into_parts();
-    // As in the engine: the app's window only ever shows Studio, so a request
-    // without Origin is Studio's own.
+    // As in the engine: the app's windows only ever show Studio and the
+    // companion, so a request without Origin is their own.
     let origin = match parts.headers.get(http::header::ORIGIN) {
         None => Some(ALLOWED_ORIGINS[0]),
-        Some(value) => ALLOWED_ORIGINS.iter().copied().find(|o| *o == value),
+        Some(value) => ALLOWED_ORIGINS
+            .iter()
+            .chain([&ORIGIN])
+            .copied()
+            .find(|o| *o == value),
     };
     let follower = Arc::clone(follower);
     thread::spawn(move || {
@@ -448,9 +617,9 @@ mod tests {
     #[test]
     fn requests_of_an_older_session_end() {
         let follower = Follower::new(|_| {});
-        let session = follower.stop();
-        follower.stop();
-        assert_eq!(follower.next(session)["closed"], true);
+        let session = follower.stop("idle");
+        follower.stop("idle");
+        assert_eq!(follower.next(session)["session"], session + 1);
         let query = format!("session={session}&job=1");
         let late = follower.handle("GET", "/frame", &query, vec![]);
         assert_eq!(late.unwrap_err().0, 410);
@@ -461,5 +630,58 @@ mod tests {
                 .0,
             400
         );
+    }
+
+    #[test]
+    fn the_companion_is_told_of_the_frame_being_translated_and_no_other() {
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let follower = Follower::new({
+            let told = Arc::clone(&told);
+            move |news| {
+                if let News::Mood(mood) = news {
+                    let word = |key: &str| mood[key].as_str().unwrap().to_owned();
+                    told.lock().unwrap().push((word("name"), word("note")));
+                }
+            }
+        });
+        let session = follower.stop("idle");
+        told.lock().unwrap().clear();
+        let job = {
+            let mut state = follower.lock();
+            state.sample(area, &STILL, 0.0);
+            state.sample(area, &STILL, 300.0);
+            state.step.start.unwrap()
+        };
+        let ask = |path: &str, job: u32, more: &str, body: &str| {
+            let (method, query) = (
+                if path == "/frame" { "GET" } else { "POST" },
+                format!("session={session}&job={job}{more}"),
+            );
+            follower.handle(method, path, &query, body.into())
+        };
+        ask("/frame", job, "", "").unwrap();
+        ask("/report", job, "&step=translating", "1/2").unwrap();
+        ask("/report", job, "&step=translating", "1/2").unwrap();
+        ask("/report", job + 1, "&step=reading", "").unwrap();
+        assert_eq!(ask("/report", job, "&step=idle", "").unwrap_err().0, 400);
+        ask("/fail", job + 1, "", "another").unwrap();
+        ask("/fail", job, "", "no network").unwrap();
+        ask("/report", job, "&step=translating", "late").unwrap();
+        let expected = [
+            ("reading", ""),
+            ("translating", "1/2"),
+            ("error", "no network"),
+        ];
+        assert_eq!(
+            *told.lock().unwrap(),
+            expected.map(|(name, note)| (name.to_owned(), note.to_owned()))
+        );
+    }
+
+    #[test]
+    fn going_on_needs_a_window_chosen_before() {
+        let follower = Follower::new(|_| {});
+        let refused = follower.handle("POST", "/resume", "", vec![]);
+        assert_eq!(refused.unwrap_err().0, 410);
     }
 }

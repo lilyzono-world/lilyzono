@@ -1,7 +1,7 @@
 use std::{env, path::Path, process::Command};
 
 /// Scripts of the pages in src/ui.rs. Node.js removes their types.
-const PAGE_SCRIPTS: [&str; 3] = ["page", "splash", "update"];
+const PAGE_SCRIPTS: [&str; 4] = ["page", "splash", "update", "companion"];
 const BUILD_SCRIPT: &str = "../tools/build_script.ts";
 
 fn main() {

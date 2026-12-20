@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { detectLayout } from '../translation/japanese-page.js';
 import {
   type CleanupStrategy,
@@ -156,8 +157,11 @@ export async function translateGoogleText(
       }
       throw new Error(`Google Dịch trả lỗi HTTP ${response.status}. Bấm Dịch tiếp để thử lại.`);
     } catch (error) {
-      if (attempt >= maxRetries || (error instanceof Error && error.message.startsWith('Google Dịch trả lỗi HTTP '))) {
-        throw error;
+      if (error instanceof Error && error.message.startsWith('Google Dịch trả lỗi HTTP ')) throw error;
+      if (attempt >= maxRetries) {
+        // Google's refusal of too many requests has no CORS headers, so it looks like a lost connection.
+        if (!(error instanceof TypeError)) throw error;
+        throw new Error(t('google.unreachable', 'Không gọi được Google Dịch: máy mất mạng, hoặc Google đang tạm chặn vì nhận quá nhiều yêu cầu. Chờ ít phút rồi thử lại, hoặc chọn cách dịch khác.'));
       }
       const delay = 600 * (attempt + 1);
       await new Promise<void>(resolve => setTimeout(resolve, delay));

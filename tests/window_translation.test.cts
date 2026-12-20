@@ -90,8 +90,8 @@ function load(overrides = {}) {
   const controller = new AbortController();
   return {
     ...api, calls, formats, preview, overlay, controller,
-    translate(onTranslating = () => calls.push(['status']), chosen = settings) {
-      return api.translateWindowFrame(frame, chosen, controller.signal, onTranslating);
+    translate(report = (...step) => calls.push(['status', ...step]), chosen = settings) {
+      return api.translateWindowFrame(frame, chosen, controller.signal, report);
     },
   };
 }
@@ -122,6 +122,7 @@ test('Google and APIs get the recognised text and never the captured picture', a
     const ui = load();
     assert.equal(await ui.translate(undefined, chosen), rendered);
     assert.deepEqual(ui.calls.map(([call]) => call), ['ocr', 'status', name, 'effects', 'clean', 'render', 'read']);
+    assert.deepEqual(ui.calls[1], ['status', 'translating', '']);
     const [, entries, options] = ui.calls[2];
     assert.deepEqual(Array.from(entries, entry => entry.ja), ['안녕']);
     assert.equal(options.signal, ui.controller.signal);
