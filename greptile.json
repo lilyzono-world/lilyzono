@@ -1,0 +1,31 @@
+{
+  "strictness": 2,
+  "commentTypes": [
+    "logic",
+    "syntax"
+  ],
+  "triggerOnUpdates": true,
+  "fixWithAI": false,
+  "instructions": "Review only Rust sources (*.rs) and Cargo.toml files. CodeRabbit reviews every other file. Be short and point at the problem. No praise, no emoji. Follow AGENTS.md: processing belongs in crates/pipeline as plain functions over pixels and model outputs; crates/wasm-editor and crates/engine only carry data across their boundaries; unsafe and FFI stay at the WASM and engine boundaries; invalid model output or input fails with an error the user can act on, not defaults.",
+  "ignorePatterns": "**/*.ts\n**/*.cts\n**/*.mts\n**/*.js\n**/*.mjs\n**/*.css\n**/*.html\n**/*.md\n**/*.py\n**/*.json\n**/*.yml\n**/*.yaml\n**/*.txt\n**/*.svg\n**/Cargo.lock\npackage-lock.json\nlicenses/**\ndocs/**\nsite/**\n**/.*\n**/LICENSE*\n**/_headers\n**/*.zip\n**/*.png\n**/*.ico\n**/*.webp\n**/*.ttf\n**/*.woff2\ndist/**\ntarget/**\nbuild/**\n**/*.onnx\n**/*.wasm",
+  "rules": [
+    {
+      "scope": [
+        "crates/**/*.rs"
+      ],
+      "rule": "Image processing core that runs in WASM and in the Windows app. Flag panics, unwrap on user data, and needless allocation in per-pixel loops."
+    },
+    {
+      "scope": [
+        "crates/**/*.rs"
+      ],
+      "rule": "A port from TypeScript keeps the same arithmetic (f64 stays f64) and the same result order; deliberate differences are noted beside the code."
+    },
+    {
+      "scope": [
+        "desktop/**/*.rs"
+      ],
+      "rule": "Windows app (tao + wry, WebView2). Flag Windows path handling, problems in the self-update flow, and anything that blocks the UI thread."
+    }
+  ]
+}

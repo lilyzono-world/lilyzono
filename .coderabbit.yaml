@@ -23,13 +23,14 @@ reviews:
     - "!**/*.onnx"
     - "!**/*.wasm"
     - "!licenses/**"
+    # Greptile reviews Rust sources and manifests (greptile.json).
+    - "!**/*.rs"
+    - "!**/Cargo.toml"
   path_instructions:
-    - path: "crates/**/*.rs"
-      instructions: "Image processing core that runs in WASM and in the Windows app. Watch for panics, unwrap on user data, and needless allocation in per-pixel loops."
     - path: "desktop/**"
       instructions: "Windows app (tao + wry, WebView2). Watch Windows paths, the self-update flow, and anything that blocks the UI thread."
     - path: "frontend/**/*.ts"
-      instructions: "Studio. The repo does not accept hand-written JavaScript; new code must be TypeScript."
+      instructions: "Studio. The repo does not accept hand-written JavaScript; new code must be TypeScript. Flag new image processing, detection, OCR post-processing or file-format code in TypeScript: it belongs in Rust (AGENTS.md)."
     - path: "tests/**"
       instructions: "Tests run with node --test on .cts files and read build output from dist/site."
 
