@@ -445,6 +445,58 @@ fn the_outline_of_a_balloon_no_larger_than_its_words_is_kept() {
     }
 }
 
+fn miniature(rx: i32, ry: i32, gap: bool) -> RgbImage {
+    let mut p = page();
+    for y in -ry..=ry {
+        for x in -rx..=rx {
+            let r = (x as f64 / rx as f64).powi(2) + (y as f64 / ry as f64).powi(2);
+            if (0.88..=1.06).contains(&r) && !(gap && y < 0 && x.abs() <= 4) {
+                p.put_pixel((530 + x) as u32, (360 + y) as u32, Rgb([198; 3]));
+            }
+        }
+    }
+    for y in [349, 358, 367] {
+        black(&mut p, 526, y, 8, 2);
+        black(&mut p, 529, y - 1, 2, 6);
+    }
+    p
+}
+
+#[test]
+fn miniature_dialogue_keeps_its_editor_entry_but_sends_no_mask_to_the_repair_model() {
+    let p = miniature(13, 19, false);
+    let text = (DIALOGUE, [524, 347, 536, 373]);
+    let balloon = (BALLOON, [516, 340, 545, 381]);
+    for proposals in [&[text, balloon][..], &[text][..]] {
+        let output = layout(&p, proposals);
+        assert_eq!(output.texts.len(), 1);
+        assert!(output.texts[0].mask.is_none());
+        assert!(output.encode().1.is_empty());
+    }
+}
+
+#[test]
+fn miniature_guard_does_not_read_beyond_a_page_or_suppress_an_effect() {
+    let p = miniature(13, 19, false);
+    for bounds in [[0, 0, 12, 26], [788, 1111, 800, 1137]] {
+        let [l, t, r, b] = bounds;
+        assert!(!artwork::miniature_balloon(
+            &p,
+            Rect::new(l as f64, t as f64, r as f64, b as f64)
+        ));
+    }
+    let output = layout(&p, &[(EFFECT, [524, 347, 536, 373])]);
+    assert!(output.texts[0].mask.is_some());
+}
+
+#[test]
+fn an_open_arc_or_roomy_balloon_is_not_a_miniature() {
+    for p in [miniature(13, 19, true), miniature(32, 42, false)] {
+        let output = layout(&p, &[(DIALOGUE, [524, 347, 536, 373])]);
+        assert_ne!(output.texts[0].mask.as_ref().unwrap().at(530, 358), 0);
+    }
+}
+
 #[test]
 fn a_caption_on_plain_paper_keeps_its_whole_mask() {
     let mut p = page();

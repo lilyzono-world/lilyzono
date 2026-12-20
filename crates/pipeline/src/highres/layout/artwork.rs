@@ -377,6 +377,58 @@ impl Line {
     }
 }
 
+/// In a miniature the entire balloon can fit inside the padding added to
+/// dialogue. A single faint outline is not a busy texture. Look for a closed
+/// pocket of paper around the lettering, even without a balloon detection.
+pub(super) fn miniature_balloon(page: &RgbImage, source: Rect) -> bool {
+    let scale = (f64::from(page.width().min(page.height())) / 800.0).clamp(0.5, 2.0);
+    let (l, t) = (source.left.floor() as i64, source.top.floor() as i64);
+    let (r, b) = (source.right.ceil() as i64, source.bottom.ceil() as i64);
+    let (w, h) = (r - l, b - t);
+    if w.min(h) < 3 || w.max(h) as f64 > 40.0 * scale || (w * h) as f64 > 700.0 * scale * scale {
+        return false;
+    }
+    // Leave one pixel beyond the repair margin: paper reaching the window
+    // boundary belongs to the page or a roomier balloon, not a tiny one.
+    let pad = super::DILATION + 1;
+    if l < pad || t < pad || r + pad > i64::from(page.width()) || b + pad > i64::from(page.height())
+    {
+        return false;
+    }
+    let (width, height) = ((w + 2 * pad) as u32, (h + 2 * pad) as u32);
+    let paper = GrayImage::from_fn(width, height, |x, y| {
+        Luma([u8::from(!darker(
+            page,
+            l - pad + i64::from(x),
+            t - pad + i64::from(y),
+            208,
+        ))])
+    });
+    let labels = connected_components(&paper, Connectivity::Four, Luma([0]));
+    // The same light component must surround the text on all four sides.
+    // Neither a counter inside a glyph nor a pair of panel rules suffices.
+    let at = |x: i64, y: i64| {
+        labels
+            .get_pixel((x - l + pad) as u32, (y - t + pad) as u32)
+            .0[0]
+    };
+    let id = at(l - 1, t + h / 2);
+    if id == 0 || at(r, t + h / 2) != id || at(l + w / 2, t - 1) != id || at(l + w / 2, b) != id {
+        return false;
+    }
+    let mut inside = 0;
+    for (x, y, label) in labels.enumerate_pixels() {
+        if label.0[0] != id {
+            continue;
+        }
+        if x == 0 || y == 0 || x + 1 == width || y + 1 == height {
+            return false;
+        }
+        inside += 1;
+    }
+    inside >= w * h / 2
+}
+
 /// Draws the mask of dark lettering in to its white edge where the spare room
 /// around it holds artwork: stairs behind a caption, or the outline of a
 /// balloon hardly larger than its words. The repair then keeps what the page
