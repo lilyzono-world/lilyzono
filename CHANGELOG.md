@@ -1,8 +1,8 @@
 # Release history
 
-## Unreleased
+## [v0.9.7](https://github.com/lilyzono-world/lilyzono/tree/v0.9.7) — Translate another window, cleaner coloured titles
 
-- Translate window: choose another application window, drag over the comic and use **Auto translate**, **Translate this page** or **Pause**. The translation shows in the Studio and is not saved to a project. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer.
+- Translate window: choose another application window, drag over the comic and use **Auto translate**, **Translate this page** or **Pause**. The translation shows in the Studio and is not saved to a project. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer. This is its first version: choosing a window and translating it has not been tried from start to finish in the packaged app yet.
 - The app no longer sends usage statistics to Google Analytics. Until now, opening the Studio contacted Google and reported that it was opened, which buttons and features were used, how many pages were processed, the languages, the translator and the export format. Pictures, text and API keys were not part of these reports. The app's content policy no longer allows Google's script either. **v0.9.6 and earlier keep sending them until you update.**
 - The library, the chapter reader and the chapter scanner (tab capture, screenshots and screen recordings) are removed. The app is now the Studio alone: it opens there, and the logo leads back to it. **Chapters saved in the library can no longer be opened in the app**, and neither can its reading progress, notes or backup codes. Keep the previous version if you still need them. The picture and archive files on your computer and saved LZP projects are not touched.
 - **Remove text** takes away coloured titles with their white edge and a coloured badge as a whole, without leaving coloured pieces, and keeps the pattern behind a coloured heading instead of painting a blank strip.
