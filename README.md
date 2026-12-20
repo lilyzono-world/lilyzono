@@ -6,11 +6,24 @@
 
 [![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
-Lilyzono dùng để đọc, dịch, xóa chữ và dàn chữ trang manga. Tìm chữ, xóa chữ và dàn chữ chạy ngay trên máy bạn. Ảnh hoặc lời thoại chỉ rời khỏi máy khi bạn chọn bộ dịch trực tuyến.
+Ứng dụng Windows để xóa chữ, dịch và dàn chữ trang manga. Mở ảnh hay cả chương, app tìm bóng thoại, xóa chữ gốc, vẽ lại nền phía sau rồi đặt bản dịch vào đúng chỗ.
 
-**Máy yếu hay không có NVIDIA vẫn dùng được.** Khi quét, xóa và dàn chữ, máy yếu chỉ chạy chậm hơn, chất lượng không thay đổi vì app dùng cùng mô hình. Card NVIDIA chỉ góp phần tăng tốc; xem [thời gian đo](#ví-dụ-và-tốc-độ). Riêng [model dịch chạy trên máy](#bộ-dịch) cần đủ RAM; máy ít RAM thì chọn model nhẹ hơn hoặc dịch trực tuyến.
+![Studio với trang mẫu: danh sách trang bên trái, trang truyện ở giữa, lời thoại bên phải](docs/images/studio-vi.webp)
 
-App mở được khi không có mạng. Tìm chữ và xóa chữ chạy bằng GPU (DirectML, hoặc CUDA với card NVIDIA) hoặc CPU. Bấm **Cập nhật** là app tự tải và cài bản mới. Cách cài ở [bên dưới](#cài-app-windows).
+- **Chạy trên máy bạn.** Tìm chữ, xóa chữ và dàn chữ không gửi ảnh đi đâu, và dùng được khi không có mạng sau lần tải model đầu tiên.
+- **Không cần card NVIDIA.** Máy yếu chỉ quét và xóa chậm hơn; chất lượng không đổi vì app dùng cùng mô hình. Xem [thời gian đo](#ví-dụ-và-tốc-độ).
+- **Tự chọn cách dịch.** Google Dịch, API Key của bạn, model chạy trên máy, hoặc bản dịch bạn tự làm.
+
+## Cài app
+
+1. Tải [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip).
+2. Giải nén toàn bộ rồi mở `Lilyzono.exe`.
+
+Cần Windows 10 hoặc 11 x64 và [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/); Windows 11 có sẵn WebView2. Lần đầu dùng, app tải các model tìm, đọc và xóa chữ; riêng model tìm và xóa chữ khoảng 380 MB.
+
+Bản phát hành chưa ký số nên Windows có thể cảnh báo ở lần mở đầu. Mỗi bản có tệp SHA-256 để đối chiếu ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest). Khi có bản mới, bấm **Cập nhật** là app tự tải và cài.
+
+Cách dùng từng bước: [hướng dẫn sử dụng](docs/guides/huong-dan-su-dung.md). Thay đổi của từng bản: [CHANGELOG.md](CHANGELOG.md).
 
 ## Ví dụ và tốc độ
 
@@ -43,15 +56,15 @@ Dịch bằng API Key không tính trong bảng: thời gian đó tùy nhà cung
 5. **Dàn chữ** bản dịch vào trang rồi chỉnh lại.
 6. **Xuất** PNG, PSD tách lớp, CBZ, PDF hoặc ZIP, hay lưu dự án LZP để làm tiếp.
 
-**Dịch và dàn chữ** chạy liền các bước, cho một trang hoặc mọi trang.
+Bấm từng bước, hoặc để nút **Dịch** chạy liền cả chuỗi cho một trang hay mọi trang. **Theo lô** xếp nhiều chương chạy lần lượt.
 
-Trong Studio:
+Chỉnh tay trong Studio:
 
-- Tab **Lời thoại** liệt kê từng câu với số thứ tự, chữ gốc và bản dịch. Sửa ngay tại chỗ, số khớp với khung trên trang.
-- Chọn một câu thì thanh chỉnh chữ hiện trên trang: font, cỡ, màu, viền, hướng chữ, căn lề và khoảng cách.
-- Kéo và đổi cỡ khung ngay trên trang. Chữ đi theo khung trong lúc kéo.
-- Tab **Lớp** giữ các lớp ảnh, có cọ, tẩy và đóng dấu sao chép.
-- Chọn model dịch ở phía trên cửa sổ. Tab **Cấu hình** có hai mục: **API Key** để gắn nhà cung cấp và key, và **Chế độ xóa chữ**.
+- **Lời thoại**: chữ gốc và bản dịch của từng câu, số thứ tự khớp với khung trên trang.
+- **Thanh chỉnh chữ** hiện ngay dưới khung đang chọn: font, cỡ, màu, viền, hướng chữ, căn lề, khoảng cách.
+- **Khung chữ** kéo và đổi cỡ trên trang, chữ đi theo khung.
+- **Lớp**: các lớp ảnh, kèm cọ, tẩy và đóng dấu sao chép.
+- **Đọc**: xem trang toàn màn hình trên nền đen.
 
 ## Bộ dịch
 
@@ -63,51 +76,38 @@ Trong Studio:
 | Hy-MT3 1.8B (Nhật → Việt hoặc Anh) | Trên máy | Tải khoảng 1,4 GB, RAM 8 GB |
 | Index-Translate 9B | Trên máy | Tải 5,8 GB, RAM 16 GB |
 
-Model tải một lần khi dùng lần đầu và không nằm trong repo này.
+Chọn bộ dịch ở phía trên cửa sổ. Model tải một lần khi dùng lần đầu; máy ít RAM thì chọn model nhẹ hơn hoặc dịch trực tuyến.
 
-## Cài app Windows
-
-1. Tải [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Các bản cũ và tệp SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest).
-2. Giải nén toàn bộ rồi mở `Lilyzono.exe`.
-
-App cần Windows 10 hoặc 11 x64 và [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Bản phát hành chưa ký số nên Windows có thể cảnh báo ở lần mở đầu; mỗi bản có tệp SHA-256 để đối chiếu. Xem thêm [desktop/README.md](desktop/README.md).
-
-Hướng dẫn sử dụng: [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md). Thay đổi của từng bản: [CHANGELOG.md](CHANGELOG.md).
+Dịch trực tuyến thì lời thoại được gửi tới dịch vụ bạn chọn. Với API Key của model đọc được ảnh, ảnh trang cũng được gửi kèm.
 
 ## Dựng từ mã nguồn
 
-Cài Node.js 22.18 trở lên và Rust stable qua rustup. Trên Windows có thể dùng `npm.cmd`.
+Cài Node.js 22.18 trở lên và Rust stable qua rustup.
 
 ```sh
 git clone https://github.com/lilyzono-world/lilyzono.git
 cd lilyzono
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run build        # Rust sang WASM, rồi website vào dist/site/
-npm start            # http://127.0.0.1:4173/
-```
-
-Sau `npm run build`, dựng app Windows bằng:
-
-```sh
+npm run build        # Rust sang WASM, rồi Studio vào dist/site/
 node tools/build_desktop.ts   # target/release/Lilyzono.exe và studio.pack
 ```
 
-## Mã nguồn
+### Mã nguồn
 
-Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu. Studio trên web và app Windows dùng chung mã Rust.
+Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu. Studio và engine của app dùng chung mã Rust.
 
 | Thư mục | Nội dung |
 | --- | --- |
 | [crates/pipeline](crates/pipeline/) | Xử lý trang: kết quả tìm chữ, OCR, xóa chữ, dàn chữ, PDF và dự án |
-| [crates/wasm-editor](crates/wasm-editor/), [crates/wasm-reader](crates/wasm-reader/) | Mã Rust biên dịch sang WebAssembly cho Studio và trình đọc |
+| [crates/wasm-editor](crates/wasm-editor/) | Mã Rust biên dịch sang WebAssembly cho Studio |
 | [crates/engine](crates/engine/) | Chạy model tìm chữ và xóa chữ trong app Windows bằng ONNX Runtime |
-| [crates/](crates/) | Thư viện khác: trình đọc, quy tắc dịch, PSD, tệp lời thoại, lệnh build |
+| [crates/](crates/) | Thư viện khác: quy tắc dịch, PSD, tệp lời thoại, lệnh build |
 | [desktop/](desktop/) | App Windows |
-| [frontend/](frontend/), [site/](site/) | Giao diện viết bằng TypeScript và tệp tĩnh của website |
+| [frontend/](frontend/), [site/](site/) | Giao diện Studio viết bằng TypeScript và các tệp tĩnh của nó |
 | [tests/](tests/), [tools/](tools/) | Test và script build |
 
-Xem đầy đủ ở [bản đồ thư mục](docs/architecture/repository-layout.md); tài liệu kỹ thuật khác nằm trong [docs/](docs/README.md). Phần tìm chữ, xóa chữ và dàn chữ cũng dùng được trong trang web của bạn: xem [API engine](docs/engine.md).
+Xem đầy đủ ở [bản đồ thư mục](docs/architecture/repository-layout.md); tài liệu kỹ thuật khác nằm trong [docs/](docs/README.md).
 
 ## Đóng góp
 
@@ -119,4 +119,4 @@ Mã do Lilyzono viết phát hành theo [Apache License 2.0](LICENSE). Mã, mode
 
 ## Bản web
 
-Cùng Studio đó và trình đọc chương, chạy trong trình duyệt bằng WebGPU hoặc WebAssembly, không cần cài: [lilyzono.pages.dev](https://lilyzono.pages.dev/).
+Bản chạy trong trình duyệt, không cần cài: [lilyzono.pages.dev](https://lilyzono.pages.dev/). Repo này chỉ phát triển app Windows.

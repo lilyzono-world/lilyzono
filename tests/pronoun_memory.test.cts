@@ -7,7 +7,6 @@ const { pageModule } = require('./helpers/frontend-harness.cts');
 const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
   export {
-    analyzeChapterPronounsWithApiKey,
     translatePageWithVisionApi,
     translateWithApiKey,
   } from './translation/api-key.js';
@@ -163,7 +162,7 @@ test('translateWithApiKey sends Visual SoM for Japanese when image is given, pre
       image: new Blob(['page'], { type: 'image/png' }),
       chapterMemory: mem,
       pageIndex: 1,
-      config: { provider: 'gemini', apiKey: 'AIzaTestSom123', model: 'gemini-3.5-flash-lite', sendImage: true },
+      config: { provider: 'gemini', apiKey: 'AIza-test-test', model: 'gemini-3.5-flash-lite' },
       progress() {},
     },
   );
@@ -179,7 +178,7 @@ test('translateWithApiKey sends Visual SoM for Japanese when image is given, pre
   assert.equal(mem.recentTurns[0].sp, 'Sora');
 });
 
-test('translateWithApiKey omits Visual SoM when sendImage=false and falls back on OpenAI 400 vision rejection', async () => {
+test('translateWithApiKey sends the text alone to a text-only provider and after an OpenAI 400 vision rejection', async () => {
   const bodies = [];
   const { mod } = loadMod({
     setTimeout: fn => fn(),
@@ -195,12 +194,12 @@ test('translateWithApiKey omits Visual SoM when sendImage=false and falls back o
     },
   });
 
-  const noImgCalls = [];
+  const textOnlyCalls = [];
   await loadMod({
     async fetch(_url, init) {
-      noImgCalls.push(JSON.parse(init.body));
+      textOnlyCalls.push(JSON.parse(init.body));
       return new Response(JSON.stringify({
-        candidates: [{ content: { parts: [{ text: JSON.stringify({ B001: 'Ổn rồi!' }) }] } }],
+        choices: [{ message: { content: JSON.stringify({ B001: 'Ổn rồi!' }) } }],
       }));
     },
   }).mod.translateWithApiKey(
@@ -209,11 +208,11 @@ test('translateWithApiKey omits Visual SoM when sendImage=false and falls back o
       language: 'vi',
       pages: [],
       image: new Blob(['page'], { type: 'image/png' }),
-      config: { provider: 'gemini', apiKey: 'AIzaNoImg123', model: 'gemini-3.5-flash-lite', sendImage: false },
+      config: { provider: 'deepseek', apiKey: 'sk-test-text', model: 'deepseek-chat' },
       progress() {},
     },
   );
-  assert.equal(noImgCalls[0].contents[0].parts.length, 1);
+  assert.equal(typeof textOnlyCalls[0].messages.at(-1).content, 'string');
 
   const oaiRes = await mod.translateWithApiKey(
     [{ ja: 'おはようございます', kind: 'dialogue', source: { left: 0.2, top: 0.2, right: 0.5, bottom: 0.4 } }],
@@ -221,49 +220,11 @@ test('translateWithApiKey omits Visual SoM when sendImage=false and falls back o
       language: 'vi',
       pages: [],
       image: new Blob(['page'], { type: 'image/png' }),
-      config: { provider: 'openai', apiKey: 'sk-test-oai', model: 'gpt-4o-mini', sendImage: true },
+      config: { provider: 'openai', apiKey: 'sk-test-oai', model: 'gpt-4o-mini' },
       progress() {},
     },
   );
   assert.equal(bodies.length, 2);
   assert.equal(typeof bodies[1].messages.at(-1).content, 'string');
   assert.equal(oaiRes.entries[0].translation, 'Chào anh!');
-});
-
-test('analyzeChapterPronounsWithApiKey scans chapter OCR in 1 request and seeds memory', async () => {
-  const calls = [];
-  const { mod } = loadMod({
-    async fetch(_url, init) {
-      calls.push(JSON.parse(init.body));
-      return new Response(JSON.stringify({
-        candidates: [{
-          content: {
-            parts: [{
-              text: JSON.stringify({
-                characters: [{ name: 'Ren', traits: 'em trai' }, { name: 'Yuki', traits: 'chị gái' }],
-                relations: ['Ren → Yuki: em / chị', 'Yuki → Ren: chị / em'],
-              }),
-            }],
-          },
-        }],
-      }));
-    },
-  });
-
-  const memory = await mod.analyzeChapterPronounsWithApiKey(
-    [
-      { page: 0, lines: ['姉さん、待って！'] },
-      { page: 1, lines: ['レン、早くしなさい'] },
-    ],
-    {
-      config: { provider: 'gemini', apiKey: 'AIzaPrepass123', model: 'gemini-3.5-flash-lite' },
-      sourceLang: 'ja',
-      language: 'vi',
-    },
-  );
-  assert.equal(calls.length, 1);
-  assert.equal(memory.characters.length, 2);
-  assert.equal(memory.relations.length, 2);
-  assert.equal(memory.relations[0].selfPronoun, 'em');
-  assert.equal(memory.relations[0].otherPronoun, 'chị');
 });

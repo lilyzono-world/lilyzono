@@ -27,7 +27,6 @@ export interface JapaneseWorkerInputMap {
   clean: {
     captureBlocks?: boolean;
     protectedBoxes?: PixelBox[];
-    liveTab?: boolean;
     image: Blob;
     entries: CleanupRegionInput[];
     keepScreentone?: boolean;
@@ -53,7 +52,6 @@ export interface JapaneseWorkerInputMap {
     prepareCleanup?: boolean;
     cpuOnly?: boolean;
     detector?: LayoutDetector;
-    liveTab?: boolean;
     sfxMode?: 'keep' | 'remove';
     sourceLang?: SourceLanguage;
     image: Blob;

@@ -134,7 +134,7 @@ test('a native GPU crash retries the same cached model on CPU only once', async 
   assert.equal(loads[2].options.n_gpu_layers, 0);
 });
 
-test('setupSharedTranslationSettings syncs browser model selection and Hy-MT3 English lock between editor and raw UI', () => {
+test('setupSharedTranslationSettings syncs browser model selection and locks the target of one-language models', () => {
   const domFields = new Map();
   const dispatched = [];
   const makeEl = (id, init = {}) => {
@@ -167,11 +167,6 @@ test('setupSharedTranslationSettings syncs browser model selection and Hy-MT3 En
     domFields.set(id, el);
     return el;
   };
-  makeEl('raw-translation-provider', { value: 'local' });
-  makeEl('raw-local-model', { value: 'index-translate-9b' });
-  makeEl('raw-local-note', { textContent: '' });
-  makeEl('raw-target', { value: 'vi' });
-  makeEl('raw-translation-guide', { value: '' });
   makeEl('local-model', { value: 'index-translate-9b' });
   makeEl('local-target', { value: 'vi' });
   makeEl('free-target', { value: 'vi' });
@@ -197,44 +192,29 @@ test('setupSharedTranslationSettings syncs browser model selection and Hy-MT3 En
 
   app.editorState.translationMode = 'local';
   app.setupSharedTranslationSettings();
-  assert.equal(domFields.get('raw-local-model').value, 'index-translate-9b');
-  assert.match(domFields.get('raw-local-note').textContent, /Index-Translate 9B/);
 
-  domFields.get('raw-local-model').value = 'hy-mt3-vi';
-  domFields.get('raw-local-model').dispatchEvent({ type: 'change' });
-  assert.equal(domFields.get('local-model').value, 'hy-mt3-vi');
+  domFields.get('local-model').value = 'hy-mt3-vi';
+  domFields.get('local-model').dispatchEvent({ type: 'change' });
   assert.equal(domFields.get('local-target').value, 'vi');
-  assert.equal(domFields.get('raw-target').value, 'vi');
-  assert.equal(domFields.get('raw-target').disabled, true);
   assert.equal(domFields.get('hy-mt3-vi-note').hidden, false);
   assert.equal(domFields.get('hy-mt3-note').hidden, true);
   assert.equal(domFields.get('index-model-note').hidden, true);
-  assert.match(domFields.get('raw-local-note').textContent, /Bergamot EN→VI/);
 
-  domFields.get('raw-local-model').value = 'index-translate-9b';
-  domFields.get('raw-local-model').dispatchEvent({ type: 'change' });
-  assert.equal(domFields.get('raw-target').disabled, false);
+  domFields.get('local-model').value = 'index-translate-9b';
+  domFields.get('local-model').dispatchEvent({ type: 'change' });
   assert.equal(domFields.get('index-model-note').hidden, false);
 
-  domFields.get('raw-local-model').value = 'hy-mt3';
-  domFields.get('raw-local-model').dispatchEvent({ type: 'change' });
-  assert.equal(domFields.get('local-model').value, 'hy-mt3');
+  domFields.get('local-model').value = 'hy-mt3';
+  domFields.get('local-model').dispatchEvent({ type: 'change' });
   assert.equal(domFields.get('local-target').value, 'en');
-  assert.equal(domFields.get('raw-target').value, 'en');
-  assert.equal(domFields.get('raw-target').disabled, true);
   assert.equal(domFields.get('hy-mt3-note').hidden, false);
   assert.equal(domFields.get('index-model-note').hidden, true);
-  assert.match(domFields.get('raw-local-note').textContent, /Hy-MT3 1\.8B · Nhật → English/);
 
-  domFields.get('raw-local-model').value = 'jvr';
-  domFields.get('raw-local-model').dispatchEvent({ type: 'change' });
-  assert.equal(domFields.get('local-model').value, 'jvr');
+  domFields.get('local-model').value = 'jvr';
+  domFields.get('local-model').dispatchEvent({ type: 'change' });
   assert.equal(domFields.get('local-target').value, 'vi');
-  assert.equal(domFields.get('raw-target').value, 'vi');
-  assert.equal(domFields.get('raw-target').disabled, true);
   assert.equal(domFields.get('index-model-note').hidden, true);
   assert.equal(domFields.get('hy-mt3-note').hidden, true);
-  assert.match(domFields.get('raw-local-note').textContent, /JVR 7/);
   assert.ok(dispatched.length > 0);
 });
 
@@ -534,7 +514,7 @@ test('installBrowserModel downloads pinned JVR 7 weights (~15.8 GB) to OPFS with
   assert.equal(chatCalls, 1);
 });
 
-test('setupSharedTranslationSettings syncs JVR tab, locks Vietnamese, and toggles Install/Clear buttons by cache state', async () => {
+test('setupSharedTranslationSettings toggles the JVR Install/Clear buttons by cache state', async () => {
   const domFields = new Map();
   let cachedList = [];
   class FakeCache {
@@ -567,12 +547,6 @@ test('setupSharedTranslationSettings syncs JVR tab, locks Vietnamese, and toggle
     return el;
   };
   for (const [id, init] of [
-    ['raw-translation-provider', { value: 'local' }],
-    ['raw-local-model', { value: 'index-translate-9b' }],
-    ['raw-local-note', { textContent: '' }],
-    ['raw-jvr-note', { textContent: '', hidden: true }],
-    ['raw-target', { value: 'en' }],
-    ['raw-translation-guide', { value: '' }],
     ['local-model', { value: 'index-translate-9b' }],
     ['local-target', { value: 'en' }],
     ['jvr-install-model', { hidden: false, disabled: false }],
@@ -601,14 +575,7 @@ test('setupSharedTranslationSettings syncs JVR tab, locks Vietnamese, and toggle
   app.editorState.translationMode = 'local';
   app.setupSharedTranslationSettings();
   await new Promise(r => setTimeout(r, 10));
-  assert.deepEqual(domFields.get('raw-translation-provider').options.map(o => o.value), ['free', 'api', 'jvr', 'local', 'file']);
 
-  domFields.get('raw-translation-provider').value = 'jvr';
-  domFields.get('raw-translation-provider').dispatchEvent({ type: 'change' });
-  assert.equal(app.editorState.translationMode, 'jvr');
-  assert.match(domFields.get('raw-jvr-note').textContent, /JVR 7/);
-  assert.equal(domFields.get('raw-target').value, 'vi');
-  assert.equal(domFields.get('raw-target').disabled, true);
   assert.equal(domFields.get('jvr-install-model').hidden, false);
   assert.equal(domFields.get('jvr-clear-models').hidden, true);
   assert.match(domFields.get('jvr-model-storage').textContent, /Chưa cài/);
@@ -695,13 +662,6 @@ test('JVR 7 Lite (~4.2 GB E4B QAT) loads pinned GGUF, translates with non-thinki
     return el;
   };
   for (const [id, init] of [
-    ['raw-translation-provider', { value: 'jvr' }],
-    ['raw-local-model', { value: 'index-translate-9b' }],
-    ['raw-jvr-model', { value: 'jvr-lite' }],
-    ['raw-jvr-model-field', { hidden: true }],
-    ['raw-jvr-note', { textContent: '', hidden: false }],
-    ['raw-target', { value: 'vi' }],
-    ['raw-translation-guide', { value: '' }],
     ['local-model', { value: 'index-translate-9b' }],
     ['local-target', { value: 'vi' }],
     ['jvr-model', { value: 'jvr-lite' }],
@@ -730,16 +690,12 @@ test('JVR 7 Lite (~4.2 GB E4B QAT) loads pinned GGUF, translates with non-thinki
   ui.app.setupSharedTranslationSettings();
   await new Promise(r => setTimeout(r, 10));
 
-  assert.equal(domFields.get('raw-jvr-model-field').hidden, false);
   assert.match(domFields.get('jvr-model-note').textContent, /4,2 GB/);
-  assert.match(domFields.get('raw-jvr-note').textContent, /4,2 GB/);
   assert.match(domFields.get('jvr-model-storage').textContent, /4,2 GB/);
 
-  domFields.get('raw-jvr-model').value = 'jvr';
-  domFields.get('raw-jvr-model').dispatchEvent({ type: 'change' });
-  assert.equal(domFields.get('jvr-model').value, 'jvr');
+  domFields.get('jvr-model').value = 'jvr';
+  domFields.get('jvr-model').dispatchEvent({ type: 'change' });
   assert.match(domFields.get('jvr-model-note').textContent, /15,8 GB/);
-  assert.match(domFields.get('raw-jvr-note').textContent, /15,8 GB/);
   assert.match(domFields.get('jvr-model-storage').textContent, /15,8 GB/);
 });
 

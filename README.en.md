@@ -6,11 +6,24 @@
 
 [![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
-Lilyzono reads, translates, cleans and letters manga pages. Text detection, cleanup and lettering run on your own device. A page or its text leaves the device only when you choose an online translator.
+A Windows app that cleans, translates and letters manga pages. Open a picture or a whole chapter: the app finds the balloons, removes the original text, redraws the artwork behind it and puts the translation in place.
 
-**It works on slower computers and without an NVIDIA card.** For scanning, cleaning and typesetting, a slower computer only takes longer; the quality stays the same because the app uses the same models. An NVIDIA card only adds speed: see the [measured times](#example-and-speed). [Translation models that run on your device](#translators) do need enough RAM; with less, choose a lighter model or translate online.
+![The Studio with its sample page: page list on the left, the page in the middle, dialogue on the right](docs/images/studio-en.webp)
 
-The app opens without a connection. Detection and cleanup run on the GPU (DirectML, or CUDA on NVIDIA cards) or the CPU. It updates itself when you press **Update**. Installation steps are [below](#install-the-windows-app).
+- **Runs on your computer.** Finding, removing and lettering text sends no picture anywhere, and works offline once the models are downloaded.
+- **No NVIDIA card needed.** A slower computer only takes longer to scan and clean; the quality is the same because the app uses the same models. See the [measured times](#example-and-speed).
+- **Translate your way.** Google Translate, your own API key, a model on your computer, or lines you wrote yourself.
+
+## Install
+
+1. Download [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip).
+2. Extract the whole ZIP and open `Lilyzono.exe`.
+
+It needs Windows 10 or 11 x64 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already has. On first use the app downloads the models that find, read and remove text; those for finding and removing are about 380 MB.
+
+The builds are not code-signed, so Windows may warn at the first start. Each version has a SHA-256 file to check against on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest). When a new version is out, press **Update** and the app downloads and installs it.
+
+How to use it, step by step: [user guide (Vietnamese)](docs/guides/huong-dan-su-dung.md). Changes in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Example and speed
 
@@ -24,8 +37,8 @@ Time for this page (1411 × 2000, 7 lines of dialogue, sound effects kept):
 
 | Step | With NVIDIA | Without NVIDIA |
 | --- | --- | --- |
-| Scan (find and read text) | 7.4 s | 26.5 s |
-| Clean | 2.1 s | 8.7 s |
+| Detect & OCR (find and read text) | 7.4 s | 26.5 s |
+| Clean text | 2.1 s | 8.7 s |
 | Typeset | 0.2 s | 0.2 s |
 | **All three** | **9.8 s** | **35.3 s** |
 | First page after opening the app | 12.0 s | 47.2 s |
@@ -37,21 +50,21 @@ Measured in the Windows app 0.9.3 on a laptop with an RTX 4060 8 GB, a Core i7-1
 ## What it does
 
 1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP).
-2. **Scan** the page: finds balloons, free text and sound effects, and reads the source text.
-3. **Clean** the original text and restore the artwork behind it.
+2. **Detect & OCR**: finds balloons, free text and sound effects, and reads the source text.
+3. **Clean text**: removes the original text and restores the artwork behind it.
 4. **Translate**, or type and paste your own lines (TXT, DOCX, XLSX).
 5. **Typeset** the translation into the page and adjust it.
 6. **Export** PNG, PSD with separate layers, CBZ, PDF or ZIP, or save the project as LZP and continue later.
 
-**Translate & Typeset** runs the whole chain, for one page or for all of them.
+Run the steps one at a time, or let **Translate** run the whole chain for one page or all of them. **Batch** queues several chapters.
 
-In the Studio:
+Adjusting by hand in the Studio:
 
-- The **Dialogue** tab lists every line with its number, source text and translation. Both are edited in place, and the numbers match the boxes on the page.
-- Selecting a line opens a style bar over the page: font, size, colours, outline, direction, alignment and spacing.
-- Boxes can be moved and resized on the page. The text follows its box while you drag.
-- **Layers** holds the image layers, with brush, eraser and clone stamp.
-- The translation model is chosen at the top of the window. **Settings** has two tabs: **API Key** for the provider and key, and text removal.
+- **Dialogue**: the source text and translation of every line, with numbers that match the boxes on the page.
+- **Text style bar**, right under the selected box: font, size, colours, outline, direction, alignment and spacing.
+- **Text boxes** are moved and resized on the page, and the text follows its box.
+- **Layers**: the image layers, with brush, eraser and clone stamp.
+- **Read**: the pages full screen on black.
 
 ## Translators
 
@@ -63,16 +76,9 @@ In the Studio:
 | Hy-MT3 1.8B (Japanese → Vietnamese or English) | On your device | About 1.4 GB download, 8 GB RAM |
 | Index-Translate 9B | On your device | 5.8 GB download, 16 GB RAM |
 
-Models download once, on first use, and are not part of this repository.
+Choose the translator at the top of the window. Models download once, on first use; with less RAM, choose a lighter model or translate online.
 
-## Install the Windows app
-
-1. Download [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Older versions and the SHA-256 file are on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest).
-2. Extract the whole ZIP and open `Lilyzono.exe`.
-
-It needs Windows 10 or 11 x64 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The builds are not code-signed, so Windows may warn at the first start; each release has a SHA-256 file to check the ZIP against. More in [desktop/README.md](desktop/README.md).
-
-User guide (Vietnamese): [docs/guides/huong-dan-su-dung.md](docs/guides/huong-dan-su-dung.md). Changes in each version: [CHANGELOG.md](CHANGELOG.md).
+Translating online sends the dialogue to the service you chose. With an API key for a model that can read pictures, the page picture is sent too.
 
 ## Build from source
 
@@ -83,31 +89,25 @@ git clone https://github.com/lilyzono-world/lilyzono.git
 cd lilyzono
 rustup target add wasm32-unknown-unknown
 npm ci
-npm run build        # Rust to WASM, then the website into dist/site/
-npm start            # http://127.0.0.1:4173/
-```
-
-After `npm run build`, build the Windows app with:
-
-```sh
+npm run build        # Rust to WASM, then Studio into dist/site/
 node tools/build_desktop.ts   # target/release/Lilyzono.exe and studio.pack
 ```
 
-## How the code is arranged
+### How the code is arranged
 
-Rust does the processing; TypeScript draws the interface and passes data to it. The web Studio and the Windows app share the same Rust code.
+Rust does the processing; TypeScript draws the interface and passes data to it. Studio and the app's engine share the same Rust code.
 
 | Path | Contents |
 | --- | --- |
 | [crates/pipeline](crates/pipeline/) | Page processing: detection results, OCR, cleanup, lettering, PDF and projects |
-| [crates/wasm-editor](crates/wasm-editor/), [crates/wasm-reader](crates/wasm-reader/) | The Rust code compiled to WebAssembly for the Studio and the reader |
+| [crates/wasm-editor](crates/wasm-editor/) | The Rust code compiled to WebAssembly for the Studio |
 | [crates/engine](crates/engine/) | Detection and cleanup models in the Windows app, with ONNX Runtime |
-| [crates/](crates/) | Other libraries: reader, translation rules, PSD, scripts, build tasks |
+| [crates/](crates/) | Other libraries: translation rules, PSD, scripts, build tasks |
 | [desktop/](desktop/) | The Windows app |
-| [frontend/](frontend/), [site/](site/) | Interface in TypeScript, and the static files of the website |
+| [frontend/](frontend/), [site/](site/) | The Studio interface in TypeScript, and its static files |
 | [tests/](tests/), [tools/](tools/) | Tests and build scripts |
 
-The full map is in [docs/architecture/repository-layout.md](docs/architecture/repository-layout.md), and the other technical documents are listed in [docs/](docs/README.md). The detection, cleanup and lettering code can also be used in your own page: see the [engine API](docs/engine.md).
+The full map is in [docs/architecture/repository-layout.md](docs/architecture/repository-layout.md), and the other technical documents are listed in [docs/](docs/README.md).
 
 ## Contributing
 
@@ -119,4 +119,4 @@ Bug reports, ideas and pull requests are welcome, in English or Vietnamese. Star
 
 ## Web version
 
-The same Studio and a chapter reader in the browser, with WebGPU or WebAssembly and nothing to install: [lilyzono.pages.dev](https://lilyzono.pages.dev/).
+A version that runs in the browser, with nothing to install: [lilyzono.pages.dev](https://lilyzono.pages.dev/). This repository develops the Windows app only.

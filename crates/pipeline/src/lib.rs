@@ -4,6 +4,7 @@
 //! either way. Nothing here touches the browser, the file system or a model
 //! runtime: callers pass pixels and model outputs in, and get results back.
 
+pub mod archive;
 pub mod cleanup;
 pub mod detections;
 pub mod evidence;
@@ -17,6 +18,7 @@ pub mod quality;
 pub mod room_drag;
 pub mod scene;
 pub mod studio;
+pub mod window_frames;
 
 /// The image types this crate takes and returns.
 pub use image;

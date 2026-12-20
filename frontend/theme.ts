@@ -27,12 +27,11 @@
 
   function applyTheme(): void {
     // The drawing desk starts dark; an explicit user preference always wins.
-    const desk = document.body?.dataset.appMode === 'edit';
-    const theme: Theme = preference ?? (desk || systemTheme.matches ? 'dark' : 'light');
+    const theme: Theme = preference ?? 'dark';
     const dark = theme === 'dark';
     document.documentElement.dataset.theme = theme;
     if (themeColor) {
-      themeColor.content = dark ? (desk ? '#14171a' : '#101d31') : '#e8eff8';
+      themeColor.content = dark ? '#14171a' : '#e8eff8';
     }
     if (toggle) {
       toggle.setAttribute('aria-pressed', String(dark));
@@ -41,7 +40,6 @@
   }
 
   applyTheme();
-  systemTheme.addEventListener('change', applyTheme);
   window.addEventListener('storage', (event: StorageEvent) => {
     if (event.key === storageKey || event.key === null) {
       preference = readPreference();
@@ -53,9 +51,6 @@
     'DOMContentLoaded',
     () => {
       toggle = document.getElementById('theme-toggle') as HTMLButtonElement | null;
-      new MutationObserver(applyTheme).observe(document.body, {
-        attributes: true, attributeFilter: ['data-app-mode'],
-      });
       applyTheme();
       if (!toggle) return;
       toggle.hidden = false;

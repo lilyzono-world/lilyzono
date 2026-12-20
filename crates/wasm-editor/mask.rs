@@ -71,50 +71,6 @@ pub extern "C" fn mask_f64_output() -> *const f64 {
 // --- paper_sample ---
 
 #[unsafe(no_mangle)]
-pub extern "C" fn mask_flat_live_balloon_rects(
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
-    canvas_width: f64,
-    canvas_height: f64,
-) -> bool {
-    let Some(rects) = paper_sample::flat_live_balloon_ring_rects(
-        left,
-        top,
-        right,
-        bottom,
-        canvas_width,
-        canvas_height,
-    ) else {
-        return false;
-    };
-    STATE.with_borrow_mut(|s| {
-        s.f64_out.clear();
-        for rect in rects {
-            s.f64_out.extend(rect);
-        }
-    });
-    true
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn mask_flat_live_balloon_color(pixels: usize) -> i32 {
-    let Some(len) = pixels.checked_mul(4) else {
-        return -1;
-    };
-    STATE.with_borrow(|s| {
-        if s.rgba.len() != len {
-            return -1;
-        }
-        match paper_sample::flat_live_balloon_color(&s.rgba) {
-            Some([r, g, b]) => (i32::from(r) << 16) | (i32::from(g) << 8) | i32::from(b),
-            None => -1,
-        }
-    })
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn mask_white_dialogue_bounds_ok(
     byte_len: usize,
     width: f64,

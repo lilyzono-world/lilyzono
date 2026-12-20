@@ -163,7 +163,7 @@ export function setupModelPicker(): void {
     if (!root.contains(event.target as Node)) close();
   });
   document.addEventListener('translationmodechange', syncName);
-  // Settings and the reader keep several selects in step; read the result once they have all run.
+  // Settings keep several selects in step; read the result once they have all run.
   document.addEventListener('change', () => queueMicrotask(syncName));
   new MutationObserver(syncName).observe(byId('api-model'), { childList: true });
   onStudioProcessingChange(() => {

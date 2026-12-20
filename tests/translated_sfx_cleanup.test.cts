@@ -21,7 +21,6 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
     './gai-bang.js':{applyGaiBang:async(_image,entries)=>entries},
     './lettering.js':{renderPage:async()=>({preview:{toBlob:cb=>cb(new Blob())},overflow:[]})},
     './page-paint.js':{readPagePaint:async()=>null},
-    '../raw/live-tab-helpers.js':{encodeLiveTabImage:async()=>new Blob([],{type:'image/webp'})},
     '../analytics.js':{trackDownload(){},trackFeatureUse(){},trackUsage(){}},
   };
   const sceneModule={exports:{}};
@@ -39,10 +38,16 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
 const bounds={left:.1,top:.1,right:.2,bottom:.2};
 const entry=(kind,ja='',translation='',extra={})=>({kind,ja,translation,source:bounds,room:bounds,...extra});
 
+// One automatic page, as the session exports it.
+async function appended(session,options){
+  await session.append(new Blob(),options,null,()=>{});
+  return (await session.exportPages())[0];
+}
+
 test('automatic translation submits unread and untranslated SFX to verified cleanup',async()=>{
-  const h=sessionHarness(),session=h.createTypesetSession();let saved;
+  const h=sessionHarness(),session=h.createTypesetSession();
   const entries=[entry('dialogue','はい','Vâng',{balloon:bounds}),entry('free_text'),entry('free_text','ゴ','ゴ'),entry('dialogue'),entry('free_text','','',{manual:true})];
-  await session.append(new Blob(),{language:'vi',provider:async()=>({entries,ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
+  const saved=await appended(session,{language:'vi',provider:async()=>({entries,ocr:true}),reportFeature(){}});
   assert.equal(h.calls.length,1);
   assert.deepEqual(Array.from(h.calls[0][1],r=>r.kind),['dialogue','free_text','free_text']);
   assert.ok(Number.isFinite(h.calls[0][4]),'unread SFX require verification, not unconditional erasure');
@@ -54,8 +59,8 @@ test('automatic translation submits unread and untranslated SFX to verified clea
 
 test('automatic translation searches for missed SFX even when initial layout is empty',async()=>{
   const recovered=entry('free_text');
-  const h=sessionHarness({overlay:new Blob(),added:[recovered],skipped:[],rejected:[]});let saved;
-  await h.createTypesetSession().append(new Blob(),{language:'vi',cleanupStrategy:'safe',provider:async()=>({entries:[],ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
+  const h=sessionHarness({overlay:new Blob(),added:[recovered],skipped:[],rejected:[]});
+  const saved=await appended(h.createTypesetSession(),{language:'vi',cleanupStrategy:'safe',provider:async()=>({entries:[],ocr:true}),reportFeature(){}});
   assert.equal(h.calls[0][1].length,0);assert.ok(Number.isFinite(h.calls[0][4]));
   assert.equal(saved.entries.length,1);assert.equal(saved.entries[0].translation,'');
 });
@@ -76,9 +81,9 @@ test('saved automatic pages refresh old cleanup once, then reuse the verified ov
 });
 
 test('verification rejection preserves source art without losing accepted translations',async()=>{
-  const h=sessionHarness({overlay:new Blob(),added:[],rejected:[1],skipped:[2]});let saved;
+  const h=sessionHarness({overlay:new Blob(),added:[],rejected:[1],skipped:[2]});
   const entries=[entry('dialogue','はい','Vâng'),entry('free_text'),entry('free_text','ゴ','')];
-  await h.createTypesetSession().append(new Blob(),{language:'vi',provider:async()=>({entries,ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
+  const saved=await appended(h.createTypesetSession(),{language:'vi',provider:async()=>({entries,ocr:true}),reportFeature(){}});
   assert.equal(saved.entries.length,2);assert.equal(saved.entries[0].translation,'Vâng');
   assert.deepEqual(Array.from(saved.cleanupSkipped),[2]);
 });
@@ -86,16 +91,16 @@ test('verification rejection preserves source art without losing accepted transl
 test('newly recovered effects follow the selected left-to-right reading order',async()=>{
   const at=left=>({...bounds,left,right:left+.05});
   const recovered=entry('free_text','','',{source:at(.5),room:at(.5)});
-  const h=sessionHarness({overlay:new Blob(),added:[recovered],skipped:[],rejected:[]});let saved;
+  const h=sessionHarness({overlay:new Blob(),added:[recovered],skipped:[],rejected:[]});
   const entries=[entry('dialogue','はい','Yes',{source:at(.2)}),entry('dialogue','いいえ','No',{source:at(.8)})];
-  await h.createTypesetSession().append(new Blob(),{language:'en',readingOrder:'ltr',provider:async()=>({entries,ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
+  const saved=await appended(h.createTypesetSession(),{language:'en',readingOrder:'ltr',provider:async()=>({entries,ocr:true}),reportFeature(){}});
   assert.deepEqual(Array.from(saved.entries,e=>e.source.left),[.2,.5,.8]);
   assert.equal(saved.readingOrder,'ltr');
 });
 
 test('keep-SFX translation cleans only dialogue without launching scene verification',async()=>{
-  const h=sessionHarness();let saved;
-  await h.createTypesetSession().append(new Blob(),{language:'vi',sfxMode:'keep',provider:async()=>({entries:[entry('dialogue','はい','Vâng'),entry('free_text','ゴ','Ầm'),entry('free_text')],ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
+  const h=sessionHarness();
+  const saved=await appended(h.createTypesetSession(),{language:'vi',sfxMode:'keep',provider:async()=>({entries:[entry('dialogue','はい','Vâng'),entry('free_text','ゴ','Ầm'),entry('free_text')],ocr:true}),reportFeature(){}});
   assert.equal(h.calls.length,1);assert.equal(h.calls[0][1].length,1);
   assert.equal(h.calls[0][1][0].kind,'dialogue');assert.equal(h.calls[0][4],undefined);
   assert.equal(saved.sfxMode,'keep');assert.equal(saved.entries.length,1);
@@ -134,9 +139,9 @@ test('changing SFX mode invalidates cleanup while font-only refresh reuses it',a
 });
 
 test('Korean and Chinese pages clean dialogue and SFX without Japanese-only OCR rejection',async()=>{
-  const h=sessionHarness(),session=h.createTypesetSession();let saved;
+  const h=sessionHarness(),session=h.createTypesetSession();
   const koEntries=[entry('dialogue','뭐야 이건?!','Cái quái gì thế này?!',{balloon:bounds}),entry('free_text','콰앙','RẦM')];
-  await session.append(new Blob(),{language:'vi',sourceLang:'ko',readingOrder:'ltr',sfxMode:'remove',provider:async()=>({entries:koEntries,ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
+  const saved=await appended(session,{language:'vi',sourceLang:'ko',readingOrder:'ltr',sfxMode:'remove',provider:async()=>({entries:koEntries,ocr:true}),reportFeature(){}});
   assert.equal(h.calls.length,1);
   assert.deepEqual(Array.from(h.calls[0][1],r=>r.kind),['dialogue','free_text']);
   assert.equal(h.calls[0][1][0].recognizedDialogue,true);
@@ -154,16 +159,14 @@ test('Korean and Chinese pages clean dialogue and SFX without Japanese-only OCR 
 test('Extra High uses safe cleanup and stores block rasters in both SFX modes',async()=>{
   for (const sfxMode of ['keep','remove']) {
     const h=sessionHarness();
-    let saved;
     const entries=[entry('dialogue','はい','Vâng',{balloon:bounds}),entry('free_text','ゴ','Ầm')];
-    await h.createTypesetSession().append(new Blob(),{
-      language:'vi',liveTab:true,cleanupStrategy:'koharu',sfxMode,
-      provider:async()=>({entries,ocr:true}),reportFeature(){},onSave:async value=>saved=value,
-    },null,()=>{});
+    const saved=await appended(h.createTypesetSession(),{
+      language:'vi',cleanupStrategy:'koharu',sfxMode,
+      provider:async()=>({entries,ocr:true}),reportFeature(){},
+    });
     assert.equal(h.stageCalls.length,0);
     assert.equal(h.calls.length,1);
     assert.equal(h.calls[0][5],'safe');
-    assert.equal(h.calls[0][8],true);
     assert.deepEqual(Array.from(h.calls[0][1],region=>region.kind),
       sfxMode==='keep'?['dialogue']:['dialogue','free_text']);
     assert.equal(saved.cleanupStrategy,'koharu');
@@ -173,10 +176,9 @@ test('Extra High uses safe cleanup and stores block rasters in both SFX modes',a
 
 test('Extra High cleans unread SFX, retains recovered blocks and does not rerun on typography edits',async()=>{
   const recovered=entry('free_text','ゴ','');
-  const h=sessionHarness({overlay:new Blob(),added:[recovered],skipped:[],rejected:[]});let saved;
-  await h.createTypesetSession().append(new Blob(),{
-    language:'vi',cleanupStrategy:'koharu',sfxMode:'remove',provider:async()=>({entries:[entry('free_text')],ocr:true}),reportFeature(){},onSave:async value=>saved=value,
-  },null,()=>{});
+  const h=sessionHarness({overlay:new Blob(),added:[recovered],skipped:[],rejected:[]});
+  const saved=await appended(h.createTypesetSession(),{
+    language:'vi',cleanupStrategy:'koharu',sfxMode:'remove',provider:async()=>({entries:[entry('free_text')],ocr:true}),reportFeature(){}});
   assert.equal(h.calls[0][1].length,1,'unread effect is sent for verification');
   assert.ok(Number.isFinite(h.calls[0][4]));
   assert.equal(saved.scene.blocks.length,2);
@@ -208,17 +210,17 @@ test('Extra High protects locked blocks during complete safe cleanup',async()=>{
   await h.updatePage(page,entries,'Arial',()=>{});
   assert.equal(h.calls[0][1].length,1);
   assert.equal(h.calls[0][1][0].source.left,.5);
-  assert.equal(h.calls[0][9].length,2,'protect source and expanded saved mask');
+  assert.equal(h.calls[0][8].length,2,'protect source and expanded saved mask');
   assert.equal(page.scene.blocks.find(b=>b.id===locked.id),locked);
 });
 
 test('HighRes stores native masks once and inpaints blocks without legacy re-detection',async()=>{
- const h=sessionHarness();let saved;
+ const h=sessionHarness();
  const raster={box:{left:10,top:10,right:20,bottom:20},blob:new Blob(['mask'])};
  const entries=[entry('dialogue','はい','Vâng',{layoutModel:'koharu-highres',layoutSource:bounds,layoutMask:raster}),
    entry('free_text','','',{layoutModel:'koharu-highres',layoutSource:bounds,layoutMask:raster})];
- await h.createTypesetSession().append(new Blob(),{language:'vi',cleanupStrategy:'koharu',sfxMode:'remove',
-  provider:async()=>({entries,ocr:true}),reportFeature(){},onSave:async value=>saved=value},null,()=>{});
+ const saved=await appended(h.createTypesetSession(),{language:'vi',cleanupStrategy:'koharu',sfxMode:'remove',
+  provider:async()=>({entries,ocr:true}),reportFeature(){}});
  assert.equal(h.calls.length,0,'HighRes must not enter legacy Safe verification');
  assert.deepEqual(h.stageCalls.map(c=>c.stage),['inpaint']);
  assert.equal(h.stageCalls[0].input.scene.blocks[0].mask,raster);

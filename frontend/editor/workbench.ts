@@ -1,5 +1,5 @@
 import { trackFeatureUse } from '../analytics.js';
-import { connectStudioReading, getAppMode, isStudioReading, setStudioReading } from '../app-mode.js';
+import { connectStudioReading, isStudioReading, setStudioReading } from '../app-mode.js';
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
 import { getPageEditor, type PageViewMode } from '../local-typeset/session.js';
 import { byId, maybeById } from '../types/dom.js';
@@ -275,7 +275,6 @@ export function setupWorkbench(
   readingNext?.addEventListener('click', () => select(selected + 1, true));
 
   connectStudioReading({
-    hasPages: () => files.length > 0,
     changed(reading) {
       if (reading) void getPageEditor(editedArticle)?.selectTool(undefined).then(syncToolbar);
       if (canvasFullscreen) {
@@ -929,8 +928,6 @@ export function setupWorkbench(
       event.preventDefault();
       return;
     }
-    const workspace = maybeById('workspace');
-    if (getAppMode() !== 'edit' && workspace?.hidden === true) return;
     const target = event.target as HTMLElement | null;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === 'Enter') {
       if (!target?.closest?.('#dock-edit-panel') && files.length && !busy) {

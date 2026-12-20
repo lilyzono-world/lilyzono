@@ -1,7 +1,7 @@
 import { renderPage } from '../local-typeset/lettering.js';
 import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../local-typeset/pdf-export.js';
 import { writePsd } from '../local-typeset/psd.js';
-import { createRawChapterArchive, streamNestedArchive, streamRawChapterArchive, type ChapterArchiveEntry } from '../raw/archive.js';
+import { createRawChapterArchive, streamNestedArchive, streamRawChapterArchive, type ChapterArchiveEntry } from '../local-typeset/archive.js';
 import type { PageState, PsdExportLayer } from '../types/domain.js';
 import type { BatchChapter } from './batch-queue.js';
 

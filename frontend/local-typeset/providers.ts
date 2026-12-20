@@ -187,7 +187,6 @@ export function googleProvider({
   sfxMode = 'remove',
   sourceLang = 'ja',
   cleanupStrategy,
-  onRecognized,
 }: {
   target: TargetLanguage;
   guide?: string;
@@ -196,7 +195,6 @@ export function googleProvider({
   sfxMode?: 'keep' | 'remove';
   sourceLang?: SourceLanguage;
   cleanupStrategy?: CleanupStrategy;
-  onRecognized?: (regions: DetectedLayoutEntry[]) => void;
 }): TranslationProvider {
   const detector = cleanupLayoutDetector(cleanupStrategy);
   const partialCache = new WeakMap<File, { regions: DetectedLayoutEntry[]; translations: Map<number, string> }>();
@@ -210,7 +208,6 @@ export function googleProvider({
       partialCache.set(image, cached);
     }
     const { regions, translations } = cached;
-    onRecognized?.(regions);
     const entries: DialogueEntry[] = new Array(regions.length);
     const concurrency = Math.min(4, regions.length);
     let nextIndex = 0;

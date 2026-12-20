@@ -21,7 +21,6 @@ export const TranslationJsonOp = {
   API_BUILD_TRANSLATE_PROMPT: 41,
   API_BUILD_VISION_PROMPTS: 42,
   API_NORMALIZE_VISION: 43,
-  API_CHAPTER_PRONOUN_ANALYSIS: 44,
 } as const;
 
 export type TranslationJsonOpCode =
@@ -137,7 +136,6 @@ export interface TranslationJsonContract {
       | { kind: 'character'; raw: unknown }
       | { kind: 'relation'; raw: unknown }
       | { kind: 'term'; raw: unknown }
-      | { kind: 'structured_memory'; raw: unknown }
       | { kind: 'structured_api_lines'; raw: unknown };
     res: { result: unknown };
   };
@@ -238,18 +236,6 @@ export interface TranslationJsonContract {
       speakers?: Record<string, { sp?: string; to?: string }>;
       drift?: string | null;
       metadata?: unknown;
-    };
-  };
-  44: {
-    req: {
-      pagesOcr: ReadonlyArray<{ page: number; lines: ReadonlyArray<string> }>;
-      sourceLang: string;
-      language: string;
-      guide: string;
-    };
-    res: {
-      system: string;
-      userText: string;
     };
   };
 }

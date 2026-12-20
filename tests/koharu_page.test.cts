@@ -42,17 +42,6 @@ function json(wasm, operation, input) {
   return len && JSON.parse(Buffer.from(wasm.memory.buffer, wasm.json_pointer(), len).toString());
 }
 
-test('Rust plans Bergamot translation in reading order and preserves glossary terms', async () => {
-  const wasm = await core();
-  const request = json(wasm, 0, { texts: ['凪、また明日。', '凪', '凪、また明日。'], language: 'vi', instructions: '凪 → Nagi' });
-  assert.deepEqual([request.from, request.to], ['ja', 'vi']);
-  assert.deepEqual(request.texts, ['、また明日。']);
-  assert.deepEqual(json(wasm, 1, { rows: request.rows, translated: ['hẹn mai gặp lại'] }),
-    ['Nagi hẹn mai gặp lại', 'Nagi', 'Nagi hẹn mai gặp lại']);
-  assert.equal(json(wasm, 1, { rows: request.rows, translated: [] }), 0);
-  assert.deepEqual(json(wasm, 7, {}).map(({ from, to }) => `${from}-${to}`), ['ja-en', 'en-vi']);
-});
-
 test('Rust assigns native Japanese OCR boxes without inventing unreadable regions', async () => {
   const wasm = await core();
   const box = (left, top, right, bottom) => ({ left, top, right, bottom });

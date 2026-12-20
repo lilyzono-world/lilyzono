@@ -11,13 +11,11 @@ declare global {
 
   var TextDetector: (new () => TextDetector) | undefined;
   var __HASH_KOHARU_WASM__: string | undefined;
-  var __HASH_READER_WASM__: string | undefined;
   var __HASH_JA_EN_WORKER__: string | undefined;
   var __HASH_LAMA_GPU_WORKER__: string | undefined;
   var __HASH_KOHARU_LAYOUT_WORKER__: string | undefined;
   var __HASH_GLYPH_GPU_WORKER__: string | undefined;
   var __HASH_SCENE_GPU_WORKER__: string | undefined;
-  var __HASH_RESTORE_WORKER__: string | undefined;
 
   interface Navigator {
     readonly deviceMemory?: number;

@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://lilyzono.pages.dev/sitemap.xml

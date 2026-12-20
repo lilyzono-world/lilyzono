@@ -10,7 +10,6 @@ import { thinkingProgress } from '../thinking-progress.js';
 import { abortBrowserModelDownload } from '../translation/browser-llm.js';
 import { detectLayout, readJapaneseLayout } from '../translation/japanese-page.js';
 import {
-  analyzeChapterPronounsWithApiKey,
   encodeBlobForVision,
   isVisionCapableApiConfig,
   translatePageWithVisionApi,
@@ -279,61 +278,22 @@ function processSignature(
     targets,
     stage === 'cleanup' || stage === 'detect' ? common : [
       ...common, stage === 'full' ? mode : stage, settings.target, settings.translationModel,
-      api ? [api.provider, api.model, api.baseUrl ?? null, api.sendImage !== false, Boolean(api.chapterPrepass)] : null,
+      api ? [api.provider, api.model, api.baseUrl ?? null] : null,
       settings.translationModel ? 'browser-llm-v1' : null,
       script,
     ],
   ]);
 }
 
-async function prefetchChapter(
-  session: TypesetSession, settings: DeviceJob['settings'], files: File[], targets: number[],
-  stopping: () => boolean, progress: ProgressCallback,
-): Promise<Map<number, DetectedLayoutEntry[]>> {
-  const prefetched = new Map<number, DetectedLayoutEntry[]>();
-  const config = settings.apiKeyConfig;
-  if (!config?.chapterPrepass || settings.target !== 'vi' || targets.length < 2) return prefetched;
-  const scanCount = Math.min(targets.length, 20);
-  const ocrPages: Array<{ page: number; lines: string[] }> = [];
-  for (let k = 0; k < scanCount; k++) {
-    if (stopping()) break;
-    progress(tf('dyn.process.prepassScanning', 'Đang đọc OCR {current}/{total} trang để lập bảng nhân vật…', {
-      current: k + 1, total: scanCount,
-    }));
-    const regions = await readJapaneseLayout(
-      files[targets[k]], () => {}, settings.readingOrder !== 'ltr', undefined, settings.sfxMode,
-      settings.sourceLang, false, undefined, settings.cleanupStrategy === 'medium',
-      cleanupLayoutDetector(settings.cleanupStrategy),
-    );
-    prefetched.set(targets[k], regions);
-    const lines = regions.map(r => r.ja.trim()).filter(Boolean);
-    if (lines.length) ocrPages.push({ page: targets[k], lines });
-  }
-  if (!stopping() && ocrPages.length) {
-    try {
-      const mem = await analyzeChapterPronounsWithApiKey(ocrPages, {
-        config, sourceLang: settings.sourceLang, language: settings.target,
-        progress,
-      });
-      session.seedChapterMemory?.(mem);
-      progress(tf('dyn.process.prepassDone', 'Đã khóa {chars} nhân vật & {rels} cặp xưng hô cho cả chương.', {
-        chars: mem.characters.length, rels: mem.relations.length,
-      }));
-    } catch { /* Pronoun analysis is optional. Continue with the recognized regions. */ }
-  }
-  return prefetched;
-}
-
 function pageSettings(
   settings: DeviceJob['settings'], mode: TranslationMode | undefined, pageIndex: number, provider: TranslationProvider | undefined,
-  prefetchedRegions: DetectedLayoutEntry[] | undefined, reportFeature: (name: string) => void,
+  reportFeature: (name: string) => void,
 ): TypesetSettings {
   return {
     ...(mode ? {
       translationModel: settings.translationModel,
       apiKeyConfig: settings.apiKeyConfig,
       translationFeature: mode === 'free' ? 'translate_google' : mode === 'api' ? 'translate_api_key' : undefined,
-      prefetchedRegions,
     } : {}),
     language: settings.target,
     sourceLang: settings.sourceLang,
@@ -359,7 +319,7 @@ function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSessi
       config, language: settings.target, sourceLang, progress,
       pages: await session.exportPages(), chapterMemory: session.getChapterMemory?.(), pageIndex: index,
     };
-    if (config.sendImage !== false && sourceLang !== 'ja' && isVisionCapableApiConfig(config)) {
+    if (sourceLang !== 'ja' && isVisionCapableApiConfig(config)) {
       const visionImage = await encodeBlobForVision(image);
       if (visionImage) {
         const detectedRegions = known ?? await detectLayout(image, rtl, false, progress, undefined, sfxMode,
@@ -373,10 +333,10 @@ function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSessi
       }
     }
     const regions = known?.some(region => region.ja.trim()) ? known : await readJapaneseLayout(
-      image, progress, rtl, undefined, sfxMode, sourceLang, false, undefined, cpuOnly, detector,
+      image, progress, rtl, undefined, sfxMode, sourceLang, cpuOnly, detector,
     );
     return {
-      ...await translateWithApiKey(regions, { ...options, ...(config.sendImage !== false ? { image } : {}) }), ocr: true,
+      ...await translateWithApiKey(regions, { ...options, image }), ocr: true,
     };
   };
 }
@@ -394,12 +354,9 @@ export async function prepareStudioBatch(files: File[], stage: BatchStage): Prom
   return {
     signature: processSignature(settings, mode, stage, targets),
     async run(session, stopping, onPage, progress) {
-      const prefetched = !session.completed && settings.apiKeyConfig?.chapterPrepass ? await prefetchChapter(
-        session, settings, files, targets, stopping, thinkingProgress(progress, 0, files.length),
-      ) : undefined;
       for (let i = session.completed; i < files.length && !stopping(); i++) {
         const pageProvider = provider ?? batchApiProvider(settings, session, i);
-        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, pageProvider, prefetched?.get(i), reportFeature);
+        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, pageProvider, reportFeature);
         if (pageProvider && mode === 'api') options.apiKeyConfig = undefined;
         const pageProgress = thinkingProgress(progress, i, files.length);
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, null, pageProgress);
@@ -528,16 +485,13 @@ export async function runEditorProcess({
       showWorkbenchResults(results, files);
       completed = deviceJob.done.size;
       setStatusProgress(completed, targets.length, true);
-      const prefetchedByPage = completed === 0 && settings.apiKeyConfig?.chapterPrepass
-        ? await prefetchChapter(session, settings, files, targets, () => stopRequested, msg => setStatus(msg))
-        : undefined;
       for (const i of targets) {
         if (stopRequested) break;
         if (deviceJob.done.has(i)) continue;
         currentIndex = i;
         setWorkbenchActivePage(i);
         setStatusProgress(completed, targets.length, true);
-        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, deviceJob.provider, prefetchedByPage?.get(i), reportFeature);
+        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, deviceJob.provider, reportFeature);
         options.draft = deviceJob.drafts?.get(files[i]);
         const progress = thinkingProgress(setStatus, completed, targets.length);
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);

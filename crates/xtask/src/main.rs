@@ -7,11 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 /// Built files and the size each may reach, about 15% over the size when the limit was set
-/// (2,710,796 and 476,702 bytes). Raise a limit in the change that needs it, and say why there.
-const WASM_LIMITS: [(&str, u64); 2] = [
-    ("dist/site/assets/koharu-page.wasm", 3_120_000),
-    ("dist/site/assets/reader-core.wasm", 550_000),
-];
+/// (2,710,796 bytes). Raise a limit in the change that needs it, and say why there.
+const WASM_LIMITS: [(&str, u64); 1] = [("dist/site/assets/koharu-page.wasm", 3_120_000)];
 
 fn main() -> ExitCode {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

@@ -1,5 +1,5 @@
 import { type BoxBoundsTuple, type PixelBox } from '../types/domain.js';
-import { wasmClampedCopy, wasmF64, wasmU8 } from '../types/wasm.js';
+import { wasmClampedCopy, wasmU8 } from '../types/wasm.js';
 import { requireEditorCore } from './wasm.js';
 
 export function sampleAround(
@@ -17,39 +17,6 @@ export function sampleAround(
     pixels: context.getImageData(x, y, width, height),
     bounds: [left - x, top - y, right - x, bottom - y],
   };
-}
-
-/** Sample a two-pixel ring. Any border ink, screentone or artwork falls back to normal cleanup. */
-export function flatLiveBalloonColor(
-  context: Pick<OffscreenCanvasRenderingContext2D, 'canvas' | 'getImageData'>,
-  { left, top, right, bottom }: PixelBox,
-): string | null {
-  const core = requireEditorCore();
-  if (!core.mask_flat_live_balloon_rects(left, top, right, bottom, context.canvas.width, context.canvas.height)) {
-    return null;
-  }
-  const rects = wasmF64(core, core.mask_f64_output(), 16).slice();
-  const ring = [
-    context.getImageData(rects[0], rects[1], rects[2], rects[3]),
-    context.getImageData(rects[4], rects[5], rects[6], rects[7]),
-    context.getImageData(rects[8], rects[9], rects[10], rects[11]),
-    context.getImageData(rects[12], rects[13], rects[14], rects[15]),
-  ];
-  let totalBytes = 0;
-  for (const { data } of ring) totalBytes += data.length;
-  if (!totalBytes || totalBytes % 4 !== 0) return null;
-  const pixels = totalBytes / 4;
-  const ptr = core.mask_prepare_rgba(pixels);
-  if (!ptr) return null;
-  const dest = wasmU8(core, ptr, totalBytes);
-  let offset = 0;
-  for (const { data } of ring) {
-    dest.set(data, offset);
-    offset += data.length;
-  }
-  const packed = core.mask_flat_live_balloon_color(pixels);
-  if (packed < 0) return null;
-  return `rgb(${(packed >> 16) & 255}, ${(packed >> 8) & 255}, ${packed & 255})`;
 }
 
 /**

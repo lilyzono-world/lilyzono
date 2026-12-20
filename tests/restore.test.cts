@@ -9,7 +9,6 @@ const api = runInNewContext(bundleFrontend(`
   export { dilateAlphaBuffer, extractMaskRegions, isSmoothBoundaryForTelea, splitOversizedMaskBoxes, teleaInpaintRegion } from './local-typeset/mask-ops.js';
   export { setEditorCore } from './local-typeset/wasm.js';
   export { wideContextRedrawWindows } from './local-typeset/redraw-windows.js';
-  export { normalizeMaskAlpha } from './core/mask.js';
 `, ['onnxruntime-web']) + '\nfrontend', { require: () => ({}) });
 const wasm = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
 api.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(wasm), { canvas: { measure: () => 0 } }).exports);
@@ -21,14 +20,12 @@ test('mask selection uses every nonzero alpha, ignores RGB and clips to page edg
   mask[3] = 1;
   mask[7] = 127;
   mask[mask.length - 1] = 255;
-  api.normalizeMaskAlpha(mask);
-  assert.deepEqual([mask[3], mask[7], mask[11]], [255, 255, 0]);
   assert.deepEqual(structuredClone(api.extractMaskRegions(mask, 80, 20)), [
     { left: 0, top: 0, right: 4, bottom: 3 },
     { left: 77, top: 17, right: 80, bottom: 20 },
   ]);
   const inferenceMask = api.dilateAlphaBuffer(mask, 80, 20, 3);
-  assert.equal(inferenceMask[11], 255);
+  assert.equal(inferenceMask[11], 127);
   assert.equal(mask[11], 0, 'inference expansion must not change the authorized selection');
 });
 
@@ -65,24 +62,6 @@ test('Telea repairs a small smooth patch, preserves its surroundings and rejects
   assert.equal(api.isSmoothBoundaryForTelea(page, mask, 16, 16), false);
 });
 
-test('restore worker rejects a mismatched mask before loading any model', async () => {
-  const messages = [];
-  const self = { location: { origin: 'https://test.local' }, postMessage: m => messages.push(m) };
-  const env = { versions: { web: 'test' }, wasm: {} };
-  const image = new Blob(['source']), wrong = new Blob();
-  let fetched = false;
-  runInNewContext(bundleFrontend(`import './core/restore-worker.js';`, ['onnxruntime-web']), {
-    self, URL, Blob, require: () => ({ env }), fetch: () => { fetched = true; throw new Error('no network'); },
-    createImageBitmap: async blob => ({ width: blob === wrong ? 1 : 2, height: 1, close() {} }),
-  });
-  await self.onmessage({ data: { image, mask: wrong } });
-  await self.onmessage({ data: { image: 'not a blob', mask: wrong } });
-  assert.deepEqual(messages.map(m => Object.keys(m)[0]), ['progress', 'error', 'progress', 'error']);
-  assert.match(messages[1].error, /same dimensions/);
-  assert.match(messages[3].error, /as Blobs/);
-  assert.equal(fetched, false);
-});
-
 test('LaMa GPU worker only loads the pinned model, reuses it and rejects an output of the wrong size', async () => {
   const messages = [], downloads = [];
   let loads = 0, disposed = 0;
@@ -113,6 +92,6 @@ test('LaMa GPU worker only loads the pinned model, reuses it and rejects an outp
   assert.equal(loads, 1);
   assert.equal(downloads.length, 1);
   assert.match(downloads[0], /^https:\/\/huggingface\.co\/mayocream\/lama-manga-onnx\/resolve\/[a-f0-9]{40}\/lama-manga\.onnx$/);
-  // The asyncify ORT runtime exceeds Cloudflare Pages' 25 MiB file limit, so only its loader is same-origin.
+  // Only the loader of the asyncify ORT runtime is same-origin.
   assert.equal(new URL(env.wasm.wasmPaths.mjs).origin, self.location.origin);
 });

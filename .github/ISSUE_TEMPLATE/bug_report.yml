@@ -1,11 +1,11 @@
 name: Bug report
-description: Something in the engine, demo or Windows app does not work as expected
+description: Something in the Windows app does not work as expected
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. Problems that only happen in the hosted Studio (OCR, translation, accounts) belong to Lilyzono Web; please check whether the same thing happens in the local demo first.
+        Thanks for the report.
         Do not attach copyrighted manga pages you are not allowed to share. A synthetic page or a cropped balloon is enough.
   - type: dropdown
     id: area
@@ -16,7 +16,7 @@ body:
         - Cleanup / restoration (LaMa)
         - Lettering / typesetting
         - Windows desktop app
-        - Local demo / build
+        - Build from source
         - Other
     validations:
       required: true
@@ -30,7 +30,7 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      placeholder: "1. Open the demo\n2. Choose page ...\n3. Click Detect text"
+      placeholder: "1. Open the app\n2. Choose page ...\n3. Click ..."
     validations:
       required: true
   - type: input
@@ -44,7 +44,7 @@ body:
     id: env
     attributes:
       label: Environment
-      description: OS, browser and version, GPU adapter, CPU only or automatic mode, image size.
+      description: Windows version, graphics card, CPU only or automatic mode, image size.
   - type: textarea
     id: logs
     attributes:

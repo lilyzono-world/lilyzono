@@ -347,13 +347,6 @@ pub fn koharu_source_pad(source_norm: Rect, page_w: f64, page_h: f64) -> f64 {
     js_round(span_w.max(span_h) * 0.04).clamp(4.0, 12.0)
 }
 
-pub fn fits_live_balloon(box_: Rect, balloon: Rect) -> bool {
-    box_.left >= balloon.left + 2.0
-        && box_.top >= balloon.top + 2.0
-        && box_.right <= balloon.right - 2.0
-        && box_.bottom <= balloon.bottom - 2.0
-}
-
 pub fn printed_padding(is_dialogue: bool, automatic: bool) -> f64 {
     if is_dialogue {
         0.0

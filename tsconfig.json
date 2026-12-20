@@ -18,10 +18,6 @@
   "include": [
     "frontend/**/*.ts",
     "frontend/**/*.d.ts",
-    "functions/**/*.ts",
-    "functions/**/*.d.ts",
-    "deploy/maintenance/gate.ts",
-    "demo/**/*.ts",
     "tests/helpers/*.page.ts"
   ]
 }

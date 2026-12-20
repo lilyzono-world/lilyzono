@@ -2,7 +2,6 @@ import { env } from '@huggingface/transformers';
 import { env as visionEnv } from 'onnxruntime-web';
 import { type DetectedLayoutEntry, type SourceLanguage } from '../types/domain.js';
 import { type JapaneseWorkerRequest, type JapaneseWorkerResponse, type WorkerScope } from '../types/worker.js';
-import { filterLiveTabRegions } from '../raw/live-tab-helpers.js';
 import { recognizeCjkRegions } from './cjk-ocr.js';
 import { comicLayout } from './comic-layout.js';
 import { koharuLayout } from './koharu-layout.js';
@@ -35,14 +34,12 @@ async function readPage(
   reviewStartedAt?: number,
   sfxMode: 'keep' | 'remove' = 'remove',
   sourceLang: SourceLanguage = 'ja',
-  liveTab = false,
   detector: 'highres' | 'legacy' = 'highres',
   cpuOnly = false,
 ): Promise<DetectedLayoutEntry[]> {
-  const detected = detector === 'legacy'
+  const layout = detector === 'legacy'
     ? await comicLayout(await pageCanvas(blob), rtl, progress, reviewStartedAt, sfxMode)
     : (await koharuLayout(blob, rtl, progress, cpuOnly)).filter(entry => sfxMode !== 'keep' || entry.label !== 1);
-  const layout = liveTab ? filterLiveTabRegions(detected, sfxMode) : detected;
   if (!recognize) return layout;
   const image = await pageCanvas(blob);
   if (sourceLang !== 'ja') {
@@ -94,7 +91,6 @@ workerSelf.onmessage = async ({ data }) => {
         data.input.reviewStartedAt,
         data.input.sfxMode,
         data.input.sourceLang,
-        data.input.liveTab,
         data.input.detector,
         data.input.cpuOnly,
       );

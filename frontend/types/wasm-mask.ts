@@ -6,15 +6,6 @@ export interface MaskWasmExports {
   mask_prepare_alpha(pixels: number): WasmPtr;
   mask_prepare_f64(len: number): WasmPtr;
   mask_f64_output(): WasmPtr;
-  mask_flat_live_balloon_rects(
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-    canvasWidth: number,
-    canvasHeight: number,
-  ): WasmBool;
-  mask_flat_live_balloon_color(pixels: number): number;
   mask_white_dialogue_bounds_ok(
     byteLen: number,
     width: number,

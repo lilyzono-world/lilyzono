@@ -13,18 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  native:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y libclang-dev
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: native
-      - run: cargo test --locked --release --manifest-path native/Cargo.toml -j 2
   web:
     runs-on: ubuntu-latest
     steps:
@@ -47,7 +35,6 @@ jobs:
       - run: npm run build
       - run: cargo run --locked -p xtask -- wasm-budget
       - run: npm test
-      - run: npm run build:demo
       - run: npm run test:e2e-browser
       - run: npm run test:scene-browser
 
@@ -66,11 +53,8 @@ jobs:
         with:
           node-version: 22
       - uses: Swatinem/rust-cache@v2
-      # One Cargo workspace (root Cargo.toml); native/ has its own job.
       - run: cargo fmt --all --check
-      - run: cargo fmt --check --manifest-path native/Cargo.toml
       - run: cargo check --locked -p lilyzono-page --target wasm32-unknown-unknown
-      - run: cargo check --locked -p lilyzono-reader-wasm --target wasm32-unknown-unknown
       # The engine test runs stand-in graphs on a real ONNX Runtime (CPU), the
       # oldest version the app supports.
       - name: ONNX Runtime for the engine test
@@ -79,6 +63,5 @@ jobs:
           unzip -q -o "$RUNNER_TEMP"/ort/*.whl 'onnxruntime/capi/libonnxruntime.so*' -d "$RUNNER_TEMP/ort"
           echo "LILYZONO_TEST_ORT=$(ls "$RUNNER_TEMP"/ort/onnxruntime/capi/libonnxruntime.so.*)" >> "$GITHUB_ENV"
       - run: cargo test --locked --workspace
-      - run: cargo clippy --locked -p lilyzono-web --bin lilyzono-web -- -D warnings
       - run: cargo clippy --locked -p lilyzono-script -p lilyzono-psd -p lilyzono-page -- -D warnings
-      - run: cargo clippy --locked -p lilyzono-pipeline -p lilyzono-engine -p lilyzono-reader -p lilyzono-reader-wasm -p lilyzono-translation -p lilyzono-js-text -p xtask --all-targets -- -D warnings
+      - run: cargo clippy --locked -p lilyzono-pipeline -p lilyzono-engine -p lilyzono-translation -p lilyzono-js-text -p xtask --all-targets -- -D warnings

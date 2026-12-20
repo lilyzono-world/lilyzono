@@ -1,11 +1,9 @@
 import { trackFeatureUse } from '../analytics.js';
-import { setAppMode } from '../app-mode.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
 import {
   API_PROVIDERS,
   isLocalApiBaseUrl,
-  isVisionCapableApiConfig,
   mergeApiModelOptions,
   migrateDeprecatedApiModel,
   parseApiKeyProvider,
@@ -31,9 +29,8 @@ import {
   type SourceLanguage,
   type TargetLanguage,
 } from '../types/domain.js';
-import { clearUploadTypeset, setTranslationMode, TRANSLATION_MODES, updateTranslateButton } from './form.js';
-import { showTranslatorSettings, translationModeLabel } from './settings-tabs.js';
-import { editorState as state, type TranslationMode } from './state.js';
+import { clearUploadTypeset, updateTranslateButton } from './form.js';
+import { editorState as state } from './state.js';
 
 const API_STORAGE_KEY = 'lilyzono.api.config';
 const API_SESSION_KEY = 'lilyzono.api.key';
@@ -69,10 +66,7 @@ export function parseSourceLanguage(value: string | null | undefined): SourceLan
 }
 
 export function readSourceLangFromDom(): SourceLanguage {
-  return parseSourceLanguage(
-    maybeById<HTMLSelectElement>('source-lang')?.value ??
-      maybeById<HTMLSelectElement>('raw-source-lang')?.value,
-  );
+  return parseSourceLanguage(maybeById<HTMLSelectElement>('source-lang')?.value);
 }
 
 export function readApiKeyConfigFromDom(): ApiKeyConfig {
@@ -80,15 +74,11 @@ export function readApiKeyConfigFromDom(): ApiKeyConfig {
   const apiKey = maybeById<HTMLInputElement>('api-key')?.value ?? '';
   const model = readSelectedApiModelFromDom();
   const baseUrl = maybeById<HTMLInputElement>('api-base-url')?.value ?? '';
-  const sendImageEl = maybeById<HTMLInputElement>('reader-api-send-image');
-  const chapterPrepassEl = maybeById<HTMLInputElement>('reader-api-chapter-prepass');
   return validateApiKeyConfig({
     provider,
     apiKey,
     model,
     baseUrl,
-    sendImage: sendImageEl ? sendImageEl.checked : true,
-    chapterPrepass: Boolean(chapterPrepassEl?.checked),
   });
 }
 
@@ -99,10 +89,7 @@ export function isJvrModel(value?: string): value is JvrBrowserModel {
 }
 
 export function readSelectedJvrModel(): JvrBrowserModel {
-  const val =
-    maybeById<HTMLSelectElement>('jvr-model')?.value ??
-    maybeById<HTMLSelectElement>('raw-jvr-model')?.value ??
-    '';
+  const val = maybeById<HTMLSelectElement>('jvr-model')?.value ?? '';
   return isJvrModel(val) ? val : 'jvr';
 }
 
@@ -114,16 +101,6 @@ export function parseLocalModel(value: string): LocalTranslationMode {
 
 export function lockedTargetForModel(model: LocalTranslationMode): TargetLanguage | null {
   return model === 'hy-mt3' ? 'en' : model === 'hy-mt3-vi' || model === 'jvr' || model === 'jvr-lite' || model === 'jvr-9-quality' ? 'vi' : null;
-}
-
-export function localTranslationFeature(model?: LocalTranslationMode): string {
-  return model === 'hy-mt3'
-    ? 'translate_hymt3'
-    : model === 'hy-mt3-vi'
-      ? 'translate_hymt3_vi'
-      : model === 'jvr' || model === 'jvr-lite' || model === 'jvr-9-quality'
-        ? 'translate_jvr'
-        : 'translate_index';
 }
 
 function formatStorageNote(info: BrowserModelStorageInfo, selected: LocalTranslationMode): string {
@@ -144,38 +121,15 @@ function formatStorageNote(info: BrowserModelStorageInfo, selected: LocalTransla
 
 export function setupSharedTranslationSettings(): void {
   const studioSfx = maybeById<HTMLSelectElement>('sfx-mode');
-  const rawSfx = maybeById<HTMLSelectElement>('raw-sfx-mode');
-  if (studioSfx && rawSfx) {
-    rawSfx.value = studioSfx.value === 'remove' ? 'remove' : 'keep';
-  }
   studioSfx?.addEventListener('change', () => {
-    if (rawSfx && rawSfx.value !== studioSfx.value) {
-      rawSfx.value = studioSfx.value === 'remove' ? 'remove' : 'keep';
-    }
     clearUploadTypeset();
     state.translationJob = null;
     updateTranslateButton();
     trackFeatureUse('sfx_mode');
   });
-  rawSfx?.addEventListener('change', () => {
-    const next = rawSfx.value === 'remove' ? 'remove' : 'keep';
-    if (studioSfx && studioSfx.value !== next) {
-      studioSfx.value = next;
-      studioSfx.dispatchEvent(new Event('change'));
-    } else if (!studioSfx) {
-      trackFeatureUse('sfx_mode');
-    }
-  });
   const studioSource = maybeById<HTMLSelectElement>('source-lang');
-  const rawSource = maybeById<HTMLSelectElement>('raw-source-lang');
-  if (studioSource && rawSource) {
-    rawSource.value = parseSourceLanguage(studioSource.value);
-  }
   studioSource?.addEventListener('change', () => {
     const next = parseSourceLanguage(studioSource.value);
-    if (rawSource && rawSource.value !== next) {
-      rawSource.value = next;
-    }
     const orderSelect = maybeById<HTMLSelectElement>('reading-order');
     if (orderSelect && (next === 'ko' || next === 'zh' || next === 'ja')) {
       const preferredOrder = next === 'ja' ? 'rtl' : 'ltr';
@@ -190,23 +144,7 @@ export function setupSharedTranslationSettings(): void {
     synchronizeMode();
     trackFeatureUse('source_lang');
   });
-  rawSource?.addEventListener('change', () => {
-    const next = parseSourceLanguage(rawSource.value);
-    if (studioSource && studioSource.value !== next) {
-      studioSource.value = next;
-      studioSource.dispatchEvent(new Event('change'));
-    } else if (!studioSource) {
-      trackFeatureUse('source_lang');
-    }
-  });
   const field = <T extends HTMLElement = HTMLElement>(id: string): T => byId<T>(id);
-  const provider = field<HTMLSelectElement>('raw-translation-provider');
-  const rawModel = maybeById<HTMLSelectElement>('raw-local-model');
-  const rawLocalModelField = maybeById('raw-local-model-field');
-  const rawNote = maybeById('raw-local-note');
-  const rawJvrNote = maybeById('raw-jvr-note');
-  const rawJvrModel = maybeById<HTMLSelectElement>('raw-jvr-model');
-  const rawJvrModelField = maybeById('raw-jvr-model-field');
   const hyViNote = maybeById('hy-mt3-vi-note');
   const jvrModelEl = maybeById<HTMLSelectElement>('jvr-model');
   const jvrModelNote = maybeById('jvr-model-note');
@@ -222,8 +160,6 @@ export function setupSharedTranslationSettings(): void {
   const apiKeyToggle = maybeById<HTMLButtonElement>('api-key-toggle');
   const apiKeyClear = maybeById<HTMLButtonElement>('api-key-clear');
   const apiSessionOnlyEl = maybeById<HTMLInputElement>('api-key-session-only');
-  const apiSendImageEl = maybeById<HTMLInputElement>('reader-api-send-image');
-  const apiChapterPrepassEl = maybeById<HTMLInputElement>('reader-api-chapter-prepass');
   const apiTestBtn = maybeById<HTMLButtonElement>('api-test-connection');
   const apiGetKeyEl = maybeById<HTMLAnchorElement>('api-get-key');
   const apiConnStatusEl = maybeById('api-connection-status');
@@ -232,37 +168,10 @@ export function setupSharedTranslationSettings(): void {
   const apiModelCustomEl = maybeById<HTMLInputElement>('api-model-custom');
   const apiBaseUrlField = maybeById('api-base-url-field');
   const apiBaseUrlEl = maybeById<HTMLInputElement>('api-base-url');
-  const rawApiNote = maybeById('raw-api-note');
-  const readerModePill = maybeById<HTMLButtonElement>('reader-mode-pill');
-  const openTranslatorConfigBtn = maybeById<HTMLButtonElement>('open-translator-config');
-  const chapterConfigBtn = maybeById<HTMLButtonElement>('chapter-reader-config-btn');
-  const translatorConfigDialog = maybeById<HTMLDialogElement>('translator-config-dialog');
-  const translatorConfigSlot = maybeById('translator-config-slot');
-  const closeTranslatorConfigBtn = maybeById<HTMLButtonElement>('close-translator-config');
-  const readerProviderBlock = maybeById('reader-provider-block');
-  const readerApiProvider = maybeById<HTMLSelectElement>('reader-api-provider');
-  const readerApiKey = maybeById<HTMLInputElement>('reader-api-key');
-  const readerApiKeyToggle = maybeById<HTMLButtonElement>('reader-api-key-toggle');
-  const readerApiKeyClear = maybeById<HTMLButtonElement>('reader-api-key-clear');
-  const readerApiSessionOnly = maybeById<HTMLInputElement>('reader-api-session-only');
-  const readerApiModel = maybeById<HTMLSelectElement>('reader-api-model');
-  const readerApiCustomGrid = maybeById('reader-api-custom-grid');
-  const readerApiModelCustomField = maybeById('reader-api-model-custom-field');
-  const readerApiModelCustomEl = maybeById<HTMLInputElement>('reader-api-model-custom');
-  const readerApiBaseUrlField = maybeById('reader-api-base-url-field');
-  const readerApiBaseUrlEl = maybeById<HTMLInputElement>('reader-api-base-url');
-  const readerApiTestBtn = maybeById<HTMLButtonElement>('reader-api-test');
-  const readerApiConnStatusEl = maybeById('reader-api-connection-status');
-  const chapterApiModel = maybeById<HTMLSelectElement>('chapter-reader-api-model');
-  const chapterProvider = maybeById<HTMLSelectElement>('chapter-reader-provider');
-  const readerApiGetKey = maybeById<HTMLAnchorElement>('reader-api-get-key');
-  const readerApiAdvanced = maybeById<HTMLButtonElement>('reader-api-advanced');
-  const readerGotoFileTab = maybeById<HTMLButtonElement>('raw-goto-file-tab');
   const storageNote = maybeById('local-model-storage');
   const cancelBtn = maybeById<HTMLButtonElement>('cancel-browser-model');
   const clearBtn = maybeById<HTMLButtonElement>('clear-browser-models');
   const localModelEl = field<HTMLSelectElement>('local-model');
-  provider.replaceChildren(...TRANSLATION_MODES.map(mode => new Option(translationModeLabel(mode), mode)));
 
   let latestInfo: BrowserModelStorageInfo | undefined;
   let userPickedModel = false;
@@ -273,8 +182,6 @@ export function setupSharedTranslationSettings(): void {
     const model = parseLocalModel(localModelEl.value);
     const hy = model === 'hy-mt3';
     const hyVi = model === 'hy-mt3-vi';
-    const jvrLite = model === 'jvr-lite';
-    const jvr9Quality = model === 'jvr-9-quality';
     const jvr = isJvrModel(model);
     const locked = lockedTargetForModel(model);
     if (locked) {
@@ -283,26 +190,6 @@ export function setupSharedTranslationSettings(): void {
     field('hy-mt3-note').hidden = !hy;
     if (hyViNote) hyViNote.hidden = !hyVi;
     field('index-model-note').hidden = hy || hyVi || jvr;
-    if (rawModel) rawModel.value = model;
-    if (chapterProvider && state.translationMode === 'local') chapterProvider.value = model;
-    if (rawNote) {
-      const sourceLang = readSourceLangFromDom();
-      const nonJaWarn =
-        (hy || hyVi) && (sourceLang === 'ko' || sourceLang === 'zh')
-          ? t('dyn.local.nonJaWarn', ' (Hy-MT3 chỉ hỗ trợ Nhật; hãy chọn Index 9B, Google Dịch hoặc API Key cho truyện Hàn/Trung.)')
-          : '';
-      rawNote.textContent = (hy
-        ? t('dyn.local.hyNote', 'Hy-MT3 1.8B · Nhật → English chạy ngay trong trình duyệt (lần đầu tải ~1,35 GB lưu trên máy, nên có ≥ 8 GB RAM).')
-        : hyVi
-          ? t('dyn.local.hyViNote', 'Hy-MT3 1.8B → Bergamot EN→VI · Nhật → Việt chạy ngay trong trình duyệt (lần đầu tải ~1,4 GB, nhẹ cho máy 8 GB RAM).')
-          : jvr9Quality
-            ? t('dyn.local.jvr9QualityNote', 'JVR 9 Quality · Gemma 4 12B QAT chuyên dịch manga Nhật → Việt chất lượng cao ngay trong trình duyệt (lần đầu tải ~6,7 GB lưu trên máy, nên có ≥ 12 GB RAM).')
-            : jvrLite
-              ? t('dyn.local.jvrLiteNote', 'JVR 7 Lite · Gemma 4 E4B QAT chuyên dịch manga Nhật → Việt ngay trong trình duyệt (lần đầu tải ~4,2 GB lưu trên máy, nên có ≥ 8 GB RAM).')
-              : jvr
-                ? t('dyn.local.jvrNote', 'JVR 7 · Model chuyên dịch manga Nhật → Việt chạy ngay trong trình duyệt (lần đầu tải ~15,8 GB lưu trên máy, nên có ≥ 24 GB RAM).')
-                : t('dyn.local.indexNote', 'Index-Translate 9B chạy ngay trong trình duyệt (lần đầu tải ~5,8 GB lưu trên máy, nên có ≥ 16 GB RAM).')) + nonJaWarn;
-    }
     if (storageNote && latestInfo) {
       storageNote.textContent = formatStorageNote(latestInfo, model);
     }
@@ -313,8 +200,6 @@ export function setupSharedTranslationSettings(): void {
     const isLite = activeJvr === 'jvr-lite';
     const isJvr9Quality = activeJvr === 'jvr-9-quality';
     const installed = Boolean(latestInfo?.cachedModels.includes(activeJvr));
-    if (rawJvrModel) rawJvrModel.value = activeJvr;
-    if (chapterProvider && state.translationMode === 'jvr') chapterProvider.value = activeJvr;
     if (jvrModelNote) {
       jvrModelNote.textContent = isJvr9Quality
         ? t('dyn.jvr.jvr9QualityPanelNote', 'JVR 9 Quality · Gemma 4 12B QAT (~6,7 GB · ≥ 12 GB RAM)')
@@ -334,21 +219,6 @@ export function setupSharedTranslationSettings(): void {
     if (jvrImportNote) jvrImportNote.hidden = !showImport;
     if (jvrCancelBtn) jvrCancelBtn.hidden = !downloadingModel;
     if (jvrClearBtn) jvrClearBtn.hidden = !installed || downloadingModel;
-    if (rawJvrNote) {
-      const sourceLang = readSourceLangFromDom();
-      rawJvrNote.textContent =
-        sourceLang === 'ko' || sourceLang === 'zh'
-          ? (isJvr9Quality
-              ? t('dyn.jvr.jvr9QualityNonJaWarn', 'JVR 9 Quality chỉ hỗ trợ tiếng Nhật (Manga). Với truyện Hàn/Trung, hãy chọn Google Dịch hoặc API Key.')
-              : isLite
-                ? t('dyn.jvr.liteNonJaWarn', 'JVR 7 Lite chỉ hỗ trợ tiếng Nhật (Manga). Với truyện Hàn/Trung, hãy chọn Google Dịch hoặc API Key.')
-                : t('dyn.jvr.nonJaWarn', 'JVR 7 chỉ hỗ trợ tiếng Nhật (Manga). Với truyện Hàn/Trung, hãy chọn Google Dịch hoặc API Key.'))
-          : (isJvr9Quality
-              ? t('dyn.local.jvr9QualityNote', 'JVR 9 Quality · Gemma 4 12B QAT chuyên dịch manga Nhật → Việt chất lượng cao ngay trong trình duyệt (lần đầu tải ~6,7 GB lưu trên máy, nên có ≥ 12 GB RAM).')
-              : isLite
-                ? t('dyn.local.jvrLiteNote', 'JVR 7 Lite · Gemma 4 E4B QAT chuyên dịch manga Nhật → Việt ngay trong trình duyệt (lần đầu tải ~4,2 GB lưu trên máy, nên có ≥ 8 GB RAM).')
-                : t('dyn.local.jvrNote', 'JVR 7 · Model chuyên dịch manga Nhật → Việt chạy ngay trong trình duyệt (lần đầu tải ~15,8 GB lưu trên máy, nên có ≥ 24 GB RAM).'));
-    }
     if (jvrStorageNote) {
       if (jvrStatusOverride) {
         jvrStorageNote.textContent = jvrStatusOverride;
@@ -365,77 +235,13 @@ export function setupSharedTranslationSettings(): void {
     }
   }
 
-  function updateHeaderModePill(): void {
-    if (!readerModePill) return;
-    const mode = state.translationMode;
-    if (mode === 'free') {
-      readerModePill.textContent = t('dyn.mode.free', 'Google Dịch');
-      return;
-    }
-    if (mode === 'api') {
-      const providerKey = parseApiKeyProvider(apiProviderEl?.value ?? 'gemini');
-      const model = currentApiModelValue() || API_PROVIDERS[providerKey].defaultModel;
-      const ready = Boolean(apiKeyEl?.value.trim()) || (providerKey === 'custom' && isLocalApiBaseUrl(apiBaseUrlEl?.value));
-      readerModePill.textContent = ready
-        ? `API · ${model || t('dyn.api.customModel', 'tùy chỉnh')}`
-        : t('dyn.mode.api', 'API Key');
-      return;
-    }
-    if (mode === 'jvr') {
-      const selected = readSelectedJvrModel();
-      readerModePill.textContent = selected === 'jvr-9-quality'
-        ? t('dyn.mode.jvr9Quality', 'JVR 9 Quality')
-        : selected === 'jvr-lite'
-          ? t('dyn.mode.jvrLite', 'JVR 7 Lite')
-          : t('dyn.mode.jvr', 'JVR 7');
-      return;
-    }
-    if (mode === 'file') {
-      readerModePill.textContent = t('dyn.mode.file', 'Có sẵn');
-      return;
-    }
-    const local = parseLocalModel(localModelEl.value);
-    readerModePill.textContent =
-      local === 'hy-mt3-vi'
-        ? 'Hy-MT3 1.8B'
-        : local === 'hy-mt3'
-          ? 'Hy-MT3 EN'
-          : 'Index 9B';
-  }
-
   function synchronizeMode(): void {
-    const mode = state.translationMode;
     syncLocalModelUi();
     syncJvrUi();
-    if (rawLocalModelField) rawLocalModelField.hidden = mode !== 'local';
-    if (rawJvrModelField) rawJvrModelField.hidden = mode !== 'jvr';
-    const locked = mode === 'jvr'
-      ? 'vi'
-      : mode === 'local'
-        ? lockedTargetForModel(parseLocalModel(localModelEl.value))
-        : null;
-    field<HTMLSelectElement>('raw-target').disabled = Boolean(locked);
-    if (provider.value !== mode) {
-      provider.value = mode;
-      provider.dispatchEvent(new Event('change'));
-    }
-    if (mode === 'jvr') {
-      field<HTMLSelectElement>('raw-target').value = 'vi';
-    } else if (mode === 'api') {
-      const apiTarget = maybeById<HTMLSelectElement>('api-target');
-      if (apiTarget) field<HTMLSelectElement>('raw-target').value = apiTarget.value;
-    } else if (mode !== 'file') {
-      field<HTMLSelectElement>('raw-target').value = field<HTMLSelectElement>(`${mode}-target`).value;
-    }
     syncApiUi();
-    updateHeaderModePill();
   }
 
-  let connectionState: {
-    status: 'idle' | 'checking' | 'ok' | 'error';
-    text: string;
-    verifiedModel: string;
-  } = { status: 'idle', text: '', verifiedModel: '' };
+  let connectionStatus: 'idle' | 'checking' | 'ok' | 'error' = 'idle';
   let connectionCheckSeq = 0;
   let autoTestTimer: ReturnType<typeof setTimeout> | undefined;
   let cachedLiveModelsKey = '';
@@ -458,22 +264,10 @@ export function setupSharedTranslationSettings(): void {
       new Option(t('dyn.api.customOption', 'Nhập tên model khác…'), CUSTOM_MODEL_VALUE),
     ];
     apiModelEl.replaceChildren(...optionEls);
-    if (readerApiModel) {
-      readerApiModel.replaceChildren(
-        ...merged.map(item => new Option(item.label, item.id)),
-        new Option(t('dyn.api.customOption', 'Nhập tên model khác…'), CUSTOM_MODEL_VALUE),
-      );
-    }
-    if (chapterApiModel) {
-      const choices = merged.map(item => new Option(item.label, item.id));
-      if (desired && !merged.some(item => item.id === desired)) choices.unshift(new Option(desired, CUSTOM_MODEL_VALUE));
-      chapterApiModel.replaceChildren(...choices);
-    }
 
     const hasPreset = Boolean(desired) && merged.some(item => item.id === desired);
     if (hasPreset) {
       apiModelEl.value = desired;
-      if (readerApiModel) readerApiModel.value = desired;
       if (apiModelCustomField) apiModelCustomField.hidden = true;
     } else if (desired) {
       apiModelEl.value = CUSTOM_MODEL_VALUE;
@@ -481,37 +275,27 @@ export function setupSharedTranslationSettings(): void {
       if (apiModelCustomField) apiModelCustomField.hidden = false;
     } else if (merged.length > 0) {
       apiModelEl.value = merged[0].id;
-      if (readerApiModel) readerApiModel.value = merged[0].id;
       if (apiModelCustomField) apiModelCustomField.hidden = true;
     } else {
       apiModelEl.value = CUSTOM_MODEL_VALUE;
       if (apiModelCustomField) apiModelCustomField.hidden = false;
     }
-    if (readerApiModel) readerApiModel.value = apiModelEl.value;
-    if (chapterApiModel) chapterApiModel.value = apiModelEl.value;
   }
 
   function setApiTestDisabled(disabled: boolean): void {
     if (apiTestBtn) apiTestBtn.disabled = disabled;
-    if (readerApiTestBtn) readerApiTestBtn.disabled = disabled;
   }
 
   function setApiConnectionStatus(
-    status: 'idle' | 'checking' | 'ok' | 'error',
+    status: typeof connectionStatus,
     text: string,
-    verifiedModel = '',
   ): void {
-    connectionState = { status, text, verifiedModel };
-    for (const statusEl of [apiConnStatusEl, readerApiConnStatusEl]) {
-      if (!statusEl) continue;
-      statusEl.hidden = status === 'idle';
-      statusEl.textContent = text;
-      const domEl = statusEl as HTMLElement & { dataset?: Record<string, string>; setAttribute?: (k: string, v: string) => void };
-      if (domEl.dataset) {
-        domEl.dataset.status = status;
-      } else {
-        domEl.setAttribute?.('data-status', status);
-      }
+    connectionStatus = status;
+    if (apiConnStatusEl) {
+      apiConnStatusEl.hidden = status === 'idle';
+      apiConnStatusEl.textContent = text;
+      if (apiConnStatusEl.dataset) apiConnStatusEl.dataset.status = status;
+      else (apiConnStatusEl as HTMLElement).setAttribute?.('data-status', status);
     }
     syncApiUi();
   }
@@ -571,7 +355,6 @@ export function setupSharedTranslationSettings(): void {
         setApiConnectionStatus(
           'ok',
           tf('dyn.api.connOk', 'Kết nối OK · {model}{countNote}', { model: result.model, countNote }),
-          result.model,
         );
         trackFeatureUse('api_connection_ok');
       } else {
@@ -684,8 +467,6 @@ export function setupSharedTranslationSettings(): void {
       if (apiKeyEl) apiKeyEl.value = resolvedKey;
       savedModel = resolvedModel;
       if (apiBaseUrlEl) apiBaseUrlEl.value = resolvedBase;
-      if (apiSendImageEl) apiSendImageEl.checked = saved.sendImage !== false;
-      if (apiChapterPrepassEl) apiChapterPrepassEl.checked = saved.chapterPrepass === true;
     } catch {}
     const upgraded = migrateDeprecatedApiModel(savedProvider, savedModel);
     if (upgraded !== savedModel) migrated = true;
@@ -702,8 +483,6 @@ export function setupSharedTranslationSettings(): void {
       const modelValue = currentApiModelValue();
       const baseValue = apiBaseUrlEl?.value ?? '';
       const sessionOnly = Boolean(apiSessionOnlyEl?.checked);
-      const sendImage = apiSendImageEl ? apiSendImageEl.checked : true;
-      const chapterPrepass = Boolean(apiChapterPrepassEl?.checked);
       providerProfiles[providerValue] = {
         apiKey: keyValue,
         model: modelValue,
@@ -733,8 +512,6 @@ export function setupSharedTranslationSettings(): void {
             provider: providerValue,
             model: modelValue,
             baseUrl: baseValue,
-            sendImage,
-            chapterPrepass,
             sessionOnly: true,
             profiles: sanitizedProfiles,
           }),
@@ -747,8 +524,6 @@ export function setupSharedTranslationSettings(): void {
           apiKey: keyValue,
           model: modelValue,
           baseUrl: baseValue,
-          sendImage,
-          chapterPrepass,
           profiles: providerProfiles,
         };
         globalThis.localStorage?.setItem(API_STORAGE_KEY, JSON.stringify(payload));
@@ -777,110 +552,19 @@ export function setupSharedTranslationSettings(): void {
       }
     }
     const hasKey = Boolean(apiKeyEl?.value.trim());
-    const localReady = providerKey === 'custom' && isLocalApiBaseUrl(apiBaseUrlEl?.value);
-    const hasAuth = hasKey || localReady;
     if (apiKeyClear) apiKeyClear.hidden = !hasKey;
-    if (readerApiKeyClear) readerApiKeyClear.hidden = !hasKey;
-    if (readerApiSessionOnly && apiSessionOnlyEl) {
-      readerApiSessionOnly.checked = Boolean(apiSessionOnlyEl.checked);
-    }
-    if (rawApiNote) {
-      const modelName = currentApiModelValue() || spec.defaultModel || t('dyn.api.customModel', 'model tùy chỉnh');
-      const okBadge = connectionState.status === 'ok' ? ` · ${t('dyn.api.connected', 'Kết nối OK')}` : '';
-      const sourceLang = readSourceLangFromDom();
-      const modeTag =
-        sourceLang !== 'ja' && hasAuth
-          ? isVisionCapableApiConfig({ provider: providerKey, model: modelName })
-            ? ` · ${t('dyn.api.directTag', 'Vision trực tiếp')}`
-            : ` · ${t('dyn.api.ocrTag', 'OCR + API')}`
-          : '';
-      rawApiNote.textContent = hasAuth
-        ? tf('dyn.api.summaryReady', 'API Key · {label} ({model}){modeTag}{okBadge}. Gọi trực tiếp từ trình duyệt.', {
-            label: spec.label,
-            model: modelName,
-            modeTag,
-            okBadge,
-          })
-        : t('dyn.api.noKey', 'API Key · Chưa nhập key. Dán API Key trong mục Bản dịch → API Key.');
-    }
-    if (readerApiProvider && apiProviderEl.options?.length && !readerApiProvider.options?.length) {
-      readerApiProvider.replaceChildren(
-        ...Array.from(apiProviderEl.options, opt => new Option(opt.textContent ?? opt.value, opt.value)),
-      );
-    }
-    if (readerApiProvider) readerApiProvider.value = providerKey;
-    if (readerApiKey && readerApiKey.value !== (apiKeyEl?.value ?? '')) {
-      readerApiKey.value = apiKeyEl?.value ?? '';
-    }
-    if (chapterApiModel && apiModelEl) {
-      if (apiModelEl.value === CUSTOM_MODEL_VALUE && apiModelCustomEl?.value) {
-        const custom = chapterApiModel.querySelector?.<HTMLOptionElement>(`option[value="${CUSTOM_MODEL_VALUE}"]`);
-        if (custom) custom.textContent = apiModelCustomEl.value;
-        else chapterApiModel.append?.(new Option(apiModelCustomEl.value, CUSTOM_MODEL_VALUE));
-      }
-      chapterApiModel.value = apiModelEl.value;
-      chapterApiModel.title = spec.label;
-    }
-    if (readerApiModel && apiModelEl) {
-      readerApiModel.value = apiModelEl.value;
-    }
-    const showCustomModel = apiModelEl?.value === CUSTOM_MODEL_VALUE;
-    const showBaseUrl = providerKey === 'custom';
-    if (readerApiModelCustomField) readerApiModelCustomField.hidden = !showCustomModel;
-    if (readerApiModelCustomEl) {
-      readerApiModelCustomEl.placeholder = spec.defaultModel || 'gpt-4o-mini / deepseek-chat / qwen...';
-      if (readerApiModelCustomEl.value !== (apiModelCustomEl?.value ?? '')) {
-        readerApiModelCustomEl.value = apiModelCustomEl?.value ?? '';
-      }
-    }
-    if (readerApiBaseUrlField) readerApiBaseUrlField.hidden = !showBaseUrl;
-    if (readerApiBaseUrlEl && readerApiBaseUrlEl.value !== (apiBaseUrlEl?.value ?? '')) {
-      readerApiBaseUrlEl.value = apiBaseUrlEl?.value ?? '';
-    }
-    if (readerApiCustomGrid) readerApiCustomGrid.hidden = !showCustomModel && !showBaseUrl;
-    if (readerApiGetKey) {
-      if (spec.keyUrl) {
-        readerApiGetKey.href = spec.keyUrl;
-        readerApiGetKey.hidden = false;
-      } else {
-        readerApiGetKey.hidden = true;
-      }
-    }
-    updateHeaderModePill();
   }
 
   restoreApiConfig();
 
-  provider.addEventListener('change', () => {
-    const mode = provider.value as TranslationMode;
-    if (state.translationMode !== mode) setTranslationMode(mode);
-  });
   document.addEventListener('translationmodechange', synchronizeMode);
 
-  function mirror(editorId: string, rawId: string, event: 'change' | 'input', mode: TranslationMode): void {
-    const editor = maybeById<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(editorId);
-    const raw = field<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(rawId);
-    if (!editor) return;
-    editor.addEventListener(event, () => {
-      if (state.translationMode !== mode) return;
-      raw.value = editor.value;
-      if (state.translationJob?.provider === mode) {
-        state.translationJob = null;
-        updateTranslateButton();
-      }
-    });
-    raw.addEventListener(event, () => {
-      if (state.translationMode !== mode) return;
-      const locked = rawId === 'raw-target'
-        ? (mode === 'jvr' ? 'vi' : mode === 'local' ? lockedTargetForModel(parseLocalModel(localModelEl.value)) : null)
-        : null;
-      if (locked) raw.value = locked;
-      editor.value = raw.value;
-      editor.dispatchEvent(new Event(event));
-    });
-  }
   for (const mode of ['local', 'free', 'api'] as const) {
-    mirror(`${mode}-target`, 'raw-target', 'change', mode);
+    maybeById(`${mode}-target`)?.addEventListener('change', () => {
+      if (state.translationMode !== mode || state.translationJob?.provider !== mode) return;
+      state.translationJob = null;
+      updateTranslateButton();
+    });
   }
   apiProviderEl?.addEventListener('change', () => {
     invalidateConnectionCheck();
@@ -910,7 +594,7 @@ export function setupSharedTranslationSettings(): void {
     saveApiConfig();
     state.translationJob = null;
     updateTranslateButton();
-    const shouldCheck = connectionState.status === 'ok' || (apiKeyEl?.value.trim().length ?? 0) >= 12;
+    const shouldCheck = connectionStatus === 'ok' || (apiKeyEl?.value.trim().length ?? 0) >= 12;
     setApiConnectionStatus('idle', '');
     if (apiModelEl.value !== CUSTOM_MODEL_VALUE && shouldCheck) scheduleAutoConnectionCheck(400);
   });
@@ -943,9 +627,7 @@ export function setupSharedTranslationSettings(): void {
     const nextType = show ? 'text' : 'password';
     const nextLabel = show ? t('dyn.api.hideKey', 'Ẩn') : t('dyn.api.showKey', 'Hiện');
     apiKeyEl.type = nextType;
-    if (readerApiKey) readerApiKey.type = nextType;
     if (apiKeyToggle) apiKeyToggle.textContent = nextLabel;
-    if (readerApiKeyToggle) readerApiKeyToggle.textContent = nextLabel;
   }
   function clearActiveApiKey(): void {
     invalidateConnectionCheck();
@@ -961,31 +643,11 @@ export function setupSharedTranslationSettings(): void {
     setApiConnectionStatus('idle', '');
   }
   apiKeyToggle?.addEventListener('click', toggleApiKeyVisibility);
-  readerApiKeyToggle?.addEventListener('click', toggleApiKeyVisibility);
   apiKeyClear?.addEventListener('click', clearActiveApiKey);
-  readerApiKeyClear?.addEventListener('click', clearActiveApiKey);
   apiSessionOnlyEl?.addEventListener('change', () => {
     saveApiConfig();
     syncApiUi();
     trackFeatureUse('api_key_session');
-  });
-  readerApiSessionOnly?.addEventListener('change', () => {
-    if (!apiSessionOnlyEl) return;
-    apiSessionOnlyEl.checked = readerApiSessionOnly.checked;
-    apiSessionOnlyEl.dispatchEvent(new Event('change'));
-  });
-  for (const el of [apiSendImageEl, apiChapterPrepassEl]) {
-    el?.addEventListener('change', () => {
-      saveApiConfig();
-      syncApiUi();
-      state.translationJob = null;
-      updateTranslateButton();
-    });
-  }
-  rawModel?.addEventListener('change', () => {
-    userPickedModel = true;
-    localModelEl.value = rawModel.value;
-    localModelEl.dispatchEvent(new Event('change'));
   });
   jvrModelEl?.addEventListener('change', () => {
     jvrStatusOverride = '';
@@ -994,103 +656,6 @@ export function setupSharedTranslationSettings(): void {
     synchronizeMode();
     trackFeatureUse('jvr_model');
   });
-  rawJvrModel?.addEventListener('change', () => {
-    if (!jvrModelEl) return;
-    jvrModelEl.value = rawJvrModel.value;
-    jvrModelEl.dispatchEvent(new Event('change'));
-  });
-  readerApiProvider?.addEventListener('change', () => {
-    if (!apiProviderEl) return;
-    apiProviderEl.value = readerApiProvider.value;
-    apiProviderEl.dispatchEvent(new Event('change'));
-  });
-  readerApiKey?.addEventListener('input', () => {
-    if (!apiKeyEl) return;
-    apiKeyEl.value = readerApiKey.value;
-    apiKeyEl.dispatchEvent(new Event('input'));
-  });
-  let providerBlockHome: { parent: Node; nextSibling: ChildNode | null } | null = null;
-  function restoreProviderBlock(): void {
-    if (!readerProviderBlock || !providerBlockHome) return;
-    const { parent, nextSibling } = providerBlockHome;
-    providerBlockHome = null;
-    if (nextSibling && nextSibling.parentNode === parent) {
-      parent.insertBefore(readerProviderBlock, nextSibling);
-    } else {
-      parent.appendChild(readerProviderBlock);
-    }
-  }
-  function closeTranslatorConfig(): void {
-    if (translatorConfigDialog?.open) {
-      translatorConfigDialog.close();
-    } else {
-      restoreProviderBlock();
-    }
-  }
-  function openTranslatorConfig(): void {
-    if (
-      translatorConfigDialog &&
-      translatorConfigSlot &&
-      readerProviderBlock &&
-      typeof translatorConfigDialog.showModal === 'function'
-    ) {
-      if (!providerBlockHome && readerProviderBlock.parentNode) {
-        providerBlockHome = {
-          parent: readerProviderBlock.parentNode,
-          nextSibling: readerProviderBlock.nextSibling,
-        };
-      }
-      if (readerProviderBlock.parentNode !== translatorConfigSlot) {
-        translatorConfigSlot.appendChild(readerProviderBlock);
-      }
-      if (!translatorConfigDialog.open) translatorConfigDialog.showModal();
-      return;
-    }
-    maybeById('reader-view')?.classList.toggle('is-reading', false);
-    const reader = maybeById('chapter-reader');
-    if (reader) reader.hidden = true;
-    maybeById<HTMLButtonElement>('home-tab-local')?.click?.();
-    maybeById('reader-provider-pills')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-  }
-  readerApiModel?.addEventListener('change', () => {
-    if (!apiModelEl) return;
-    apiModelEl.value = readerApiModel.value;
-    apiModelEl.dispatchEvent(new Event('change'));
-  });
-  readerApiModelCustomEl?.addEventListener('input', () => {
-    if (!apiModelCustomEl) return;
-    apiModelCustomEl.value = readerApiModelCustomEl.value;
-    apiModelCustomEl.dispatchEvent(new Event('input'));
-  });
-  readerApiBaseUrlEl?.addEventListener('input', () => {
-    if (!apiBaseUrlEl) return;
-    apiBaseUrlEl.value = readerApiBaseUrlEl.value;
-    apiBaseUrlEl.dispatchEvent(new Event('input'));
-  });
-  readerApiTestBtn?.addEventListener('click', () => {
-    if (state.processing) return;
-    runConnectionCheck().catch(() => {});
-  });
-  readerApiAdvanced?.addEventListener('click', () => {
-    closeTranslatorConfig();
-    setAppMode('edit', { track: true });
-    setTranslationMode('api');
-    showTranslatorSettings();
-  });
-  readerGotoFileTab?.addEventListener('click', () => {
-    closeTranslatorConfig();
-    setAppMode('edit', { track: true });
-    setTranslationMode('file');
-    showTranslatorSettings();
-  });
-  openTranslatorConfigBtn?.addEventListener('click', openTranslatorConfig);
-  chapterConfigBtn?.addEventListener('click', openTranslatorConfig);
-  closeTranslatorConfigBtn?.addEventListener('click', closeTranslatorConfig);
-  translatorConfigDialog?.addEventListener('close', restoreProviderBlock);
-  translatorConfigDialog?.addEventListener('click', event => {
-    if (event.target === translatorConfigDialog) closeTranslatorConfig();
-  });
-
   const corsOrigin = globalThis.location?.origin?.startsWith('http')
     ? globalThis.location.origin
     : 'https://lilyzono.pages.dev';
@@ -1151,13 +716,6 @@ export function setupSharedTranslationSettings(): void {
       } catch {}
     });
   }
-  readerModePill?.addEventListener('click', () => {
-    maybeById('reader-view')?.classList.toggle('is-reading', false);
-    const reader = maybeById('chapter-reader');
-    if (reader) reader.hidden = true;
-    maybeById<HTMLButtonElement>('home-tab-local')?.click?.();
-    maybeById('reader-provider-pills')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-  });
   localModelEl.addEventListener('change', () => {
     userPickedModel = true;
     state.translationJob = null;
@@ -1244,9 +802,6 @@ export function setupSharedTranslationSettings(): void {
   }
 
   onUiLanguageChange(() => {
-    for (const opt of Array.from(provider.options ?? [])) {
-      opt.textContent = translationModeLabel(opt.value as TranslationMode);
-    }
     if (apiKeyToggle && apiKeyEl) {
       apiKeyToggle.textContent =
         apiKeyEl.type === 'text' ? t('dyn.api.hideKey', 'Ẩn') : t('dyn.api.showKey', 'Hiện');

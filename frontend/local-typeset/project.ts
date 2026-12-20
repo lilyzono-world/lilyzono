@@ -1,4 +1,4 @@
-import { createRawChapterArchive } from '../raw/archive.js';
+import { createRawChapterArchive } from './archive.js';
 import { require2d } from '../types/dom.js';
 import { type NormalizedBox, type PageState } from '../types/domain.js';
 import { wasmU8, wasmU8Copy } from '../types/wasm.js';

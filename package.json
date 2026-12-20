@@ -1,10 +1,10 @@
 {
   "name": "lilyzono",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Manga cleanup, translation and lettering: Rust/WASM engine, web Studio and Windows app",
+  "description": "Windows app for manga cleanup, translation and lettering",
   "repository": {
     "type": "git",
     "url": "https://github.com/lilyzono-world/lilyzono.git"
@@ -14,19 +14,15 @@
   },
   "scripts": {
     "build": "npm run build:editor && npm run build:web",
-    "build:editor": "node tools/build_wasm_editor.ts editor && node tools/build_wasm_editor.ts reader",
+    "build:editor": "node tools/build_wasm_editor.ts",
     "build:web": "node tools/build_frontend.ts",
-    "build:demo": "node tools/build_demo.ts",
-    "build:apps-script": "node tools/build_script.ts deploy/google-translate/Code.ts dist/google-translate/Code.gs",
     "start": "node tools/serve.ts dist/site",
-    "start:demo": "node tools/serve.ts dist/demo",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
     "test": "node --test tests/*.test.cts",
     "test:typeset-browser": "node tests/lettering_containment.browser.cts",
     "test:e2e-browser": "node tests/e2e_smoke.browser.cts",
     "test:scene-browser": "node tests/image_scene.browser.cts",
-    "test:extra-high-fixture": "node tests/extra_high_fixture.browser.cts",
-    "test:highres-fixture": "node tests/highres_fixture.browser.cts"
+    "test:extra-high-fixture": "node tests/extra_high_fixture.browser.cts"
   },
   "devDependencies": {
     "@browsermt/bergamot-translator": "0.4.9",

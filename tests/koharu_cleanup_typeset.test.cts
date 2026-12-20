@@ -377,7 +377,7 @@ test('only two cleanup modes: NVIDIA when the GPU is NVIDIA, otherwise CPU; the 
   assert.equal(phone.mod.readCleanupStrategyFromDom(), 'medium');
 });
 
-test('reader defaults use the four Studio roles without replacing saved fonts or mutating dialogue', () => {
+test('the defaults use the four Studio roles without replacing saved fonts or mutating dialogue', () => {
   const { mod } = createHarness();
   const families = ['000 WildWords2 TB', '000 AnimeAce3 [TeddyBear]', '00 CE Scriptorama Markdown JF', 'MTO augie'];
   const definitions = ['normal', 'thought', 'square', 'sfx'].map((role, i) => ({ role, family: families[i] }));

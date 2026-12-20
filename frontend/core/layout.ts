@@ -1,14 +1,9 @@
 import type { EditorCoreExports, LayoutResult, PageJsonContract } from '../types/wasm.js';
 import { PageJsonOp } from '../types/wasm.js';
-import { editorCore, pageJson } from '../local-typeset/wasm.js';
+import { pageJson } from '../local-typeset/wasm.js';
 
 type LayoutInput = PageJsonContract[2]['req'];
 type Measure = (text: string, size: number, index: number) => number;
-
-/** Low-level layout for callers supplying their own text metrics and renderer. */
-export async function layout(input: LayoutInput, measure: Measure): Promise<LayoutResult> {
-  return fitLayout(await editorCore(), input, measure);
-}
 
 export function fitLayout(core: EditorCoreExports, input: LayoutInput, measure: Measure): LayoutResult {
   const res = pageJson(core, PageJsonOp.LAYOUT, input, measure);

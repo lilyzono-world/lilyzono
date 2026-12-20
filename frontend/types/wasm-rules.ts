@@ -1,4 +1,3 @@
-import { type TargetLanguage } from './domain.js';
 import { type WasmCore, type WasmPtr, wasmMemory, wasmU8 } from './wasm.js';
 
 export interface EditorRulesExports {
@@ -15,38 +14,6 @@ export interface FontNamesExports {
   font_names_u16_input(len: number): WasmPtr;
   font_names_u16_output(): WasmPtr;
   font_names(fontLen: number, fileUnits: number): number;
-}
-
-export interface ScanReviewExports {
-  scan_review_f64_input(len: number): WasmPtr;
-  scan_review_u8_input(len: number): WasmPtr;
-  scan_review_u32_input(len: number): WasmPtr;
-  scan_review_u16_input(len: number): WasmPtr;
-  scan_review_f64_output(): WasmPtr;
-  scan_review_u16_output(): WasmPtr;
-  scan_valid_region(left: number, top: number, right: number, bottom: number): number;
-  scan_drag_region(x1: number, y1: number, x2: number, y2: number): number;
-  scan_bounds_calc(
-    width: number,
-    height: number,
-    hasRegion: number,
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-  ): void;
-  scan_review_run(
-    nFrames: number,
-    modeCode: number,
-    hasRegion: number,
-    rl: number,
-    rt: number,
-    rr: number,
-    rb: number,
-    individual: number,
-  ): number;
-  scan_profile_name(len: number): number;
-  scan_clean_profiles(len: number, writeMode: number): number;
 }
 
 export const wasmU16 = (core: WasmCore, ptr: number, len: number): Uint16Array<ArrayBuffer> =>

@@ -13,7 +13,7 @@ const core = bundleFrontend(`
   export { clearDraft, loadDraft, saveDraftRecord, scheduleDraftSave } from './editor/draft-store.js';
   export { readImageArchive } from './local-typeset/project.js';
   export { setEditorCore } from './local-typeset/wasm.js';
-  export { createRawChapterArchive } from './raw/archive.js';
+  export { createRawChapterArchive } from './local-typeset/archive.js';
 `);
 function canvas() {
   return {
@@ -345,7 +345,7 @@ function batchUiFixture() {
   const get = id => all(body).find(element => element.id === id) ?? null;
   const add = (id, value = '') => { const element = node('input'); Object.assign(element, { id, value }); body.append(element); };
   for (const id of [
-    'add-pages', 'raw-download-section', 'chapter-reader-retry', 'submit-btn', 'clean-submit-btn', 'dropzone', 'clear-files',
+    'add-pages', 'submit-btn', 'clean-submit-btn', 'dropzone', 'clear-files',
     'file-input', 'local-target', 'keep-screentone',
     'sfx-mode', 'source-lang', 'open-project', 'translate-submit-btn', 'export-ocr-project', 'local-download-text',
     'local-typeset-results', 'manual-typeset-results', 'dock-edit-panel',
@@ -442,7 +442,7 @@ test('Studio cleanup never reads or forwards JVR settings, even for a non-Japane
   assert.equal(session.completed, 1);
 });
 
-test('batch signs its settings without credentials and honors text-only API selection', async () => {
+test('batch signs its settings without credentials', async () => {
   const { app, add, get } = batchUiFixture();
   wasm(app);
   app.editorState.translationMode = 'api';
@@ -451,13 +451,11 @@ test('batch signs its settings without credentials and honors text-only API sele
   const secret = 'test-key-that-must-not-be-in-the-signature';
   add('api-key', secret);
   add('api-target', 'en');
-  add('reader-api-send-image');
-  get('reader-api-send-image').checked = false;
   get('source-lang').value = 'ko';
   const files = [image('page.png')];
   const plan = await app.prepareStudioBatch(files, 'full');
   assert.equal(plan.signature.includes(secret), false);
-  assert.match(plan.signature, /"gemini-2.5-flash",null,false/);
+  assert.match(plan.signature, /\["gemini","gemini-2.5-flash",null\]/);
   const session = {
     completed: 0,
     async append(_file, settings, results) {

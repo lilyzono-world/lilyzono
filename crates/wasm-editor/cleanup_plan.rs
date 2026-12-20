@@ -367,21 +367,6 @@ pub extern "C" fn plan_koharu_source_pad(
 }
 
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
-pub extern "C" fn plan_fits_live_balloon(
-    xl: f64,
-    xt: f64,
-    xr: f64,
-    xb: f64,
-    bl: f64,
-    bt: f64,
-    br: f64,
-    bb: f64,
-) -> bool {
-    plan::fits_live_balloon(Rect::new(xl, xt, xr, xb), Rect::new(bl, bt, br, bb))
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn plan_printed_padding(is_dialogue: bool, automatic: bool) -> f64 {
     plan::printed_padding(is_dialogue, automatic)
 }

@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- Desktop: translate a selected region of a shared window in Studio with Auto translate, Translate this page and Pause. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer.
+- Translate window: choose another application window, drag over the comic and use **Auto translate**, **Translate this page** or **Pause**. The translation shows in the Studio and is not saved to a project. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer.
+- The library, the chapter reader and the chapter scanner (tab capture, screenshots and screen recordings) are removed. The app is now the Studio alone: it opens there, and the logo leads back to it. **Chapters saved in the library can no longer be opened in the app**, and neither can its reading progress, notes or backup codes. Keep the previous version if you still need them. The picture and archive files on your computer and saved LZP projects are not touched.
+- **Read** in the Studio is unchanged: it shows the open pages full screen on black.
+- Fonts are added from **File → Add fonts**.
+- Two API key options that only the chapter reader's settings could change are removed. The page picture is now always sent along with the text to a model that can read pictures, **also if you had turned that off**; text-only models such as DeepSeek still get the text alone. The extra request that read the whole chapter first to list its characters is gone; names and forms of address are still carried over from earlier pages.
+
+## [v0.9.6](https://github.com/lilyzono-world/lilyzono/tree/v0.9.6) — Glasses and black backgrounds are kept
 
 - Solid black behind outlined text stays black also where only a small gap of it shows between the letters. In v0.9.5 such a place could still be repaired with a grey patch. Pages the library cleaned with an older version are cleaned again.
 - A pair of glasses or another thick line in the drawing is no longer taken for a faint sound effect and erased. A faint effect is now used only to complete one the detector is sure of.

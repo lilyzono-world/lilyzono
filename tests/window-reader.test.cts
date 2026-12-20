@@ -5,21 +5,22 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-// The decisions are tested in crates/reader-core/src/window_reader.rs. This checks the values crossing the boundary.
-const readerModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/reader-core.wasm')));
-const bundle = bundleFrontend(`export * from './raw/window-frames.ts';
-  export { setReaderCore } from './raw/reader-wasm.ts';`);
+// The decisions are tested in crates/pipeline/src/window_frames.rs. This checks the values crossing the boundary.
+const editorModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
+const bundle = bundleFrontend(`export * from './local-typeset/window-frames.ts';
+  export { setEditorCore } from './local-typeset/wasm.ts';`);
 
 function load() {
   const api = runInNewContext(`${bundle}\nfrontend`, {});
-  api.setReaderCore(new WebAssembly.Instance(readerModule, {}).exports);
+  api.setEditorCore(new WebAssembly.Instance(editorModule, { canvas: { measure: () => 0 } }).exports);
   return api;
 }
 
 test('frame steps carry moved, cancelled and started jobs across the boundary', () => {
   const api = load();
   assert.equal(api.resetWindowFrames(), undefined);
-  const still = new Uint8Array(96 * 96).fill(10);
+  const still = { width: 96, height: 96, data: new Uint8ClampedArray(96 * 96 * 4).fill(10) };
+  const scrolled = { ...still, data: new Uint8ClampedArray(96 * 96 * 4).fill(200) };
   assert.deepEqual({ ...api.sampleWindowFrame(still, 0) }, { moved: true, cancel: undefined, start: undefined });
   const { start } = api.sampleWindowFrame(still, 240);
   assert.equal(typeof start, 'number');
@@ -27,7 +28,10 @@ test('frame steps carry moved, cancelled and started jobs across the boundary', 
   assert.equal(forced.cancel, start);
   assert.notEqual(forced.start, start);
   api.finishWindowFrame(start);
-  assert.equal(api.resetWindowFrames(), forced.start);
+  api.finishWindowFrame(forced.start);
+  assert.equal(api.sampleWindowFrame(still, 900).moved, false);
+  assert.equal(api.sampleWindowFrame(scrolled, 950).moved, true);
+  assert.equal(api.resetWindowFrames(), undefined);
 });
 
 test('the dragged area arrives in window pixels with its ready flag', () => {

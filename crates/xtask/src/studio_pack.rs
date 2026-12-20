@@ -1,4 +1,4 @@
-//! Packs the built website for the Windows app (`desktop/src/studio.rs`): a ZIP
+//! Packs the built Studio for the Windows app (`desktop/src/studio.rs`): a ZIP
 //! whose entries are named after the address they answer. Besides `dist/site`
 //! it holds what Studio takes from other hosts, pinned in
 //! `desktop/offline/files.json` and `package.json`.
@@ -14,7 +14,7 @@ use std::{
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const SITE: &str = "lilyzono.pages.dev";
-/// WebGPU workers load this from a CDN: Cloudflare Pages refuses files this large.
+/// WebGPU workers load this from its CDN address.
 const ORT: &str = "ort-wasm-simd-threaded.asyncify.wasm";
 
 pub fn run(root: &Path, output: &Path) -> Result<String, String> {

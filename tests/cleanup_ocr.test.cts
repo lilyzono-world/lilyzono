@@ -688,43 +688,6 @@ test('elongatedStripChunks returns readable sub-windows for tall margin strips a
   }
 });
 
-test('cancelJapaneseWorker terminates stalled worker with WorkerCancelledError without CPU retry and unblocks queue', async () => {
-  let terminated = 0;
-  let opened = 0;
-  const activeWorkers = [];
-  const { app } = loadFrontend({
-    Worker: class {
-      constructor(url) {
-        opened++;
-        this.url = url;
-        activeWorkers.push(this);
-      }
-      postMessage({ input }) {
-        if (opened === 2) {
-          queueMicrotask(() => this.onmessage({ data: { result: [] } }));
-        }
-        this.lastInput = input;
-      }
-      terminate() {
-        terminated++;
-      }
-    },
-  });
-
-  const first = app.readJapaneseLayout(new Blob(['p1']), () => {}, true, undefined, 'keep');
-  for (let i = 0; i < 10 && !opened; i++) await Promise.resolve();
-  assert.equal(opened, 1);
-
-  app.cancelJapaneseWorker();
-  await assert.rejects(first, error => error instanceof app.WorkerCancelledError);
-  assert.equal(terminated, 1);
-  assert.equal(opened, 1, 'cancellation must not trigger a CPU retry worker');
-
-  const second = await app.readJapaneseLayout(new Blob(['p2']), () => {}, true, undefined, 'keep');
-  assert.deepEqual(second, []);
-  assert.equal(opened, 2);
-});
-
 test('keep-SFX worker runs enforce 90s idle timeout, reset on progress, and fallback to CPU when stalled', async () => {
   const timers = new Map();
   let nextTimerId = 0;

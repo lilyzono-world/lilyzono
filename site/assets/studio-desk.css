@@ -212,3 +212,20 @@
 }
 .model-picker-empty { margin: 0; padding: 4px 16px 14px; color: var(--muted); font-size: .8rem; }
 .model-picker-settings { flex: none; padding: 11px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--accent); font: 500 .8rem/1.3 var(--sans); text-align: start; cursor: pointer; }
+
+.studio .app-mode-tabs { flex: none; }
+@media (max-width: 760px) {
+  .studio .header-inner { display: grid; grid-template-columns: 1fr auto auto; }
+  .studio .header-inner .brand { grid-area: 1 / 1; }
+  .studio .header-inner .header-actions { grid-area: 1 / 2; }
+  .studio .header-inner .app-mode-tabs { grid-area: 1 / 3; justify-self: end; }
+  .studio .header-inner .project-tools { grid-area: 2 / 1 / 3 / -1; }
+  .studio .app-mode-tabs button { padding-inline: 10px; }
+}
+@media (max-width: 500px) {
+  .studio .header-inner { grid-template-columns: minmax(0, 1fr) auto; }
+  .studio .header-inner .app-mode-tabs { grid-area: 1 / 2; }
+  .studio .header-inner .project-tools { grid-area: 2 / 1; }
+  .studio .header-inner .header-actions { grid-area: 2 / 2; justify-self: end; }
+}
+@keyframes weekly-reveal { from { opacity: .36; transform: translateX(5px); } to { opacity: 1; transform: none; } }
