@@ -1,5 +1,6 @@
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
 import { maybeById } from '../types/dom.js';
+import { studioResumeLabel } from './form.js';
 import { getWorkbenchSelection } from './workbench.js';
 
 type Command = [vi: string, en: string, selector: string];
@@ -51,8 +52,10 @@ export function setupDeskMenus(): void {
   function target(selector: string): HTMLElement | null {
     return document.querySelector<HTMLElement>(selector);
   }
+  const actionItems = new Map<string, { button: HTMLButtonElement; initial: string }>();
   function render(): void {
     close();
+    actionItems.clear();
     root!.replaceChildren(...commands.map(([vi, en, items]) => {
       const details = document.createElement('details');
       const summary = document.createElement('summary');
@@ -61,6 +64,7 @@ export function setupDeskMenus(): void {
       pop.className = 'desk-menu-commands';
       const buttons = items.map(([v, e, selector]) => {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = local(v, e);
+        if (selector.endsWith('submit-btn')) actionItems.set(selector, { button: b, initial: b.textContent });
         b.onclick = () => {
           if (selector === '@licenses') {
             close(true);
@@ -107,8 +111,12 @@ export function setupDeskMenus(): void {
       title.textContent = file ? `${docName}   /   ${local('Trang', 'Page')} ${page}` : 'Studio';
     }
     const all = target('#process-all-pages')?.getAttribute('aria-pressed') === 'true';
-    const label = !desktopEdit || !file ? local('Dịch & dàn chữ', 'Translate & Typeset')
-      : all ? local('Dịch tất cả', 'Translate all') : `${local('Dịch trang', 'Translate page')} ${page}`;
+    const label = studioResumeLabel('#translate-submit-btn') ?? (!desktopEdit || !file ? local('Dịch & dàn chữ', 'Translate & Typeset')
+      : all ? local('Dịch tất cả', 'Translate all') : `${local('Dịch trang', 'Translate page')} ${page}`);
+    for (const [selector, { button, initial }] of actionItems) {
+      const text = studioResumeLabel(selector) ?? initial;
+      if (button.textContent !== text) button.textContent = text;
+    }
     if (run!.textContent !== label) run!.textContent = label;
   }
   root.addEventListener('keydown', event => {
@@ -133,7 +141,7 @@ export function setupDeskMenus(): void {
   });
   maybeById('desk-add-pages')?.addEventListener('click', () => maybeById('add-pages')?.click());
   const observer = new MutationObserver(sync);
-  const watch = [target('#canvas-page-label'), target('#process-all-pages')];
+  const watch = [run, target('#canvas-page-label'), target('#process-all-pages')];
   for (const el of watch) if (el) observer.observe(el, { attributes: true, subtree: true, childList: true, attributeFilter: ['aria-selected', 'aria-pressed'] });
   media.addEventListener('change', sync);
   onUiLanguageChange(() => { render(); sync(); });

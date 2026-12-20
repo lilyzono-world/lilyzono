@@ -1,3 +1,4 @@
+import { completedStages } from './quality-check.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { createRawChapterArchive } from './archive.js';
@@ -415,6 +416,7 @@ export interface TypesetSession {
   restore(imported: PageState[], results: HTMLElement, progress: ProgressCallback): Promise<void>;
   downloadText(): Promise<void>;
   reset(): void;
+  clearPending(): void;
   exportPages(): Promise<PageState[]>;
   prepareLettering(): Promise<Map<File, TranslationOutput>>;
   prepareCleanup(
@@ -1493,6 +1495,30 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     };
   }
 
+  // Publish a stage only after rendering succeeds. Until then the previous
+  // editor, including any manual edits, remains available for another try.
+  function commitStage(page: PageState, stage: NonNullable<PageState['completedStages']>[number], results: HTMLElement | null): void {
+    const index = page.index ?? pages.length;
+    const old = pages.findIndex((other, i) => other.image === page.image && (other.index ?? i) === index);
+    const previous = pages[old];
+    // A translated line protects a page against automatic translation, but
+    // does not prove the full pipeline ran (e.g. a hand-lettered scan).
+    const prior = previous ? completedStages(previous).filter(step => step !== 'full' || previous.completedStages?.includes('full')) : [];
+    page.completedStages = [...new Set([...prior, stage])];
+    if (results) showPage(page, index, results);
+    if (previous) {
+      previous.close?.();
+      pages.splice(old, 1);
+    }
+    const next = pages.findIndex(other => other.index !== undefined && other.index > index);
+    if (next < 0) pages.push(page);
+    else {
+      pages.splice(next, 0, page);
+      if (results) results.insertBefore(results.lastElementChild!, results.children[next]);
+    }
+    sessionOptions?.onMutate?.();
+  }
+
   function reset(): void {
     sessionGeneration++;
     for (const url of objectUrls) releaseUrl(url);
@@ -1633,6 +1659,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
     },
     reset,
+    clearPending() { pending = undefined; },
     async prepareLettering() {
       const drafts = new Map<File, TranslationOutput>();
       for (const page of pages) {
@@ -1745,9 +1772,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
       await updatePage(page, entries, page.font, progress, reviewStartedAt);
       if (gen !== sessionGeneration) return;
-      if (results) showPage(page, pageIndex ?? pages.length, results);
-      pages.push(page);
-      sessionOptions?.onMutate?.();
+      commitStage(page, 'cleanup', results);
     },
     async appendLettering(
       image,
@@ -1785,9 +1810,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       };
       await updatePage(page, entries, page.font, progress);
       if (gen !== sessionGeneration) return;
-      showPage(page, page.index!, results);
-      pages.push(page);
-      sessionOptions?.onMutate?.();
+      commitStage(page, 'typeset', results);
     },
     async appendManual(image, results, index = pages.length) {
       if (pages.some(page => page.index === index && page.image === image)) return;
@@ -1811,7 +1834,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       pages.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
       sessionOptions?.onMutate?.();
     },
-    async appendDetect(image, { language, sourceLang, keepScreentone = true, cleanupStrategy = defaultCleanupStrategy(), readingOrder = 'rtl', sfxMode = 'remove', pageIndex }, results, progress) {
+    async appendDetect(image, { language, cleaned, sourceLang, keepScreentone = true, cleanupStrategy = defaultCleanupStrategy(), readingOrder = 'rtl', sfxMode = 'remove', pageIndex }, results, progress) {
       const gen = sessionGeneration;
       const effectiveSourceLang: SourceLanguage = sourceLang ?? 'ja';
       const layoutDetector = cleanupLayoutDetector(cleanupStrategy);
@@ -1821,7 +1844,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       if (gen !== sessionGeneration) return;
       const page: PageState = {
         image,
-        clean: null,
+        clean: cleaned ?? null,
         entries: regions.map(region => ({ ...region, translation: '' })),
         cleanupSkipped: [],
         ...(effectiveSourceLang !== 'ja' ? { sourceLang: effectiveSourceLang } : {}),
@@ -1848,9 +1871,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       page.cleanKey = sceneRenderKey(page.scene!, page.entries);
       await updatePage(page, page.entries, page.font, progress);
       if (gen !== sessionGeneration) return;
-      showPage(page, pageIndex ?? pages.length, results);
-      pages.push(page);
-      sessionOptions?.onMutate?.();
+      commitStage(page, 'detect', results);
     },
     async append(
       image,
@@ -1862,6 +1883,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         translationModel = 'index-translate-9b',
         apiKeyConfig,
         scanFirst = false,
+        cleaned,
         keepScreentone = true,
         cleanupStrategy = defaultCleanupStrategy(),
         readingOrder = 'rtl',
@@ -1904,7 +1926,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
       const page = (pending ??= {
         image,
-        clean: null,
+        clean: cleaned ?? null,
         entries: [],
         cleanupSkipped: [],
         ...(effectiveSourceLang !== 'ja' ? { sourceLang: effectiveSourceLang } : {}),
@@ -2071,10 +2093,8 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
       await updatePage(page, page.styled, page.font, progress);
       if (gen !== sessionGeneration) return;
-      if (results) showPage(page, pageIndex ?? pages.length, results);
+      commitStage(page, 'full', results);
       pending = undefined;
-      pages.push(page);
-      sessionOptions?.onMutate?.();
     },
   };
 }

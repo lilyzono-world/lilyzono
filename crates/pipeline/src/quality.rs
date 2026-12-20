@@ -752,6 +752,46 @@ pub fn review_free_text_ocr(kind: &str, manual: bool, text: &str) -> bool {
         || (letters >= 4 && text.contains(['!', '?']))
 }
 
+/// Reconstruct page progress for old projects too. A rendered preview or a
+/// clean blob alone is not evidence: even Scan creates both. Protect existing
+/// translations (including hand edits) from automatic page replacement.
+pub fn completed_stages(
+    saved: &[&str],
+    mode: Option<&str>,
+    ocr: bool,
+    script: bool,
+    entries: &[QualityEntry],
+) -> Vec<&'static str> {
+    let translated = entries.iter().any(|e| {
+        e.translation
+            .as_deref()
+            .is_some_and(|t| !t.trim().is_empty())
+    });
+    let full = saved.contains(&"full");
+    let mut done = Vec::new();
+    if full || ocr || translated || saved.contains(&"detect") {
+        done.push("detect");
+    }
+    if full
+        || mode == Some("all")
+        || saved.contains(&"cleanup")
+        || (saved.is_empty() && translated && mode.is_none() && (ocr || script))
+    {
+        done.push("cleanup");
+    }
+    if full
+        || mode == Some("typeset")
+        || saved.contains(&"typeset")
+        || (translated && mode.is_none() && (ocr || script))
+    {
+        done.push("typeset");
+    }
+    if full || translated {
+        done.push("full");
+    }
+    done
+}
+
 pub fn has_visible_translation(entries: &[QualityEntry]) -> bool {
     entries.iter().any(|entry| {
         entry.visible
@@ -806,6 +846,33 @@ mod tests {
         ] {
             assert!(!review_free_text_ocr("free_text", false, text), "{text}");
         }
+    }
+
+    #[test]
+    fn completion_is_per_stage_and_blank_pages_need_explicit_success() {
+        assert_eq!(completed_stages(&[], None, true, false, &[]), ["detect"]);
+        assert_eq!(
+            completed_stages(&[], Some("all"), false, false, &[]),
+            ["cleanup"]
+        );
+        assert_eq!(
+            completed_stages(&["cleanup"], Some("typeset"), false, false, &[]),
+            ["cleanup", "typeset"]
+        );
+        let all = ["detect", "cleanup", "typeset", "full"];
+        assert_eq!(completed_stages(&["full"], None, false, false, &[]), all);
+        assert_eq!(
+            completed_stages(&[], None, true, false, &[entry("a", "edited")]),
+            all
+        );
+        assert_eq!(
+            completed_stages(&[], None, true, false, &[entry("a", "  ")]),
+            ["detect"]
+        );
+        assert_eq!(
+            completed_stages(&[], Some("typeset"), false, true, &[entry("", "script")]),
+            ["detect", "typeset", "full"]
+        );
     }
 
     fn entry(ja: &str, translation: &str) -> QualityEntry {

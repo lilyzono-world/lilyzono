@@ -743,7 +743,13 @@ for (const [button, stage] of [['translate-submit-btn', 'full'], ['detect-submit
     assert.equal(saved[0].image, files[0]);
     assert.equal(saved[1].image, files[2]);
     const preserved = saved[0].output;
-    await app.runEditorProcess({stage, pageIndices:[1]});
+    const method = { full: 'append', cleanup: 'appendCleanup', detect: 'appendDetect', typeset: 'appendLettering' }[stage];
+    const append = app.uploadTypeset[method];
+    const touched = [];
+    app.uploadTypeset[method] = (file, ...args) => { touched.push(file); return append(file, ...args); };
+    await app.runEditorProcess({stage});
+    assert.deepEqual(touched, [files[1]], 'all pages fills the hole without processing either neighbour');
+    assert.match(fields.get('status-banner').textContent, /bỏ qua 2 trang/);
     saved = await app.uploadTypeset.exportPages();
     assert.deepEqual(Array.from(saved, page=>page.index), [0,1,2]);
     assert.equal(saved[0].output,preserved, 'unselected page retains rendered result');
@@ -756,8 +762,52 @@ for (const [button, stage] of [['translate-submit-btn', 'full'], ['detect-submit
     await app.handleProcessSubmit({ preventDefault() {}, submitter:{id:button} });
     assert.match(fields.get('status-banner').textContent, /1 trang/);
     assert.equal((await app.uploadTypeset.exportPages()).length,3);
+    assert.deepEqual(touched, [files[1]], 'repeating the action is a no-op in either scope');
+    files.push(new File(['new'], 'added.png', { type: 'image/png' }));
+    await app.runEditorProcess({stage});
+    assert.deepEqual(touched, [files[1], files[3]], 'only the added image needs work');
   });
 }
+
+test('resuming another step preserves completed output, including pages restored from a project', async () => {
+  const { app, fields } = loadFrontend({ Worker: mockTranslationWorker(() => []), URL });
+  const files = ['one.png', 'two.png'].map(name => new File(['image'], name, { type: 'image/png' }));
+  Object.assign(app.editorState, { files, translationMode: 'local' });
+  await app.runEditorProcess({ stage: 'full', pageIndices: [1] });
+  await app.runEditorProcess({ stage: 'detect' });
+  const saved = await app.uploadTypeset.exportPages();
+  assert.deepEqual(Array.from(saved, p => [...p.completedStages]), [['detect'], ['full']]);
+  const results = fields.get('local-typeset-results');
+  await app.uploadTypeset.restore(saved, results, () => {});
+  const original = app.uploadTypeset.append;
+  const seen = [];
+  app.uploadTypeset.append = (image, ...args) => {
+    seen.push(image);
+    if (seen.length === 1) throw new Error('interrupted');
+    return original(image, ...args);
+  };
+  await app.runEditorProcess({ stage: 'full' });
+  assert.match(fields.get('status-banner').textContent, /interrupted/);
+  assert.equal((await app.uploadTypeset.exportPages())[0].output, saved[0].output, 'failure preserves the scan');
+  await app.runEditorProcess({ stage: 'full' });
+  assert.deepEqual(seen, [files[0], files[0]]);
+  assert.equal(results.childElementCount, 2);
+  const after = await app.uploadTypeset.exportPages();
+  assert.equal(after[1].output, saved[1].output);
+  assert.ok(after[0].completedStages.includes('full'));
+  assert.equal(app.editorState.translationJob, null);
+});
+
+test('skipped pages keep their place in numbered and flat scripts', async () => {
+  const { app } = loadFrontend();
+  const image = new File(['image'], 'middle.png');
+  const region = { kind: 'dialogue', ja: 'あ' };
+  const slots = [{ index: 0, skipped: [region] }, { index: 1 }];
+  for (const script of [[{ key: 1, lines: ['First'] }, { key: 2, lines: ['Second'] }], [{ key: 0, lines: ['First', 'Second'] }]]) {
+    const provider = app.scriptProvider(script, { pageCount: 2, slots });
+    assert.equal((await provider(image, () => {}, [region])).entries[0].translation, 'Second');
+  }
+});
 
 test('single-page lettering uses the original page number for numbered scripts', async () => {
   const { app } = loadFrontend();
@@ -793,7 +843,7 @@ test('Remove text runs over every page in both sound effect modes and leaves aft
   for (const mode of ['keep', 'remove']) {
     fields.get('sfx-mode').value = mode;
     await app.handleProcessSubmit(submit);
-    assert.match(fields.get('status-banner').textContent, /Đã xử lý xóa chữ/);
+    assert.match(fields.get('status-banner').textContent, mode === 'keep' ? /Đã xử lý xóa chữ/ : /Không cần xử lý lại/);
     assert.equal(fields.get('local-typeset-results').childElementCount, 2);
   }
   assert.ok(cleanupLayouts.length >= 2 && cleanupLayouts.every(Boolean));

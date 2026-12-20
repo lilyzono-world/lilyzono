@@ -87,7 +87,18 @@ function mockElement() {
       this.selectedOptions = children.slice(0, 1);
       this.value = children[0]?.value ?? '';
     },
-    append(...children) { this.children.push(...children); },
+    append(...children) {
+      for (const child of children) if (child && typeof child === 'object') child.remove = () => {
+        const i = this.children.indexOf(child);
+        if (i >= 0) this.children.splice(i, 1);
+      };
+      this.children.push(...children);
+    },
+    get lastElementChild() { return this.children.at(-1); },
+    insertBefore(child, next) {
+      child.remove();
+      this.children.splice(this.children.indexOf(next), 0, child);
+    },
     prepend(...children) { this.children.unshift(...children); },
     appendChild(child) { this.children.push(child); },
     setAttribute(name, value) { attributes.set(name, String(value)); },

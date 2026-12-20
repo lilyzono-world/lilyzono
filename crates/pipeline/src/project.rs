@@ -282,6 +282,18 @@ pub fn truncate_history_font(font: &str) -> String {
     utf16_slice(font, MAX_FONT_NAME_UTF16)
 }
 
+/// Keep only known stage names, in order of first completion.
+pub fn normalize_completed_stages<'a>(stages: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut completed = Vec::new();
+    for stage in stages {
+        if matches!(stage, "detect" | "cleanup" | "typeset" | "full") && !completed.contains(&stage)
+        {
+            completed.push(stage);
+        }
+    }
+    completed
+}
+
 pub fn normalize_cleanup_mode(mode: Option<&str>) -> Option<&'static str> {
     match mode {
         Some("all") => Some("all"),

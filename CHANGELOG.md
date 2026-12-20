@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- Studio now starts with all pages selected. Translate, scan, remove text and typeset skip pages already finished for that step, even after switching steps or reopening a saved project. Turn off **All** to work on just the current page.
+
 ## [v0.9.7](https://github.com/lilyzono-world/lilyzono/tree/v0.9.7) — Translate another window, cleaner coloured titles
 
 - Translate window: choose another application window, drag over the comic and use **Auto translate**, **Translate this page** or **Pause**. The translation shows in the Studio and is not saved to a project. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer. This is its first version: choosing a window and translating it has not been tried from start to finish in the packaged app yet.
