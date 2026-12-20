@@ -8,12 +8,14 @@ import { renderPage } from './lettering.js';
 
 const progress = (): void => {};
 
-/** A canvas as WebP, or JPEG where WebP cannot be encoded. */
-export async function encodeFrame(canvas: HTMLCanvasElement): Promise<Blob> {
+/** The frame as WebP, or JPEG where WebP cannot be encoded. */
+async function encodeFrame(frame: ImageData): Promise<Blob> {
+  const canvas = new OffscreenCanvas(frame.width, frame.height);
+  canvas.getContext('2d')!.putImageData(frame, 0, 0);
   for (const type of ['image/webp', 'image/jpeg']) {
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.92));
+    const blob = await canvas.convertToBlob({ type, quality: 0.92 });
     // Browsers can silently return PNG when WebP encoding is unavailable.
-    if (blob?.type === type) return blob;
+    if (blob.type === type) return blob;
   }
   throw new Error(t('window.error', 'Không xử lý được vùng này. Kiểm tra model trên máy rồi thử lại.'));
 }
@@ -32,11 +34,12 @@ export function windowTranslator(): WindowTranslator {
 
 /** A transient preview: no Studio session, chapter context or usage reporting. */
 export async function translateWindowFrame(
-  image: Blob,
+  frame: ImageData,
   settings: WindowTranslator,
   signal: AbortSignal,
   onTranslating: () => void,
-): Promise<Blob | null> {
+): Promise<ImageData | null> {
+  const image = await encodeFrame(frame);
   signal.throwIfAborted();
   const { sourceLang, sfxMode, cleanupStrategy, keepScreentone, target } = settings;
   // The HighRes detector keeps masks of recent pages in a cache keyed by the image digest.
@@ -80,9 +83,7 @@ export async function translateWindowFrame(
   });
   try {
     signal.throwIfAborted();
-    const output = await encodeFrame(preview);
-    signal.throwIfAborted();
-    return output;
+    return preview.getContext('2d')!.getImageData(0, 0, preview.width, preview.height);
   } finally {
     preview.width = preview.height = 0;
   }

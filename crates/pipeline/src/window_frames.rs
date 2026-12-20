@@ -1,6 +1,5 @@
-//! Translate window (`frontend/local-typeset/window-reader.ts`): the area
-//! dragged over a shared window, and which frames of that area are sent for
-//! translation.
+//! Translate window (`desktop/src/follow.rs`): the area dragged over a picture
+//! of another window, and which frames of that area are sent for translation.
 //!
 //! One translation at a time and no queue of frames: a frame is sent once the
 //! area has stayed still for [`STABLE_MS`], and a change cancels the work in
@@ -161,18 +160,6 @@ impl WindowFrames {
         step
     }
 
-    /// Translate this frame now, replacing work in progress. It then counts as sent.
-    pub fn force(&mut self, grid: &[u8], now: f64) -> FrameStep {
-        let cancel = self.reset();
-        self.baseline = Some(grid.to_vec());
-        self.changed_at = now;
-        FrameStep {
-            moved: true,
-            cancel,
-            start: Some(self.job()),
-        }
-    }
-
     pub fn finish(&mut self, job: u32) {
         if self.active == Some(job) {
             self.active = None;
@@ -266,20 +253,5 @@ mod tests {
         assert_eq!(frames.reset(), Some(latest));
         frames.finish(latest);
         assert!(frames.sample(&STILL, 4000.0).moved);
-    }
-
-    #[test]
-    fn translate_this_page_replaces_running_work_once() {
-        let mut frames = WindowFrames::new();
-        frames.sample(&STILL, 0.0);
-        let auto = frames.sample(&STILL, 300.0).start.unwrap();
-        let step = frames.force(&STILL, 320.0);
-        assert_eq!(step.cancel, Some(auto));
-        let once = step.start.unwrap();
-        frames.finish(auto);
-        frames.finish(once);
-        assert_eq!(frames.sample(&STILL, 1000.0), FrameStep::default());
-        assert_eq!(frames.sample(&SCROLLED, 1100.0).start, None);
-        assert!(frames.sample(&SCROLLED, 1400.0).start.is_some());
     }
 }

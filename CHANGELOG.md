@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Translate window** is now done by the app itself. Choose the comic's window from a list in Lilyzono instead of a browser sharing dialog and press **Start translating**: the translation is laid right over that window. It goes away when you scroll and the new place is translated about a third of a second after you stop. Scrolling and clicking still reach the comic. Drag over the picture first to translate only part of the window. It still needs a translation model on this computer.
 - **Remove text** no longer erases four kinds of drawn marks it took for text: the circles that trail from a thought balloon, strain lines beside a word, a broken line running along a tall sound effect, and a small piece of a drawing on clean paper. The rules added for this in v0.9.7 did not recognise them on real pages.
 
 ## [v0.9.7](https://github.com/lilyzono-world/lilyzono/tree/v0.9.7) — Translate another window, cleaner coloured titles

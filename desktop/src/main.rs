@@ -4,7 +4,11 @@
 
 #[cfg(windows)]
 mod engine;
+#[cfg(windows)]
+mod follow;
 mod install;
+#[cfg(windows)]
+mod overlay;
 mod state;
 mod studio;
 mod ui;
@@ -74,7 +78,9 @@ fn placement_visible(p: &state::Placement, monitors: &[(i32, i32, u32, u32)]) ->
 mod desktop {
     use super::*;
     use crate::{
+        follow::{self, Follower},
         install,
+        overlay::{self, Overlay},
         state::{Placement, State},
         studio::{self, Studio},
         update::{self, Release, Version},
@@ -132,6 +138,7 @@ mod desktop {
         UpdateInstalling,
         UpdateInstalled,
         UpdateFailed(String),
+        Overlay(overlay::Change),
     }
 
     struct Notice {
@@ -413,7 +420,8 @@ mod desktop {
         // localhost server. WebView2 handles file pickers, exports and
         // downloads through its normal UI. The app answers two kinds of
         // request itself: Studio's own files (see studio.rs) and the inference
-        // engine (see engine.rs), which only exchanges tensors.
+        // engine (see engine.rs), which only exchanges tensors. Translate
+        // window adds pictures of the window the reader chose (follow.rs).
         let pack = install_dir()
             .ok_or_else(|| io::Error::other("Missing install folder"))?
             .join(studio::PACK);
@@ -425,6 +433,12 @@ mod desktop {
         })?);
         let ready = proxy.clone();
         let native = engine::create(&home);
+        let follower = Follower::new({
+            let proxy = proxy.clone();
+            move |change| {
+                let _ = proxy.send_event(UserEvent::Overlay(change));
+            }
+        });
         let mut builder = WebViewBuilder::new_with_web_context(&mut profile);
         for host in studio::HOSTS {
             let files = Arc::clone(&files);
@@ -438,6 +452,10 @@ mod desktop {
             .with_asynchronous_custom_protocol(
                 engine::SCHEME.into(),
                 move |_, request, responder| engine::serve(&native, request, responder),
+            )
+            .with_asynchronous_custom_protocol(
+                follow::SCHEME.into(),
+                move |_, request, responder| follow::serve(&follower, request, responder),
             )
             .with_devtools(cfg!(debug_assertions))
             .with_navigation_handler(|url| studio_navigation(&url))
@@ -481,6 +499,7 @@ mod desktop {
 
         let mut notice: Option<Notice> = None;
         let mut announced: Option<Version> = None;
+        let mut translation: Option<Overlay> = None;
         let maximize = saved.is_some_and(|p| p.maximized);
         events.run(move |event, target, flow| {
             let _keep_alive = (&profile, &view);
@@ -506,6 +525,19 @@ mod desktop {
                 }
                 Event::UserEvent(UserEvent::Splash(word)) if word == "quit" => {
                     *flow = ControlFlow::Exit;
+                }
+                Event::UserEvent(UserEvent::Overlay(change)) => {
+                    if translation.is_none() && matches!(change, overlay::Change::Show(_)) {
+                        translation = Overlay::new(target).ok();
+                    }
+                    if let Some(shown) = &mut translation {
+                        let _ = shown.apply(change);
+                    }
+                }
+                Event::RedrawRequested(id) => {
+                    if let Some(shown) = translation.as_mut().filter(|o| o.id() == id) {
+                        let _ = shown.draw();
+                    }
                 }
                 Event::UserEvent(UserEvent::UpdateFound(release)) => {
                     let skipped = State::load(&state_path).skipped_version;

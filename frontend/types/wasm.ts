@@ -633,12 +633,6 @@ export interface EditorCoreExports
     right: number,
     bottom: number,
   ): WasmPtr;
-  window_frame_input(len: number): WasmPtr;
-  window_frames_sample(width: number, height: number, now: number): WasmPtr;
-  window_frames_force(width: number, height: number, now: number): WasmPtr;
-  window_frames_reset(): number;
-  window_frames_finish(job: number): void;
-  window_selection(ax: number, ay: number, bx: number, by: number, width: number, height: number): WasmPtr;
   prepare_rooms(regions: number, balloons: number): WasmPtr;
   assign_rooms(count: number): void;
   ocr_token_input(length: number): WasmPtr;
