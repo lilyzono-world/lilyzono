@@ -9,6 +9,7 @@
 //! TypeScript, so the browser and the app produce the same masks.
 
 mod artwork;
+mod recovery;
 
 use super::fit::{Mask, glyph_mask};
 use crate::cleanup::windows;
@@ -1076,6 +1077,7 @@ pub struct Plan {
     detections: Vec<Detection>,
     support: HashMap<u32, Vec<u32>>,
     recovered: HashSet<u32>,
+    probes: Vec<recovery::Probe>,
     queries: Vec<u32>,
 }
 
@@ -1136,7 +1138,16 @@ pub fn plan(logits: &[f32], boxes: &[f32], width: u32, height: u32) -> Result<Pl
             }
         }
     }
+    let probes = recovery::probes(logits, boxes, width, height, &detections, &retained);
+    for probe in &probes {
+        for query in [probe.candidate.query, probe.witness] {
+            if seen.insert(query) {
+                queries.push(query);
+            }
+        }
+    }
     Ok(Plan {
+        probes,
         width,
         height,
         detections,
@@ -1169,6 +1180,7 @@ impl Plan {
             mut detections,
             support,
             recovered,
+            probes,
             ..
         } = self;
         if page.width() != width || page.height() != height {
@@ -1285,11 +1297,18 @@ impl Plan {
             }
             keep[i] = substantial && uncovered as f64 >= ink_f * 0.45;
         }
-        let detections: Vec<Detection> = detections
+        let mut detections: Vec<Detection> = detections
             .into_iter()
             .zip(keep)
             .filter_map(|(d, keep)| keep.then_some(d))
             .collect();
+        for probe in probes {
+            let candidate = projected(&probe.candidate.query)?;
+            let witness = projected(&probe.witness)?;
+            if let Some(query) = probe.apply(candidate, witness, page, &mut detections) {
+                strengthened.insert(query);
+            }
+        }
         let mut detections = merge_effects(detections);
         disjoint_masks(&mut detections);
 
@@ -1371,6 +1390,9 @@ impl Plan {
 
 #[cfg(test)]
 mod drawn_marks;
+
+#[cfg(test)]
+mod missed;
 
 #[cfg(test)]
 mod tests {
@@ -1614,6 +1636,7 @@ mod tests {
                 queries: vec![0, 1],
                 support: HashMap::new(),
                 recovered: HashSet::new(),
+                probes: Vec::new(),
             };
             plan.finish(&masks, page, true).unwrap().texts.remove(0)
         };
