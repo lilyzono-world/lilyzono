@@ -1,0 +1,158 @@
+**Tiếng Việt** · [English](README.md)
+
+<h1 align="center">Lilyzono</h1>
+
+[![CI](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
+
+<p align="center">
+  <a href="#đồng-hành"><img src="desktop/assets/pet/idle.webp" width="20%" align="middle" alt="Đồng hành"><img src="docs/brand/tagline-vi.svg" width="79%" align="middle" alt="Đọc truyện dịch mọi nền tảng ngay trên máy của bạn"></a>
+</p>
+
+[![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
+
+Lilyzono là ứng dụng Windows để dịch manga. Dùng **Studio** để xóa chữ, dịch và dàn chữ cho từng trang hoặc cả chương. Nếu chỉ muốn đọc, bật [**Đồng hành**](#đồng-hành) để xem bản dịch ngay trên cửa sổ đang mở truyện.
+
+![Studio với trang mẫu: danh sách trang bên trái, trang truyện ở giữa, lời thoại bên phải](docs/images/studio-vi.webp)
+
+- **Chạy trên máy bạn.** Tìm chữ, xóa chữ và dàn chữ không gửi ảnh đi đâu, và dùng được khi không có mạng sau lần tải model đầu tiên.
+- **Không cần card NVIDIA.** Máy yếu chỉ quét và xóa chậm hơn; chất lượng không đổi vì app dùng cùng mô hình. Xem [thời gian đo](#ví-dụ-và-tốc-độ).
+- **Tự chọn cách dịch.** Google Dịch, API Key của bạn, model chạy trên máy, hoặc bản dịch bạn tự làm.
+
+## Đồng hành
+
+Từ v0.9.8, bạn có thể đọc truyện trong trình duyệt hoặc ứng dụng đọc truyện mà không cần tải từng trang vào Studio. Khi bạn cuộn, bản dịch cũ ẩn đi. Khi bạn dừng, Lilyzono dịch phần truyện đang hiện trên màn hình.
+
+1. Trong Studio, chọn Google Dịch, API Key hoặc model trên máy rồi bấm **Đồng hành**.
+2. Chọn cửa sổ đang mở truyện. Kéo chuột trên ảnh xem trước để khoanh vùng trang truyện, hoặc giữ nguyên cả cửa sổ.
+3. Bấm **Bắt đầu dịch**. Bạn có thể thu nhỏ Studio và tiếp tục đọc như bình thường.
+
+**Bấm vào nhân vật** để tạm dừng hoặc tiếp tục dịch. **Kéo** để di chuyển nhân vật nếu che mất chữ. **Bấm chuột phải** để xem bản gốc, chọn lại vùng dịch, đổi cửa sổ hoặc quay về Studio.
+
+Khi dùng Đồng hành, Google Dịch và các dịch vụ API chỉ nhận phần chữ Lilyzono đọc được, không nhận ảnh cửa sổ.
+
+## Cài app
+
+Cần máy Windows 10 hoặc 11 bản 64-bit. Không cần cài Node.js, Rust hay công cụ lập trình nào.
+
+### Lần đầu cài
+
+1. **Tải app.** Bấm vào [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Tệp khoảng 17 MB, thường nằm trong thư mục **Downloads** (Tải xuống).
+2. **Giải nén.** Bấm chuột phải vào tệp ZIP, chọn **Extract All…** (Windows tiếng Việt: **Trích xuất Tất cả…**), rồi bấm **Extract** (**Trích xuất**). Windows tạo thư mục `Lilyzono-Windows-x64` cạnh tệp ZIP.
+   - Phải giải nén ra trước. Nếu bấm đúp vào `Lilyzono.exe` ngay trong tệp ZIP, app thiếu các tệp đi kèm (`studio.pack`, `onnxruntime.dll`, `DirectML.dll`) và không chạy đúng.
+   - Nên để thư mục này ở chỗ của riêng bạn, như **Documents** hoặc **Desktop**, không đặt trong `C:\Program Files`. Ở `Program Files` app không tự ghi được bản cập nhật.
+3. **Mở app.** Vào thư mục vừa giải nén, bấm đúp **`Lilyzono.exe`**.
+4. **Nếu Windows cảnh báo.** Bản phát hành chưa ký số nên lần mở đầu Windows có thể hiện khung xanh **"Windows protected your PC"** (**"Windows đã bảo vệ PC của bạn"**). Bấm **More info** (**Thêm thông tin**), rồi **Run anyway** (**Vẫn chạy**). Muốn chắc tệp không bị sửa, đối chiếu mã SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest) trước khi mở.
+5. **Lần đầu dùng.** App tự mở phần **Hướng dẫn** với một trang tập. Lần đầu quét thoại, app tải các model tìm, đọc và xóa chữ; riêng model tìm và xóa chữ khoảng 380 MB, nên cần mạng ở lần này. Sau đó các bước này chạy được khi không có mạng.
+
+### Tạo lối tắt để mở nhanh
+
+Bấm chuột phải vào `Lilyzono.exe`, chọn **Send to → Desktop (create shortcut)** (**Gửi tới → Màn hình nền (tạo lối tắt)**). Trên Windows 11, chọn **Show more options** (**Hiển thị thêm tùy chọn**) trước để thấy mục này. Từ đó mở app bằng biểu tượng trên màn hình nền. Đừng chuyển riêng `Lilyzono.exe` ra chỗ khác: tệp phải ở cùng thư mục với các tệp đi kèm.
+
+### App không mở được
+
+- **Hiện thông báo "Lilyzono could not start…"**: máy thiếu [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 có sẵn; Windows 10 thường có sẵn nếu đã cập nhật Edge. Nếu thiếu, vào trang đó, tải **Evergreen Bootstrapper**, cài rồi mở lại app.
+- **Bấm đúp mà không thấy gì**: kiểm tra đã giải nén chưa (bước 2) và `Lilyzono.exe` có nằm cạnh `studio.pack` không.
+- Vẫn lỗi thì [báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose), ghi phiên bản Windows và nội dung thông báo.
+
+### Cập nhật và gỡ app
+
+- **Cập nhật**: khi có bản mới, app hiện thông báo. Bấm **Cập nhật** là app tự tải, kiểm tra và cài, rồi mời mở lại. Nếu nút là **Tải bản mới** (thư mục app không ghi được), tải ZIP mới và giải nén đè lên thư mục cũ.
+- **Gỡ app**: đóng app rồi xóa thư mục đã giải nén. Bản nháp, cài đặt và model đã tải nằm ở `%LOCALAPPDATA%\Lilyzono`; xóa cả thư mục đó nếu muốn bỏ hết. Lưu dự án hoặc xuất ảnh trước khi xóa.
+
+Cách dùng từng bước: [hướng dẫn sử dụng](docs/guides/huong-dan-su-dung.md). Thay đổi của từng bản: [CHANGELOG.md](CHANGELOG.md).
+
+## Ví dụ và tốc độ
+
+| Ảnh gốc | Xóa chữ | Dàn chữ |
+| --- | --- | --- |
+| ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
+
+Ba ảnh lấy từ app 0.9.4, chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa; lời Việt nhập tay. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
+
+Thời gian xử lý chính trang này (1411 × 2000, 7 câu thoại, giữ chữ hiệu ứng):
+
+| Bước | Có NVIDIA | Không có NVIDIA |
+| --- | --- | --- |
+| Quét thoại (tìm và đọc chữ) | 7,4 giây | 26,5 giây |
+| Xóa chữ | 2,1 giây | 8,7 giây |
+| Dàn chữ | 0,2 giây | 0,2 giây |
+| **Cả ba bước** | **9,8 giây** | **35,3 giây** |
+| Trang đầu sau khi mở app | 12,0 giây | 47,2 giây |
+
+Dịch bằng API Key không tính trong bảng: thời gian đó tùy nhà cung cấp, model và mạng.
+
+Đo trên app Windows 0.9.3, laptop RTX 4060 8 GB, Core i7-13650HX, RAM 24 GB. Số trong bảng là trung vị của ba trang sau trang đầu. Cột NVIDIA chạy bằng DirectML, chưa cài gói CUDA. Cột không có NVIDIA đo trên cùng máy, chọn **Không có NVIDIA** và tắt GPU, chưa cài gói tăng tốc CPU.
+
+## Làm được gì
+
+1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP).
+2. **Quét thoại**: tìm bóng thoại, chữ ngoài bóng và chữ hiệu ứng, rồi đọc chữ gốc.
+3. **Xóa chữ** gốc và phục hồi nét vẽ phía sau.
+4. **Dịch**, hoặc tự gõ, dán bản dịch có sẵn (TXT, DOCX, XLSX).
+5. **Dàn chữ** bản dịch vào trang rồi chỉnh lại.
+6. **Xuất** PNG, PSD tách lớp, CBZ, PDF hoặc ZIP, hay lưu dự án LZP để làm tiếp.
+
+Bấm từng bước, hoặc để nút **Dịch** chạy liền cả chuỗi cho một trang hay mọi trang. **Theo lô** xếp nhiều chương chạy lần lượt.
+
+Chỉnh tay trong Studio:
+
+- **Lời thoại**: chữ gốc và bản dịch của từng câu, số thứ tự khớp với khung trên trang.
+- **Thanh chỉnh chữ** hiện ngay dưới khung đang chọn: font, cỡ, màu, viền, hướng chữ, căn lề, khoảng cách.
+- **Khung chữ** kéo và đổi cỡ trên trang, chữ đi theo khung.
+- **Lớp**: các lớp ảnh, kèm cọ, tẩy và đóng dấu sao chép.
+- **Đọc**: xem trang toàn màn hình trên nền đen.
+
+## Bộ dịch
+
+| Bộ dịch | Chạy ở đâu | Cần gì |
+| --- | --- | --- |
+| Google Dịch | Trực tuyến | Không cần key |
+| Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc máy chủ tương thích OpenAI | Trực tuyến | API Key của bạn |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 (Nhật → Việt) | Trên máy | Tải 4,2, 6,7 hoặc 15,8 GB; RAM 8, 12 hoặc 24 GB |
+| Hy-MT3 1.8B (Nhật → Việt hoặc Anh) | Trên máy | Tải khoảng 1,4 GB, RAM 8 GB |
+| Index-Translate 9B | Trên máy | Tải 5,8 GB, RAM 16 GB |
+
+Chọn bộ dịch ở phía trên cửa sổ. Model tải một lần khi dùng lần đầu; máy ít RAM thì chọn model nhẹ hơn hoặc dịch trực tuyến.
+
+Khi dịch trang truyện trong Studio, lời thoại được gửi tới dịch vụ trực tuyến bạn chọn. Với API Key của model đọc được ảnh, ảnh trang cũng được gửi kèm.
+
+## Dựng từ mã nguồn
+
+Cài Node.js 22.18 trở lên và Rust stable qua rustup.
+
+```sh
+git clone https://github.com/lilyzono-world/lilyzono.git
+cd lilyzono
+rustup target add wasm32-unknown-unknown
+npm ci
+npm run build        # Rust sang WASM, rồi Studio vào dist/site/
+node tools/build_desktop.ts   # target/release/Lilyzono.exe và studio.pack
+```
+
+### Mã nguồn
+
+Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu. Studio và engine của app dùng chung mã Rust.
+
+| Thư mục | Nội dung |
+| --- | --- |
+| [crates/pipeline](crates/pipeline/) | Xử lý trang: kết quả tìm chữ, OCR, xóa chữ, dàn chữ, PDF và dự án |
+| [crates/wasm-editor](crates/wasm-editor/) | Mã Rust biên dịch sang WebAssembly cho Studio |
+| [crates/engine](crates/engine/) | Chạy model tìm chữ và xóa chữ trong app Windows bằng ONNX Runtime |
+| [crates/](crates/) | Thư viện khác: quy tắc dịch, PSD, tệp lời thoại, lệnh build |
+| [desktop/](desktop/) | App Windows |
+| [frontend/](frontend/), [site/](site/) | Giao diện Studio viết bằng TypeScript và các tệp tĩnh của nó |
+| [tests/](tests/), [tools/](tools/) | Test và script build |
+
+Xem đầy đủ ở [bản đồ thư mục](docs/architecture/repository-layout.md); tài liệu kỹ thuật khác nằm trong [docs/](docs/README.md).
+
+## Đóng góp
+
+Báo lỗi, góp ý và pull request đều được chào đón, bằng tiếng Việt hoặc tiếng Anh. Bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md) và [mẫu issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Lỗ hổng bảo mật xin báo riêng theo [chính sách bảo mật](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).
+
+## Giấy phép
+
+Mã do Lilyzono viết phát hành theo [Apache License 2.0](LICENSE). Mã, model, font và nhãn hiệu bên thứ ba giữ điều khoản riêng: xem [NOTICE.md](NOTICE.md) và [site/licenses](site/licenses/). Dự án độc lập, không do NVIDIA hay nhà xuất bản nào bảo trợ. Chỉ xử lý tác phẩm bạn có quyền sử dụng.
+
+## Bản web
+
+Bản chạy trong trình duyệt, không cần cài: [lilyzono.pages.dev](https://lilyzono.pages.dev/). Repo này chỉ phát triển app Windows.
