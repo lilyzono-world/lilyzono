@@ -250,6 +250,29 @@ test('resizing during auto aborts work and requires a new selection', async () =
   assert.equal(ui.message.textContent, 'window.size');
 });
 
+test('resizing after translate this page aborts the job and requires a new selection', async () => {
+  const ui = harness();
+  await ui.choose.onclick();
+  ui.selectRegion();
+  ui.once.onclick();
+  await settle();
+  assert.equal(ui.watching, false);
+
+  ui.video.videoWidth = 900;
+  ui.video.onresize();
+  assert.equal(ui.translations[0].signal.aborted, true);
+  assert.equal(ui.once.disabled, true);
+  assert.equal(ui.auto.disabled, true);
+  assert.equal(ui.pause.disabled, true);
+  assert.equal(ui.preview.width, 900);
+  assert.equal(ui.message.textContent, 'window.size');
+
+  ui.translations[0].resolve(new Blob(['old size']));
+  await settle();
+  assert.equal(ui.result.hidden, true);
+  assert.equal(ui.message.textContent, 'window.size');
+});
+
 test('sharing ending aborts a one-time job and late output cannot restore the preview', async () => {
   const ui = harness();
   await ui.choose.onclick();

@@ -34,7 +34,7 @@ function load(overrides = {}) {
   };
   const overlay = {};
   const deps = {
-    '../editor/process.js': { readStudioTranslationSettings: () => overrides.settings ?? settings },
+    '../editor/process.js': { readLocalTranslationSettings: () => 'settings' in overrides ? overrides.settings : settings },
     '../i18n.js': { t: key => key },
     '../translation/japanese-page.js': {
       async readJapaneseLayout(...args) {
@@ -72,8 +72,8 @@ function load(overrides = {}) {
   const controller = new AbortController();
   return {
     ...api, calls, preview, overlay, controller,
-    translate(onTranslating = () => calls.push(['status'])) {
-      return api.translateWindowFrame(image, settings, controller.signal, onTranslating);
+    translate(onTranslating = () => calls.push(['status']), chosen = settings) {
+      return api.translateWindowFrame(image, chosen, controller.signal, onTranslating);
     },
   };
 }
@@ -101,8 +101,9 @@ test('encoding prefers WebP and falls back to JPEG when the encoder returns PNG'
 
 test('window translation shares Studio settings and requires an on-device model', () => {
   assert.deepEqual({ ...load().windowTranslator() }, settings);
-  for (const remote of [{}, { apiKeyConfig: { provider: 'example' } }]) {
-    const { windowTranslator } = load({ settings: { ...remote, target: 'en' } });
+  // Google, API key and script files are not on-device: their settings are not read at all.
+  for (const remote of [undefined, { target: 'en' }]) {
+    const { windowTranslator } = load({ settings: remote });
     assert.throws(windowTranslator, /window\.needsLocal/);
   }
 });
@@ -115,19 +116,20 @@ test('translation uses the legacy detector and cleans and letters only replaceab
   assert.deepEqual(ui.calls.map(([name]) => name), ['ocr', 'status', 'translate', 'effects', 'clean', 'render']);
   const [ocr, , translation, effects, clean, render] = ui.calls;
   assert.equal(ocr[1], image);
-  assert.deepEqual(ocr.slice(3), [false, undefined, 'keep', 'ko', true, 'legacy']);
+  assert.deepEqual(ocr.slice(3), [false, undefined, 'keep', 'ko', true, 'legacy', ui.controller.signal]);
   assert.deepEqual(Array.from(translation[1], entry => entry.ja), ['안녕']);
   assert.equal(translation[2].sourceLang, 'ko');
   assert.equal(translation[2].language, 'en');
   assert.equal(translation[2].translationModel, settings.translationModel);
   assert.equal(translation[2].pages.length, 0);
   assert.equal(translation[2].signal, ui.controller.signal);
+  assert.equal(translation[2].keepHistory, false);
   assert.deepEqual(effects.slice(1), [kept]);
   assert.equal(clean[1], image);
   assert.deepEqual(Array.from(clean[2], region => ({ ...region })), [{
     source: kept.source, kind: kept.kind, balloon: kept.balloon, outlinedEffect: undefined, corroboratedSmall: true,
   }]);
-  assert.deepEqual(clean.slice(4), [true, undefined, 'medium']);
+  assert.deepEqual(clean.slice(4), [true, undefined, 'medium', false, false, undefined, ui.controller.signal]);
   assert.equal(render[1].image, image);
   assert.equal(render[1].language, 'en');
   assert.equal(render[1].uniform, true);
@@ -135,6 +137,15 @@ test('translation uses the legacy detector and cleans and letters only replaceab
   assert.deepEqual(Array.from(render[1].cleanupSkipped), [1]);
   assert.deepEqual(Array.from(render[1].entries, entry => entry.translation), ['Hello']);
   assert.deepEqual([ui.preview.width, ui.preview.height], [0, 0]);
+});
+
+test('lettering follows the font-fitting setting of Studio', async () => {
+  const ui = load();
+  await ui.translate(undefined, { ...settings, keepScreentone: false });
+  const [, render] = ui.calls.find(([name]) => name === 'render');
+  assert.equal(render.uniform, false);
+  const [, , , , keepScreentone] = ui.calls.find(([name]) => name === 'clean');
+  assert.equal(keepScreentone, false);
 });
 
 test('no text in the configured source script skips translation and cleanup', async () => {
