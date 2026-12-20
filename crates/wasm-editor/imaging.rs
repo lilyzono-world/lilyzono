@@ -534,10 +534,10 @@ pub extern "C" fn supported_caption_alpha(pixels: usize) -> *const u8 {
 pub extern "C" fn include_caption_ellipses(
     width: usize,
     height: usize,
-    left: usize,
-    top: usize,
-    right: usize,
-    bottom: usize,
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
 ) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
         let len = width.saturating_mul(height).saturating_mul(4);
@@ -549,7 +549,7 @@ pub extern "C" fn include_caption_ellipses(
             &tile.rgba,
             width,
             height,
-            [left, top, right, bottom],
+            [left, top, right, bottom].map(|edge| edge.ceil() as usize),
         );
         tile.mask.as_ptr()
     })
@@ -906,13 +906,6 @@ pub extern "C" fn mask_dilate(width: usize, height: usize, radius: f64) -> *cons
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn mask_erode(width: usize, height: usize, radius: f64) -> *const u8 {
-    replace_mask(width, height, false, |t| {
-        lilyzono_pipeline::cleanup::alpha::erode(&t.mask, width, height, radius)
-    })
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn mask_guard_borders(width: usize, height: usize) -> *const u8 {
     replace_mask(width, height, true, |t| {
         lilyzono_pipeline::cleanup::borders::guard(&t.rgba, &t.mask, width, height)
@@ -1188,6 +1181,30 @@ pub extern "C" fn mask_ink_bounds(width: usize, height: usize, left: f64, top: f
 pub extern "C" fn mask_selection(width: usize, height: usize) -> *const u8 {
     replace_mask(width, height, false, |t| {
         lilyzono_pipeline::cleanup::regions::selection(&t.mask)
+    })
+}
+
+/// The selection grown or shrunk by `radius`; null when nothing is selected.
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_resize_selection(
+    width: usize,
+    height: usize,
+    radius: f64,
+    grow: bool,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let resized = tile_sized(tile, width, height, false)
+            .then(|| {
+                lilyzono_pipeline::cleanup::regions::resize_selection(
+                    &tile.mask, width, height, radius, grow,
+                )
+            })
+            .flatten();
+        let Some(resized) = resized else {
+            return std::ptr::null();
+        };
+        tile.mask = resized;
+        tile.mask.as_ptr()
     })
 }
 

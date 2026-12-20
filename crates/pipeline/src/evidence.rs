@@ -433,6 +433,43 @@ pub fn confirmed_scene_japanese(reads: &[Read<'_>], opts: SceneOptions) -> bool 
             .any(|c| c.confidence >= 0.60 && c.katakana_4plus && c.content[..2] == c.content[2..4])
 }
 
+/// Whether text read on the white-ink view is confirmed by the manga reader:
+/// the readings agree once its own is added, or it is sure of itself and
+/// shares a Japanese letter with them.
+pub fn confirmed_white_reading(negative: &[Read<'_>], manga: Read<'_>, opts: SceneOptions) -> bool {
+    let opts = SceneOptions {
+        support: 0.35,
+        ..opts
+    };
+    let all: Vec<_> = negative.iter().copied().chain([manga]).collect();
+    (manga.confidence >= 0.50 && confirmed_scene_japanese(&all, opts))
+        || (manga.confidence >= 0.65
+            && negative
+                .iter()
+                .flat_map(|read| read.text.chars())
+                .any(|ch| is_japanese_letter(ch) && manga.text.contains(ch)))
+}
+
+/// Whether every reading is confident and has only Latin letters, digits
+/// and punctuation, so the box is not worth another look for Japanese.
+pub fn latin_readings(reads: &[Read<'_>]) -> bool {
+    let number = |ch| GeneralCategoryGroup::Number.contains(category(ch));
+    reads.iter().all(|read| {
+        let mut letters = read
+            .text
+            .chars()
+            .map(|ch| script(ch) == Script::Latin || number(ch));
+        read.confidence >= 0.70
+            && letters.any(|letter| letter)
+            && read.text.chars().all(|ch| {
+                script(ch) == Script::Latin
+                    || number(ch)
+                    || GeneralCategoryGroup::Punctuation.contains(category(ch))
+                    || js_space(ch)
+            })
+    })
+}
+
 fn sokuon_sfx(text: &str) -> bool {
     let Some(prefix) = text.strip_suffix('ッ') else {
         return false;
@@ -681,6 +718,33 @@ mod tests {
 
     const fn r(text: &str, confidence: f64) -> Read<'_> {
         Read::new(text, confidence)
+    }
+
+    #[test]
+    fn the_manga_reader_confirms_white_ink_it_agrees_with() {
+        let on_page = SceneOptions {
+            japanese_page: true,
+            ..SceneOptions::default()
+        };
+        let confirmed =
+            |negative: &[Read<'_>], manga| confirmed_white_reading(negative, manga, on_page);
+        let negative = [r("X夢Y", 0.2), r("12", 0.2)];
+        assert!(confirmed(&negative, r("夢だ", 0.65)));
+        assert!(!confirmed(&negative, r("夢だ", 0.64)));
+        assert!(!confirmed(&negative, r("XY12", 0.99)));
+        let agreeing = [r("ドキドキ", 0.9), r("ドキドキ", 0.9)];
+        assert!(confirmed(&agreeing, r("ドキドキ", 0.50)));
+        assert!(!confirmed(&agreeing, r("ドキドキ", 0.49)));
+    }
+
+    #[test]
+    fn confident_latin_text_ends_the_search() {
+        assert!(latin_readings(&[r("Café 24!", 0.70), r("24h…", 0.9)]));
+        assert!(!latin_readings(&[r("Café 24!", 0.69)]));
+        assert!(!latin_readings(&[r("!? …", 0.9)]));
+        assert!(!latin_readings(&[r("", 0.9)]));
+        assert!(!latin_readings(&[r("OK", 0.9), r("OK夢", 0.9)]));
+        assert!(!latin_readings(&[r("A+B", 0.9)]));
     }
 
     #[test]

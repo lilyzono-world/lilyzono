@@ -258,20 +258,6 @@ test('preserved unverified caption fragments stay intact even for SFX boxes', ()
   assert.equal(app.fragmentOfUnverifiedCaption({ source: word, sfx: true }, [{ source, kind: 'free_text', index: 0, preserveCaption: true }], new Set([0])), true);
 });
 
-test('elongatedStripChunks returns readable sub-windows for tall margin strips and skips normal boxes', () => {
-  const { app } = loadFrontend();
-  assert.deepEqual(Array.from(app.elongatedStripChunks({ left: 100, top: 100, right: 200, bottom: 260 })), []);
-  const chunks = Array.from(app.elongatedStripChunks({ left: 47, top: 131, right: 107, bottom: 1142 }));
-  assert.equal(chunks.length, 3);
-  assert(chunks[0].top > 240, 'First chunk skips top 12% header overlap');
-  for (const chunk of chunks) {
-    assert.equal(chunk.left, 47);
-    assert.equal(chunk.right, 107);
-    assert(chunk.bottom <= 1142 && chunk.bottom > chunk.top);
-    assert.equal(chunk.bottom - chunk.top, 240);
-  }
-});
-
 test('keep-SFX worker runs enforce 90s idle timeout, reset on progress, and fallback to CPU when stalled', async () => {
   const timers = new Map();
   let nextTimerId = 0;

@@ -1,6 +1,7 @@
 import { requireOffscreen2d } from '../types/dom.js';
-import { asPixelBox, type DrawMask, type PixelBox } from '../types/domain.js';
+import { type DrawMask, type PixelBox } from '../types/domain.js';
 import { wasmU8 } from '../types/wasm.js';
+import { probeBox } from './probes.js';
 import { requireEditorCore } from './wasm.js';
 
 // Complete isolated light keylines around confirmed lettering. A connected
@@ -11,20 +12,11 @@ export function completeLetterKeylines(
   box: PixelBox,
   drawMask: DrawMask,
 ): { box: PixelBox; drawMask: DrawMask } {
-  // Large outlined captions need their white backing removed too. The pixel
-  // component checks below still reject paper connected to the probe edge.
-  const padding = Math.max(10, Math.min(24,
-    Math.round(Math.min(source.right - source.left, source.bottom - source.top) * 0.15)));
-  const expanded = asPixelBox({
-    left: Math.max(0, box.left - padding),
-    top: Math.max(0, box.top - padding),
-    right: Math.min(context.canvas.width, box.right + padding),
-    bottom: Math.min(context.canvas.height, box.bottom + padding),
-  });
+  const expanded = probeBox('keylines_probe', context.canvas, source, box);
+  if (!expanded) return { box, drawMask };
   const { left, top, right, bottom } = expanded;
   const w = right - left, h = bottom - top;
   const area = w * h;
-  if (area > 500000 || w < 10 || h < 10) return { box, drawMask };
   const target = new OffscreenCanvas(w, h);
   const ctx = requireOffscreen2d(target);
   ctx.translate(-left, -top);

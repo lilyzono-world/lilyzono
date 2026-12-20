@@ -135,7 +135,7 @@ fn an_ellipsis_needs_three_dots_and_stays_inside_the_caption() {
     page.rect([45, 45, 48, 48], 0);
     page.load();
     selection(&page, &[]).load_mask();
-    let mask = page.result(include_caption_ellipses(60, 60, 15, 5, 52, 52));
+    let mask = page.result(include_caption_ellipses(60, 60, 14.5, 5.0, 52.0, 51.2));
     assert_eq!([12, 22, 32].map(|y| mask.alpha(20, y)), [255; 3]);
     assert_eq!(mask.alpha(45, 45), 0);
     for y in 0..60 {

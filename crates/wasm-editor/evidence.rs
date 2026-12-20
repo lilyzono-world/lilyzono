@@ -125,6 +125,27 @@ pub extern "C" fn confirmed_japanese(
     })
 }
 
+/// Expects the white-ink readings and last the manga reader's.
+#[unsafe(no_mangle)]
+pub extern "C" fn confirmed_white_reading(japanese_page: bool, matched: bool, sfx: bool) -> bool {
+    with_reads(|reads| {
+        reads.split_last().is_some_and(|(&manga, negative)| {
+            let opts = SceneOptions {
+                japanese_page,
+                matched,
+                sfx,
+                ..SceneOptions::default()
+            };
+            evidence::confirmed_white_reading(negative, manga, opts)
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn latin_readings() -> bool {
+    with_reads(evidence::latin_readings)
+}
+
 /// Expects `[...reads, isolated, contrast]` in the prepared readings buffer.
 #[unsafe(no_mangle)]
 pub extern "C" fn corroborated_outlined_japanese() -> bool {

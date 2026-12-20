@@ -1,6 +1,6 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
 import { inferenceWeights } from '../local-typeset/inference-weights.js';
-import { editorCore } from '../local-typeset/wasm.js';
+import { editorCore, requireEditorCore } from '../local-typeset/wasm.js';
 import { relativeBox, letteringRooms } from '../local-typeset/geometry.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import type { BlockRaster, DetectedLayoutEntry } from '../types/domain.js';
@@ -8,6 +8,7 @@ import { visionThreads } from './vision-runtime.js';
 import { inferenceGpuDevice, isNvidia } from './gpu-device.js';
 import { completeLetterKeylines } from '../local-typeset/letter-keylines.js';
 import { coverOutline, maskInkBounds } from '../local-typeset/mask-ops.js';
+import { sceneBoxes } from '../local-typeset/probes.js';
 import { useHighResMaskMatmul } from './highres-mask-matmul.js';
 import { HIGHRES_MASK_SIDE, HIGHRES_SIDE, loadHighResPage, prepareHighResInput } from './highres-input.js';
 import { decodeEngineLayout, finishHighResLayout, planHighResLayout, projectHighResMask, type HighResLayout } from './highres-layout.js';
@@ -175,10 +176,10 @@ async function detectPage(data: HighResRequest): Promise<void> {
 
 /** Text on the picture is often printed with a white outline, which has to go with it. */
 async function includeOutline(page: OffscreenCanvasRenderingContext2D, { box, blob }: BlockRaster): Promise<BlockRaster> {
-  const reach = Math.round(Math.max(6, Math.min(16, page.canvas.width / 100)));
-  const room = reach * 2 + 2;
-  const left = Math.max(0, box.left - room), top = Math.max(0, box.top - room);
-  const width = Math.min(page.canvas.width, box.right + room) - left, height = Math.min(page.canvas.height, box.bottom + room) - top;
+  const core = requireEditorCore();
+  const reach = core.outline_probe(box.left, box.top, box.right, box.bottom, page.canvas.width, page.canvas.height);
+  const [{ left, top, right, bottom }] = sceneBoxes(core, 1);
+  const width = right - left, height = bottom - top;
   const canvas = new OffscreenCanvas(width, height);
   const target = requireOffscreen2d(canvas, { willReadFrequently: true });
   const bitmap = await createImageBitmap(blob);

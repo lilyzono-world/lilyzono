@@ -42,7 +42,6 @@ const bundle = bundleFrontend(`
   export { numericCaptionEvidence, confirmedWhiteJapanese, confirmedJapanese, confirmedSceneJapanese, corroboratedJapaneseBlock, corroboratedJapanesePhrase, corroboratedOutlinedJapanese } from './translation/japanese-evidence.js';
   export { fragmentOfUnverifiedCaption, overlapsExistingText } from './local-typeset/scene-recovery.js';
   export { detectedGlyphBlocks } from './local-typeset/automatic-mask.js';
-  export { elongatedStripChunks } from './local-typeset/geometry.js';
   export { whiteInkView, whiteLetterMask } from './local-typeset/white-ink.js';
   export { createRawChapterArchive } from './local-typeset/archive.js';
   export { EN_UI_STRINGS, getUiLanguage, onUiLanguageChange, setUiLanguage, t, tf, toggleUiLanguage } from './i18n.js';

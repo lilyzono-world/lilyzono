@@ -1,7 +1,8 @@
 import { canvas as makeCanvas } from '../layer-editor/pixels.js';
 import { require2d } from '../types/dom.js';
 import type { NormalizedBox } from '../types/domain.js';
-import { dilateAlphaBuffer, erodeAlphaBuffer } from './mask-ops.js';
+import { pixelBox } from './geometry.js';
+import { resizeSelection } from './mask-ops.js';
 import { editorCore } from './wasm.js';
 
 type MaskToolKind = 'mask-add' | 'mask-erase' | 'mask-rect';
@@ -51,30 +52,9 @@ function morphMaskCanvas(targetCanvas: HTMLCanvasElement, radius: number, expand
   if (width <= 0 || height <= 0) return false;
   const ctx = require2d(targetCanvas, { willReadFrequently: true });
   const img = ctx.getImageData(0, 0, width, height);
-  let hasAlpha = false;
-  for (let i = 3; i < img.data.length; i += 4) {
-    if (img.data[i] > 0) {
-      hasAlpha = true;
-      break;
-    }
-  }
-  if (!hasAlpha) return false;
-  const transformed = expand
-    ? dilateAlphaBuffer(img.data, width, height, radius)
-    : erodeAlphaBuffer(img.data, width, height, radius);
-  for (let i = 0; i < transformed.length; i += 4) {
-    if (transformed[i + 3] >= 16) {
-      img.data[i] = 239;
-      img.data[i + 1] = 68;
-      img.data[i + 2] = 68;
-      img.data[i + 3] = 255;
-    } else {
-      img.data[i] = 0;
-      img.data[i + 1] = 0;
-      img.data[i + 2] = 0;
-      img.data[i + 3] = 0;
-    }
-  }
+  const resized = resizeSelection(img.data, width, height, radius, expand);
+  if (!resized) return false;
+  img.data.set(resized);
   ctx.putImageData(img, 0, 0);
   return true;
 }
@@ -100,10 +80,7 @@ export function fillBoxesOnMaskCanvas(
   ctx.fillStyle = '#ef4444';
   let drew = false;
   for (const box of boxes) {
-    const left = Math.max(0, Math.floor(box.left * width) - padPx);
-    const top = Math.max(0, Math.floor(box.top * height) - padPx);
-    const right = Math.min(width, Math.ceil(box.right * width) + padPx);
-    const bottom = Math.min(height, Math.ceil(box.bottom * height) + padPx);
+    const { left, top, right, bottom } = pixelBox(box, width, height, padPx);
     if (right > left && bottom > top) {
       ctx.fillRect(left, top, right - left, bottom - top);
       drew = true;

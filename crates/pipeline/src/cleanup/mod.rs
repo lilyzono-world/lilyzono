@@ -19,6 +19,7 @@ pub mod line_continuation;
 pub mod paper_sample;
 pub mod patch;
 pub mod plan;
+pub mod probes;
 pub mod regions;
 pub mod review;
 pub mod telea;

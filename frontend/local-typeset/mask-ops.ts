@@ -28,16 +28,18 @@ export function dilateAlphaBuffer(
   return result(core, core.mask_dilate(width, height, radius), mask.length);
 }
 
-/** Shrinks the mask's alpha by `radius` px (rounded, at most 12). */
-export function erodeAlphaBuffer(
+/** The user's selection grown or shrunk by `radius` px, in red; null when nothing is selected. */
+export function resizeSelection(
   mask: Uint8ClampedArray,
   width: number,
   height: number,
   radius: number,
-): Uint8ClampedArray<ArrayBuffer> {
+  grow: boolean,
+): Uint8ClampedArray<ArrayBuffer> | null {
   const core = requireEditorCore();
   load(core, null, mask);
-  return result(core, core.mask_erode(width, height, radius), mask.length);
+  const resized = core.mask_resize_selection(width, height, radius, grow);
+  return resized ? result(core, resized, mask.length) : null;
 }
 
 /** Whether the ring around the mask is smooth enough for {@link teleaInpaintRegion}. */

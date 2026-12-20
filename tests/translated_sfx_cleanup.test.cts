@@ -3,6 +3,10 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {runInNewContext}=require('node:vm');
 const {transformSync}=require('esbuild');
+const {bundleFrontend}=require('./helpers/bundle-frontend.cts');
+
+const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './local-typeset/wasm.js'; export {insertInReadingOrder} from './local-typeset/probes.js';")+'\nfrontend',{});
+probes.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/site/assets/koharu-page.wasm')),{canvas:{measure:()=>0}}).exports);
 
 function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:[]}) {
   const calls=[],layoutCalls=[],stageCalls=[],exports={};
@@ -14,6 +18,7 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
   const modules={
     './geometry.js':{pixelBox:(box,w,h)=>({left:box.left*w,top:box.top*h,right:box.right*w,bottom:box.bottom*h})},
     './wasm.js':{editorCore:async()=>({})},
+    './probes.js':probes,
     '../translation/japanese-page.js':{cleanJapanesePage:cleanup,detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
       stageCalls.push({stage,input});
       return input.entries.filter(e=>input.ids.includes(e.id)).map(e=>({id:e.id,geometry:JSON.stringify([e.source,e.balloon,e.panel,e.polygon,e.kind]),mask:{box:bounds,blob:new Blob()},...(stage==='inpaint'?{cleanup:{box:bounds,blob:new Blob()}}:{}),status:stage==='inpaint'?'cleaned':'detected'}));

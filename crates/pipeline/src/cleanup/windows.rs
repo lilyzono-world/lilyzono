@@ -31,11 +31,11 @@ impl Rect {
         }
     }
 
-    fn width(self) -> f64 {
+    pub(super) fn width(self) -> f64 {
         self.right - self.left
     }
 
-    fn height(self) -> f64 {
+    pub(super) fn height(self) -> f64 {
         self.bottom - self.top
     }
 

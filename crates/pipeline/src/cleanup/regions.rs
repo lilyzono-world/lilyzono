@@ -5,6 +5,7 @@
 //! `featherMaskAlpha` in `frontend/local-typeset/cleanup.ts`. They keep the
 //! old order of boxes and JavaScript rounding.
 
+use super::alpha;
 use super::js_round;
 use super::windows::Rect;
 
@@ -211,6 +212,22 @@ pub fn selection(mask: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+/// The user's selection grown or shrunk by `radius` pixels; None when nothing
+/// is selected.
+pub fn resize_selection(
+    mask: &[u8],
+    width: usize,
+    height: usize,
+    radius: f64,
+    grow: bool,
+) -> Option<Vec<u8>> {
+    if mask.as_chunks::<4>().0.iter().all(|px| px[3] == 0) {
+        return None;
+    }
+    let resize = if grow { alpha::dilate } else { alpha::erode };
+    Some(selection(&resize(mask, width, height, radius)))
+}
+
 /// Squares of 48 px inside large LaMa pieces that overlap drawn artwork,
 /// where at least 16 mask pixels (alpha 128 or more) fall, for restoring
 /// screentone locally; at most 48, row by row in each piece, each with the
@@ -295,6 +312,20 @@ mod tests {
                 mask[(y * width + x) * 4 + 3] = 255;
             }
         }
+    }
+
+    #[test]
+    fn faint_pixels_count_as_a_selection_and_are_drawn_from_alpha_16() {
+        let mut mask = vec![0u8; 3 * 4];
+        assert_eq!(resize_selection(&mask, 3, 1, 1.0, true), None);
+        mask[7] = 15;
+        assert_eq!(resize_selection(&mask, 3, 1, 0.0, true), Some(vec![0; 12]));
+        mask[7] = 16;
+        let red = [239, 68, 68, 255];
+        assert_eq!(
+            resize_selection(&mask, 3, 1, 1.0, true),
+            Some([red; 3].concat())
+        );
     }
 
     #[test]

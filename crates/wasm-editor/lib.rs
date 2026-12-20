@@ -224,6 +224,7 @@ mod outlined;
 mod paper;
 mod pdf;
 mod printed_ink;
+mod probes;
 mod project_ops;
 mod quality;
 mod redraw_windows;

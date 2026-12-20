@@ -42,6 +42,7 @@ import { captureSeriesStyle, type SeriesStylePreset } from './quality-presets.js
 import { setupRoomEditor } from './room-editor.js';
 import { hasBlockGeometry, blockGeometry, commitScene, composeScene, emptyScene, identifyBlocks, replaceScene, sceneBlock, sceneRenderKey, travelScene, writableEntries } from './image-scene.js';
 import { cleanupLayoutDetector, defaultCleanupStrategy, LIGHT_CLEANUP } from './cleanup-version.js';
+import { insertInReadingOrder } from './probes.js';
 import { editorCore } from './wasm.js';
 
 async function prepareImageScene(page: PageState, input: DialogueEntry[], progress: ProgressCallback, detect = true): Promise<DialogueEntry[]> {
@@ -213,26 +214,6 @@ function redrawPlan(
   return { key: JSON.stringify({ version, mode, regions: cachedRegions, indices }), regions, indices };
 }
 
-function mergeCleanupEntries(
-  entries: ReadonlyArray<DialogueEntry>,
-  added: ReadonlyArray<DialogueEntry>,
-  rtl: boolean,
-): DialogueEntry[] {
-  const ordered = [...entries];
-  for (const entry of added) {
-    const box = entry.source;
-    const next = ordered.findIndex(({ source }) => {
-      const overlap = Math.min(box.bottom, source.bottom) - Math.max(box.top, source.top);
-      if (overlap > Math.min(box.bottom - box.top, source.bottom - source.top) * 0.5) {
-        return rtl ? box.right > source.right : box.left < source.left;
-      }
-      return box.top < source.top;
-    });
-    ordered.splice(next < 0 ? ordered.length : next, 0, entry);
-  }
-  return ordered;
-}
-
 async function updatePage(
   page: PageState,
   entries: DialogueEntry[],
@@ -283,7 +264,7 @@ async function updatePage(
             status: raster && !result.skipped.includes(index) ? 'cleaned' as const : 'needs-mask' as const };
         });
         scene = commitScene(scene, blocks, 'Làm sạch nâng cao');
-        entries = mergeCleanupEntries(entries.filter(entry => !rejected.has(entry.id)), added, page.readingOrder !== 'ltr');
+        entries = insertInReadingOrder(entries.filter(entry => !rejected.has(entry.id)), added, page.readingOrder !== 'ltr');
       }
     }
     const cleanKey = sceneRenderKey(scene, entries);
@@ -338,7 +319,7 @@ async function updatePage(
       const skipped = new Set(result.skipped.map(index => workerEntries[index]));
       const keptOriginals = new Set((result.rejected ?? []).map(index => workerEntries[index]));
       entries = entries.filter(entry => !keptOriginals.has(entry));
-      entries = mergeCleanupEntries(entries, result.added, page.readingOrder !== 'ltr');
+      entries = insertInReadingOrder(entries, result.added, page.readingOrder !== 'ltr');
       cleanupSkipped = entries.flatMap((entry, index) => (skipped.has(entry) ? [index + 1] : []));
       cleanupKey = redrawPlan(entries, page.cleanupMode, cleanEffects, keepEffects).key;
     } else {

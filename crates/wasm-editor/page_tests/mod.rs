@@ -6,6 +6,7 @@ mod containment;
 mod effects;
 mod lettering;
 mod masks;
+mod probes;
 mod repair;
 mod selected_ink;
 mod tools;

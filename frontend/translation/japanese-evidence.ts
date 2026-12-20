@@ -54,6 +54,21 @@ export function confirmedSceneJapanese(
   return Boolean(core.confirmed_scene_japanese(japanesePage, support, matched, isolatedEffect, sfx));
 }
 
+/** Whether the manga reader confirms text read on the white-ink view. */
+export function confirmedWhiteReading(
+  negative: ReadonlyArray<OcrEvidenceRead>,
+  manga: OcrEvidenceRead,
+  { japanesePage, matched, sfx }: { japanesePage: boolean; matched: boolean; sfx: boolean },
+): boolean {
+  const core = loadReads(requireEditorCore(), [...negative, manga]);
+  return Boolean(core.confirmed_white_reading(japanesePage, matched, sfx));
+}
+
+/** Whether every reading is confidently Latin text. */
+export function latinReadings(reads: ReadonlyArray<OcrEvidenceRead>): boolean {
+  return Boolean(loadReads(requireEditorCore(), reads).latin_readings());
+}
+
 export function confirmedJapanese(
   reads: ReadonlyArray<OcrEvidenceRead>,
   kind: DialogueKind,

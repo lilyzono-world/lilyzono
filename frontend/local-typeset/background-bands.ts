@@ -1,6 +1,7 @@
 import { requireOffscreen2d } from '../types/dom.js';
 import { type DrawMask, type PixelBox } from '../types/domain.js';
 import { wasmClampedCopy, wasmU8 } from '../types/wasm.js';
+import { probeBox } from './probes.js';
 import { requireEditorCore } from './wasm.js';
 
 // Restore straight background bands (horizontal or vertical speedlines) only when
@@ -32,17 +33,9 @@ export function restoreBackgroundBands(
   region: { source?: PixelBox; box: PixelBox; drawMask: DrawMask },
 ): void {
   const { source, box, drawMask } = region;
-  if (
-    !source ||
-    Math.max(source.right - source.left, source.bottom - source.top) > 420 ||
-    Math.min(source.right - source.left, source.bottom - source.top) > 120
-  ) {
-    return;
-  }
-  const left = Math.max(0, box.left - 8);
-  const top = Math.max(0, box.top - 8);
-  const right = Math.min(original.canvas.width, box.right + 8);
-  const bottom = Math.min(original.canvas.height, box.bottom + 8);
+  const window = source && probeBox('background_bands_probe', original.canvas, source, box);
+  if (!window) return;
+  const { left, top, right, bottom } = window;
   const w = right - left, h = bottom - top;
   const alpha = requireOffscreen2d(new OffscreenCanvas(w, h));
   alpha.translate(-left, -top);

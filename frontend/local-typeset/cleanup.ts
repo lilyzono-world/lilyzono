@@ -104,7 +104,7 @@ import {
   reviewResiduals,
   seamError,
 } from './cleanup-review.js';
-import { elongatedStripChunks, pixelBox, relativeBox } from './geometry.js';
+import { pixelBox, relativeBox } from './geometry.js';
 import { editorCore, tensors, uploadMask, uploadPixels } from './imaging.js';
 import { inferenceWeights } from './inference-weights.js';
 import { allowLamaWindows, MODEL_URL } from './lama-shape.js';
@@ -114,6 +114,7 @@ import { restoreParallelLines } from './line-continuation.js';
 import { isNonTextLineRegion } from './line-filter.js';
 import { maskedPatch } from './masked-patch.js';
 import { sampleAround, whiteDialogueInkMask } from './paper-sample.js';
+import { stripChunks } from './probes.js';
 import {
   MODEL_SIDE as SIZE,
   compactRedrawWindows,
@@ -1147,7 +1148,7 @@ export async function cleanPage(
       if (japanesePage && (kind === 'free_text' || entry.balloon)) {
         if (kind === 'dialogue' && corroboratedJapanesePhrase(reads)) continue;
         if (kind === 'free_text') {
-          const chunks = elongatedStripChunks(pixelBox(entry.source, canvas.width, canvas.height));
+          const chunks = stripChunks(pixelBox(entry.source, canvas.width, canvas.height));
           if (chunks.length >= 2) {
             let confirmedChunks = 0;
             for (const chunk of chunks) {
