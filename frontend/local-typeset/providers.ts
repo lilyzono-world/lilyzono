@@ -1,9 +1,11 @@
+import { t } from '../i18n.js';
 import { detectLayout } from '../translation/japanese-page.js';
 import {
   type CleanupStrategy,
   type DetectedLayoutEntry,
   type DialogueEntry,
   type FontRole,
+  type ProgressCallback,
   type ReadingOrder,
   type SourceLanguage,
   type TargetLanguage,
@@ -164,8 +166,11 @@ export async function translateGoogleText(
       }
       throw new Error(`Google Dịch trả lỗi HTTP ${response.status}. Bấm Dịch tiếp để thử lại.`);
     } catch (error) {
-      if (attempt >= maxRetries || (error instanceof Error && error.message.startsWith('Google Dịch trả lỗi HTTP '))) {
-        throw error;
+      if (error instanceof Error && error.message.startsWith('Google Dịch trả lỗi HTTP ')) throw error;
+      if (attempt >= maxRetries) {
+        // Google's refusal of too many requests has no CORS headers, so it looks like a lost connection.
+        if (!(error instanceof TypeError)) throw error;
+        throw new Error(t('google.unreachable', 'Không gọi được Google Dịch: máy mất mạng, hoặc Google đang tạm chặn vì nhận quá nhiều yêu cầu. Chờ ít phút rồi thử lại, hoặc chọn cách dịch khác.'));
       }
       const delay = 600 * (attempt + 1);
       await new Promise<void>(resolve => setTimeout(resolve, delay));
@@ -180,6 +185,40 @@ export async function translateGoogleText(
   if (!translation) throw new Error('Google Dịch chưa trả được lời thoại.');
   for (const [key, value] of replacements) translation = translation.replace(new RegExp(key, 'gi'), () => value);
   return translation;
+}
+
+/** Translates every region on its own, four at a time. A retry with the same `translations` asks only for the rest. */
+export async function translateWithGoogle(
+  regions: readonly DetectedLayoutEntry[],
+  { target, guide, sourceLang = 'ja', progress, translations = new Map(), signal }: {
+    target: TargetLanguage;
+    guide?: string;
+    sourceLang?: SourceLanguage;
+    progress: ProgressCallback;
+    translations?: Map<number, string>;
+    signal?: AbortSignal;
+  },
+): Promise<DialogueEntry[]> {
+  const entries: DialogueEntry[] = new Array(regions.length);
+  let nextIndex = 0;
+  let finished = 0;
+  if (regions.length) progress(`Google Dịch vùng 0/${regions.length}…`);
+  await Promise.all(
+    Array.from({ length: Math.min(4, regions.length) }, async () => {
+      while (nextIndex < regions.length) {
+        signal?.throwIfAborted();
+        const idx = nextIndex++;
+        const region = regions[idx];
+        const translation = translations.get(idx)
+          ?? (region.ja.trim() ? await translateGoogleText(region.ja, target, guide, 2, sourceLang) : '');
+        translations.set(idx, translation);
+        entries[idx] = { ...region, translation };
+        finished++;
+        progress(`Google Dịch vùng ${finished}/${regions.length}…`);
+      }
+    }),
+  );
+  return entries;
 }
 
 export function googleProvider({
@@ -209,31 +248,7 @@ export function googleProvider({
       partialCache.set(image, cached);
     }
     const { regions, translations } = cached;
-    const entries: DialogueEntry[] = new Array(regions.length);
-    const concurrency = Math.min(4, regions.length);
-    let nextIndex = 0;
-    let finished = 0;
-    if (regions.length) progress(`Google Dịch vùng 0/${regions.length}…`);
-    await Promise.all(
-      Array.from({ length: concurrency }, async () => {
-        while (nextIndex < regions.length) {
-          const idx = nextIndex++;
-          const region = regions[idx];
-          let translation: string;
-          if (translations.has(idx)) {
-            translation = translations.get(idx)!;
-          } else {
-            translation = region.ja.trim()
-              ? await translateGoogleText(region.ja, target, guide, 2, sourceLang)
-              : '';
-            translations.set(idx, translation);
-          }
-          entries[idx] = { ...region, translation };
-          finished++;
-          progress(`Google Dịch vùng ${finished}/${regions.length}…`);
-        }
-      }),
-    );
+    const entries = await translateWithGoogle(regions, { target, guide, sourceLang, progress, translations });
     partialCache.delete(image);
     return { entries, unplaced: [], ocr: true };
   };

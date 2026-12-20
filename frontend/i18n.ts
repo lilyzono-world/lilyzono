@@ -1,6 +1,6 @@
 import { maybeById } from './types/dom.js';
 
-type UiLanguage = 'vi' | 'en';
+export type UiLanguage = 'vi' | 'en';
 
 const UI_LANGUAGE_STORAGE_KEY = 'lilyzono.ui.lang';
 
@@ -160,24 +160,11 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dialog.shortcutsTitle': 'Keyboard Shortcuts',
   'dialog.copyUrl': 'Copy',
   'dialog.close': 'Close',
-  'window.title': 'Translate window',
-  'window.help': 'Choose the window showing the comic. Wherever you scroll, the translation appears right on that window.',
-  'window.area': 'Drag over the picture to translate only the comic, then press Start translating.',
-  'window.close': 'Close',
-  'window.start': 'Start translating',
-  'window.stop': 'Stop',
-  'window.back': 'Choose another window',
-  'window.none': 'No other open window found. Open the comic, then press Translate window again.',
-  'window.failed': 'Could not list the open windows. Close this box and try again.',
-  'window.gone': 'That window was closed or could not be captured. Choose another one.',
-  'window.needsLocal': 'Window translation uses a model on this computer. Choose JVR or Index / Hy-MT3 in Settings.',
-  'window.paused': 'Stopped. Drag over the picture to change the area, or press Start translating to go on.',
-  'window.stable': 'Waiting for you to stop scrolling…',
-  'window.ocr': 'Reading text…',
-  'window.translating': 'Translating…',
-  'window.done': 'Translated. Keep scrolling and the translation follows.',
-  'window.empty': 'No dialogue found here.',
-  'window.error': 'Could not process this region. Check the on-device models and try again.',
+  'google.unreachable': 'Google Translate could not be reached: this computer is offline, or Google is refusing requests for now because it got too many. Try again in a few minutes, or choose another translator.',
+  'window.title': 'Companion',
+  'window.call': 'Calls a small companion onto the screen that translates the comic in another window as you scroll',
+  'window.needsTranslator': 'The companion cannot use a ready-made translation. Open Studio and choose Google Translate, an API key or a model on this computer in the model box.',
+  'window.error': 'Could not process this area. Try again, or choose another translator in Studio.',
   'scan.add': '+ Scan more',
 
   // Dynamic UI labels

@@ -1,6 +1,7 @@
-//! The two local pages the host draws itself: the start-up splash and the
-//! update notice. Both are static HTML with a strict CSP, no remote content and
-//! no links: their only way out is a fixed word sent through `window.ipc`.
+//! The local pages the host draws itself: the start-up splash, the update
+//! notice and the companion. All are static HTML with a strict CSP, no remote
+//! content and no links. The first two can only send a fixed word through
+//! `window.ipc`; the companion also asks the app about windows (follow.rs).
 
 use crate::update::{Release, Version};
 
@@ -27,14 +28,16 @@ button.primary:hover{filter:brightness(1.08)}
 const PAGE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/page.js"));
 const SPLASH_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/splash.js"));
 const UPDATE_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/update.js"));
+const COMPANION_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/companion.js"));
 
 const CSP: &str =
     "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
+const COMPANION_CSP: &str = "default-src 'none'; img-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 
-fn page(lang_texts: &str, body: &str, script: &str) -> String {
+fn page(csp: &str, style: &str, body: &str, script: &str) -> String {
     format!(
         r#"<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="{CSP}"><style>{STYLE}{lang_texts}</style></head>
+<meta http-equiv="Content-Security-Policy" content="{csp}"><style>{STYLE}{style}</style></head>
 <body>{body}<script>
 {PAGE_SCRIPT}{script}</script></body></html>"#
     )
@@ -63,7 +66,7 @@ background:linear-gradient(90deg,var(--a1),var(--a2));animation:slide 1.3s ease-
 <main><img alt="" src="{icon}"><h1>Lilyzono Studio</h1><span class="v">v{version}</span>
 <div class="bar"><i></i></div><p id="status" role="status" aria-live="polite"></p></main>"#
     );
-    page(style, &body, SPLASH_SCRIPT)
+    page(CSP, style, &body, SPLASH_SCRIPT)
 }
 
 /// The update notice. With `auto`, Update downloads and installs the new
@@ -129,7 +132,63 @@ body{animation:rise .22s ease-out}@keyframes rise{from{opacity:0;transform:trans
 <footer id="failed" hidden><span class="spacer"></span><button data-send="page" data-vi="Mở trang tải" data-en="Open download page"></button>
 <button class="primary" id="retry" data-send="retry" data-vi="Thử lại" data-en="Try again"></button></footer>"#
     );
-    page(style, &body, UPDATE_SCRIPT)
+    page(CSP, style, &body, UPDATE_SCRIPT)
+}
+
+/// The companion and its panel, in the bottom right corner of a window that
+/// is as large as they are. Its colours do not follow the system: what is
+/// behind it can be anything.
+pub fn companion_html() -> String {
+    let style = r#"
+:root{color-scheme:dark;--bg:#162033;--card:#1d2a42;--line:#2d3d5c;--text:#eaf0fb;--muted:#a4b3cd;--a:#7cdcff}
+html,body{background:transparent}body{border:0}
+#companion{position:absolute;right:0;bottom:0;padding:10px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+[hidden]{display:none!important}
+.stand{display:grid;justify-items:center;gap:2px;width:150px}
+#pet{border:0;padding:0;background:none;border-radius:40px;cursor:grab;touch-action:none;line-height:0}
+#pet:hover{background:none}#pet img,#pet canvas{width:136px;height:136px;pointer-events:none}
+button:focus-visible{outline-color:var(--a)}
+#pill{display:flex;align-items:center;gap:8px;max-width:150px;padding:5px 12px;border-radius:99px;background:var(--bg);font-size:12.5px}
+#pill:hover{background:var(--card)}
+#status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--muted)}
+[data-tone=busy] .dot{background:var(--a)}[data-tone=good] .dot{background:#6ee7b7}[data-tone=bad] .dot{background:#fda4af}
+#note{max-width:260px;padding:9px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-size:12.5px;overflow-wrap:anywhere}
+.panel{border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+#menu{width:236px;padding:8px;display:grid}
+#menu h1{padding:6px 10px 10px;margin-bottom:6px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu button{border:0;text-align:start;padding:8px 10px}#menu button:hover{background:var(--card)}
+#menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}#menu .end{color:#fda4af}
+#choose,#region{width:460px;padding:16px;display:grid;gap:12px}
+header{display:flex;align-items:start;justify-content:space-between;gap:12px}
+h1{font-size:15px;font-weight:600}.sub{color:var(--muted);font-size:12.5px}
+header button{border:0;padding:2px 9px;color:var(--muted);font-size:15px}
+#windows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:352px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#windows button{display:grid;gap:6px;padding:8px;text-align:start;font-size:12.5px;background:var(--card)}
+#windows button:is(:hover,:focus-visible){border-color:var(--a)}
+#windows canvas{width:100%;height:104px;object-fit:contain;background:#0d1422;border-radius:6px}
+#windows span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#preview{display:block;justify-self:center;max-width:100%;max-height:400px;border-radius:6px;cursor:crosshair;touch-action:none}
+footer{display:flex;justify-content:flex-end;gap:8px}
+button.primary{color:#0b1830;font-weight:600;background:var(--a)}"#;
+    let body = r#"<main id="companion">
+<section class="panel" id="menu" hidden><h1 id="title"></h1>
+<button id="pause"></button><button id="original"></button>
+<button id="again" data-vi="Chọn lại vùng" data-en="Change the area"></button>
+<button id="other" data-vi="Đổi cửa sổ" data-en="Choose another window"></button><hr>
+<button class="end" data-send="studio" data-vi="Dừng và mở Studio" data-en="Stop and open Studio"></button></section>
+<section class="panel" id="choose" hidden><header><div><h1 data-vi="Chọn cửa sổ đang mở truyện" data-en="Choose the window showing the comic"></h1>
+<p class="sub" data-vi="Lướt đến đâu, bản dịch hiện ngay trên cửa sổ đó." data-en="Wherever you scroll, the translation appears right on that window."></p></div>
+<button class="shut" data-vi="✕" data-en="✕" aria-label="✕"></button></header><div id="windows"></div><p class="sub" id="none" role="status" hidden></p></section>
+<section class="panel" id="region" hidden><header><div><h1 data-vi="Vùng dịch" data-en="Area to translate"></h1>
+<p class="sub" data-vi="Kéo chuột trên ảnh để ôm sát trang truyện, hoặc để nguyên cả cửa sổ." data-en="Drag over the picture to mark the comic page, or keep the whole window."></p></div>
+<button class="shut" data-vi="✕" data-en="✕" aria-label="✕"></button></header><canvas id="preview"></canvas>
+<footer><button id="back" data-vi="Chọn cửa sổ khác" data-en="Choose another window"></button>
+<button class="primary" id="start" data-vi="Bắt đầu dịch" data-en="Start translating"></button></footer></section>
+<p id="note" hidden></p>
+<div class="stand"><button id="pet"></button>
+<button id="pill" aria-haspopup="true" aria-expanded="false"><i class="dot"></i><span id="status" role="status"></span><span aria-hidden="true">⋯</span></button></div></main>"#;
+    page(COMPANION_CSP, style, body, COMPANION_SCRIPT)
 }
 
 pub fn escape(text: &str) -> String {
@@ -199,6 +258,7 @@ mod tests {
     fn pages_are_self_contained() {
         for html in [
             splash_html(),
+            companion_html(),
             update_html(
                 &Release {
                     version: Version(1, 0, 0),

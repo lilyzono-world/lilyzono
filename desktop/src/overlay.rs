@@ -10,7 +10,7 @@ use tao::{
     window::{Window, WindowBuilder, WindowId},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    HWND_TOPMOST, LWA_ALPHA, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    LWA_ALPHA, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetWindowPos,
 };
 
@@ -26,6 +26,8 @@ pub enum Change {
     /// Where the area is now, or nowhere while it is covered or minimized.
     Place(Option<Place>),
     Hide,
+    /// The reader looks at the page itself for a moment.
+    Original(bool),
 }
 
 pub struct Overlay {
@@ -33,12 +35,15 @@ pub struct Overlay {
     surface: Surface<Rc<Window>, Rc<Window>>,
     picture: Option<RgbaImage>,
     place: Option<Place>,
+    original: bool,
+    /// The companion's window, which stays in front.
+    front: isize,
     /// Where the window is on screen, if it is.
     shown: Option<Place>,
 }
 
 impl Overlay {
-    pub fn new<T>(target: &EventLoopWindowTarget<T>) -> Result<Self, Box<dyn Error>> {
+    pub fn new<T>(target: &EventLoopWindowTarget<T>, front: isize) -> Result<Self, Box<dyn Error>> {
         let window = Rc::new(
             WindowBuilder::new()
                 .with_title("Lilyzono")
@@ -63,6 +68,8 @@ impl Overlay {
             surface,
             picture: None,
             place: None,
+            original: false,
+            front,
             shown: None,
         })
     }
@@ -79,8 +86,11 @@ impl Overlay {
             }
             Change::Place(place) => self.place = place,
             Change::Hide => self.picture = None,
+            Change::Original(original) => self.original = original,
         }
-        let wanted = self.place.filter(|_| self.picture.is_some());
+        let wanted = self
+            .place
+            .filter(|_| self.picture.is_some() && !self.original);
         if wanted == self.shown {
             return Ok(());
         }
@@ -94,11 +104,12 @@ impl Overlay {
         };
         let (width, height) = self.picture.as_ref().map_or((0, 0), RgbaImage::dimensions);
         let flags = SWP_SHOWWINDOW | SWP_NOACTIVATE;
+        // Right behind the companion, which is itself in front of all windows.
         // SAFETY: as above. tao's own calls would activate the window.
         unsafe {
             SetWindowPos(
                 hwnd,
-                HWND_TOPMOST,
+                self.front as _,
                 place.left,
                 place.top,
                 width as i32,

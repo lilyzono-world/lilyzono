@@ -3,6 +3,8 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 #[cfg(windows)]
+mod companion;
+#[cfg(windows)]
 mod engine;
 #[cfg(windows)]
 mod follow;
@@ -78,9 +80,10 @@ fn placement_visible(p: &state::Placement, monitors: &[(i32, i32, u32, u32)]) ->
 mod desktop {
     use super::*;
     use crate::{
-        follow::{self, Follower},
+        companion::{Companion, Wish},
+        follow::{self, Follower, News},
         install,
-        overlay::{self, Overlay},
+        overlay::{Change, Overlay},
         state::{Placement, State},
         studio::{self, Studio},
         update::{self, Release, Version},
@@ -138,7 +141,10 @@ mod desktop {
         UpdateInstalling,
         UpdateInstalled,
         UpdateFailed(String),
-        Overlay(overlay::Change),
+        Follow(News),
+        Companion(Wish),
+        /// Studio starts over, so nobody is left to translate.
+        StudioLeft,
     }
 
     struct Notice {
@@ -420,8 +426,8 @@ mod desktop {
         // localhost server. WebView2 handles file pickers, exports and
         // downloads through its normal UI. The app answers two kinds of
         // request itself: Studio's own files (see studio.rs) and the inference
-        // engine (see engine.rs), which only exchanges tensors. Translate
-        // window adds pictures of the window the reader chose (follow.rs).
+        // engine (see engine.rs), which only exchanges tensors. The
+        // companion adds pictures of the window the reader chose (follow.rs).
         let pack = install_dir()
             .ok_or_else(|| io::Error::other("Missing install folder"))?
             .join(studio::PACK);
@@ -435,8 +441,8 @@ mod desktop {
         let native = engine::create(&home);
         let follower = Follower::new({
             let proxy = proxy.clone();
-            move |change| {
-                let _ = proxy.send_event(UserEvent::Overlay(change));
+            move |news| {
+                let _ = proxy.send_event(UserEvent::Follow(news));
             }
         });
         let mut builder = WebViewBuilder::new_with_web_context(&mut profile);
@@ -453,10 +459,10 @@ mod desktop {
                 engine::SCHEME.into(),
                 move |_, request, responder| engine::serve(&native, request, responder),
             )
-            .with_asynchronous_custom_protocol(
-                follow::SCHEME.into(),
-                move |_, request, responder| follow::serve(&follower, request, responder),
-            )
+            .with_asynchronous_custom_protocol(follow::SCHEME.into(), {
+                let follower = Arc::clone(&follower);
+                move |_, request, responder| follow::serve(&follower, request, responder)
+            })
             .with_devtools(cfg!(debug_assertions))
             .with_navigation_handler(|url| studio_navigation(&url))
             .with_new_window_req_handler(|url, _| {
@@ -474,9 +480,10 @@ mod desktop {
                 }
             })
             .with_on_page_load_handler(move |event, _| {
-                if matches!(event, PageLoadEvent::Finished) {
-                    let _ = ready.send_event(UserEvent::StudioReady);
-                }
+                let _ = ready.send_event(match event {
+                    PageLoadEvent::Started => UserEvent::StudioLeft,
+                    PageLoadEvent::Finished => UserEvent::StudioReady,
+                });
             })
             .build(&window)?;
         let cleared = proxy.clone();
@@ -499,10 +506,10 @@ mod desktop {
 
         let mut notice: Option<Notice> = None;
         let mut announced: Option<Version> = None;
+        let mut pet: Option<Companion> = None;
         let mut translation: Option<Overlay> = None;
         let maximize = saved.is_some_and(|p| p.maximized);
         events.run(move |event, target, flow| {
-            let _keep_alive = (&profile, &view);
             *flow = ControlFlow::Wait;
             match event {
                 Event::UserEvent(UserEvent::OpenStudio) => {
@@ -526,9 +533,60 @@ mod desktop {
                 Event::UserEvent(UserEvent::Splash(word)) if word == "quit" => {
                     *flow = ControlFlow::Exit;
                 }
-                Event::UserEvent(UserEvent::Overlay(change)) => {
-                    if translation.is_none() && matches!(change, overlay::Change::Show(_)) {
-                        translation = Overlay::new(target).ok();
+                Event::UserEvent(UserEvent::Follow(News::Call(vietnamese))) => {
+                    if let Some(pet) = &pet {
+                        pet.call(vietnamese);
+                        return;
+                    }
+                    let wishes = proxy.clone();
+                    let made = Companion::new(
+                        target,
+                        &window,
+                        &mut profile,
+                        &follower,
+                        vietnamese,
+                        move |wish| {
+                            let _ = wishes.send_event(UserEvent::Companion(wish));
+                        },
+                    );
+                    match made {
+                        Ok(made) => {
+                            follower.set_companion(made.hwnd() as u32);
+                            made.call(vietnamese);
+                            pet = Some(made);
+                        }
+                        Err(error) => report_error(error.as_ref()),
+                    }
+                }
+                Event::UserEvent(UserEvent::Follow(News::Mood(mood))) => {
+                    if let Some(pet) = &pet {
+                        pet.tell(&mood);
+                    }
+                }
+                Event::UserEvent(UserEvent::Companion(wish)) => {
+                    let Some(pet) = &mut pet else { return };
+                    match wish {
+                        Wish::Drag => pet.drag(),
+                        Wish::Size(width, height) => pet.resize((width, height)),
+                        Wish::Studio => {
+                            follower.stop("idle");
+                            pet.leave();
+                            window.set_minimized(false);
+                            window.set_focus();
+                        }
+                    }
+                }
+                Event::UserEvent(UserEvent::StudioLeft) => {
+                    if let Some(pet) = &pet {
+                        follower.stop("idle");
+                        pet.leave();
+                    }
+                }
+                Event::UserEvent(UserEvent::Follow(News::Overlay(change))) => {
+                    if let (None, Some(pet), Change::Show(_) | Change::Original(true)) =
+                        (&translation, &pet, &change)
+                    {
+                        translation = Overlay::new(target, pet.hwnd()).ok();
                     }
                     if let Some(shown) = &mut translation {
                         let _ = shown.apply(change);
@@ -649,6 +707,20 @@ mod desktop {
                     }
                     _ => {}
                 },
+                Event::WindowEvent {
+                    window_id, event, ..
+                } if pet.as_ref().is_some_and(|pet| pet.id() == window_id) => {
+                    let Some(pet) = &mut pet else { return };
+                    match event {
+                        WindowEvent::Moved(to) => pet.moved((to.x, to.y)),
+                        WindowEvent::ScaleFactorChanged { .. } => pet.rescaled(),
+                        WindowEvent::CloseRequested => {
+                            follower.stop("idle");
+                            pet.leave();
+                        }
+                        _ => {}
+                    }
+                }
                 Event::WindowEvent {
                     window_id,
                     event: WindowEvent::CloseRequested,

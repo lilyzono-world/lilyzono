@@ -180,6 +180,28 @@ test('translateWithApiKey sends Visual SoM for Japanese when image is given, pre
   assert.equal(mem.recentTurns[0].sp, 'Sora');
 });
 
+test('translateWithApiKey stops the request of each provider when its caller cancels', async () => {
+  for (const provider of ['gemini', 'claude', 'openai', 'custom']) {
+    const controller = new AbortController();
+    let sent = 0;
+    const { mod } = loadMod({
+      fetch: (_url, init) => new Promise((_resolve, reject) => {
+        sent++;
+        init.signal.addEventListener('abort', () => reject(init.signal.reason));
+        controller.abort(new Error('scrolled on'));
+      }),
+    });
+    await assert.rejects(mod.translateWithApiKey(
+      [{ ja: 'そっちは大丈夫？', kind: 'dialogue', source: { left: 0.1, top: 0.1, right: 0.4, bottom: 0.3 } }],
+      {
+        language: 'vi', sourceLang: 'ja', pages: [], signal: controller.signal, progress() {},
+        config: { provider, apiKey: 'test-key-for-tests', model: 'm', baseUrl: 'https://example.org/v1' },
+      },
+    ), /scrolled on/);
+    assert.equal(sent, 1, provider);
+  }
+});
+
 test('translateWithApiKey sends the text alone to a text-only provider and after an OpenAI 400 vision rejection', async () => {
   const bodies = [];
   const { mod } = loadMod({

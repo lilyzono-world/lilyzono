@@ -23,8 +23,8 @@ export function setupAppShell(): void {
     translate.addEventListener('click', async () => {
       translate.disabled = true;
       try {
-        const { openWindowReader } = await import('./local-typeset/window-reader.js');
-        openWindowReader();
+        const { callCompanion } = await import('./local-typeset/companion.js');
+        await callCompanion();
       } finally {
         translate.disabled = false;
       }

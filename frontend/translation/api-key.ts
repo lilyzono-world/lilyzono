@@ -81,6 +81,8 @@ async function readApiError(response: Response, model: string): Promise<Error> {
 }
 
 type Turn = { input: string; output: string };
+/** The chosen API with what cancels a request to it. */
+type ApiRequest = ApiKeyConfig & { signal?: AbortSignal };
 type GeminiEndpoint = 'aistudio' | 'vertex';
 
 const geminiEndpointCache = new Map<string, GeminiEndpoint>();
@@ -154,10 +156,11 @@ async function fetchApiWithRetry(
   maxRetries = 2,
 ): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const response = await fetch(url, {
       ...init,
       credentials: 'omit',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     });
     if (RETRYABLE_API_STATUSES.has(response.status) && attempt < maxRetries) {
       response.body?.cancel?.().catch(() => {});
@@ -170,7 +173,7 @@ async function fetchApiWithRetry(
 }
 
 /** Send a Gemini generateContent request with retries on transient HTTP failures. */
-async function postGemini(endpoint: GeminiEndpoint, model: string, apiKey: string, payload: string, timeoutMs: number): Promise<Response> {
+async function postGemini(endpoint: GeminiEndpoint, model: string, { apiKey, signal }: ApiRequest, payload: string, timeoutMs: number): Promise<Response> {
   return fetchApiWithRetry(geminiUrl(endpoint, model), {
     method: 'POST',
     headers: {
@@ -178,6 +181,7 @@ async function postGemini(endpoint: GeminiEndpoint, model: string, apiKey: strin
       'x-goog-api-key': apiKey,
     },
     body: payload,
+    signal,
   }, timeoutMs);
 }
 
@@ -193,14 +197,14 @@ async function parseGeminiResponse(response: Response): Promise<{ text: string; 
 
 /** Execute a Gemini generateContent call with AQ endpoint routing and deprecated-model fallback. */
 async function sendGeminiPayload(
-  config: ApiKeyConfig,
+  config: ApiRequest,
   payload: string,
   timeoutMs = translationTimeout(config),
 ): Promise<{ model: string; text: string; json: unknown }> {
   const modelCacheKey = `${config.apiKey}\0${config.model}`;
   const { model: activeModel, endpoint } = geminiRoute(config);
 
-  const response = await postGemini(endpoint, activeModel, config.apiKey, payload, timeoutMs);
+  const response = await postGemini(endpoint, activeModel, config, payload, timeoutMs);
   if (response.ok) {
     geminiEndpointCache.set(config.apiKey, endpoint);
     return { model: activeModel, ...(await parseGeminiResponse(response)) };
@@ -210,7 +214,7 @@ async function sendGeminiPayload(
   if (response.status === 404) {
     const replacement = deprecatedGeminiReplacement(bodyText, activeModel);
     if (replacement) {
-      const retryRes = await postGemini(endpoint, replacement, config.apiKey, payload, timeoutMs);
+      const retryRes = await postGemini(endpoint, replacement, config, payload, timeoutMs);
       if (retryRes.ok) {
         geminiModelCache.set(modelCacheKey, replacement);
         geminiEndpointCache.set(config.apiKey, endpoint);
@@ -227,7 +231,7 @@ async function sendGeminiPayload(
     geminiEndpointCache.get(config.apiKey) !== 'aistudio' &&
     (response.status === 400 || response.status === 401 || response.status === 403)
   ) {
-    const vertexRes = await postGemini('vertex', activeModel, config.apiKey, payload, timeoutMs);
+    const vertexRes = await postGemini('vertex', activeModel, config, payload, timeoutMs);
     if (vertexRes.ok) {
       geminiEndpointCache.set(config.apiKey, 'vertex');
       return { model: activeModel, ...(await parseGeminiResponse(vertexRes)) };
@@ -243,7 +247,7 @@ async function sendGeminiPayload(
 }
 
 async function callGemini(
-  config: ApiKeyConfig,
+  config: ApiRequest,
   system: string,
   turns: Turn[],
   userText: string,
@@ -301,19 +305,19 @@ function customConnectionError(error: unknown, route: 'models' | 'chat/completio
   return new Error(`Không kết nối được /${route} (VPS chưa bật CORS hoặc sai Base URL). Hãy bật CORS trên VPS của bạn cho ${origin} (OPTIONS, Authorization, Content-Type).${hint}`);
 }
 
-async function fetchOpenAiChat(config: ApiKeyConfig, body: string, ping = false): Promise<Response> {
+async function fetchOpenAiChat(config: ApiRequest, body: string, ping = false): Promise<Response> {
   const endpoint = openAiEndpointFromConfig(config);
-  const init = { method: 'POST', headers: openAiHeaders(config), body };
+  const init = { method: 'POST', headers: openAiHeaders(config), body, signal: config.signal };
   try {
     return ping ? await fetchApiWithRetry(endpoint, init, 20_000, 0) : await fetchApiWithRetry(endpoint, init, translationTimeout(config));
   } catch (error) {
-    if (config.provider !== 'custom' || (!ping && (error as Error | null)?.name === 'TimeoutError')) throw error;
+    if (config.provider !== 'custom' || config.signal?.aborted || (!ping && (error as Error | null)?.name === 'TimeoutError')) throw error;
     throw customConnectionError(error, 'chat/completions');
   }
 }
 
 async function callClaude(
-  config: ApiKeyConfig,
+  config: ApiRequest,
   system: string,
   turns: Turn[],
   userText: string,
@@ -345,6 +349,7 @@ async function callClaude(
       system,
       messages,
     }),
+    signal: config.signal,
   }, translationTimeout(config));
   if (!response.ok) throw await readApiError(response, config.model);
   const data = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
@@ -353,7 +358,7 @@ async function callClaude(
 }
 
 async function callOpenAiCompatible(
-  config: ApiKeyConfig,
+  config: ApiRequest,
   system: string,
   turns: Turn[],
   userText: string,
@@ -684,12 +689,14 @@ export async function translateWithApiKey(
     progress: ProgressCallback;
     pages: readonly PageState[];
     config: ApiKeyConfig;
+    /** Sent along to a model that can read pictures. Left out, only text is sent. */
     image?: Blob;
     chapterMemory?: ChapterPronounMemory;
     pageIndex?: number;
+    signal?: AbortSignal;
   },
 ): Promise<{ entries: DialogueEntry[] }> {
-  const config = validateApiKeyConfig(options.config);
+  const config: ApiRequest = { ...validateApiKeyConfig(options.config), signal: options.signal };
   // Bound local OCR requests by dialogue count. Never split a Vision discovery image:
   // every request would rediscover the same page and could duplicate unlabelled regions.
   const batchSize = 16;

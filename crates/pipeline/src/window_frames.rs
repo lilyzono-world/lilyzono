@@ -1,4 +1,4 @@
-//! Translate window (`desktop/src/follow.rs`): the area dragged over a picture
+//! Companion (`desktop/src/follow.rs`): the area dragged over a picture
 //! of another window, and which frames of that area are sent for translation.
 //!
 //! One translation at a time and no queue of frames: a frame is sent once the

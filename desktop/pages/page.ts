@@ -1,9 +1,10 @@
-// Shared by the splash and the update notice, placed before each page's own script.
+// Shared by the splash, the update notice and the companion, placed before each page's own script.
 interface Window {
   ipc?: { postMessage(word: string): void };
 }
 
-const vi = (navigator.language || '').toLowerCase().startsWith('vi');
+// The companion speaks Studio's language; the other two open before Studio.
+const vi = (new URLSearchParams(location.search).get('lang') ?? navigator.language).toLowerCase().startsWith('vi');
 document.documentElement.lang = vi ? 'vi' : 'en';
 for (const el of document.querySelectorAll<HTMLElement>('[data-vi]')) {
   el.textContent = (vi ? el.dataset.vi : el.dataset.en) ?? '';
