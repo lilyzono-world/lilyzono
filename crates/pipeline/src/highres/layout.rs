@@ -1338,6 +1338,9 @@ impl Plan {
             }
             let spared = (d.label == EFFECT || strengthened.contains(&d.query)).then_some(&glyphs);
             protect_connected_artwork(&mut grown, page, spared);
+            if d.label == DIALOGUE {
+                artwork::fit_lettering(&mut grown, &d.rect, page);
+            }
             if d.label == EFFECT && d.rect.area() >= f64::from(width) * f64::from(height) * 0.30 {
                 fill_outlined_counters(&mut grown, page);
             }

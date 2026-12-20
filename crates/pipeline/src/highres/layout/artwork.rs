@@ -2,7 +2,7 @@
 //! connected ink running out of the mask. Look at page ink before dilation.
 use super::{Detection, InstanceMask, Rect, clip};
 use crate::highres::morphology::{Connectivity, connected_components};
-use image::{GrayImage, Luma, RgbImage};
+use image::{GrayImage, ImageBuffer, Luma, RgbImage};
 
 /// Solid ink, and the grey left of pen strokes about a pixel wide.
 const INK: u32 = 96;
@@ -95,6 +95,17 @@ impl Part {
 // Only short proposals need this second look. Use the undilated mask so
 // that near neighbours do not vote against an otherwise clean reading.
 fn parts(d: &Detection, page: &RgbImage, limit: u32) -> Vec<Part> {
+    let mut parts = label_parts(d, page, limit).1;
+    parts.retain(|p| p.area >= 3);
+    parts
+}
+
+/// Labels the dark ink in the proposal, with the parts in order of label.
+fn label_parts(
+    d: &Detection,
+    page: &RgbImage,
+    limit: u32,
+) -> (ImageBuffer<Luma<u32>, Vec<u32>>, Vec<Part>) {
     let r = d.rect;
     let (l, t) = (r.left.floor() as i64, r.top.floor() as i64);
     let (w, h) = (r.right.ceil() as i64 - l, r.bottom.ceil() as i64 - t);
@@ -103,7 +114,7 @@ fn parts(d: &Detection, page: &RgbImage, limit: u32) -> Vec<Part> {
         Luma([u8::from(d.mask.at(x, y) != 0 && darker(page, x, y, limit))])
     });
     let labels = connected_components(&ink, Connectivity::Eight, Luma([0]));
-    let mut parts = Vec::new();
+    let mut parts: Vec<Part> = Vec::new();
     for (x, y, label) in labels.enumerate_pixels() {
         let id = label.0[0] as usize;
         if id == 0 {
@@ -131,8 +142,7 @@ fn parts(d: &Detection, page: &RgbImage, limit: u32) -> Vec<Part> {
         p.bottom = y + 1;
         p.area += 1;
     }
-    parts.retain(|p| p.area >= 3);
-    parts
+    (labels, parts)
 }
 
 // Strain lines fan out or start at different heights. Require thin strokes
@@ -365,4 +375,153 @@ impl Line {
             }
         }
     }
+}
+
+/// Draws the mask of dark lettering in to its white edge where the spare room
+/// around it holds artwork: stairs behind a caption, or the outline of a
+/// balloon hardly larger than its words. The repair then keeps what the page
+/// still shows instead of making it up.
+pub(super) fn fit_lettering(mask: &mut InstanceMask, source: &Rect, page: &RgbImage) {
+    // Hairlines of a miniature drawing fall apart at the usual threshold.
+    const HAIRLINE: u32 = 200;
+    let small = (mask.right - mask.left).max(mask.bottom - mask.top) * 10
+        <= i64::from(page.width().max(page.height()));
+    let fitted = fitted(mask, source, page, FAINT).or_else(|| {
+        small
+            .then(|| fitted(mask, source, page, HAIRLINE))
+            .flatten()
+    });
+    if let Some(fitted) = fitted {
+        *mask = fitted;
+    }
+}
+
+/// `None` where no artwork would be gained.
+fn fitted(mask: &InstanceMask, source: &Rect, page: &RgbImage, limit: u32) -> Option<InstanceMask> {
+    const PAPER: u32 = 232;
+    /// Widest white edge, and the soft rim beyond it.
+    const EDGE: i64 = 8;
+    /// On tone the white around letters is all theirs, also between columns.
+    const TONE_EDGE: i64 = 16;
+    const RIM: i64 = 2;
+    /// A line that the letters touch is redrawn this far, so its ends can meet.
+    const TOUCH: u8 = 4;
+    const CUT: i64 = 8;
+    let (w, h) = (mask.right - mask.left, mask.bottom - mask.top);
+    if w <= 0 || h <= 0 || w * h > 1_000_000 || mask.pixels.is_empty() {
+        return None;
+    }
+    // Coloured titles have their own cleanup, which needs the whole mask.
+    let coloured = (mask.top..mask.bottom)
+        .flat_map(|y| (mask.left..mask.right).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let [r, g, b] = page.get_pixel(x as u32, y as u32).0;
+            r.max(g).max(b) - r.min(g).min(b) > 48
+        })
+        .count() as i64;
+    if coloured * 20 > w * h {
+        return None;
+    }
+    let d = Detection {
+        query: 0,
+        label: 0,
+        score: 1.0,
+        rect: mask.rect(),
+        mask: mask.clone(),
+    };
+    let (labels, parts) = label_parts(&d, page, limit);
+    let whole = |p: &Part| p.w() * 10 >= w * 6 && p.h() * 10 >= h * 6;
+    // Half of it lies outside the box that the model drew around the text.
+    let outside = |p: &Part| {
+        let (dx, dy) = (
+            (p.right - source.right.ceil() as i64).max(source.left as i64 - p.left),
+            (p.bottom - source.bottom.ceil() as i64).max(source.top as i64 - p.top),
+        );
+        (dx > 4 && dx * 5 >= p.w() * 2) || (dy > 4 && dy * 5 >= p.h() * 2)
+    };
+    let art: Vec<bool> = parts
+        .iter()
+        .map(|p| outside(p) || (whole(p) && p.area * 5 < p.w() * p.h()) || p.runs_on(&d, page))
+        .collect();
+    let at = |x: i64, y: i64| (y * w + x) as usize;
+    let mut steps = vec![u8::MAX; (w * h) as usize];
+    let mut queue = Vec::new();
+    for (x, y, label) in labels.enumerate_pixels() {
+        let id = label.0[0] as usize;
+        if id != 0 && !art[id - 1] {
+            steps[at(x.into(), y.into())] = 0;
+            queue.push((i64::from(x), i64::from(y)));
+        }
+    }
+    if queue.is_empty() {
+        return None;
+    }
+    // The white edge, then its rim whatever the colour.
+    let spread = |queue: &mut Vec<(i64, i64)>, steps: &mut Vec<u8>, reach: i64, paper: bool| {
+        let mut head = 0;
+        while head < queue.len() {
+            let (x, y) = queue[head];
+            head += 1;
+            let step = steps[at(x, y)];
+            if i64::from(step) >= reach {
+                continue;
+            }
+            for (xx, yy) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                if xx < 0 || yy < 0 || xx >= w || yy >= h || steps[at(xx, yy)] != u8::MAX {
+                    continue;
+                }
+                // Antialiasing separates a stroke from its edge.
+                if paper && step >= 2 && darker(page, mask.left + xx, mask.top + yy, PAPER) {
+                    continue;
+                }
+                steps[at(xx, yy)] = step + 1;
+                queue.push((xx, yy));
+            }
+        }
+    };
+    let mut near = steps.clone();
+    spread(&mut queue.clone(), &mut near, CUT, false);
+    let mut touched = vec![false; parts.len()];
+    let (mut paper, mut tone) = (0, 0);
+    for (x, y, label) in labels.enumerate_pixels() {
+        let (id, x, y) = (label.0[0] as usize, i64::from(x), i64::from(y));
+        if id != 0 {
+            touched[id - 1] |= near[at(x, y)] <= TOUCH;
+        } else if mask.at(mask.left + x, mask.top + y) != 0 {
+            if darker(page, mask.left + x, mask.top + y, PAPER) {
+                tone += 1;
+            } else {
+                paper += 1;
+            }
+        }
+    }
+    let on_tone = tone * 2 > paper;
+    let edge = if on_tone { TONE_EDGE } else { EDGE };
+    spread(&mut queue, &mut steps, edge, true);
+    for &(x, y) in &queue {
+        steps[at(x, y)] = 0;
+    }
+    spread(&mut queue, &mut steps, RIM, false);
+
+    // Black or a dark gradient behind the text has no lines worth keeping.
+    let ground = |p: &Part| p.w().min(p.h()) >= 12 && p.area * 5 >= p.w() * p.h() * 2;
+    let mut fitted = mask.clone();
+    let mut kept = 0;
+    for y in 0..h {
+        for x in 0..w {
+            if mask.at(mask.left + x, mask.top + y) == 0 {
+                continue;
+            }
+            let id = labels.get_pixel(x as u32, y as u32).0[0] as usize;
+            // Dark tone beside the white edge would keep its soft rim as a scar.
+            let redrawn = (id != 0 && touched[id - 1] && near[at(x, y)] != u8::MAX)
+                || (on_tone && steps[at(x, y)] != u8::MAX);
+            let drawn = id != 0 && art[id - 1] && !redrawn;
+            if drawn || (steps[at(x, y)] == u8::MAX && !redrawn) {
+                fitted.set(mask.left + x, mask.top + y, 0);
+                kept += usize::from(drawn && !ground(&parts[id - 1]));
+            }
+        }
+    }
+    (kept >= 24).then_some(fitted)
 }

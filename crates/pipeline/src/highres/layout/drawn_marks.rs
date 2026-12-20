@@ -369,3 +369,87 @@ fn a_long_stroke_of_the_effect_itself_is_not_a_line_of_the_drawing() {
     let mask = result.texts[0].mask.as_ref().unwrap();
     assert_ne!(mask.at(321, 700), 0);
 }
+
+/// Three glyphs of strokes in a column, with a white edge of `edge` pixels.
+fn lettering(p: &mut RgbImage, x: u32, y: u32, edge: u32) {
+    for (pad, v) in [(edge, 255), (0, 0)] {
+        for y in [y, y + 24, y + 48] {
+            for (dx, dy, w, h) in [(0, 0, 16, 3), (7, 0, 3, 18), (0, 9, 16, 3)] {
+                for yy in y + dy - pad..y + dy + h + pad {
+                    for xx in x + dx - pad..x + dx + w + pad {
+                        p.put_pixel(xx, yy, Rgb([v; 3]));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn stairs_beside_a_caption_keep_every_tread_up_to_its_white_edge() {
+    let mut p = page();
+    for x in 260..400 {
+        for y in 180..300 {
+            p.put_pixel(x, y, Rgb([224; 3]));
+        }
+    }
+    for y in (190..290).step_by(12) {
+        black(&mut p, 300, y, 70, 1);
+    }
+    lettering(&mut p, 300, 200, 4);
+    let result = layout(&p, &[(DIALOGUE, [294, 195, 321, 272])]);
+    let mask = result.texts[0].mask.as_ref().unwrap();
+    for y in 196..271 {
+        for x in 296..320 {
+            let [v, ..] = p.get_pixel(x, y).0;
+            // `protect_connected_artwork` keeps two pixels around each tread.
+            let beside_tread = x >= 316 && (y + 2 - 190) % 12 <= 4;
+            if (v == 0 || v == 255) && !beside_tread {
+                assert_ne!(mask.at(x.into(), y.into()), 0, "left behind {x},{y}");
+            }
+        }
+    }
+    for y in 196..271 {
+        for x in 326..334 {
+            assert_eq!(mask.at(x, y), 0, "stairs {x},{y}");
+        }
+    }
+}
+
+#[test]
+fn the_outline_of_a_balloon_no_larger_than_its_words_is_kept() {
+    let mut p = page();
+    let on_outline = |x: i32, y: i32| {
+        let r = f64::from((x - 300).pow(2)) / 625.0 + f64::from((y - 233).pow(2)) / 2025.0;
+        (0.94..=1.04).contains(&r)
+    };
+    for y in 180..290 {
+        for x in 270..330 {
+            if on_outline(x, y) {
+                p.put_pixel(x as u32, y as u32, Rgb([170; 3]));
+            }
+        }
+    }
+    lettering(&mut p, 292, 200, 0);
+    let result = layout(&p, &[(DIALOGUE, [276, 190, 325, 276])]);
+    let mask = result.texts[0].mask.as_ref().unwrap();
+    for y in 180..290 {
+        for x in 270..330 {
+            let (xx, yy) = (i64::from(x), i64::from(y));
+            if on_outline(x, y) {
+                assert_eq!(mask.at(xx, yy), 0, "outline {x},{y}");
+            } else if p.get_pixel(x as u32, y as u32).0[0] == 0 {
+                assert_ne!(mask.at(xx, yy), 0, "letter {x},{y}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_caption_on_plain_paper_keeps_its_whole_mask() {
+    let mut p = page();
+    lettering(&mut p, 300, 200, 0);
+    let result = layout(&p, &[(DIALOGUE, [294, 195, 321, 272])]);
+    let mask = result.texts[0].mask.as_ref().unwrap();
+    assert_ne!(mask.at(286, 190), 0);
+}
