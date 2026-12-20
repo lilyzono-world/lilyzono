@@ -593,6 +593,61 @@ mod tests {
     use ScanStatus::{Added, Duplicate, Gap};
 
     #[test]
+    fn automatic_scan_hands_off_every_row_once_after_a_short_last_scroll() {
+        // Simulate only the reader's viewport. Use the actual scroll decisions,
+        // cut and stitch pipeline, temporary files, and Studio handoff protocol.
+        let document = RgbaImage::from_fn(320, 1800, |x, y| {
+            image::Rgba([
+                (y * 41 % 251) as u8,
+                (y * 53 % 247) as u8,
+                (x ^ y) as u8,
+                255,
+            ])
+        });
+        let options = Options {
+            mode: Mode::Auto,
+            limit: 15,
+            ..Options::default()
+        };
+        let follower = Follower::new(|_| {});
+        let session = follower.stop("idle");
+        follower.lock().scan = Some(Control::default());
+        let mut chapter = Chapter::new(session);
+        let mut scan = ChapterScan::new(false, false, false);
+        let mut progress = Progress::default();
+        let mut top = 0i32;
+        for step in 0..20 {
+            let frame = document.view(0, top as u32, 320, 420).to_image();
+            let (status, pages) = scan.push(frame).unwrap();
+            chapter.append(pages).unwrap();
+            match progress.advance(status, options) {
+                Action::Wheel(delta) => top = (top - i32::from(delta)).clamp(0, 1380),
+                Action::Finish => break,
+                other => panic!("unexpected action {other:?} at {top}"),
+            }
+            assert!(step < 19, "did not detect the end of the chapter");
+        }
+        assert_eq!(progress.count, 7);
+        chapter.append(scan.finish()).unwrap();
+        follower.publish(chapter, false);
+        let step = follower.next(session);
+        assert!(step["start"].is_null());
+        let pages = step["chapter"]["review"].as_array().unwrap().len();
+        assert!(pages > 1);
+        let mut row = 0;
+        for index in 0..pages {
+            let png = follower.scan_page(session, index).unwrap().0;
+            let page = image::load_from_memory(&png).unwrap().to_rgba8();
+            let expected = document.view(0, row, 320, page.height()).to_image();
+            assert!(page == expected, "mismatched pixels starting at row {row}");
+            row += page.height();
+        }
+        assert_eq!(row, document.height());
+        follower.release_scan(session).unwrap();
+        assert!(follower.scan_page(session, 0).is_err());
+    }
+
+    #[test]
     fn bounded_recovery_never_counts_retries_or_duplicates() {
         let opts = Options {
             mode: Mode::Auto,
