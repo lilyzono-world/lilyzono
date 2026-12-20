@@ -16,12 +16,32 @@
 
 ## Cài app
 
-1. Tải [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip).
-2. Giải nén toàn bộ rồi mở `Lilyzono.exe`.
+Cần máy Windows 10 hoặc 11 bản 64-bit. Không cần cài Node.js, Rust hay công cụ lập trình nào.
 
-Cần Windows 10 hoặc 11 x64 và [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/); Windows 11 có sẵn WebView2. Lần đầu dùng, app tải các model tìm, đọc và xóa chữ; riêng model tìm và xóa chữ khoảng 380 MB.
+### Lần đầu cài
 
-Bản phát hành chưa ký số nên Windows có thể cảnh báo ở lần mở đầu. Mỗi bản có tệp SHA-256 để đối chiếu ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest). Khi có bản mới, bấm **Cập nhật** là app tự tải và cài.
+1. **Tải app.** Bấm vào [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Tệp khoảng 17 MB, thường nằm trong thư mục **Downloads** (Tải xuống).
+2. **Giải nén.** Bấm chuột phải vào tệp ZIP, chọn **Extract All…** (Windows tiếng Việt: **Trích xuất Tất cả…**), rồi bấm **Extract** (**Trích xuất**). Windows tạo thư mục `Lilyzono-Windows-x64` cạnh tệp ZIP.
+   - Phải giải nén ra trước. Nếu bấm đúp vào `Lilyzono.exe` ngay trong tệp ZIP, app thiếu các tệp đi kèm (`studio.pack`, `onnxruntime.dll`, `DirectML.dll`) và không chạy đúng.
+   - Nên để thư mục này ở chỗ của riêng bạn, như **Documents** hoặc **Desktop**, không đặt trong `C:\Program Files`. Ở `Program Files` app không tự ghi được bản cập nhật.
+3. **Mở app.** Vào thư mục vừa giải nén, bấm đúp **`Lilyzono.exe`**.
+4. **Nếu Windows cảnh báo.** Bản phát hành chưa ký số nên lần mở đầu Windows có thể hiện khung xanh **"Windows protected your PC"** (**"Windows đã bảo vệ PC của bạn"**). Bấm **More info** (**Thêm thông tin**), rồi **Run anyway** (**Vẫn chạy**). Muốn chắc tệp không bị sửa, đối chiếu mã SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest) trước khi mở.
+5. **Lần đầu dùng.** App tự mở phần **Hướng dẫn** với một trang tập. Lần đầu quét thoại, app tải các model tìm, đọc và xóa chữ; riêng model tìm và xóa chữ khoảng 380 MB, nên cần mạng ở lần này. Sau đó các bước này chạy được khi không có mạng.
+
+### Tạo lối tắt để mở nhanh
+
+Bấm chuột phải vào `Lilyzono.exe`, chọn **Send to → Desktop (create shortcut)** (**Gửi tới → Màn hình nền (tạo lối tắt)**). Trên Windows 11, chọn **Show more options** (**Hiển thị thêm tùy chọn**) trước để thấy mục này. Từ đó mở app bằng biểu tượng trên màn hình nền. Đừng chuyển riêng `Lilyzono.exe` ra chỗ khác: tệp phải ở cùng thư mục với các tệp đi kèm.
+
+### App không mở được
+
+- **Hiện thông báo "Lilyzono could not start…"**: máy thiếu [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 có sẵn; Windows 10 thường có sẵn nếu đã cập nhật Edge. Nếu thiếu, vào trang đó, tải **Evergreen Bootstrapper**, cài rồi mở lại app.
+- **Bấm đúp mà không thấy gì**: kiểm tra đã giải nén chưa (bước 2) và `Lilyzono.exe` có nằm cạnh `studio.pack` không.
+- Vẫn lỗi thì [báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose), ghi phiên bản Windows và nội dung thông báo.
+
+### Cập nhật và gỡ app
+
+- **Cập nhật**: khi có bản mới, app hiện thông báo. Bấm **Cập nhật** là app tự tải, kiểm tra và cài, rồi mời mở lại. Nếu nút là **Tải bản mới** (thư mục app không ghi được), tải ZIP mới và giải nén đè lên thư mục cũ.
+- **Gỡ app**: đóng app rồi xóa thư mục đã giải nén. Bản nháp, cài đặt và model đã tải nằm ở `%LOCALAPPDATA%\Lilyzono`; xóa cả thư mục đó nếu muốn bỏ hết. Lưu dự án hoặc xuất ảnh trước khi xóa.
 
 Cách dùng từng bước: [hướng dẫn sử dụng](docs/guides/huong-dan-su-dung.md). Thay đổi của từng bản: [CHANGELOG.md](CHANGELOG.md).
 

@@ -16,12 +16,32 @@ A Windows app that cleans, translates and letters manga pages. Open a picture or
 
 ## Install
 
-1. Download [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip).
-2. Extract the whole ZIP and open `Lilyzono.exe`.
+You need a 64-bit Windows 10 or 11 computer. No Node.js, Rust or other programming tools are needed.
 
-It needs Windows 10 or 11 x64 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already has. On first use the app downloads the models that find, read and remove text; those for finding and removing are about 380 MB.
+### First install
 
-The builds are not code-signed, so Windows may warn at the first start. Each version has a SHA-256 file to check against on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest). When a new version is out, press **Update** and the app downloads and installs it.
+1. **Download the app.** Click [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). The file is about 17 MB and usually lands in your **Downloads** folder.
+2. **Extract it.** Right-click the ZIP file, choose **Extract All…**, then click **Extract**. Windows makes a `Lilyzono-Windows-x64` folder next to the ZIP.
+   - Extract first. If you double-click `Lilyzono.exe` inside the ZIP, the app is missing the files that come with it (`studio.pack`, `onnxruntime.dll`, `DirectML.dll`) and does not work.
+   - Keep the folder somewhere of your own, such as **Documents** or **Desktop**, not in `C:\Program Files`. Under `Program Files` the app cannot install its own updates.
+3. **Open the app.** Go into the extracted folder and double-click **`Lilyzono.exe`**.
+4. **If Windows warns you.** The builds are not code-signed, so at the first start Windows may show a blue **"Windows protected your PC"** box. Click **More info**, then **Run anyway**. To be sure the file was not changed, check its SHA-256 against the one on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest) before opening it.
+5. **First use.** The app opens its **Quick guide** with a practice page. The first time you scan a page, the app downloads the models that find, read and remove text; those for finding and removing are about 380 MB, so this first time needs a connection. After that these steps work offline.
+
+### Make a shortcut
+
+Right-click `Lilyzono.exe` and choose **Send to → Desktop (create shortcut)**. On Windows 11, choose **Show more options** first to see it. Then open the app from the icon on your desktop. Do not move `Lilyzono.exe` on its own: it must stay in the same folder as the files that came with it.
+
+### If the app does not open
+
+- **"Lilyzono could not start…"**: the computer lacks the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 has it; Windows 10 usually has it if Edge is up to date. If not, download the **Evergreen Bootstrapper** from that page, install it and open the app again.
+- **Nothing happens on double-click**: check that you extracted the ZIP (step 2) and that `Lilyzono.exe` sits next to `studio.pack`.
+- Still stuck? [Report it](https://github.com/lilyzono-world/lilyzono/issues/new/choose) with your Windows version and the message you saw.
+
+### Update and remove
+
+- **Update**: when a new version is out, the app shows a notice. Press **Update** and the app downloads, checks and installs it, then offers to restart. If the button says **Download** (the app folder is not writable), download the new ZIP and extract it over the old folder.
+- **Remove**: close the app and delete the extracted folder. Drafts, settings and downloaded models are in `%LOCALAPPDATA%\Lilyzono`; delete that folder too to remove everything. Save your projects or export your pages first.
 
 How to use it, step by step: [user guide (Vietnamese)](docs/guides/huong-dan-su-dung.md). Changes in each version: [CHANGELOG.md](CHANGELOG.md).
 
