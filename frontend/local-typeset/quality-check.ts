@@ -1,4 +1,4 @@
-import type { DialogueEntry } from '../types/domain.js';
+import type { DialogueEntry, PageState } from '../types/domain.js';
 import { QualityJsonOp, type WasmPositionEntry } from '../types/wasm-quality.js';
 import { pageJson, requireEditorCore } from './wasm.js';
 
@@ -107,5 +107,12 @@ export function hasVisibleTranslation(entries: PageQualitySnapshot['entries']): 
       visible: entry.visible !== false,
       translation: entry.translation,
     })),
+  });
+}
+
+export function completedStages(page: PageState): NonNullable<PageState['completedStages']> {
+  return pageJson(requireEditorCore(), QualityJsonOp.COMPLETED_STAGES, {
+    stages: page.completedStages ?? [], mode: page.cleanupMode, ocr: page.ocr, script: page.script,
+    entries: page.entries.map(({ translation }) => ({ translation })),
   });
 }

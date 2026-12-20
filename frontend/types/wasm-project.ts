@@ -4,6 +4,7 @@ import type {
   DialogueEntry,
   NormalizedBox,
   PageHistory,
+  PageState,
   ReadingOrder,
   SfxMode,
   TargetLanguage,
@@ -62,6 +63,7 @@ interface ValidatedV2PagePlan {
   font: string;
   cleanupSkipped: number[];
   baseSkipped: number[];
+  completedStages: PageState['completedStages'] | null;
   history: PageHistory | null;
   cleanupMode: CleanupMode | null;
   cleanupStrategy: CleanupStrategy;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- With **All** selected, Studio skips pages already finished for the chosen step: translate, scan, remove text or typeset. Leave **All** off to run the step again on the current page.
+
 - **Translate window** is now called **Companion** and is done by the app itself, without a browser sharing dialog. The button in Studio calls a small character onto the screen, in front of all windows. Choose the comic's window from its list, mark part of it if you like, and press **Start translating**; Studio can stay minimized from then on. The translation is laid right over the comic's window. It goes away when you scroll, and the new place is translated about a third of a second after you stop. Scrolling and clicking still reach the comic.
 - The companion shows whether it is reading, translating, done or in trouble. Click it to pause or go on, drag it out of the way, and right-click it to see the original, change the area or the window, or go back to Studio.
 - The companion uses the translator chosen in Studio: Google Translate, an API key or a model on this computer. Google and the API get the text read from the window, never its picture.

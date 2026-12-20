@@ -53,7 +53,9 @@ module.exports = async function verifyStudioScope(cdp, baseUrl) {
     assert.equal(await cdp.evaluate(`window.__scopeThinking.every(text=>/^Thinking \\d+%$/.test(text))`),true,'processing status must hide technical model messages');
     await cdp.evaluate(`document.getElementById('process-all-pages').click()`);
     assert.equal(await cdp.evaluate(`document.getElementById('process-all-pages').getAttribute('aria-pressed')`),'true');
+    await cdp.evaluate('window.__scopeCalls = []');
     const all = await run(3);
+    assert.equal(await cdp.evaluate(`window.__scopeCalls.some(call=>call.name==='02-middle.png')`), false, 'All skips the completed middle page');
     assert.equal(all.length,3,id);
     if (id === 'clean-submit-btn') {
       assert.equal(await cdp.evaluate(`window.__scopeCalls.filter(call=>call.type==='layout').every(call=>call.cpuOnly===true)`),

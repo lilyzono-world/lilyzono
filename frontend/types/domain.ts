@@ -125,6 +125,7 @@ export interface PageHistory {
 }
 
 export interface PageState {
+  completedStages?: Array<'detect' | 'cleanup' | 'typeset' | 'full'>;
   scene?: ImageScene;
   sfxMode?: SfxMode;
   image: File;
@@ -330,6 +331,8 @@ export interface TypesetSettings {
   pageIndex?: number;
   provider?: TranslationProvider;
   draft?: TranslationOutput;
+  /** Reuse the finished background when the next step still needs OCR. */
+  cleaned?: Blob | null;
   /** Recognize the text before asking the provider, which only translates. */
   scanFirst?: boolean;
 }

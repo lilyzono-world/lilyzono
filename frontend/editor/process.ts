@@ -1,3 +1,4 @@
+import { completedStages } from '../local-typeset/quality-check.js';
 import { editorCore } from '../local-typeset/wasm.js';
 import { t, tf } from '../i18n.js';
 import { cleanupLayoutDetector } from '../local-typeset/cleanup-version.js';
@@ -27,7 +28,6 @@ import {
   type ReadingOrder,
   type SourceLanguage,
   type TargetLanguage,
-  type TranslationOutput,
   type TranslationProvider,
   type TypesetSettings,
 } from '../types/domain.js';
@@ -69,9 +69,7 @@ interface DeviceJob {
   source: unknown;
   files: File[];
   signature: string;
-  done: Set<number>;
   scriptFile?: File;
-  provider?: TranslationProvider;
   settings: {
     translationModel?: LocalTranslationMode;
     apiKeyConfig?: ApiKeyConfig;
@@ -84,7 +82,6 @@ interface DeviceJob {
     series?: string;
     pageCount: number;
   };
-  drafts?: Map<File, TranslationOutput>;
 }
 
 let deviceJob: DeviceJob | undefined;
@@ -386,6 +383,7 @@ export async function runEditorProcess({
   const targets = pageIndices ? [...new Set(pageIndices)].filter(i => Number.isInteger(i) && i >= 0 && i < files.length) : files.map((_, i) => i);
   if (!targets.length) return;
   let completed = 0;
+  let skipped = 0;
   let currentIndex = targets[0];
   let session: TypesetSession | undefined;
   let results: HTMLElement;
@@ -415,86 +413,86 @@ export async function runEditorProcess({
       session = uploadTypeset;
       results = field('local-typeset-results');
       toolbar = field('local-typeset-exports');
+      const existing = await session.exportPages();
+      const manualPages = await manualTypeset.exportPages();
+      const active = new Map<number, PageState>();
+      for (const page of [...manualPages, ...existing]) {
+        if (page.index !== undefined && files[page.index] === page.image) active.set(page.index, page);
+      }
+      if (active.size) await editorCore();
+      const stages = new Map([...active].map(([index, page]) => [index, completedStages(page)]));
+      // Only All is incremental. Selecting a page explicitly requests a fresh run.
+      const done = new Set(pageIndices ? [] : targets.filter(i => stages.get(i)?.includes(stage)));
+      skipped = done.size;
+      if (skipped === targets.length) {
+        if (stage === 'cleanup') await session.showClean(targets.map(i => files[i]));
+        setStatus(tf('dyn.process.alreadyDone', 'Đã hoàn tất {count} trang đã chọn. Không cần xử lý lại.', { count: skipped }));
+        return;
+      }
       const usesScript = stage === 'typeset' || (stage === 'full' && mode === 'file');
       const scriptFile = usesScript ? field<HTMLInputElement>('translation-file').files?.[0] : undefined;
       const scriptText = usesScript ? field<HTMLTextAreaElement>('translation-text').value : '';
       const settings = processSettings(mode, stage, targets.length);
       const resultMode = stage === 'full' ? mode : stage;
       const signature = processSignature(settings, mode, stage, targets, scriptFile ? null : scriptText);
-      const scriptSizeChanged =
-        usesScript &&
-        Boolean(scriptFile || scriptText.trim()) &&
-        targets.length !== deviceJob?.settings.pageCount;
-      const restart = !state.translationJob;
-      if (
-        deviceJob?.source !== source ||
-        deviceJob?.signature !== signature ||
-        deviceJob.scriptFile !== scriptFile ||
-        scriptSizeChanged ||
-        restart
-      ) {
-        const drafts = stage === 'typeset' ? new Map([
-          ...await manualTypeset.prepareLettering(), ...await session.prepareLettering(),
-        ]) : stage === 'cleanup' ? new Map([
-          ...await manualTypeset.prepareCleanup(settings), ...await session.prepareCleanup(settings),
-        ]) : undefined;
-        const existing = pageIndices ? new Map([
-          ...(await manualTypeset.exportPages()).map(page => [page.image, page] as const),
-          ...(await session.exportPages()).map(page => [page.image, page] as const),
-        ]) : new Map<File, PageState>();
-        const retained = [...existing.values()].filter(page => files[page.index!] === page.image && !targets.includes(page.index!));
-        let provider: TranslationProvider | undefined;
-        if (usesScript && (scriptFile || scriptText.trim())) {
-          provider = scriptProvider(await readScript(scriptFile, scriptText), { ...settings, pageOffset: targets[0] });
-        } else if (stage === 'full' && mode === 'file') {
-          setStatus(t('dyn.process.needScript', 'Chọn tệp bản dịch hoặc dán lời thoại trong tab “Chọn Model xử lý ảnh”.'), true);
-          return;
-        } else if (stage === 'full' && mode === 'free') {
-          provider = googleProvider(settings);
-        }
-        results.replaceChildren();
-        results.hidden = true;
-        toolbar.hidden = true;
-        await session.restore(retained, results, setStatus);
-        deviceJob = { source, files, signature, scriptFile, provider, settings, drafts, done: new Set() };
-      } else if (deviceJob && settings.apiKeyConfig) {
-        deviceJob.settings.apiKeyConfig = settings.apiKeyConfig;
+      const drafts = stage === 'typeset' ? new Map([
+        ...await manualTypeset.prepareLettering(), ...await session.prepareLettering(),
+      ]) : stage === 'cleanup' ? new Map([
+        ...await manualTypeset.prepareCleanup(settings), ...await session.prepareCleanup(settings),
+      ]) : undefined;
+      let provider: TranslationProvider | undefined;
+      if (usesScript && (scriptFile || scriptText.trim())) {
+        provider = scriptProvider(await readScript(scriptFile, scriptText), {
+          ...settings, pageOffset: targets[0],
+          slots: targets.map(i => ({ index: i, skipped: done.has(i) ? active.get(i)?.entries : undefined })),
+        });
+      } else if (stage === 'full' && mode === 'file') {
+        setStatus(t('dyn.process.needScript', 'Chọn tệp bản dịch hoặc dán lời thoại trong tab “Chọn Model xử lý ảnh”.'), true);
+        return;
+      } else if (stage === 'full' && mode === 'free') {
+        provider = googleProvider(settings);
       }
+      if (!state.translationJob || deviceJob?.source !== source || deviceJob.signature !== signature || deviceJob.scriptFile !== scriptFile) {
+        session.clearPending();
+      }
+      // Switching sources may import manual editors, but changing the command
+      // or its scope must never clear an existing page or reset its history.
+      if (existing.length !== active.size || existing.some(page => active.get(page.index!) !== page)) {
+        await session.restore([...active.values()].sort((a, b) => a.index! - b.index!), results, setStatus);
+      }
+      deviceJob = { source, files, signature, scriptFile, settings };
       state.resultMode = resultMode;
       state.translationJob = { provider: resultMode };
       showWorkbenchResults(results, files);
-      completed = deviceJob.done.size;
+      completed = done.size;
       setStatusProgress(completed, targets.length, true);
       for (const i of targets) {
         if (stopRequested) break;
-        if (deviceJob.done.has(i)) continue;
+        if (done.has(i)) continue;
         currentIndex = i;
         setWorkbenchActivePage(i);
         setStatusProgress(completed, targets.length, true);
-        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, deviceJob.provider);
-        options.draft = deviceJob.drafts?.get(files[i]);
+        const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, provider);
+        options.draft = drafts?.get(files[i]);
+        if (!pageIndices && stages.get(i)?.includes('cleanup')) options.cleaned = active.get(i)?.clean;
         const progress = thinkingProgress(setStatus, completed, targets.length);
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);
         else if (stage === 'detect') await session.appendDetect(files[i], options, results, progress);
         else if (stage === 'typeset') await session.appendLettering(files[i], options, results, progress);
         else await session.append(files[i], options, results, progress);
-        deviceJob.done.add(i);
-        completed = deviceJob.done.size;
+        done.add(i);
+        completed = done.size;
         setStatusProgress(completed, targets.length, true);
         if (stopRequested) break;
       }
-      if (pageIndices && session.completed > 1) {
-        const ordered = (await session.exportPages()).sort((a, b) => a.index! - b.index!);
-        await session.restore(ordered, results, setStatus);
-      }
       // Lines may already have a translation; this step is about the page without any text.
-      if (stage === 'cleanup') await session.showClean(targets.filter(i => deviceJob!.done.has(i)).map(i => files[i]));
+      if (stage === 'cleanup') await session.showClean(targets.filter(i => done.has(i)).map(i => files[i]));
       if (stopRequested && completed < targets.length) {
         toolbar.hidden = !session.completed;
         setStatus(
           tf(
             'dyn.process.paused',
-            'Đã tạm dừng sau {done}/{total} trang. Có thể tải kết quả hiện có hoặc bấm Dịch tiếp.',
+            'Đã tạm dừng sau {done}/{total} trang. Bấm lại thao tác để tiếp tục các trang còn thiếu.',
             { done: completed, total: targets.length },
           ),
         );
@@ -503,6 +501,12 @@ export async function runEditorProcess({
       state.translationJob = null;
     }
     toolbar.hidden = false;
+    if (skipped) {
+      setStatus(tf('dyn.process.remainingDone', 'Đã hoàn tất {total} trang: xử lý thêm {done}, bỏ qua {skipped} trang đã xong.', {
+        total: targets.length, done: completed - skipped, skipped,
+      }));
+      return;
+    }
     setStatus(
       stage === 'cleanup'
         ? tf('dyn.process.doneCleanup', 'Đã xử lý xóa chữ và phục hồi nền cho {count} trang.', { count: targets.length })

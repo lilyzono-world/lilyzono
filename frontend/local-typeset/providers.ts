@@ -59,12 +59,14 @@ export function scriptProvider(
     sfxMode = 'remove',
     cleanupStrategy,
     pageOffset = 0,
+    slots,
   }: {
     readingOrder: ReadingOrder;
     pageCount: number;
     sfxMode?: 'keep' | 'remove';
     cleanupStrategy?: CleanupStrategy;
     pageOffset?: number;
+    slots?: Array<{ index: number; skipped?: ReadonlyArray<DetectedLayoutEntry> }>;
   },
 ): TranslationProvider {
   const numbered = pages.some(({ key }) => key !== 0);
@@ -80,8 +82,15 @@ export function scriptProvider(
   return async (image, progress, detected) => {
     const regions: DetectedLayoutEntry[] =
       detected ?? await detectLayout(image, readingOrder !== 'ltr', false, progress, undefined, sfxMode, 'ja', { detector });
+    // A skipped page still owns its numbered slot or its share of a flat script.
+    while (slots?.[pageIndex]?.skipped) {
+      const entries = slots[pageIndex].skipped!;
+      const count = entries.filter(entry => entry.kind === 'dialogue').length || entries.length;
+      if (!numbered) queued = queued.slice(count);
+      pageIndex++;
+    }
     const stem = image.name.replace(/\.[^.]+$/, '');
-    const number = Number(stem.match(/\d+(?!.*\d)/)?.[0] ?? pageOffset + pageIndex + 1);
+    const number = Number(stem.match(/\d+(?!.*\d)/)?.[0] ?? (slots?.[pageIndex]?.index ?? pageOffset + pageIndex) + 1);
     const lines = numbered ? pageRows.get(image.name.toLowerCase()) ?? pageRows.get(number) ?? [] : queued;
     const dialogue = regions.flatMap((entry, index) => (entry.kind === 'dialogue' ? [index] : []));
     const ordered = dialogue.length ? dialogue : regions.map((_, index) => index);

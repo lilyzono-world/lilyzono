@@ -289,15 +289,16 @@ test('lettering right after a scan keeps text that has no translation yet',async
 });
 
 test('lines the user types get their ink after a scan, text removal and lettering',async()=>{
-  // Every page is drawn before its card is built, which needs a DOM this test does not have.
-  const inked=async(run,card=true)=>{
-    const h=sessionHarness(),done=run(h.createTypesetSession());
-    await (card ? assert.rejects(done,/createElement/) : done);
+  // A detached session renders each stage without building a DOM card.
+  const inked=async(run)=>{
+    const h=sessionHarness(),session=h.createTypesetSession();
+    await run(session);
+    assert.equal(session.completed,1);
     return Array.from(h.rendered.at(-1),e=>e.inked===true);
   };
   const draft={entries:[entry('dialogue','はい','Vâng',{id:'a',balloon:bounds})],ocr:true};
   assert.deepEqual(await inked(s=>s.appendDetect(new Blob(),scannedSettings,null,()=>{})),[true,true]);
-  assert.deepEqual(await inked(s=>s.appendCleanup(new Blob(),scannedSettings,null,()=>{}),false),[true,true]);
+  assert.deepEqual(await inked(s=>s.appendCleanup(new Blob(),scannedSettings,null,()=>{})),[true,true]);
   assert.deepEqual(await inked(s=>s.appendLettering(new Blob(),{language:'vi',draft},null,()=>{})),[true]);
   const provider=async()=>draft;
   assert.deepEqual(await inked(s=>s.appendLettering(new Blob(),{language:'vi',provider},null,()=>{})),[false],'a translated page gets the whole font profile');

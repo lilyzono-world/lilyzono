@@ -111,6 +111,11 @@ pub extern "C" fn project_parse_hex_rgb(color_len: usize) -> usize {
     })
 }
 
+fn completed_stages(value: &Value) -> Option<Vec<&str>> {
+    let stages = value.as_array()?.iter().filter_map(Value::as_str);
+    Some(project::normalize_completed_stages(stages))
+}
+
 fn strip_transient_fields(value: &Value) -> Value {
     match value {
         Value::Array(arr) => Value::Array(arr.iter().map(strip_transient_fields).collect()),
@@ -120,7 +125,13 @@ fn strip_transient_fields(value: &Value) -> Value {
                 if project::is_transient_manifest_key(k) {
                     continue;
                 }
-                out.insert(k.clone(), strip_transient_fields(v));
+                if k == "completedStages" {
+                    if let Some(stages) = completed_stages(v) {
+                        out.insert(k.clone(), json!(stages));
+                    }
+                } else {
+                    out.insert(k.clone(), strip_transient_fields(v));
+                }
             }
             Value::Object(out)
         }
@@ -432,6 +443,7 @@ pub(crate) fn validate_manifest(metadata: &Value) -> Option<Value> {
                 "font": font,
                 "cleanupSkipped": filter_skipped(page_obj.get("cleanupSkipped")),
                 "baseSkipped": filter_skipped(page_obj.get("baseSkipped")),
+                "completedStages": page_obj.get("completedStages").and_then(completed_stages),
                 "history": validated_history(page_obj.get("history")),
                 "cleanupMode": cleanup_mode,
                 "cleanupStrategy": cleanup_strategy,
@@ -660,6 +672,29 @@ mod tests {
         let entry = manifest["pages"][0]["entries"][0].as_object().unwrap();
         assert!(!entry.contains_key("layoutMask"));
         assert!(!entry.contains_key("layoutSource"));
+    }
+
+    #[test]
+    fn manifest_round_trips_only_known_completed_stages() {
+        let mut manifest = build_manifest(&json!({ "pages": [{
+            "raw": "pages/0/raw.png", "name": "p1.png", "entries": [],
+            "completedStages": ["detect", "cleanup", "detect", "typeset", "full", {"apiKey": "private"}, "unknown"],
+        }, {
+            "raw": "pages/1/raw.png", "name": "p2.png", "entries": [],
+        }] })).unwrap();
+        let expected = json!(["detect", "cleanup", "typeset", "full"]);
+        assert_eq!(manifest["pages"][0]["completedStages"], expected);
+        assert!(manifest["pages"][1].get("completedStages").is_none());
+        let loaded = validate_manifest(&manifest).unwrap();
+        assert_eq!(loaded["ok"], true);
+        assert_eq!(loaded["pages"][0]["completedStages"], expected);
+        assert!(loaded["pages"][1]["completedStages"].is_null());
+
+        manifest["pages"][0]["completedStages"] = json!([42, "cleanup", "invalid", "cleanup"]);
+        manifest["pages"][1]["completedStages"] = json!("full");
+        let loaded = validate_manifest(&manifest).unwrap();
+        assert_eq!(loaded["pages"][0]["completedStages"], json!(["cleanup"]));
+        assert!(loaded["pages"][1]["completedStages"].is_null());
     }
 
     #[test]

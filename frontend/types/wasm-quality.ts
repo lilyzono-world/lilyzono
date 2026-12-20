@@ -1,3 +1,4 @@
+import type { PageState } from './domain.js';
 import type { QualityReport } from '../local-typeset/quality-check.js';
 
 export const QualityJsonOp = {
@@ -5,6 +6,7 @@ export const QualityJsonOp = {
   EDITOR_ISSUE_POSITIONS: 61,
   HAS_VISIBLE_TRANSLATION: 62,
   REVIEW_FREE_TEXT_OCR: 63,
+  COMPLETED_STAGES: 64,
 } as const;
 
 export type QualityJsonOpCode = (typeof QualityJsonOp)[keyof typeof QualityJsonOp];
@@ -70,5 +72,15 @@ export interface QualityJsonContract {
   63: {
     req: { entries: Array<{ kind: string; ja: string; manual?: boolean }> };
     res: boolean[];
+  };
+  64: {
+    req: {
+      stages: NonNullable<PageState['completedStages']>;
+      mode?: PageState['cleanupMode'];
+      ocr?: boolean;
+      script?: boolean;
+      entries: Array<{ translation: string }>;
+    };
+    res: NonNullable<PageState['completedStages']>;
   };
 }

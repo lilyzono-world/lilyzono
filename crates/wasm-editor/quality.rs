@@ -1,6 +1,7 @@
 use lilyzono_pipeline::quality::{
     PageQualitySnapshot, QualityEntry, QualityIssue, QualityIssueKind, QualityPage,
-    check_project_quality, editor_issue_positions, has_visible_translation, review_free_text_ocr,
+    check_project_quality, completed_stages, editor_issue_positions, has_visible_translation,
+    review_free_text_ocr,
 };
 use serde_json::{Map, Value, json};
 
@@ -263,6 +264,27 @@ pub fn dispatch(operation: u32, value: &Value) -> Option<Value> {
                 })
                 .collect::<Option<Vec<_>>>()?;
             Some(json!(flags))
+        }
+        64 => {
+            let saved = obj
+                .get("stages")?
+                .as_array()?
+                .iter()
+                .map(Value::as_str)
+                .collect::<Option<Vec<_>>>()?;
+            let entries = obj
+                .get("entries")?
+                .as_array()?
+                .iter()
+                .map(parse_entry)
+                .collect::<Option<Vec<_>>>()?;
+            Some(json!(completed_stages(
+                &saved,
+                obj.get("mode").and_then(Value::as_str),
+                parse_opt_bool(obj, "ocr", false)?,
+                parse_opt_bool(obj, "script", false)?,
+                &entries
+            )))
         }
         _ => None,
     }
