@@ -1,3 +1,5 @@
+[Tiếng Việt](README.md) · **English**
+
 <h1 align="center">Lilyzono</h1>
 
 [![CI](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
@@ -5,8 +7,6 @@
 <p align="center">
   <a href="#companion"><img src="desktop/assets/pet/idle.webp" width="20%" align="middle" alt="Companion"><img src="docs/brand/tagline-en.svg" width="79%" align="middle" alt="Read translated comics from any platform right on your computer"></a>
 </p>
-
-[Tiếng Việt](README.md) · **English**
 
 [![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
