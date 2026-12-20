@@ -237,9 +237,11 @@ type ProcessStage = BatchStage | 'typeset' | 'detect';
 
 export type StudioTranslationSettings = DeviceJob['settings'];
 
-/** The translator, languages and cleanup chosen in Studio settings, for translating one page outside a project. */
-export function readStudioTranslationSettings(): StudioTranslationSettings {
-  return processSettings(state.translationMode, 'full', 1);
+/** The translator, languages and cleanup chosen in Studio settings, for translating one page outside a project.
+ * Undefined unless the translator runs on this computer; other translators' settings, such as an API key, are not read. */
+export function readLocalTranslationSettings(): StudioTranslationSettings | undefined {
+  const mode = state.translationMode;
+  return mode === 'jvr' || mode === 'local' ? processSettings(mode, 'full', 1) : undefined;
 }
 
 /** Read the same Studio settings for an interactive job or a detached batch chapter. */

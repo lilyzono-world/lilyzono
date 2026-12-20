@@ -34,6 +34,7 @@ function runWorker<K extends keyof JapaneseWorkerResultMap>(
   input: JapaneseWorkerInputMap[K],
   onProgress: ProgressCallback,
   cpu = false,
+  signal?: AbortSignal,
 ): Promise<JapaneseWorkerResultMap[K]> {
   const reviewStartedAt =
     typeof input === 'object' && input !== null && 'reviewStartedAt' in input
@@ -42,6 +43,11 @@ function runWorker<K extends keyof JapaneseWorkerResultMap>(
   const operation = queue.then(
     () =>
       new Promise<JapaneseWorkerResultMap[K]>((resolve, reject) => {
+        // Work cancelled while it waited is not sent. Work already in the worker runs to the end.
+        if (signal?.aborted) {
+          reject(signal.reason);
+          return;
+        }
         if (typeof Worker !== 'function') {
           reject(new Error('Trình duyệt này chưa hỗ trợ dịch trên thiết bị.'));
           return;
@@ -103,11 +109,12 @@ function runWorker<K extends keyof JapaneseWorkerResultMap>(
   return operation.catch(error => {
     if (
       !cpu &&
+      !signal?.aborted &&
       error instanceof Error &&
       (error.message === CLEANUP_TIMEOUT_MESSAGE || error.message === WORKER_TIMEOUT_MESSAGE)
     ) {
       onProgress('Bộ xử lý bị treo; đang thử lại trang trên CPU…');
-      return runWorker(type, input, onProgress, true);
+      return runWorker(type, input, onProgress, true, signal);
     }
     throw error;
   });
@@ -122,8 +129,9 @@ export function readJapaneseLayout(
   sourceLang: SourceLanguage = 'ja',
   cpuOnly = false,
   detector?: JapaneseWorkerInputMap['layout']['detector'],
+  signal?: AbortSignal,
 ): Promise<DetectedLayoutEntry[]> {
-  return recognizeLayout(image, rtl, true, onProgress, reviewStartedAt, sfxMode, sourceLang, cpuOnly, detector);
+  return recognizeLayout(image, rtl, true, onProgress, reviewStartedAt, sfxMode, sourceLang, cpuOnly, detector, signal);
 }
 
 export function detectLayout(
@@ -161,6 +169,7 @@ async function recognizeLayout(
   sourceLang: SourceLanguage = 'ja',
   cpuOnly = false,
   detector?: JapaneseWorkerInputMap['layout']['detector'],
+  signal?: AbortSignal,
 ): Promise<DetectedLayoutEntry[]> {
   const layoutOptions = {
     ...(cpuOnly ? { cpuOnly: true } : {}),
@@ -169,8 +178,8 @@ async function recognizeLayout(
   const extraLang = sourceLang !== 'ja' ? { sourceLang } : {};
   const fallback = (): Promise<DetectedLayoutEntry[]> =>
     !detector && !cpuOnly && sourceLang === 'ja' && rtl && recognize === true && reviewStartedAt === undefined && sfxMode !== 'keep'
-      ? runWorker('ocr-layout', image, onProgress)
-      : runWorker('layout', { image, rtl, recognize, reviewStartedAt, sfxMode, ...extraLang, ...layoutOptions }, onProgress);
+      ? runWorker('ocr-layout', image, onProgress, false, signal)
+      : runWorker('layout', { image, rtl, recognize, reviewStartedAt, sfxMode, ...extraLang, ...layoutOptions }, onProgress, false, signal);
   const detected = await nativeText(image);
   if (!detected?.length) return fallback();
   const { native } =
@@ -189,7 +198,9 @@ async function recognizeLayout(
   );
   // OCR boxes do not carry instance masks. Do not silently substitute them if
   // HighRes fails, otherwise Extra High would fall back to the old cleanup path.
-  const regions = await runWorker('layout', { image, rtl, recognize: false, reviewStartedAt, sfxMode, ...layoutOptions }, onProgress);
+  const regions = await runWorker(
+    'layout', { image, rtl, recognize: false, reviewStartedAt, sfxMode, ...layoutOptions }, onProgress, false, signal,
+  );
   if (!regions.length) return [];
   const { texts = [] } =
     sourceLang !== 'ja'
@@ -199,7 +210,7 @@ async function recognizeLayout(
     !texts[index] || region.kind === 'free_text';
   const missing = regions.filter(needsOCR);
   const extra = missing.length
-    ? await runWorker('ocr-regions', { image, regions: missing, ...extraLang }, onProgress)
+    ? await runWorker('ocr-regions', { image, regions: missing, ...extraLang }, onProgress, false, signal)
     : [];
   let index = 0;
   return regions.map((region, i) => {
@@ -218,6 +229,7 @@ export function cleanJapanesePage(
   unclippedExtra = false,
   captureBlocks = false,
   protectedBoxes?: PixelBox[],
+  signal?: AbortSignal,
 ): Promise<CleanupResult> {
   return runWorker(
     'clean',
@@ -227,6 +239,8 @@ export function cleanJapanesePage(
       ...(strategy ? { strategy, ...(unclippedExtra ? { unclippedExtra } : {}) } : {}),
     },
     onProgress,
+    false,
+    signal,
   );
 }
 

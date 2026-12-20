@@ -280,6 +280,8 @@ export async function translateIndexPage(
     pages: readonly PageState[];
     translationModel?: LocalTranslationMode;
     signal?: AbortSignal;
+    /** False for a translation that is not a page of the open chapter. Default true. */
+    keepHistory?: boolean;
     enToVi?: (texts: readonly string[], progress: ProgressCallback) => Promise<string[]>;
   },
 ) {
@@ -469,7 +471,7 @@ export async function translateIndexPage(
     const text = outputLines[bubbleId(index)] ?? '';
     return { ...entry, translation: text === entry.ja.trim() ? '' : text };
   });
-  if (hy) {
+  if (hy && options.keepHistory !== false) {
     recordHyEnglish(JSON.stringify(source), finalLines, resultEntries, entries);
   }
   return { entries: resultEntries };

@@ -1,4 +1,4 @@
-import { readStudioTranslationSettings, type StudioTranslationSettings } from '../editor/process.js';
+import { readLocalTranslationSettings, type StudioTranslationSettings } from '../editor/process.js';
 import { t } from '../i18n.js';
 import { cleanJapanesePage, readJapaneseLayout } from '../translation/japanese-page.js';
 import { hasSourceScript } from '../translation/source-scripts.js';
@@ -22,9 +22,9 @@ export type WindowTranslator = StudioTranslationSettings & Required<Pick<StudioT
 
 /** The translator and languages chosen in Studio settings. Captured frames go only to a model on this computer. */
 export function windowTranslator(): WindowTranslator {
-  const settings = readStudioTranslationSettings();
-  const { translationModel } = settings;
-  if (!translationModel) {
+  const settings = readLocalTranslationSettings();
+  const translationModel = settings?.translationModel;
+  if (!settings || !translationModel) {
     throw new Error(t('window.needsLocal', 'Dịch cửa sổ dùng model trên máy. Chọn JVR hoặc Index / Hy-MT3 trong Cấu hình.'));
   }
   return { ...settings, translationModel };
@@ -43,6 +43,7 @@ export async function translateWindowFrame(
   // The legacy detector keeps captured windows out of it; the cleanup chosen in Settings still applies.
   const layout = await readJapaneseLayout(
     image, progress, settings.readingOrder !== 'ltr', undefined, sfxMode, sourceLang, cleanupStrategy === 'medium', LIGHT_CLEANUP.detector,
+    signal,
   );
   signal.throwIfAborted();
   const source = layout.filter(entry => hasSourceScript(entry.ja, sourceLang));
@@ -54,6 +55,8 @@ export async function translateWindowFrame(
   signal.throwIfAborted();
   const translated = await translateIndexPage(source, {
     sourceLang, language: target, translationModel: settings.translationModel, pages: [], progress, signal,
+    // A preview is not a page of the open chapter: keep it out of the chapter's translation history.
+    keepHistory: false,
   });
   signal.throwIfAborted();
   const visible = translated.entries.filter(entry => entry.translation.trim() && entry.translation.trim() !== entry.ja.trim());
@@ -67,10 +70,12 @@ export async function translateWindowFrame(
   const regions = entries.map(({ source, kind, balloon, outlinedEffect, corroboratedSmall }) => ({
     source, kind, balloon, outlinedEffect, corroboratedSmall,
   }));
-  const clean = await cleanJapanesePage(image, regions, progress, keepScreentone, undefined, cleanupStrategy);
+  const clean = await cleanJapanesePage(
+    image, regions, progress, keepScreentone, undefined, cleanupStrategy, false, false, undefined, signal,
+  );
   signal.throwIfAborted();
   const { preview } = await renderPage({
-    image, entries, language: target, uniform: true, clean: clean.overlay,
+    image, entries, language: target, uniform: keepScreentone, clean: clean.overlay,
     cleanupSkipped: clean.skipped.map(index => index + 1),
   });
   try {

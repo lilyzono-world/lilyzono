@@ -282,8 +282,9 @@ export function openWindowReader(): void {
       await Promise.all([video.play(), editorCore()]);
       if (session !== token) return;
       showWindow(t('window.drag', 'Kéo chuột trên truyện để chọn vùng cần dịch.'));
+      // In every mode: a result or a translation in progress belongs to the old size.
       video.onresize = () => {
-        if (session === token && mode === 'select' && (width !== video.videoWidth || height !== video.videoHeight)) {
+        if (session === token && (width !== video.videoWidth || height !== video.videoHeight)) {
           showWindow(t('window.size', 'Cửa sổ đã đổi kích thước. Hãy khoanh lại vùng truyện.'), true);
         }
       };
