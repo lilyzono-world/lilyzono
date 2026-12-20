@@ -287,6 +287,25 @@ test('hy-mt3-vi translates JA->EN via Hy-MT3 then EN->VI locally and preserves E
   assert.doesNotMatch(requests[1].messages[0].content, /Chào buổi sáng!/);
 });
 
+test('a Hy-MT3 translation with keepHistory false is not used as English history of the next page', async () => {
+  const requests = [];
+  const { app } = loadFrontend({
+    async browserCompletion(request) {
+      requests.push(request);
+      const content = requests.length === 1 ? { B001: 'Good morning!' } : { B001: 'See you tomorrow.' };
+      return { model: 'hy-mt3', choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }] };
+    },
+  });
+  const enToVi = async lines => lines.map(line => line === 'Good morning!' ? 'Chào buổi sáng!' : 'Hẹn ngày mai.');
+  const options = { language: 'vi', translationModel: 'hy-mt3-vi', enToVi, progress() {} };
+  const preview = await app.translateIndexPage([{ ja: 'おはよう', kind: 'dialogue' }], { ...options, pages: [], keepHistory: false });
+  assert.equal(preview.entries[0].translation, 'Chào buổi sáng!');
+  await app.translateIndexPage([{ ja: 'また明日', kind: 'dialogue' }], {
+    ...options, pages: [{ entries: [{ ja: 'おはよう', kind: 'dialogue', translation: 'Chào buổi sáng!' }] }],
+  });
+  assert.doesNotMatch(requests[1].messages[0].content, /Good morning!/);
+});
+
 test('inspectBrowserModels recommends hy-mt3-vi on <=8GB devices and clearBrowserModelCache frees cached models', async () => {
   let clearedWllama = false;
   let clearedBergamot = false;

@@ -34,6 +34,7 @@
         <input type="file" id="font-file" accept=".ttf,.otf,.woff2" multiple hidden />
       </div>
       <div class="header-actions">
+        <button id="window-translate" data-ga-button="window_translate" class="btn btn-ghost" hidden type="button" aria-haspopup="dialog" aria-controls="window-reader" data-i18n="window.title">Dịch cửa sổ</button>
         <div id="model-picker" class="model-picker">
           <button type="button" id="model-picker-toggle" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-picker-panel" title="Chọn model dịch" data-i18n-title="studio.pickerTitle">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"/><rect x="4" y="8" width="16" height="12" rx="2"/></svg>
@@ -156,6 +157,7 @@
     </div>
   </div>
 
+  <!-- include: window-reader -->
   <!-- include: layer-editor -->
 
   <script type="module" src="assets/lilyzono.js?v=jvr-7"></script>

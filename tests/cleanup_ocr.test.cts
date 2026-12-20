@@ -31,6 +31,31 @@ test('native OCR sends only missing regions to MangaOCR and retains unread regio
   assert.deepEqual(forms[1].input.regions[0].source, regions[1].source);
 });
 
+test('a cancelled OCR request that is still waiting is not sent to the worker', async () => {
+  const sent = [];
+  let release;
+  const { app } = loadFrontend({
+    Worker: class {
+      postMessage(message) {
+        sent.push(message.input.reviewStartedAt);
+        const reply = () => this.onmessage({ data: { result: [] } });
+        if (sent.length === 1) release = reply; else queueMicrotask(reply);
+      }
+    },
+  });
+  const first = app.readJapaneseLayout(new Blob(), () => {}, true, 1);
+  await new Promise(resolve => setTimeout(resolve));
+  const controller = new AbortController();
+  const cancelled = app.readJapaneseLayout(new Blob(), () => {}, true, 2, 'remove', 'ja', false, undefined, controller.signal);
+  const next = app.readJapaneseLayout(new Blob(), () => {}, true, 3);
+  controller.abort(new Error('replaced'));
+  release();
+  await first;
+  await assert.rejects(cancelled, /replaced/);
+  await next;
+  assert.deepEqual(sent, [1, 3]);
+});
+
 test('MangaOCR fallback retains small-effect review when native OCR is unavailable', async () => {
   const calls = [];
   const { app } = loadFrontend({

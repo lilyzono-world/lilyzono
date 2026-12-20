@@ -19,6 +19,7 @@ pub mod reading_order;
 pub mod room_drag;
 pub mod scene;
 pub mod studio;
+pub mod window_frames;
 
 /// The image types this crate takes and returns.
 pub use image;

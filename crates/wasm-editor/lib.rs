@@ -15,6 +15,7 @@ mod psd;
 mod raw_zip;
 mod room_drag;
 mod sfx_room;
+mod window_frames;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
