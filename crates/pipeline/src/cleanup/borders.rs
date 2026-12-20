@@ -139,6 +139,111 @@ pub fn halo_dilation(
     cur
 }
 
+const STRONG_COLOUR: u8 = 40;
+
+fn chroma(pixel: &[u8]) -> u8 {
+    let [r, g, b] = [pixel[0], pixel[1], pixel[2]];
+    r.max(g).max(b) - r.min(g).min(b)
+}
+
+/// A few coloured specks in a neutral mask are not evidence of coloured lettering.
+pub fn coloured_lettering(page: &[u8], mask: &[u8]) -> bool {
+    let (mut selected, mut coloured) = (0usize, 0usize);
+    for (pixel, m) in page.as_chunks::<4>().0.iter().zip(mask.as_chunks::<4>().0) {
+        if m[3] >= 16 {
+            selected += 1;
+            coloured += usize::from(chroma(pixel) >= STRONG_COLOUR);
+        }
+    }
+    coloured >= 32 && coloured * 8 >= selected
+}
+
+/// On a monochrome picture colour is a better boundary than brightness. The
+/// white gaps between strokes can be a lattice, not a white printed outline.
+fn coloured_outline(page: &[u8], mask: &mut [u8], width: usize, height: usize) -> bool {
+    let total = width * height;
+    if !coloured_lettering(page, mask) {
+        return false;
+    }
+    let colour = |i: usize| chroma(&page[4 * i..]);
+    let edge = |i: usize| {
+        i < width || i >= total - width || i.is_multiple_of(width) || i % width == width - 1
+    };
+    let mut ink = vec![false; total];
+    let mut seeds = Vec::new();
+    let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
+    for i in 0..total {
+        if mask[4 * i + 3] >= 16 && colour(i) >= STRONG_COLOUR {
+            seeds.push(i);
+            ink[i] = true;
+            left = left.min(i % width);
+            right = right.max(i % width + 1);
+            top = top.min(i / width);
+            bottom = bottom.max(i / width + 1);
+        }
+    }
+    // A coloured illustration at one end of a longer neutral line must not
+    // replace that line's mask.
+    let Some([x0, y0, x1, y1]) = super::regions::ink_bounds(mask, width, height) else {
+        return false;
+    };
+    if (right - left) * 2 < x1 - x0 || (bottom - top) * 2 < y1 - y0 {
+        return false;
+    }
+    let flood = |seen: &mut [bool], mut queue: Vec<usize>, accept: &dyn Fn(usize) -> bool| {
+        let mut next = 0;
+        while let Some(&i) = queue.get(next) {
+            next += 1;
+            let (x, y) = (i % width, i / width);
+            for yy in y.saturating_sub(1)..=(y + 1).min(height - 1) {
+                for xx in x.saturating_sub(1)..=(x + 1).min(width - 1) {
+                    let n = yy * width + xx;
+                    if !seen[n] && accept(n) {
+                        seen[n] = true;
+                        queue.push(n);
+                    }
+                }
+            }
+        }
+        queue.len()
+    };
+    // Follow softer edges and changes of hue, but never jump a neutral gap.
+    let hits = seeds.len();
+    let size = flood(&mut ink, seeds, &|i| colour(i) >= 16);
+    let rim: Vec<_> = (0..total).filter(|&i| edge(i)).collect();
+    let cut = rim.iter().filter(|&&i| ink[i]).count();
+    let other = (0..total)
+        .filter(|&i| !ink[i] && colour(i) >= STRONG_COLOUR)
+        .count();
+    if cut * 4 >= rim.len() || other * 20 > total - size {
+        return false; // Colour picture, not spot colour on monochrome art.
+    }
+    // Do not remove a fraction of a backing that runs out of the sample or
+    // dwarfs the detection. Leave the whole mark for manual selection.
+    if cut != 0 || size > hits * 4 {
+        mask.fill(0);
+        return true;
+    }
+    // Only a dense backing needs its white lettering included. Leave the
+    // counters of coloured heading letters open to the original screen.
+    let mut outside = vec![true; total];
+    if hits * 2 >= (right - left) * (bottom - top) {
+        outside.fill(false);
+        for &i in &rim {
+            outside[i] = true;
+        }
+        flood(&mut outside, rim, &|i| !ink[i]);
+    }
+    for i in 0..total {
+        if ink[i] || (!outside[i] && luma(page, 4 * i) >= 200.0) {
+            mask[4 * i..][..4].copy_from_slice(&[239, 68, 68, 255]);
+        } else {
+            mask[4 * i + 3] = 0;
+        }
+    }
+    true
+}
+
 /// Grows a mask over the white outline printed around lettering on a dark or
 /// toned picture. What is left of such an outline is copied into the repaired
 /// background as a white blot. `reach` is the widest outline in pixels.
@@ -155,6 +260,9 @@ pub fn cover_outline(
     let mut out = mask.to_vec();
     let total = width * height;
     if total == 0 || page.len() < total * 4 || mask.len() < total * 4 {
+        return out;
+    }
+    if coloured_outline(page, &mut out, width, height) {
         return out;
     }
     let white: Vec<bool> = (0..total)

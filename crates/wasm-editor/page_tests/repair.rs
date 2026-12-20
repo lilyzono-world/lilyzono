@@ -4,6 +4,168 @@ use super::{Page, read, write};
 use crate::imaging::*;
 
 #[test]
+fn coloured_badge_includes_its_edge_and_white_letters_but_not_the_panel() {
+    let (w, h) = (126, 88);
+    let mut page = Page::drawn(w, h, |x, y| {
+        if x < 48 || (42..46).contains(&y) {
+            0
+        } else {
+            247
+        }
+    });
+    let badge = |x: usize, y: usize| {
+        (18..108).contains(&x) && (18..70).contains(&y) && x.abs_diff(62) + y.abs_diff(44) < 62
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let rgb = if badge(x, y) {
+                if (32..55).contains(&y) && (33..94).contains(&x) && x % 14 < 5 {
+                    [255; 3]
+                } else if !(21..105).contains(&x) || !(21..67).contains(&y) {
+                    [245, 125, 25]
+                } else {
+                    [10, 188, 211]
+                }
+            } else if (110..115).contains(&x) && (29..39).contains(&y) {
+                [245, 125, 25] // Detached artwork in the same colour.
+            } else {
+                continue;
+            };
+            page.rgba[(y * w + x) * 4..][..3].copy_from_slice(&rgb);
+        }
+    }
+    page.load();
+    for inset in [2, 12] {
+        Page::mask(w, h, |x, y| {
+            (18 + inset..108 - inset).contains(&x) && (18 + inset..70 - inset).contains(&y)
+        })
+        .load_mask();
+        let mask = page.result(mask_cover_outline(w, h, 8));
+        for y in 0..h {
+            for x in 0..w {
+                assert_eq!(
+                    mask.alpha(x, y),
+                    if badge(x, y) { 255 } else { 0 },
+                    "({x},{y}), inset {inset}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_clipped_badge_is_kept_but_a_colour_page_keeps_its_original_selection() {
+    let (w, h) = (88, 64);
+    let mut page = Page::new(w, h, 40);
+    let selection = Page::mask(w, h, |x, y| (30..76).contains(&x) && (20..44).contains(&y));
+    for y in 12..52 {
+        for x in 20..w {
+            let rgb = if (23..41).contains(&y) && (34..73).contains(&x) && x % 12 < 4 {
+                [255; 3]
+            } else {
+                [20, 135, 180]
+            };
+            page.rgba[4 * (y * w + x)..][..3].copy_from_slice(&rgb);
+        }
+    }
+    page.load();
+    selection.load_mask();
+    let kept = page.result(mask_cover_outline(w, h, 8));
+    assert!(kept.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0));
+
+    for pixel in page.rgba.as_chunks_mut::<4>().0 {
+        if pixel[0] == 40 {
+            pixel[..3].copy_from_slice(&[95, 35, 65]);
+        }
+    }
+    page.load();
+    selection.load_mask();
+    let ordinary = page.result(mask_cover_outline(w, h, 8));
+    assert_eq!(ordinary.rgba, selection.rgba);
+}
+
+#[test]
+fn coloured_heading_keeps_the_lattice_between_letters() {
+    let (w, h) = (208, 72);
+    let mut page = Page::drawn(w, h, |x, y| {
+        if (x + y) % 10 < 2 || x % 10 == y % 10 {
+            60
+        } else {
+            246
+        }
+    });
+    let glyph = |x: usize, y: usize| (24..184).contains(&x) && (20..52).contains(&y) && x % 16 < 5;
+    for y in 0..h {
+        for x in 0..w {
+            if glyph(x, y) {
+                page.rgba[4 * (y * w + x)..][..3].copy_from_slice(&[214, 44, 82]);
+            }
+        }
+    }
+    page.load();
+    Page::mask(w, h, |x, y| (20..188).contains(&x) && (16..56).contains(&y)).load_mask();
+    let mask = page.result(mask_cover_outline(w, h, 8));
+    for y in 0..h {
+        for x in 0..w {
+            assert_eq!(mask.alpha(x, y) > 0, glyph(x, y), "({x},{y})");
+        }
+    }
+}
+
+#[test]
+fn coloured_heading_on_light_tone_is_not_flat_paper() {
+    let (w, h) = (144, 64);
+    let tone = |x: usize, y: usize| {
+        if (x + y) % 8 < 2 || (x + 8 - y % 8) % 8 < 2 {
+            238
+        } else {
+            250
+        }
+    };
+    let mut page = Page::drawn(w, h, tone);
+    let selected = |x, y| (16..128).contains(&x) && (20..44).contains(&y);
+    for y in 20..44 {
+        for x in 16..128 {
+            page.rgba[4 * (y * w + x)..][..3].copy_from_slice(&[50, 100, 205]);
+        }
+    }
+    page.load();
+    Page::mask(w, h, selected).load_mask();
+    assert!(paper_fill(w, h, 14.0).is_null());
+    assert!(paper_fill(w, h, 24.0).is_null());
+    let result = page.result(screentone_fill(w, h));
+    for y in 0..h {
+        for x in 0..w {
+            assert!(result.shade(x, y).abs_diff(tone(x, y)) <= 2, "({x},{y})");
+        }
+    }
+}
+
+#[test]
+fn coloured_letters_still_take_a_flat_fill_on_plain_paper() {
+    let (w, h) = (80, 40);
+    let selected = |x, y| (10..70).contains(&x) && (10..30).contains(&y);
+    for paper in [[248, 248, 248], [170, 205, 240]] {
+        let mut page = Page::new(w, h, 0);
+        for (i, pixel) in page.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let rgb = if selected(i % w, i / w) {
+                [200, 55, 80]
+            } else if paper[0] == 170 && i % 7 == 0 {
+                [179, 214, 249] // Variation within the ordinary colour-page tolerance.
+            } else {
+                paper
+            };
+            pixel[..3].copy_from_slice(&rgb);
+        }
+        page.load();
+        Page::mask(w, h, selected).load_mask();
+        let result = page.result(paper_fill(w, h, 14.0));
+        assert_eq!(result.pixel(40, 20)[..3], paper);
+        assert_eq!(result.pixel(0, 0), page.pixel(0, 0));
+    }
+}
+
+#[test]
 fn paper_repair_leaves_ink_near_a_drawing_line_for_lama() {
     let (w, h) = (40, 26);
     let ink = |x, y| [9, 10, 24, 25].contains(&x) && (9..15).contains(&y);
