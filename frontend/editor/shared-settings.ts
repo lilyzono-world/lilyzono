@@ -2,7 +2,9 @@ import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
 import {
   API_PROVIDERS,
+  defaultApiTimeoutSeconds,
   isLocalApiBaseUrl,
+  isValidApiTimeoutSeconds,
   mergeApiModelOptions,
   migrateDeprecatedApiModel,
   parseApiKeyProvider,
@@ -68,6 +70,12 @@ export function readSourceLangFromDom(): SourceLanguage {
   return parseSourceLanguage(maybeById<HTMLSelectElement>('source-lang')?.value);
 }
 
+function readApiTimeout(input: HTMLInputElement | null): number | undefined {
+  // Number inputs also report an empty value while a number is incomplete.
+  if (input?.validity?.badInput) return NaN;
+  return input?.value ? Number(input.value) : undefined;
+}
+
 export function readApiKeyConfigFromDom(): ApiKeyConfig {
   const provider = parseApiKeyProvider(maybeById<HTMLSelectElement>('api-provider')?.value ?? 'gemini');
   const apiKey = maybeById<HTMLInputElement>('api-key')?.value ?? '';
@@ -78,6 +86,7 @@ export function readApiKeyConfigFromDom(): ApiKeyConfig {
     apiKey,
     model,
     baseUrl,
+    timeoutSeconds: readApiTimeout(maybeById<HTMLInputElement>('api-timeout')),
   });
 }
 
@@ -165,6 +174,8 @@ export function setupSharedTranslationSettings(): void {
   const apiModelCustomEl = maybeById<HTMLInputElement>('api-model-custom');
   const apiBaseUrlField = maybeById('api-base-url-field');
   const apiBaseUrlEl = maybeById<HTMLInputElement>('api-base-url');
+  const apiTimeoutEl = maybeById<HTMLInputElement>('api-timeout');
+  const apiTimeoutError = maybeById('api-timeout-error');
   const storageNote = maybeById('local-model-storage');
   const cancelBtn = maybeById<HTMLButtonElement>('cancel-browser-model');
   const clearBtn = maybeById<HTMLButtonElement>('clear-browser-models');
@@ -375,6 +386,7 @@ export function setupSharedTranslationSettings(): void {
     apiKey?: string;
     model?: string;
     baseUrl?: string;
+    timeoutSeconds?: number;
   };
   let activeApiProvider: ApiKeyProvider = parseApiKeyProvider(apiProviderEl?.value ?? 'gemini');
   let providerProfiles: Partial<Record<ApiKeyProvider, StoredProviderProfile>> = {};
@@ -439,6 +451,7 @@ export function setupSharedTranslationSettings(): void {
             ...(typeof v.apiKey === 'string' && !sessionOnly ? { apiKey: v.apiKey } : {}),
             ...(typeof v.model === 'string' ? { model: migrateDeprecatedApiModel(pKey, v.model) } : {}),
             ...(typeof v.baseUrl === 'string' ? { baseUrl: v.baseUrl } : {}),
+            timeoutSeconds: isValidApiTimeoutSeconds(v.timeoutSeconds) ? v.timeoutSeconds : undefined,
           };
         }
       }
@@ -455,12 +468,15 @@ export function setupSharedTranslationSettings(): void {
         : (typeof saved.apiKey === 'string' ? saved.apiKey : (activeProfile.apiKey ?? ''));
       const resolvedModel = typeof saved.model === 'string' ? saved.model : (activeProfile.model ?? '');
       const resolvedBase = typeof saved.baseUrl === 'string' ? saved.baseUrl : (activeProfile.baseUrl ?? '');
+      const timeoutSeconds = isValidApiTimeoutSeconds(saved.timeoutSeconds) ? saved.timeoutSeconds : activeProfile.timeoutSeconds;
       providerProfiles[savedProvider] = {
         apiKey: resolvedKey,
+        timeoutSeconds,
         model: migrateDeprecatedApiModel(savedProvider, resolvedModel),
         ...(savedProvider === 'custom' ? { baseUrl: resolvedBase } : {}),
       };
       if (apiKeyEl) apiKeyEl.value = resolvedKey;
+      if (apiTimeoutEl) apiTimeoutEl.value = String(timeoutSeconds ?? '');
       savedModel = resolvedModel;
       if (apiBaseUrlEl) apiBaseUrlEl.value = resolvedBase;
     } catch {}
@@ -479,8 +495,13 @@ export function setupSharedTranslationSettings(): void {
       const modelValue = currentApiModelValue();
       const baseValue = apiBaseUrlEl?.value ?? '';
       const sessionOnly = Boolean(apiSessionOnlyEl?.checked);
+      // Other controls can save while the user is still editing an invalid timeout.
+      const timeout = readApiTimeout(apiTimeoutEl);
+      const timeoutSeconds = timeout === undefined || isValidApiTimeoutSeconds(timeout)
+        ? timeout : providerProfiles[providerValue]?.timeoutSeconds;
       providerProfiles[providerValue] = {
         apiKey: keyValue,
+        timeoutSeconds,
         model: modelValue,
         ...(providerValue === 'custom' ? { baseUrl: baseValue } : {}),
       };
@@ -494,6 +515,7 @@ export function setupSharedTranslationSettings(): void {
           sanitizedProfiles[pKey] = {
             ...(prof.model ? { model: prof.model } : {}),
             ...(prof.baseUrl ? { baseUrl: prof.baseUrl } : {}),
+            timeoutSeconds: prof.timeoutSeconds,
           };
         }
         globalThis.sessionStorage?.setItem(API_SESSION_KEY, keyValue);
@@ -508,6 +530,7 @@ export function setupSharedTranslationSettings(): void {
             provider: providerValue,
             model: modelValue,
             baseUrl: baseValue,
+            timeoutSeconds,
             sessionOnly: true,
             profiles: sanitizedProfiles,
           }),
@@ -520,6 +543,7 @@ export function setupSharedTranslationSettings(): void {
           apiKey: keyValue,
           model: modelValue,
           baseUrl: baseValue,
+          timeoutSeconds,
           profiles: providerProfiles,
         };
         globalThis.localStorage?.setItem(API_STORAGE_KEY, JSON.stringify(payload));
@@ -538,6 +562,13 @@ export function setupSharedTranslationSettings(): void {
       apiModelCustomField.hidden = apiModelEl?.value !== CUSTOM_MODEL_VALUE;
     }
     if (apiBaseUrlField) apiBaseUrlField.hidden = providerKey !== 'custom';
+    if (apiTimeoutEl) {
+      apiTimeoutEl.placeholder = String(defaultApiTimeoutSeconds(providerKey, apiBaseUrlEl?.value));
+      const timeout = readApiTimeout(apiTimeoutEl);
+      const invalid = timeout !== undefined && !isValidApiTimeoutSeconds(timeout);
+      apiTimeoutEl.ariaInvalid = String(invalid);
+      if (apiTimeoutError) apiTimeoutError.hidden = !invalid;
+    }
     if (apiGetKeyEl) {
       if (spec.keyUrl) {
         apiGetKeyEl.href = spec.keyUrl;
@@ -570,12 +601,14 @@ export function setupSharedTranslationSettings(): void {
     providerProfiles[activeApiProvider] = {
       apiKey: apiKeyEl?.value ?? '',
       model: currentApiModelValue(),
+      timeoutSeconds: providerProfiles[activeApiProvider]?.timeoutSeconds,
       ...(activeApiProvider === 'custom' ? { baseUrl: apiBaseUrlEl?.value ?? '' } : {}),
     };
     const providerKey = parseApiKeyProvider(apiProviderEl.value);
     activeApiProvider = providerKey;
     const saved = providerProfiles[providerKey] ?? {};
     if (apiKeyEl) apiKeyEl.value = saved.apiKey ?? '';
+    if (apiTimeoutEl) apiTimeoutEl.value = String(saved.timeoutSeconds ?? '');
     if (apiBaseUrlEl && providerKey === 'custom') apiBaseUrlEl.value = saved.baseUrl ?? '';
     if (apiModelCustomEl && providerKey === 'custom' && !saved.model) apiModelCustomEl.value = '';
     populateApiModelSelect(providerKey, saved.model ?? API_PROVIDERS[providerKey].defaultModel, []);
@@ -584,6 +617,10 @@ export function setupSharedTranslationSettings(): void {
     updateTranslateButton();
     setApiConnectionStatus('idle', '');
     scheduleAutoConnectionCheck(500);
+  });
+  apiTimeoutEl?.addEventListener('input', () => {
+    syncApiUi();
+    saveApiConfig();
   });
   apiModelEl?.addEventListener('change', () => {
     invalidateConnectionCheck();

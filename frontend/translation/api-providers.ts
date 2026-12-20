@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { type ApiKeyConfig, type ApiKeyProvider } from '../types/domain.js';
 
 export type ApiModelOption = { id: string; label: string };
@@ -164,12 +165,25 @@ export function validateApiBaseUrl(raw: string): string {
   return parsed.toString().replace(/\/+$/u, '');
 }
 
+export function defaultApiTimeoutSeconds(provider: ApiKeyProvider, baseUrl?: string): number {
+  if (provider !== 'custom') return 90;
+  return isLocalApiBaseUrl(baseUrl) ? 600 : 180;
+}
+
+export function isValidApiTimeoutSeconds(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 30 && value <= 1800;
+}
+
 export function validateApiKeyConfig(config: ApiKeyConfig): ApiKeyConfig {
   const provider = parseApiKeyProvider(config.provider);
   const spec = API_PROVIDERS[provider];
   const baseUrl = provider === 'custom'
     ? validateApiBaseUrl(config.baseUrl ?? '')
     : spec.baseUrl;
+  const { timeoutSeconds } = config;
+  if (timeoutSeconds !== undefined && !isValidApiTimeoutSeconds(timeoutSeconds)) {
+    throw new Error(t('dyn.api.invalidTimeout', 'Thời gian chờ dịch phải là số nguyên từ 30 đến 1800 giây.'));
+  }
   const apiKey = config.apiKey.trim();
   if (!apiKey && !(provider === 'custom' && isLocalApiBaseUrl(baseUrl))) {
     throw new Error('Chưa nhập API Key. Hãy dán API Key vào mục Bản dịch → API Key.');
@@ -183,6 +197,7 @@ export function validateApiKeyConfig(config: ApiKeyConfig): ApiKeyConfig {
     apiKey,
     model,
     ...(baseUrl ? { baseUrl } : {}),
+    ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
   };
 }
 

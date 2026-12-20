@@ -11,6 +11,14 @@ test('Thinking progress is monotonic, stage-based and never pretends inference h
  assert.deepEqual(out,['Thinking 2%','Thinking 10%','Thinking 10%','Thinking 45%','Thinking 58%','Thinking 71%','Thinking 80%','Thinking 96%','Thinking 98%']);
  const batch=[];const next=api.thinkingProgress(s=>batch.push(s),1,2);next('Đang dựng trang');next('Đang nạp model');assert.deepEqual(batch,['Thinking 99%','Thinking 99%']);
 });
+test('API wait time does not advance the percentage or reveal provider details', () => {
+ const api = runInNewContext(source, {}), out = [];
+ const report = api.thinkingProgress(message => out.push(message));
+ report('API example đang dịch…');
+ report('API 57s');
+ report('API 58s private data');
+ assert.deepEqual(out, ['Thinking 65%', 'Thinking 65% · Đang chờ AI: 57s', 'Thinking 65%']);
+});
 test('GPU inference binds the high-performance adapter with its actual compute limits',async()=>{
  let selected,descriptor;const device={marker:'gpu'};
  const limits=Object.fromEntries(['maxBufferSize','maxStorageBufferBindingSize','maxComputeWorkgroupStorageSize','maxComputeInvocationsPerWorkgroup','maxComputeWorkgroupsPerDimension','maxComputeWorkgroupSizeX','maxComputeWorkgroupSizeY','maxComputeWorkgroupSizeZ'].map(k=>[k,2048]));

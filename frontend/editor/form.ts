@@ -527,6 +527,7 @@ export function setProcessing(active: boolean): void {
     'api-model',
     'api-model-custom',
     'api-base-url',
+    'api-timeout',
     'api-target',
     'draft-restore-btn',
     'draft-discard-btn',

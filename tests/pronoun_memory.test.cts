@@ -7,6 +7,7 @@ const { pageModule } = require('./helpers/frontend-harness.cts');
 const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
   export {
+    testApiKeyConnection,
     translatePageWithVisionApi,
     translateWithApiKey,
   } from './translation/api-key.js';
@@ -37,7 +38,9 @@ function loadMod(overrides = {}) {
     ArrayBuffer,
     Buffer,
     btoa: str => Buffer.from(str, 'binary').toString('base64'),
-    AbortSignal,
+    AbortSignal: overrides.AbortSignal ?? AbortSignal,
+    setInterval: overrides.setInterval ?? setInterval,
+    clearInterval: overrides.clearInterval ?? clearInterval,
     setTimeout: overrides.setTimeout ?? setTimeout,
     clearTimeout,
     require(name) {
@@ -226,4 +229,71 @@ test('translateWithApiKey sends the text alone to a text-only provider and after
   assert.equal(bodies.length, 2);
   assert.equal(typeof bodies[1].messages.at(-1).content, 'string');
   assert.equal(oaiRes.entries[0].translation, 'Chào anh!');
+});
+
+const localApi = { provider: 'custom', model: 'local-model', baseUrl: 'http://127.0.0.1:1234/v1', apiKey: '' };
+const lines = Array.from({ length: 17 }, (_, i) => ({
+  ja: `大丈夫ですか${i}`, kind: 'dialogue', source: { left: 0.1, top: 0.2, right: 0.4, bottom: 0.3 },
+}));
+
+test('translation deadlines separate local, remote and cloud calls from the short connection check', async () => {
+  const deadlines = [];
+  const { mod } = loadMod({
+    AbortSignal: { timeout(ms) { deadlines.push(ms); return AbortSignal.timeout(ms); } },
+    async fetch() { throw new DOMException('timeout', 'TimeoutError'); },
+  });
+  const options = { language: 'vi', pages: [], progress() {} };
+  for (const [config, seconds] of [
+    [localApi, 600],
+    [{ ...localApi, baseUrl: 'https://localhost:1234/v1/' }, 600],
+    [{ ...localApi, baseUrl: 'https://localhost.example.org/v1', apiKey: 'test' }, 180],
+    [{ ...localApi, provider: 'openai', apiKey: 'test' }, 90],
+    [{ ...localApi, provider: 'claude', apiKey: 'test', timeoutSeconds: 30 }, 30],
+    [{ ...localApi, provider: 'gemini', apiKey: 'test', timeoutSeconds: 1800 }, 1800],
+  ]) {
+    await assert.rejects(mod.translateWithApiKey(lines.slice(0, 1), { ...options, config }), new RegExp(`${seconds} giây`));
+    assert.deepEqual(deadlines.splice(0), [seconds * 1000]);
+  }
+  const ping = await mod.testApiKeyConnection({ ...localApi, timeoutSeconds: 120 });
+  assert.equal(ping.ok, false);
+  assert.deepEqual(deadlines, [20_000]);
+});
+
+test('Vision timeout covers reading the body and stops elapsed-time updates', async () => {
+  const events = [];
+  const { mod } = loadMod({
+    AbortSignal: { timeout(ms) { events.push(ms); return AbortSignal.timeout(ms); } },
+    setInterval(fn) { fn(); return 42; },
+    clearInterval(id) { events.push(id); },
+    async fetch() { return { ok: true, async json() { throw new DOMException('timeout', 'TimeoutError'); } }; },
+  });
+  await assert.rejects(mod.translatePageWithVisionApi({
+    visionImage: { mimeType: 'image/png', base64: 'AA==', width: 1, height: 1 },
+    language: 'vi', sourceLang: 'zh', detectedRegions: [], pages: [],
+    config: { ...localApi, timeoutSeconds: 320 }, progress(message) { events.push(message); },
+  }), /320 giây/);
+  assert.deepEqual(events.slice(1), ['API 0s', 320_000, 42]);
+});
+
+test('dense local OCR pages keep order and publish chapter memory only after the last request succeeds', async () => {
+  let requests = 0;
+  const { mod } = loadMod({
+    async fetch() {
+      requests++;
+      if (requests === 2) throw new DOMException('deadline', 'TimeoutError');
+      const reply = Object.fromEntries(Array.from({ length: requests === 4 ? 1 : 16 }, (_, i) =>
+        [`B${String(i + 1).padStart(3, '0')}`, `Câu trả lời ${requests}-${i}`]));
+      return Response.json({ choices: [{ message: { content: JSON.stringify(reply) } }] });
+    },
+  });
+  const chapterMemory = mod.createChapterMemory();
+  const options = { config: localApi, language: 'vi', pages: [], chapterMemory, progress() {} };
+  await assert.rejects(mod.translateWithApiKey(lines, options), /600 giây/);
+  assert.equal(chapterMemory.recentTurns.length, 0);
+  const result = await mod.translateWithApiKey(lines, options);
+  assert.equal(requests, 4);
+  assert.equal(result.entries.length, 17);
+  assert.equal(result.entries[15].translation, 'Câu trả lời 3-15');
+  assert.equal(result.entries[16].translation, 'Câu trả lời 4-0');
+  assert.ok(chapterMemory.recentTurns.length > 0);
 });

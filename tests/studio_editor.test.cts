@@ -54,6 +54,43 @@ test('resumes the typesetting session without uploading or repeating finished pa
 
 });
 
+test('resuming after an API timeout uses the new timeout without repeating completed pages', async () => {
+  const { app, fields } = loadFrontend({
+    URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} },
+  });
+  const files = ['first.png', 'middle.png', 'last.png'].map(name => new File(['image'], name, { type: 'image/png' }));
+  Object.assign(app.editorState, { translationMode: 'api', files });
+  fields.set('process-all-pages', mockElement());
+  fields.get('process-all-pages').setAttribute('aria-pressed', 'true');
+  fields.set('api-key', Object.assign(mockElement(), { value: 'test-key' }));
+  fields.set('api-timeout', Object.assign(mockElement(), { value: '60' }));
+  const submit = { preventDefault() {}, submitter: { id: 'translate-submit-btn' } };
+  const attempts = [];
+  const append = app.uploadTypeset.append;
+  app.uploadTypeset.append = (file, settings, results, progress) => append(file, {
+    ...settings,
+    async provider() {
+      const { timeoutSeconds } = settings.apiKeyConfig;
+      attempts.push([file.name, timeoutSeconds]);
+      if (file === files[1] && timeoutSeconds === 60) throw new Error('API timeout');
+      return { entries: [] };
+    },
+  }, results, progress);
+
+  await app.handleProcessSubmit(submit);
+  assert.match(fields.get('status-banner').textContent, /2\/3.*API timeout/);
+  assert.equal(fields.get('translate-submit-btn').textContent, 'Dịch tiếp');
+  const [first] = await app.uploadTypeset.exportPages();
+
+  fields.get('api-timeout').value = '180';
+  await app.handleProcessSubmit(submit);
+  assert.deepEqual(attempts, [['first.png', 60], ['middle.png', 60], ['middle.png', 180], ['last.png', 180]]);
+  const pages = await app.uploadTypeset.exportPages();
+  assert.equal(pages.length, 3);
+  assert.equal(pages[0].output, first.output);
+  assert.equal(app.editorState.translationJob, null);
+});
+
 test('requestStopProcessing pauses multi-page jobs cleanly and setupTranslationSettings applies smart defaults & persistence', async () => {
   // 1. Pause/Stop batch processing mid-chapter
   let stopTriggered = false;

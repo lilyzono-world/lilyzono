@@ -13,6 +13,7 @@ import {
   API_PROVIDERS,
   type ApiConnectionResult,
   type ApiModelOption,
+  defaultApiTimeoutSeconds,
   DEPRECATED_GEMINI_DEFAULT_MODELS,
   isLocalApiBaseUrl,
   isVisionCapableApiConfig,
@@ -38,6 +39,7 @@ import {
   type StructuredMemoryUpdate,
 } from './pronoun-memory.js';
 import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
+import { tf } from '../i18n.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
 
 export function extractJsonObject(raw: string): unknown {
@@ -124,11 +126,31 @@ function parseRetryAfterMs(header: string | null): number | null {
   return null;
 }
 
+function translationTimeout(config: ApiKeyConfig): number {
+  return 1000 * (config.timeoutSeconds ?? defaultApiTimeoutSeconds(config.provider, config.baseUrl));
+}
+
+// Include reading the response body: a server can send headers long before it finishes generating.
+async function waitForTranslation<T>(config: ApiKeyConfig, progress: ProgressCallback, run: () => Promise<T>): Promise<T> {
+  const start = Date.now();
+  const timer = setInterval(() => progress(`API ${Math.floor((Date.now() - start) / 1000)}s`), 1000);
+  try {
+    return await run();
+  } catch (error) {
+    if ((error as Error | null)?.name !== 'TimeoutError') throw error;
+    throw new Error(tf('dyn.api.timeout',
+      'AI chưa trả lời sau {seconds} giây. Hãy tăng thời gian chờ dịch trong cấu hình API rồi thử lại trang này.',
+      { seconds: translationTimeout(config) / 1000 }));
+  } finally {
+    clearInterval(timer);
+  }
+}
+
 /** Send an API request with bounded retries and Retry-After handling for transient failures. */
 async function fetchApiWithRetry(
   url: string,
   init: RequestInit,
-  timeoutMs = 45_000,
+  timeoutMs: number,
   maxRetries = 2,
 ): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
@@ -148,7 +170,7 @@ async function fetchApiWithRetry(
 }
 
 /** Send a Gemini generateContent request with retries on transient HTTP failures. */
-async function postGemini(endpoint: GeminiEndpoint, model: string, apiKey: string, payload: string): Promise<Response> {
+async function postGemini(endpoint: GeminiEndpoint, model: string, apiKey: string, payload: string, timeoutMs: number): Promise<Response> {
   return fetchApiWithRetry(geminiUrl(endpoint, model), {
     method: 'POST',
     headers: {
@@ -156,7 +178,7 @@ async function postGemini(endpoint: GeminiEndpoint, model: string, apiKey: strin
       'x-goog-api-key': apiKey,
     },
     body: payload,
-  });
+  }, timeoutMs);
 }
 
 async function parseGeminiResponse(response: Response): Promise<{ text: string; json: unknown }> {
@@ -173,11 +195,12 @@ async function parseGeminiResponse(response: Response): Promise<{ text: string; 
 async function sendGeminiPayload(
   config: ApiKeyConfig,
   payload: string,
+  timeoutMs = translationTimeout(config),
 ): Promise<{ model: string; text: string; json: unknown }> {
   const modelCacheKey = `${config.apiKey}\0${config.model}`;
   const { model: activeModel, endpoint } = geminiRoute(config);
 
-  const response = await postGemini(endpoint, activeModel, config.apiKey, payload);
+  const response = await postGemini(endpoint, activeModel, config.apiKey, payload, timeoutMs);
   if (response.ok) {
     geminiEndpointCache.set(config.apiKey, endpoint);
     return { model: activeModel, ...(await parseGeminiResponse(response)) };
@@ -187,7 +210,7 @@ async function sendGeminiPayload(
   if (response.status === 404) {
     const replacement = deprecatedGeminiReplacement(bodyText, activeModel);
     if (replacement) {
-      const retryRes = await postGemini(endpoint, replacement, config.apiKey, payload);
+      const retryRes = await postGemini(endpoint, replacement, config.apiKey, payload, timeoutMs);
       if (retryRes.ok) {
         geminiModelCache.set(modelCacheKey, replacement);
         geminiEndpointCache.set(config.apiKey, endpoint);
@@ -204,7 +227,7 @@ async function sendGeminiPayload(
     geminiEndpointCache.get(config.apiKey) !== 'aistudio' &&
     (response.status === 400 || response.status === 401 || response.status === 403)
   ) {
-    const vertexRes = await postGemini('vertex', activeModel, config.apiKey, payload);
+    const vertexRes = await postGemini('vertex', activeModel, config.apiKey, payload, timeoutMs);
     if (vertexRes.ok) {
       geminiEndpointCache.set(config.apiKey, 'vertex');
       return { model: activeModel, ...(await parseGeminiResponse(vertexRes)) };
@@ -282,9 +305,9 @@ async function fetchOpenAiChat(config: ApiKeyConfig, body: string, ping = false)
   const endpoint = openAiEndpointFromConfig(config);
   const init = { method: 'POST', headers: openAiHeaders(config), body };
   try {
-    return ping ? await fetchApiWithRetry(endpoint, init, 20_000, 0) : await fetchApiWithRetry(endpoint, init);
+    return ping ? await fetchApiWithRetry(endpoint, init, 20_000, 0) : await fetchApiWithRetry(endpoint, init, translationTimeout(config));
   } catch (error) {
-    if (config.provider !== 'custom') throw error;
+    if (config.provider !== 'custom' || (!ping && (error as Error | null)?.name === 'TimeoutError')) throw error;
     throw customConnectionError(error, 'chat/completions');
   }
 }
@@ -322,7 +345,7 @@ async function callClaude(
       system,
       messages,
     }),
-  });
+  }, translationTimeout(config));
   if (!response.ok) throw await readApiError(response, config.model);
   const data = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
   const text = data.content?.filter(part => part.type === 'text').map(part => part.text ?? '').join('') ?? '';
@@ -633,6 +656,7 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
           contents: [{ role: 'user', parts: [{ text: 'Reply OK' }] }],
           generationConfig: { temperature: 0, maxOutputTokens: 8 },
         }),
+        45_000,
       );
       return { ok: true, model: result.model, models };
     }
@@ -664,9 +688,23 @@ export async function translateWithApiKey(
     chapterMemory?: ChapterPronounMemory;
     pageIndex?: number;
   },
-) {
-  const sourceLang: SourceLanguage = options.sourceLang ?? 'ja';
+): Promise<{ entries: DialogueEntry[] }> {
   const config = validateApiKeyConfig(options.config);
+  // Bound local OCR requests by dialogue count. Never split a Vision discovery image:
+  // every request would rediscover the same page and could duplicate unlabelled regions.
+  const batchSize = 16;
+  if (config.provider === 'custom' && isLocalApiBaseUrl(config.baseUrl) && entries.length > batchSize) {
+    const chapterMemory = options.chapterMemory && { ...options.chapterMemory };
+    const translated: DialogueEntry[] = [];
+    for (let i = 0; i < entries.length; i += batchSize) {
+      const batch = await translateWithApiKey(entries.slice(i, i + batchSize), { ...options, chapterMemory });
+      translated.push(...batch.entries);
+    }
+    // mergeChapterMemory replaces arrays. Publish them only after all requests succeeded.
+    if (options.chapterMemory) Object.assign(options.chapterMemory, chapterMemory);
+    return { entries: translated };
+  }
+  const sourceLang: SourceLanguage = options.sourceLang ?? 'ja';
   await editorCore();
   const context = pageContext(entries, options.pages, sourceLang);
   const { source, sfxKeys, panels, chapterGlossary, turns } = context;
@@ -734,11 +772,10 @@ export async function translateWithApiKey(
       : initialPrompt.system;
     const activeTurns = withHistory ? turns : [];
     const activeImage = attempt === 0 ? annotatedImage : withHistory ? annotatedImage : null;
-    const raw = config.provider === 'gemini'
-      ? await callGemini(config, system, activeTurns, initialPrompt.userPayload, activeImage)
-      : config.provider === 'claude'
-        ? await callClaude(config, system, activeTurns, initialPrompt.userPayload, activeImage)
-        : await callOpenAiCompatible(config, system, activeTurns, initialPrompt.userPayload, activeImage);
+    const translate = config.provider === 'gemini' ? callGemini
+      : config.provider === 'claude' ? callClaude : callOpenAiCompatible;
+    const raw = await waitForTranslation(config, options.progress, () =>
+      translate(config, system, activeTurns, initialPrompt.userPayload, activeImage));
     const extracted = extractStructuredApiLines(raw);
     const { lines: translations, repaired, repeatsPrevious } = checkPageReply(
       JSON.stringify(extracted?.flatLines ?? raw ?? null),
@@ -917,7 +954,7 @@ async function callVisionApi(
           },
         ],
       }),
-    });
+    }, translationTimeout(config));
     if (!response.ok) throw await readApiError(response, config.model);
     const data = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
     const text = data.content?.filter(p => p.type === 'text').map(p => p.text ?? '').join('') ?? '';
@@ -1022,7 +1059,9 @@ export async function translatePageWithVisionApi(options: {
     },
   );
 
-  let parsed = await callVisionApi(config, encoded, visionSystem, userPrompt);
+  const request = (system: string) => waitForTranslation(config, options.progress, () =>
+    callVisionApi(config, encoded, system, userPrompt));
+  const parsed = await request(visionSystem);
   if (!parsed || typeof parsed !== 'object') {
     throw new Error(`Vision API (${config.model}) không trả về JSON hợp lệ.`);
   }
@@ -1043,12 +1082,8 @@ export async function translatePageWithVisionApi(options: {
 
     let mapped = mapRegions(obj);
     if (options.language === 'vi' && mapped.drift) {
-      const retryParsed = await callVisionApi(
-        config,
-        encoded,
-        `${visionSystem}\n[Correction]\nSửa ngay lỗi xưng hô: ${mapped.drift}`,
-        userPrompt,
-      ).catch(() => null);
+      const retryParsed = await request(`${visionSystem}\n[Correction]\nSửa ngay lỗi xưng hô: ${mapped.drift}`)
+        .catch(() => null);
       if (retryParsed && typeof retryParsed === 'object') {
         const retryMapped = mapRegions(retryParsed as Record<string, unknown>);
         if (!retryMapped.drift) {
