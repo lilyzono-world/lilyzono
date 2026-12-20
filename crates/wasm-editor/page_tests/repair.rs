@@ -43,10 +43,15 @@ fn coloured_badge_includes_its_edge_and_white_letters_but_not_the_panel() {
         let mask = page.result(mask_cover_outline(w, h, 8));
         for y in 0..h {
             for x in 0..w {
-                assert_eq!(
-                    mask.alpha(x, y),
-                    if badge(x, y) { 255 } else { 0 },
-                    "({x},{y}), inset {inset}"
+                // White beside the badge may be a keyline, up to four pixels of it.
+                let beside = page.shade(x, y) >= 200
+                    && (y.saturating_sub(4)..=y + 4)
+                        .any(|y| (x.saturating_sub(4)..=x + 4).any(|x| badge(x, y)));
+                let selected = mask.alpha(x, y) == 255;
+                assert!(selected || !badge(x, y), "left ({x},{y}), inset {inset}");
+                assert!(
+                    !selected || badge(x, y) || beside,
+                    "taken ({x},{y}), inset {inset}"
                 );
             }
         }
@@ -54,7 +59,7 @@ fn coloured_badge_includes_its_edge_and_white_letters_but_not_the_panel() {
 }
 
 #[test]
-fn a_clipped_badge_is_kept_but_a_colour_page_keeps_its_original_selection() {
+fn a_clipped_badge_is_selected_with_its_edge_but_a_colour_page_keeps_its_original_selection() {
     let (w, h) = (88, 64);
     let mut page = Page::new(w, h, 40);
     let selection = Page::mask(w, h, |x, y| (30..76).contains(&x) && (20..44).contains(&y));
@@ -70,8 +75,13 @@ fn a_clipped_badge_is_kept_but_a_colour_page_keeps_its_original_selection() {
     }
     page.load();
     selection.load_mask();
-    let kept = page.result(mask_cover_outline(w, h, 8));
-    assert!(kept.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0));
+    let clipped = page.result(mask_cover_outline(w, h, 8));
+    for y in 0..h {
+        for x in 0..w {
+            let badge = x >= 20 && (12..52).contains(&y);
+            assert_eq!(clipped.alpha(x, y) > 0, badge, "({x},{y})");
+        }
+    }
 
     for pixel in page.rgba.as_chunks_mut::<4>().0 {
         if pixel[0] == 40 {
@@ -107,7 +117,40 @@ fn coloured_heading_keeps_the_lattice_between_letters() {
     let mask = page.result(mask_cover_outline(w, h, 8));
     for y in 0..h {
         for x in 0..w {
-            assert_eq!(mask.alpha(x, y) > 0, glyph(x, y), "({x},{y})");
+            // Only white right beside a letter goes with it, as its keyline.
+            let near = (y.saturating_sub(4)..=y + 4)
+                .any(|y| (x.saturating_sub(4)..=x + 4).any(|x| glyph(x, y)));
+            let taken = mask.alpha(x, y) > 0;
+            assert!(taken || !glyph(x, y), "left ({x},{y})");
+            assert!(
+                !taken || glyph(x, y) || (near && page.shade(x, y) >= 200),
+                "taken ({x},{y})"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_white_keyline_of_coloured_letters_goes_with_them() {
+    let (w, h) = (160, 64);
+    let letter = |x: usize, y: usize| (24..136).contains(&x) && (20..44).contains(&y) && x % 20 < 8;
+    let keyline = |x: usize, y: usize| {
+        (y - 3..=y + 3).any(|y| (x.saturating_sub(3)..=x + 3).any(|x| letter(x, y)))
+    };
+    let mut page = Page::drawn(w, h, |x, y| if y >= 3 && keyline(x, y) { 255 } else { 180 });
+    for y in 0..h {
+        for x in 0..w {
+            if letter(x, y) {
+                page.rgba[4 * (y * w + x)..][..3].copy_from_slice(&[236, 40, 130]);
+            }
+        }
+    }
+    page.load();
+    Page::mask(w, h, |x, y| (18..142).contains(&x) && (16..48).contains(&y)).load_mask();
+    let mask = page.result(mask_cover_outline(w, h, 8));
+    for y in 3..h {
+        for x in 0..w {
+            assert_eq!(mask.alpha(x, y) > 0, keyline(x, y), "({x},{y})");
         }
     }
 }

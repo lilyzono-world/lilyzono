@@ -2,20 +2,18 @@
 
 ## Unreleased
 
-- API translation now waits up to 10 minutes for a local model, 3 minutes for a custom remote server and 90 seconds for a built-in provider, instead of 45 seconds. Set a different timeout (30–1800 seconds) in API settings, then resume without translating completed pages again. Local OCR requests are sent in groups of at most 16 regions.
 - Translate window: choose another application window, drag over the comic and use **Auto translate**, **Translate this page** or **Pause**. The translation shows in the Studio and is not saved to a project. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer.
-- A small trailing mark such as an ellipsis can now be cleaned with a detected sound effect when a second mask picks it up. A thin line or a stroke continuing into the drawing is not enough.
-- The library, the chapter reader and the chapter scanner (tab capture, screenshots and screen recordings) are removed. The app is now the Studio alone: it opens there, and the logo leads back to it. **Chapters saved in the library can no longer be opened in the app**, and neither can its reading progress, notes or backup codes. Keep the previous version if you still need them. The picture and archive files on your computer and saved LZP projects are not touched.
-- **Remove text** is less likely to erase thought balloon circles, lines beside sound effects, or dark background shapes, and to mistake strain lines and drops for `!!!`.
-- **Read** in the Studio is unchanged: it shows the open pages full screen on black.
-- Studio now marks Japanese sound effects that read like sentences so you can check them against the page before translating.
-- Fonts are added from **File → Add fonts**.
-- Text removal leaves tiny lettering on busy artwork alone and reconnects thin straight lines when both ends match across a short gap.
-- Two API key options that only the chapter reader's settings could change are removed. The page picture is now always sent along with the text to a model that can read pictures, **also if you had turned that off**; text-only models such as DeepSeek still get the text alone. The extra request that read the whole chapter first to list its characters is gone; names and forms of address are still carried over from earlier pages.
-- **Remove text** follows the coloured edge of a badge on a black and white page and keeps the pattern between coloured heading letters instead of painting a blank strip.
 - The app no longer sends usage statistics to Google Analytics. Until now, opening the Studio contacted Google and reported that it was opened, which buttons and features were used, how many pages were processed, the languages, the translator and the export format. Pictures, text and API keys were not part of these reports. The app's content policy no longer allows Google's script either. **v0.9.6 and earlier keep sending them until you update.**
-- Sound effects and text on artwork are no longer sometimes left on a page. When the cleanup's working memory grew just as it was checking what it had read, that check failed and the rest of such text on the page was skipped.
+- The library, the chapter reader and the chapter scanner (tab capture, screenshots and screen recordings) are removed. The app is now the Studio alone: it opens there, and the logo leads back to it. **Chapters saved in the library can no longer be opened in the app**, and neither can its reading progress, notes or backup codes. Keep the previous version if you still need them. The picture and archive files on your computer and saved LZP projects are not touched.
+- **Remove text** takes away coloured titles with their white edge and a coloured badge as a whole, without leaving coloured pieces, and keeps the pattern behind a coloured heading instead of painting a blank strip.
 - A translation typed by hand into a black balloon is now white with a black outline, as an automatic translation already was. Before, it was black on black. A colour you picked is kept.
+- Sound effects and text on artwork are no longer sometimes left on a page. When the cleanup's working memory grew just as it was checking what it had read, that check failed and the rest of such text on the page was skipped.
+- Studio now marks Japanese sound effects that read like sentences so you can check them against the page before translating.
+- API translation now waits up to 10 minutes for a local model, 3 minutes for a custom remote server and 90 seconds for a built-in provider, instead of 45 seconds. Set a different timeout (30–1800 seconds) in API settings, then resume without translating completed pages again. Local OCR requests are sent in groups of at most 16 regions.
+- New rules for **Remove text** are meant to spare the circles of thought balloons, strain lines and lines beside sound effects, to take a short ellipsis along with its effect, and to join thin straight lines across a repair. They work on drawn test pictures, but changed nothing on the 27 manga pages we tried, so such marks can still be erased or left.
+- **Read** in the Studio is unchanged: it shows the open pages full screen on black.
+- Fonts are added from **File → Add fonts**.
+- Two API key options that only the chapter reader's settings could change are removed. The page picture is now always sent along with the text to a model that can read pictures, **also if you had turned that off**; text-only models such as DeepSeek still get the text alone. The extra request that read the whole chapter first to list its characters is gone; names and forms of address are still carried over from earlier pages.
 
 ## [v0.9.6](https://github.com/lilyzono-world/lilyzono/tree/v0.9.6) — Glasses and black backgrounds are kept
 

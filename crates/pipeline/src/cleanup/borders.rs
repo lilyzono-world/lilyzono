@@ -140,6 +140,8 @@ pub fn halo_dilation(
 }
 
 const STRONG_COLOUR: u8 = 40;
+/// Widest white edge printed around coloured lettering, in pixels.
+const KEYLINE: usize = 4;
 
 fn chroma(pixel: &[u8]) -> u8 {
     let [r, g, b] = [pixel[0], pixel[1], pixel[2]];
@@ -218,11 +220,17 @@ fn coloured_outline(page: &[u8], mask: &mut [u8], width: usize, height: usize) -
     if cut * 4 >= rim.len() || other * 20 > total - size {
         return false; // Colour picture, not spot colour on monochrome art.
     }
-    // Do not remove a fraction of a backing that runs out of the sample or
-    // dwarfs the detection. Leave the whole mark for manual selection.
-    if cut != 0 || size > hits * 4 {
-        mask.fill(0);
-        return true;
+    // Much more than the lettering that was found is a drawing in colour.
+    if size > hits * 4 {
+        return false;
+    }
+    // Lettering that runs out of the sample keeps what was selected, with the
+    // colour joined to it. Its light gaps can't be told from a backing's letters.
+    if cut != 0 {
+        for i in (0..total).filter(|&i| ink[i]) {
+            mask[4 * i..][..4].copy_from_slice(&[239, 68, 68, 255]);
+        }
+        return false;
     }
     // Only a dense backing needs its white lettering included. Leave the
     // counters of coloured heading letters open to the original screen.
@@ -240,6 +248,25 @@ fn coloured_outline(page: &[u8], mask: &mut [u8], width: usize, height: usize) -
         } else {
             mask[4 * i + 3] = 0;
         }
+    }
+    // The letters may have a white keyline, which would stay as their ghost.
+    // Wider white is the picture between them.
+    let mut front: Vec<_> = (0..total).filter(|&i| mask[4 * i + 3] != 0).collect();
+    for _ in 0..KEYLINE {
+        let mut next = Vec::new();
+        for i in front {
+            let (x, y) = (i % width, i / width);
+            for yy in y.saturating_sub(1)..=(y + 1).min(height - 1) {
+                for xx in x.saturating_sub(1)..=(x + 1).min(width - 1) {
+                    let n = yy * width + xx;
+                    if mask[4 * n + 3] == 0 && luma(page, 4 * n) >= 200.0 {
+                        mask[4 * n..][..4].copy_from_slice(&[239, 68, 68, 255]);
+                        next.push(n);
+                    }
+                }
+            }
+        }
+        front = next;
     }
     true
 }
@@ -265,6 +292,7 @@ pub fn cover_outline(
     if coloured_outline(page, &mut out, width, height) {
         return out;
     }
+    let mask = &out.clone();
     let white: Vec<bool> = (0..total)
         .map(|i| mask[i * 4 + 3] < 16 && luma(page, i * 4) >= 200.0)
         .collect();
