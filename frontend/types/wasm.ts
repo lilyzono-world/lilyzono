@@ -88,6 +88,8 @@ export interface EditorCoreExports
   prepare_rgba(pixels: number): WasmPtr;
   image_tensor(width: number, left: number, top: number, right: number, bottom: number): WasmPtr;
   prepare_image_mask(pixels: number): WasmPtr;
+  live_displacement(w: number, h: number): number;
+  live_paper(w: number, h: number, l: number, t: number, r: number, b: number): WasmBool;
   masked_image_tensor(): WasmPtr;
   mask_dilate(width: number, height: number, radius: number): WasmPtr;
   mask_resize_selection(width: number, height: number, radius: number, grow: boolean): WasmPtr;

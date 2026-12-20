@@ -78,6 +78,16 @@ export async function openProjectFile(file: File): Promise<void> {
   }
 }
 
+export const STUDIO_PAGE_LIMIT = 50;
+
+/** Keep the same array so existing Studio results and their undo history stay attached. */
+export function appendStudioPages(files: File[]): void {
+  state.files.push(...files);
+  renderFiles();
+  updateTranslateButton();
+  setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count: files.length }));
+}
+
 export function setupDropzone(
   openLayerFile?: (file: File) => Promise<boolean>,
 ): (fileList: FileList | File[] | null | undefined) => void {
@@ -109,17 +119,12 @@ export function setupDropzone(
     setStudioReading(false);
     valid.sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
     if (!valid.length) return;
-    if (state.files.length + valid.length > 50) {
+    if (state.files.length + valid.length > STUDIO_PAGE_LIMIT) {
       setStatus(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'), true);
       return;
     }
     if (!state.files.length) setFiles(valid);
-    else {
-      state.files.push(...valid);
-      renderFiles();
-      updateTranslateButton();
-      setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count: valid.length }));
-    }
+    else appendStudioPages(valid);
   }
 
   async function importArchives(archives: File[], initialImages: File[]): Promise<void> {
@@ -127,7 +132,7 @@ export function setupDropzone(
     try {
       const collected = [...initialImages];
       for (const archive of archives) {
-        const remaining = 50 - state.files.length - collected.length;
+        const remaining = STUDIO_PAGE_LIMIT - state.files.length - collected.length;
         if (remaining <= 0) {
           throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
         }
@@ -423,6 +428,9 @@ function formatDraftTimestamp(ms: number): string {
   return `${hh}:${mm} ${dd}/${mo}`;
 }
 
+// A scan can arrive during startup, before the recovery banner has been populated.
+export let draftRecoveryReady = Promise.resolve();
+
 export function setupDraftRecovery(): void {
   const banner = maybeById('draft-recovery-banner');
   const text = maybeById('draft-recovery-text');
@@ -454,7 +462,7 @@ export function setupDraftRecovery(): void {
     banner.hidden = true;
   });
 
-  void peekDraft().then(summary => {
+  draftRecoveryReady = peekDraft().then(summary => {
     if (!summary || state.files.length || uploadTypeset.completed > 0 || manualTypeset.completed > 0) {
       return;
     }

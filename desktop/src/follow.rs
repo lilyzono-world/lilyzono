@@ -8,7 +8,11 @@
 //! Waiting on a request also works while Studio is behind the window being
 //! read, where WebView2 slows the page's timers down to one a second.
 //!
-//! Pictures stay in memory and are handed to those two pages only.
+//! Live pictures stay in memory. Chapter scans spool PNGs to temporary
+//! files until Studio imports or discards them.
+
+mod scan;
+use scan::{Mode, Options};
 
 use crate::overlay::{Change, Place};
 use image::{GenericImageView, RgbaImage, imageops};
@@ -56,6 +60,10 @@ struct Step {
 struct State {
     /// Counts windows followed so far; a thread or request of an older one ends.
     session: u32,
+    mode: Mode,
+    scan: Option<scan::Control>,
+    // Returning to Studio stops following but must not lose the handoff.
+    chapter: Option<scan::Chapter>,
     frames: WindowFrames,
     step: Step,
     /// The frame sent for translation, until the area moves.
@@ -74,6 +82,13 @@ struct Mood {
     away: bool,
     following: bool,
     original: bool,
+    mode: Mode,
+    count: u32,
+    pages: usize,
+    scanning: bool,
+    paused: bool,
+    issue: &'static str,
+    stats: String,
     /// The window chosen last, followed or not.
     chosen: Option<Chosen>,
 }
@@ -91,6 +106,9 @@ impl Mood {
         json!({
             "name": self.name, "note": self.note, "away": self.away,
             "following": self.following, "original": self.original,
+            "mode": self.mode.name(), "count": self.count, "pages": self.pages,
+            "scanning": self.scanning, "paused": self.paused, "issue": self.issue,
+            "stats": self.stats,
             "window": self.chosen.as_ref().map(|c| json!({ "id": c.id, "title": c.title })),
         })
     }
@@ -161,6 +179,14 @@ fn refuse<T>(status: u16, message: impl ToString) -> Result<T, (u16, String)> {
 /// A short line for the companion.
 fn note(body: Vec<u8>) -> String {
     String::from_utf8_lossy(&body).chars().take(400).collect()
+}
+
+fn stats(summary: &str) -> String {
+    summary
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " .,:;+-/%()·×–|".contains(*c))
+        .take(160)
+        .collect()
 }
 
 fn picture(image: RgbaImage) -> Reply {
@@ -251,20 +277,32 @@ impl Follower {
 
     /// Ends following, which `name` tells the companion.
     pub fn stop(&self, name: &'static str) -> u32 {
-        let session = self.renew();
+        self.stop_locked(&mut self.lock(), name)
+    }
+
+    fn stop_locked(&self, state: &mut State, name: &'static str) -> u32 {
+        let session = self.renew(state);
         self.mood(|mood| {
-            mood.name = name;
-            mood.note.clear();
-            (mood.away, mood.following, mood.original) = (false, false, false);
+            *mood = Mood {
+                name,
+                paused: name == "paused",
+                chosen: if mood.mode.live() && name != "closed" {
+                    mood.chosen.take()
+                } else {
+                    None
+                },
+                mode: mood.mode,
+                ..Mood::default()
+            };
         });
         session
     }
 
-    fn renew(&self) -> u32 {
-        let mut state = self.lock();
-        let session = state.session + 1;
+    fn renew(&self, state: &mut State) -> u32 {
+        let session = state.session.wrapping_add(1);
         *state = State {
             session,
+            chapter: state.chapter.take(),
             ..State::default()
         };
         self.show(Change::Hide);
@@ -275,18 +313,31 @@ impl Follower {
 
     /// Follows the area between two corners given as fractions of the window,
     /// so that it survives a resize.
-    fn follow(self: &Arc<Self>, chosen: Chosen) -> Result<(), (u16, String)> {
+    fn follow(self: &Arc<Self>, chosen: Chosen, options: Options) -> Result<(), (u16, String)> {
         let Chosen { id, from, to, .. } = chosen;
         let window = window(id)?;
         let size = |side: xcap::XCapResult<u32>| side.map_or(0.0, f64::from);
         if !window_selection(from, to, size(window.width()), size(window.height())).is_ready() {
             return refuse(400, "The area is too small");
         }
-        let session = self.renew();
+        let pid = window
+            .pid()
+            .map_err(|_| (410, "The window is closed".into()))?;
+        if pid == std::process::id() || pid == 0 || window.is_minimized().unwrap_or(true) {
+            return refuse(400, "Choose a visible window of another program");
+        }
+        let mut state = self.lock();
+        if state.scan.is_some() || state.chapter.is_some() {
+            return refuse(409, "Finish or discard the current chapter first");
+        }
+        let session = self.renew(&mut state);
+        state.mode = options.mode;
         self.mood(|mood| {
             *mood = Mood {
                 name: "scroll",
-                following: true,
+                following: options.mode.live(),
+                scanning: !options.mode.live(),
+                mode: options.mode,
                 chosen: Some(Chosen {
                     title: window.title().unwrap_or_default(),
                     ..chosen
@@ -297,8 +348,14 @@ impl Follower {
         // The companion was just clicked, so the app may pass the focus on.
         // SAFETY: a call on a plain value; an invalid handle is refused.
         unsafe { SetForegroundWindow(id as usize as _) };
-        let this = Arc::clone(self);
-        thread::spawn(move || this.watch(session, &window, id, from, to));
+        if options.mode.live() {
+            let this = Arc::clone(self);
+            thread::spawn(move || this.watch(session, &window, id, from, to));
+        } else {
+            state.scan = Some(scan::Control::default());
+            let this = Arc::downgrade(self);
+            thread::spawn(move || scan::watch(this, session, window, pid, chosen, options));
+        }
         Ok(())
     }
 
@@ -311,6 +368,10 @@ impl Follower {
                 return;
             }
             if window.is_minimized().unwrap_or(false) {
+                let state = self.lock();
+                if state.session != session {
+                    return;
+                }
                 self.show(Change::Place(None));
                 self.mood(|mood| mood.away = true);
                 continue;
@@ -351,9 +412,9 @@ impl Follower {
                 self.news.notify_all();
             }
         }
-        if self.lock().session == session {
-            self.stop("closed");
-            self.mood(|mood| mood.chosen = None);
+        let mut state = self.lock();
+        if state.session == session {
+            self.stop_locked(&mut state, "closed");
         }
     }
 
@@ -363,11 +424,17 @@ impl Follower {
         let (mut state, _) = self
             .news
             .wait_timeout_while(self.lock(), WAIT, |s| {
-                s.session == session && s.step == Step::default()
+                s.session == session
+                    && s.step == Step::default()
+                    && !s.chapter.as_ref().is_some_and(scan::Chapter::pending)
             })
             .unwrap_or_else(PoisonError::into_inner);
         let step = std::mem::take(&mut state.step);
-        json!({ "session": state.session, "moved": step.moved, "cancel": step.cancel, "start": step.start })
+        let mut result = json!({ "session": state.session, "mode": state.mode.name(), "moved": step.moved, "cancel": step.cancel, "start": step.start });
+        if let Some(chapter) = state.chapter.as_mut().and_then(scan::Chapter::take_notice) {
+            result["chapter"] = chapter;
+        }
+        result
     }
 
     fn handle(self: &Arc<Self>, method: &str, path: &str, query: &str, body: Vec<u8>) -> Reply {
@@ -386,7 +453,7 @@ impl Follower {
             text(name)?
                 .parse::<f64>()
                 .ok()
-                .filter(|v| v.is_finite())
+                .filter(|v| (0.0..=1.0).contains(v))
                 .ok_or_else(|| (400, format!("Invalid {name}")))
         };
         let json = |value: Value| Ok((value.to_string().into_bytes(), None));
@@ -405,27 +472,55 @@ impl Follower {
                 let side = |v: u32| ((f64::from(v) * scale).round() as u32).max(1);
                 picture(imageops::thumbnail(&image, side(w), side(h)))
             }
-            ("POST", "/follow") => {
+            ("POST", "/start" | "/follow") => {
+                let options = Options::parse(|key| query.get(key).map(|v| v.as_ref()))?;
                 let from = (fraction("x0")?, fraction("y0")?);
                 let to = (fraction("x1")?, fraction("y1")?);
-                self.follow(Chosen {
-                    id: id("id")?,
-                    title: String::new(),
-                    from,
-                    to,
-                })?;
+                self.follow(
+                    Chosen {
+                        id: id("id")?,
+                        title: String::new(),
+                        from,
+                        to,
+                    },
+                    options,
+                )?;
+                json(json!({}))
+            }
+            ("POST", "/scan-pause" | "/scan-resume" | "/scan-finish" | "/scan-cancel") => {
+                let session = query
+                    .contains_key("session")
+                    .then(|| id("session"))
+                    .transpose()?;
+                self.control_scan(path, session)?;
+                json(json!({}))
+            }
+            ("GET", "/scan-page") => self.scan_page(id("session")?, id("index")? as usize),
+            ("POST", "/scan-release") => {
+                self.release_scan(id("session")?)?;
                 json(json!({}))
             }
             ("POST", "/pause") => {
-                self.stop("paused");
+                let mut state = self.lock();
+                if state.scan.is_some() {
+                    return refuse(409, "Use scan controls");
+                }
+                self.stop_locked(&mut state, "paused");
                 json(json!({}))
             }
             ("POST", "/resume") => {
                 let mood = self.mood.lock().unwrap_or_else(PoisonError::into_inner);
-                let chosen = mood.chosen.clone();
+                let (chosen, mode) = (mood.chosen.clone(), mood.mode);
                 drop(mood);
                 match chosen {
-                    Some(chosen) => self.follow(chosen)?,
+                    Some(chosen) if mode.live() => self.follow(
+                        chosen,
+                        Options {
+                            mode,
+                            ..Options::default()
+                        },
+                    )?,
+                    Some(_) => return refuse(409, "Use scan controls"),
                     None => return refuse(410, "No window is chosen"),
                 }
                 json(json!({}))
@@ -490,7 +585,11 @@ impl Follower {
                     && state.working.take_if(|working| *working == job).is_some()
                 {
                     let name = if body.is_empty() { "empty" } else { "done" };
-                    self.feel(name, String::new());
+                    self.mood(|mood| {
+                        mood.name = name;
+                        mood.note.clear();
+                        mood.stats = query.get("stats").map_or_else(String::new, |s| stats(s));
+                    });
                 }
                 let shown = (state.session == session)
                     .then(|| state.finish(job, body))
@@ -506,22 +605,32 @@ impl Follower {
     }
 }
 
+/// A same-origin GET from the companion can omit Origin. Studio's chapter
+/// requests cross origins, and only Studio may consume its long poll.
+fn trusted_origin(path: &str, origin: Option<&http::HeaderValue>) -> Option<&'static str> {
+    let studio = ALLOWED_ORIGINS
+        .iter()
+        .copied()
+        .find(|s| origin.is_some_and(|o| *s == o));
+    if matches!(path, "/next" | "/scan-page" | "/scan-release") {
+        return studio;
+    }
+    match origin {
+        Some(o) if ORIGIN == o => Some(ORIGIN),
+        None if !matches!(path, "/start" | "/follow") && !path.starts_with("/scan-") => {
+            Some(ALLOWED_ORIGINS[0])
+        }
+        _ => studio,
+    }
+}
+
 pub fn serve(
     follower: &Arc<Follower>,
     request: http::Request<Vec<u8>>,
     responder: RequestAsyncResponder,
 ) {
     let (parts, body) = request.into_parts();
-    // As in the engine: the app's windows only ever show Studio and the
-    // companion, so a request without Origin is their own.
-    let origin = match parts.headers.get(http::header::ORIGIN) {
-        None => Some(ALLOWED_ORIGINS[0]),
-        Some(value) => ALLOWED_ORIGINS
-            .iter()
-            .chain([&ORIGIN])
-            .copied()
-            .find(|o| *o == value),
-    };
+    let origin = trusted_origin(parts.uri.path(), parts.headers.get(http::header::ORIGIN));
     let follower = Arc::clone(follower);
     thread::spawn(move || {
         let reply = match origin {
@@ -546,6 +655,9 @@ pub fn serve(
             .header("Vary", "Origin");
         let body = match reply {
             Ok((body, size)) => {
+                if parts.uri.path() == "/scan-page" && parts.method == http::Method::GET {
+                    response = response.header("Content-Type", "image/png");
+                }
                 if let Some((width, height)) = size {
                     response = response.header("X-Width", width).header("X-Height", height);
                 }
@@ -676,6 +788,42 @@ mod tests {
             *told.lock().unwrap(),
             expected.map(|(name, note)| (name.to_owned(), note.to_owned()))
         );
+    }
+
+    #[test]
+    fn only_studio_can_claim_chapter_data() {
+        let companion = http::HeaderValue::from_static(ORIGIN);
+        let studio = http::HeaderValue::from_static(ALLOWED_ORIGINS[0]);
+        let other = http::HeaderValue::from_static("https://other.invalid");
+        for path in ["/next", "/scan-page", "/scan-release"] {
+            assert_eq!(trusted_origin(path, None), None);
+            assert_eq!(trusted_origin(path, Some(&other)), None);
+            assert_eq!(trusted_origin(path, Some(&companion)), None);
+            assert!(trusted_origin(path, Some(&studio)).is_some());
+        }
+        assert_eq!(
+            trusted_origin("/scan-finish", Some(&companion)),
+            Some(ORIGIN)
+        );
+        assert_eq!(trusted_origin("/start", Some(&other)), None);
+    }
+
+    #[test]
+    fn live_completion_reports_only_the_current_jobs_short_summary() {
+        let f = Follower::new(|_| {});
+        let session = f.stop("idle");
+        let job = {
+            let mut s = f.lock();
+            s.mode = Mode::Quality;
+            s.sample(area, &STILL, 0.0);
+            s.sample(area, &STILL, 300.0);
+            s.step.start.unwrap()
+        };
+        assert_eq!(f.next(session)["mode"], "quality");
+        let query = format!("session={session}&job={job}&stats=20%20ms%0A%3C%3E");
+        f.handle("POST", "/finish", &query, vec![]).unwrap();
+        assert_eq!(f.mood.lock().unwrap().stats, "20 ms");
+        assert_eq!(stats(&"a".repeat(400)).len(), 160);
     }
 
     #[test]

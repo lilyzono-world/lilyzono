@@ -3,6 +3,13 @@
 interface Mood {
   name: 'idle' | 'scroll' | 'reading' | 'translating' | 'done' | 'empty' | 'paused' | 'error' | 'closed' | '';
   note: string;
+  mode?: string;
+  stats?: string;
+  scanning?: boolean;
+  paused?: boolean;
+  count?: number;
+  pages?: number;
+  issue?: string;
   away: boolean;
   following: boolean;
   original: boolean;
@@ -61,7 +68,33 @@ const SLOW = 8000;
 let slow = false;
 let slowTimer = 0;
 
+function showScan(): void {
+  const { paused, issue, count = 0, pages = 0 } = mood;
+  const messages: Record<string, string> = {
+    gap: words('Thiếu đoạn nối. Cuộn ngược một chút rồi tiếp tục.', 'Missing overlap. Scroll back a little, then resume.'),
+    size: words('Kích thước cửa sổ đã đổi. Khôi phục kích thước hoặc kết thúc.', 'Window resized. Restore its size or finish.'),
+    limit: words('Đã đến giới hạn chụp.', 'Capture limit reached.'),
+    closed: words('Cửa sổ đã đóng.', 'Window closed.'),
+    error: words('Không chụp được. Kiểm tra cửa sổ và dung lượng đĩa.', 'Capture failed. Check the window and disk space.'),
+    stalled: words('Không thấy ảnh mới. Kiểm tra cuối chương hoặc cuộn bằng tay.', 'No new image. Check for the end or scroll manually.'),
+  };
+  byId('status').textContent = paused ? words('Tạm dừng', 'Paused') : words('Đang quét…', 'Scanning…');
+  byId('scan-progress').textContent = words(`${count} lần chụp · ${pages} trang đã cắt`, `${count} captures · ${pages} pages cut`);
+  byId('scan-note').textContent = mood.away ? words('Truyện đang bị che', 'The comic is covered')
+    : messages[issue ?? ''] || words('Bấm Kết thúc ở cuối chương để mở trong Studio.', 'Finish at the end of the chapter to open in Studio.');
+  byId('scan-toggle').textContent = paused ? words('Tiếp tục', 'Resume') : words('Tạm dừng', 'Pause');
+  (byId('scan-finish') as HTMLButtonElement).disabled = !count && !pages;
+  pet.ariaLabel = pet.title = byId('scan-toggle').textContent;
+  byId('note').hidden = true;
+  byId('pill').dataset.tone = issue ? 'bad' : 'busy';
+  act(paused ? 'paused' : 'reading');
+}
+
 function showMood(): void {
+  byId('scan-controls').hidden = !mood.scanning;
+  if (mood.scanning) return showScan();
+  byId('stats').hidden = !mood.stats;
+  byId('stats').textContent = mood.stats ?? '';
   const { name, note, following, away } = mood;
   const hidden = following && away;
   const texts: Record<string, string> = {
@@ -183,6 +216,32 @@ async function chooseWindow(reason = ''): Promise<void> {
   }
 }
 
+let chapter = false;
+const captureMode = byId('capture-mode') as HTMLSelectElement;
+const limit = byId('scan-limit') as HTMLInputElement;
+function chooseMode(scan: boolean): void {
+  chapter = scan;
+  byId('scan').setAttribute('aria-pressed', String(scan));
+  byId('live').setAttribute('aria-pressed', String(!scan));
+  byId('mode-help').textContent = scan
+    ? words('Mở đầu chương. Chỉ chụp vùng đã chọn, không gọi API dịch.', 'Start at the top. Capture only the selected area without calling a translation API.')
+    : words('Lướt đến đâu, bản dịch hiện ngay trên cửa sổ đó.', 'Scroll to read the translation over your comic.');
+  byId('live-settings').hidden = scan;
+  byId('scan-settings').hidden = !scan;
+  byId('area-title').textContent = scan ? words('Vùng quét', 'Capture area') : words('Vùng dịch', 'Area to translate');
+  byId('start').textContent = scan ? words('Bắt đầu quét', 'Start scan') : words('Bắt đầu dịch', 'Start translating');
+  byId('spread-row').hidden = captureMode.value !== 'paged';
+  byId('scan-hint').textContent = captureMode.value === 'auto'
+    ? words('Cửa sổ này sẽ tự cuộn. Bấm Kết thúc trước khi sang chương khác.', 'This window will scroll automatically. Finish before the next chapter.')
+    : captureMode.value === 'manual'
+      ? words('Cuộn chậm, giữ lại một phần ảnh cũ và dừng sau mỗi lần cuộn.', 'Scroll slowly with some overlap and pause after each scroll.')
+      : words('Lật từng trang và chờ số lần chụp tăng trước khi lật tiếp.', 'Turn one page at a time. Wait for the capture count before turning again.');
+}
+byId('live').onclick = () => chooseMode(false);
+byId('scan').onclick = () => chooseMode(true);
+captureMode.onchange = () => chooseMode(chapter);
+chooseMode(false);
+
 const preview = byId('preview') as HTMLCanvasElement;
 let picture: ImageData | undefined;
 let target = 0;
@@ -250,9 +309,13 @@ preview.onpointerup = event => {
 preview.onpointercancel = () => { anchor = undefined; };
 
 byId('start').onclick = async () => {
+  if (chapter && !limit.reportValidity()) return;
   const [[x0, y0], [x1, y1]] = area;
+  const mode = chapter ? captureMode.value : (byId('quality') as HTMLSelectElement).value;
+  const spread = mode === 'paged' ? (byId('spread') as HTMLSelectElement).value : 'keep';
   const current = open();
-  await ask('POST', `/follow?id=${target}&x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}`)
+  const query = `id=${target}&x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}&mode=${mode}&limit=${chapter ? limit.valueAsNumber : 60}&split=${Number(spread !== 'keep')}&rtl=${Number(spread === 'rtl')}`;
+  await ask('POST', `/follow?${query}`)
     .catch(() => { if (current === turn) void gone(); });
 };
 byId('back').onclick = () => void chooseWindow();
@@ -260,7 +323,19 @@ byId('other').onclick = () => void chooseWindow();
 byId('again').onclick = () => { if (mood.window) void chooseArea(mood.window.id); };
 
 // ── Pausing ────────────────────────────────────────────────────────────────
+async function scanCommand(command: 'pause' | 'resume' | 'finish' | 'cancel'): Promise<void> {
+  if (!mood.scanning) return;
+  try {
+    await ask('POST', `/scan-${command}`);
+  } catch {
+    byId('scan-note').textContent = words('Chưa thực hiện được. Kiểm tra cửa sổ rồi thử lại.', 'Could not complete that action. Check the window and retry.');
+  }
+}
+byId('scan-toggle').onclick = () => void toggle();
+byId('scan-finish').onclick = () => void scanCommand('finish');
+byId('scan-cancel').onclick = () => void scanCommand('cancel');
 async function toggle(): Promise<void> {
+  if (mood.scanning) return scanCommand(mood.paused ? 'resume' : 'pause');
   if (!mood.window) {
     void chooseWindow();
     return;
@@ -276,6 +351,7 @@ byId('original').onclick = () => {
 
 /** Opens what there is to do now. Also called by src/companion.rs. */
 function greet(): void {
+  if (mood.scanning) return;
   if (mood.window) open('menu');
   else void chooseWindow();
 }

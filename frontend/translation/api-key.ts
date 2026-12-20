@@ -39,7 +39,7 @@ import {
   type StructuredMemoryUpdate,
 } from './pronoun-memory.js';
 import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
-import { tf } from '../i18n.js';
+import { t, tf } from '../i18n.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
 
 export function extractJsonObject(raw: string): unknown {
@@ -82,7 +82,36 @@ async function readApiError(response: Response, model: string): Promise<Error> {
 
 type Turn = { input: string; output: string };
 /** The chosen API with what cancels a request to it. */
-type ApiRequest = ApiKeyConfig & { signal?: AbortSignal };
+type CompanionOptions = {
+  onUsage?: (usage: { input: number; output: number }) => void;
+  context?: string[];
+};
+type ApiRequest = ApiKeyConfig & { signal?: AbortSignal; companion?: CompanionOptions };
+
+function reportUsage(config: ApiRequest, input?: number, output?: number, thoughts = 0): void {
+  if (!config.companion?.onUsage || input === undefined || output === undefined) return;
+  if (![input, output, thoughts, output + thoughts].every(n => Number.isSafeInteger(n) && n >= 0)) return;
+  config.companion.onUsage({ input, output: output + thoughts });
+}
+
+function geminiThinking(model: string) {
+  if (/^gemini-2\.5-flash\b/i.test(model)) return { thinkingBudget: 0 };
+  if (/^gemini-2\.5-pro\b/i.test(model)) return { thinkingBudget: 128 };
+  if (/^gemini-3(?:\.\d+)?-flash\b/i.test(model)) return { thinkingLevel: 'MINIMAL' };
+  if (/^gemini-3(?:\.\d+)?-pro\b/i.test(model)) return { thinkingLevel: 'LOW' };
+  return undefined;
+}
+
+function companionReasoning({ provider, model }: ApiRequest) {
+  if (provider === 'openrouter') return { reasoning: { effort: 'none' } };
+  if (provider === 'openai' && !/-pro\b|-chat\b/i.test(model)) {
+    if (/^gpt-5\.[1-9]\d*\b/i.test(model)) return { reasoning_effort: 'none' };
+    if (/^gpt-5\b/i.test(model)) return { reasoning_effort: 'minimal' };
+    if (/^o[134]\b/i.test(model)) return { reasoning_effort: 'low' };
+  }
+  // Never assume an arbitrary OpenAI-compatible server accepts reasoning controls.
+  return {};
+}
 type GeminiEndpoint = 'aistudio' | 'vertex';
 
 const geminiEndpointCache = new Map<string, GeminiEndpoint>();
@@ -185,40 +214,44 @@ async function postGemini(endpoint: GeminiEndpoint, model: string, { apiKey, sig
   }, timeoutMs);
 }
 
-async function parseGeminiResponse(response: Response): Promise<{ text: string; json: unknown }> {
+async function parseGeminiResponse(response: Response, config: ApiRequest): Promise<{ text: string; json: unknown }> {
   const data = (await response.json()) as {
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
     candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
   };
+  const usage = data.usageMetadata;
+  reportUsage(config, usage?.promptTokenCount, usage?.candidatesTokenCount, usage?.thoughtsTokenCount);
   const parts = data.candidates?.[0]?.content?.parts ?? [];
   const visible = parts.filter(part => !part.thought).map(part => part.text ?? '').join('');
-  const text = visible || parts.map(part => part.text ?? '').join('');
+  const text = config.companion ? visible : visible || parts.map(part => part.text ?? '').join('');
   return { text, json: text ? extractJsonObject(text) : null };
 }
 
 /** Execute a Gemini generateContent call with AQ endpoint routing and deprecated-model fallback. */
 async function sendGeminiPayload(
   config: ApiRequest,
-  payload: string,
+  payload: string | ((model: string) => string),
   timeoutMs = translationTimeout(config),
 ): Promise<{ model: string; text: string; json: unknown }> {
   const modelCacheKey = `${config.apiKey}\0${config.model}`;
   const { model: activeModel, endpoint } = geminiRoute(config);
 
-  const response = await postGemini(endpoint, activeModel, config, payload, timeoutMs);
+  const body = (model: string) => typeof payload === 'string' ? payload : payload(model);
+  const response = await postGemini(endpoint, activeModel, config, body(activeModel), timeoutMs);
   if (response.ok) {
     geminiEndpointCache.set(config.apiKey, endpoint);
-    return { model: activeModel, ...(await parseGeminiResponse(response)) };
+    return { model: activeModel, ...(await parseGeminiResponse(response, config)) };
   }
 
   const bodyText = await response.text().catch(() => '');
   if (response.status === 404) {
     const replacement = deprecatedGeminiReplacement(bodyText, activeModel);
     if (replacement) {
-      const retryRes = await postGemini(endpoint, replacement, config, payload, timeoutMs);
+      const retryRes = await postGemini(endpoint, replacement, config, body(replacement), timeoutMs);
       if (retryRes.ok) {
         geminiModelCache.set(modelCacheKey, replacement);
         geminiEndpointCache.set(config.apiKey, endpoint);
-        return { model: replacement, ...(await parseGeminiResponse(retryRes)) };
+        return { model: replacement, ...(await parseGeminiResponse(retryRes, config)) };
       }
       const retryText = await retryRes.text().catch(() => '');
       throw formatApiError(retryRes.status, retryText, replacement);
@@ -231,10 +264,10 @@ async function sendGeminiPayload(
     geminiEndpointCache.get(config.apiKey) !== 'aistudio' &&
     (response.status === 400 || response.status === 401 || response.status === 403)
   ) {
-    const vertexRes = await postGemini('vertex', activeModel, config, payload, timeoutMs);
+    const vertexRes = await postGemini('vertex', activeModel, config, body(activeModel), timeoutMs);
     if (vertexRes.ok) {
       geminiEndpointCache.set(config.apiKey, 'vertex');
-      return { model: activeModel, ...(await parseGeminiResponse(vertexRes)) };
+      return { model: activeModel, ...(await parseGeminiResponse(vertexRes, config)) };
     }
     const vertexText = await vertexRes.text().catch(() => '');
     if (/SERVICE_DISABLED/i.test(vertexText)) {
@@ -266,11 +299,12 @@ async function callGemini(
     ]),
     { role: 'user', parts: userParts },
   ];
-  const payload = JSON.stringify({
+  const payload = (model: string) => JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
     contents,
     generationConfig: {
       temperature: 0.2,
+      thinkingConfig: config.companion ? geminiThinking(model) : undefined,
       responseMimeType: 'application/json',
     },
   });
@@ -346,13 +380,19 @@ async function callClaude(
       model: config.model,
       max_tokens: 4096,
       temperature: 0.2,
+      ...(config.companion && /^claude-(?:3-7-|(?:sonnet|opus|haiku)-4\b)/i.test(config.model)
+        ? { thinking: { type: 'disabled' } } : {}),
       system,
       messages,
     }),
     signal: config.signal,
   }, translationTimeout(config));
   if (!response.ok) throw await readApiError(response, config.model);
-  const data = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
+  const data = (await response.json()) as {
+    usage?: { input_tokens?: number; output_tokens?: number };
+    content?: Array<{ type?: string; text?: string }>;
+  };
+  reportUsage(config, data.usage?.input_tokens, data.usage?.output_tokens);
   const text = data.content?.filter(part => part.type === 'text').map(part => part.text ?? '').join('') ?? '';
   return text ? extractJsonObject(text) : null;
 }
@@ -398,14 +438,16 @@ async function callOpenAiCompatible(
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(omitTemperature ? {} : { temperature: 0.2 }),
-      ...reasoningField(config.provider, config.model),
+      ...(config.companion ? companionReasoning(config) : reasoningField(config.provider, config.model)),
       ...(useResponseFormat ? { response_format: { type: 'json_object' } } : {}),
       messages: buildMessages(withImg),
     }));
     if (response.ok) {
       const data = (await response.json()) as {
+        usage?: { prompt_tokens?: number; completion_tokens?: number };
         choices?: Array<{ message?: { content?: string } }>;
       };
+      reportUsage(config, data.usage?.prompt_tokens, data.usage?.completion_tokens);
       const text = data.choices?.[0]?.message?.content ?? '';
       return text ? extractJsonObject(text) : null;
     }
@@ -680,6 +722,55 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
   }
 }
 
+function companionError(): Error {
+  return new Error(t('window.error', 'Không thể xử lý vùng này. Hãy thử lại hoặc chọn trình dịch khác trong Studio.'));
+}
+
+async function translateCompanion(
+  entries: DetectedLayoutEntry[],
+  config: ApiRequest,
+  options: Parameters<typeof translateWithApiKey>[1],
+  sourceLang: SourceLanguage,
+): Promise<{ entries: DialogueEntry[] }> {
+  const core = requireEditorCore();
+  const { source } = pageContext(entries, [], sourceLang);
+  const translations: Record<string, string> = {};
+  const translate = config.provider === 'gemini' ? callGemini
+    : config.provider === 'claude' ? callClaude : callOpenAiCompatible;
+  for (let attempt = 0; attempt < 2 && Object.keys(source).length; attempt++) {
+    config.signal?.throwIfAborted();
+    const promptRequest = {
+      sourceLang, language: options.language, guide: options.instructions ?? '',
+      companionContext: config.companion?.context ?? [],
+      keys: Object.keys(source), sourceJson: JSON.stringify(source), entriesCount: entries.length,
+      panels: '', sfxKeys: [], sfxHints: [], pronounLock: [], jaCues: [], chapterGlossary: [],
+      memoryPrompt: '', hasAnnotatedImage: false, correction: '',
+    };
+    const { system, userPayload } = pageJson(core, TranslationJsonOp.API_BUILD_TRANSLATE_PROMPT, promptRequest);
+    const raw = await waitForTranslation(config, options.progress, async () => {
+      try {
+        return await translate(config, system, [], userPayload);
+      } catch (error) {
+        // A provider error can echo credentials or OCR text. Never forward its body to the overlay.
+        if (config.signal?.aborted || (error as Error | null)?.name === 'TimeoutError') throw error;
+        throw companionError();
+      }
+    });
+    const replyRequest = {
+      source, sourceLang, reply: JSON.stringify(raw ?? null),
+      strict: options.language === 'vi', repair: false, companion: true,
+    };
+    const { lines } = pageJson(core, TranslationJsonOp.PAGE_REPLY, replyRequest);
+    // Rust returns only valid requested keys. Never renumber or overwrite a successful line.
+    for (const [key, text] of Object.entries(lines ?? {})) {
+      translations[key] = text;
+      delete source[key];
+    }
+  }
+  if (Object.keys(source).length) throw companionError();
+  return { entries: entries.map((entry, i) => ({ ...entry, translation: translations[bubbleId(i)] ?? '' })) };
+}
+
 export async function translateWithApiKey(
   entries: DetectedLayoutEntry[],
   options: {
@@ -694,25 +785,30 @@ export async function translateWithApiKey(
     chapterMemory?: ChapterPronounMemory;
     pageIndex?: number;
     signal?: AbortSignal;
+    /** Live text only: no Studio history, memory updates or images. */
+    companion?: CompanionOptions;
   },
 ): Promise<{ entries: DialogueEntry[] }> {
-  const config: ApiRequest = { ...validateApiKeyConfig(options.config), signal: options.signal };
+  const config: ApiRequest = {
+    ...validateApiKeyConfig(options.config), signal: options.signal, companion: options.companion,
+  };
   // Bound local OCR requests by dialogue count. Never split a Vision discovery image:
   // every request would rediscover the same page and could duplicate unlabelled regions.
   const batchSize = 16;
   if (config.provider === 'custom' && isLocalApiBaseUrl(config.baseUrl) && entries.length > batchSize) {
-    const chapterMemory = options.chapterMemory && { ...options.chapterMemory };
+    const chapterMemory = !options.companion && options.chapterMemory ? { ...options.chapterMemory } : undefined;
     const translated: DialogueEntry[] = [];
     for (let i = 0; i < entries.length; i += batchSize) {
       const batch = await translateWithApiKey(entries.slice(i, i + batchSize), { ...options, chapterMemory });
       translated.push(...batch.entries);
     }
     // mergeChapterMemory replaces arrays. Publish them only after all requests succeeded.
-    if (options.chapterMemory) Object.assign(options.chapterMemory, chapterMemory);
+    if (options.chapterMemory && chapterMemory) Object.assign(options.chapterMemory, chapterMemory);
     return { entries: translated };
   }
   const sourceLang: SourceLanguage = options.sourceLang ?? 'ja';
   await editorCore();
+  if (options.companion) return translateCompanion(entries, config, options, sourceLang);
   const context = pageContext(entries, options.pages, sourceLang);
   const { source, sfxKeys, panels, chapterGlossary, turns } = context;
   const keys = Object.keys(source);

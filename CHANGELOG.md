@@ -1,5 +1,10 @@
 # Release history
 
+## Unreleased
+
+- **Companion** has a fast flat-fill preview and an optional background restoration mode. It reuses matching views and lines within a session, sends a shorter text-only translation request, and retries only missing or invalid lines. Right-click the character for timings and reported token counts.
+- **Scan chapter** captures the selected area of another window without calling a translator. Scroll automatically or manually, or turn pages by hand. Studio can review cuts, split and join pages, and translate the newly imported pages only if requested.
+
 ## [v0.9.8](https://github.com/lilyzono-world/lilyzono/tree/v0.9.8) — A companion on the screen that translates as you scroll
 
 - **Translate window** is now called **Companion** and is done by the app itself, without a browser sharing dialog. The button in Studio calls a small character onto the screen, in front of all windows. Choose the comic's window from its list, mark part of it if you like, and press **Start translating**; Studio can stay minimized from then on. The translation is laid right over the comic's window. It goes away when you scroll, and the new place is translated about a third of a second after you stop. Scrolling and clicking still reach the comic.

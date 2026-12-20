@@ -30,6 +30,13 @@ Từ v0.9.8, bạn có thể đọc truyện trong trình duyệt hoặc ứng d
 
 Khi dùng Đồng hành, Google Dịch và các dịch vụ API chỉ nhận phần chữ Lilyzono đọc được, không nhận ảnh cửa sổ.
 
+### Dịch trực tiếp và Quét chương (bản đang phát triển)
+
+- **Dịch trực tiếp** mặc định dùng **Nhanh**: phủ chữ gốc bằng màu nền gần đó. Chọn **Chất lượng** để phục hồi nền. Khi cuộn, app tận dụng phần ảnh trùng và các câu đã dịch trong phiên. Bấm chuột phải vào nhân vật để xem thời gian xử lý và số token nếu dịch vụ có trả về.
+- **Quét chương** không cần chọn bộ dịch. Mở đầu chương, chọn cửa sổ và khoanh sát vùng truyện, bỏ thanh công cụ. Chọn **Tự cuộn**, cuộn bằng tay hoặc lật từng trang. Với trang đôi, chọn thứ tự tách trái/phải. Bấm **Bắt đầu quét** và giữ cửa sổ hiển thị. Khi cuộn tay, giữ một phần ảnh cũ để ghép và đợi số lần chụp tăng.
+- Bấm **Kết thúc** trước khi sang chương khác, nhất là trên trang tự tải chương kế. Nếu không ghép được, cuộn lùi một chút rồi tiếp tục. App ghép và cắt ảnh trên máy ở độ phân giải hiển thị, lưu tạm trong lúc quét. Kiểm tra các điểm cắt được đánh dấu, tách, ghép hoặc bỏ trang trước khi nhập. Studio nhận tối đa 50 trang mỗi bộ.
+- Trong cài đặt dịch, bỏ chọn tự mở nếu muốn luôn xem lại. Quét không gọi API dịch. **Dịch lần quét tiếp theo** mặc định tắt: nếu bật, các trang mới sẽ được dịch trong Studio sau khi nhập, theo bộ dịch và quy tắc gửi ảnh của Studio.
+
 ## Cài app
 
 Cần máy Windows 10 hoặc 11 bản 64-bit. Không cần cài Node.js, Rust hay công cụ lập trình nào.

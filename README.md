@@ -30,6 +30,13 @@ Since v0.9.8, you can read in your browser or comic reader without importing pag
 
 In Companion, Google Translate and API providers receive only the text Lilyzono reads, never an image of the window.
 
+### Live translation and Scan chapter (development build)
+
+- **Live translation** defaults to **Fast**, which covers text with a nearby background colour. Choose **Quality** to restore the background instead. Companion reuses matching parts of the view and translations within a session. Right-click the character for stage timings and token counts when the provider reports them.
+- **Scan chapter** needs no translator. Start at the top of the chapter, choose the window and mark the comic area without toolbars. Choose **Auto-scroll**, scroll manually or turn pages manually. For spreads, choose which half comes first. Click **Start scan** and keep the window visible. If scrolling manually, leave some overlap and wait for the capture count to advance.
+- Click **Finish** before crossing into another chapter, especially in continuous readers. If overlap is lost, scroll back a little and resume. Lilyzono joins and cuts the captures locally at the displayed resolution, using temporary storage. Check flagged cuts and split, join or remove pages before import. Studio accepts up to 50 pages in a set.
+- Turn off automatic opening in translation settings to always review the scan. Capture never calls a translation API. **Translate the next scan** is off by default. If enabled, the new pages are translated after import using Studio’s translator and image-sharing rules.
+
 ## Install
 
 You need a 64-bit Windows 10 or 11 computer. No Node.js, Rust or other programming tools are needed.

@@ -559,8 +559,18 @@ mod desktop {
                     }
                 }
                 Event::UserEvent(UserEvent::Follow(News::Mood(mood))) => {
+                    let chapter_ready = mood["name"] == "done"
+                        && !mood["scanning"].as_bool().unwrap_or(false)
+                        && mood["pages"].as_u64().is_some_and(|pages| pages > 0);
                     if let Some(pet) = &pet {
                         pet.tell(&mood);
+                        if chapter_ready {
+                            pet.leave();
+                        }
+                    }
+                    if chapter_ready {
+                        window.set_minimized(false);
+                        window.set_focus();
                     }
                 }
                 Event::UserEvent(UserEvent::Companion(wish)) => {
