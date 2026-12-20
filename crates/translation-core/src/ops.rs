@@ -1,9 +1,8 @@
 use crate::{
     api_key::{
-        ChapterOcrPageInput, TranslateApiPromptRequest, VisionPromptRequest, VisionRegionInput,
-        build_chapter_pronoun_analysis_prompt, build_translate_api_prompts,
-        build_vision_api_prompts, extract_json_object, normalize_vision_discovery,
-        normalize_vision_regions,
+        TranslateApiPromptRequest, VisionPromptRequest, VisionRegionInput,
+        build_translate_api_prompts, build_vision_api_prompts, extract_json_object,
+        normalize_vision_discovery, normalize_vision_regions,
     },
     jvr_manga::{
         JvrPromptOptions, PageSummary, build_jvr_system_prompt, classify_jvr_pronoun_registers,
@@ -15,9 +14,9 @@ use crate::{
     jvr9_quality::{Jvr9Row, build_jvr9_block_prompt, parse_jvr9_numbered, plan_jvr9},
     pronoun_memory::{
         ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox, TurnLineInput,
-        compute_som_badge_rect, extract_structured_api_lines, extract_structured_memory,
-        format_chapter_memory_prompt, merge_chapter_memory, parse_character_profile,
-        parse_relation_entry, parse_translation_term, previous_chapter_page_indices,
+        compute_som_badge_rect, extract_structured_api_lines, format_chapter_memory_prompt,
+        merge_chapter_memory, parse_character_profile, parse_relation_entry,
+        parse_translation_term, previous_chapter_page_indices,
     },
 };
 use serde::Deserialize;
@@ -125,10 +124,6 @@ enum PronounParseReq {
         #[serde(default)]
         raw: Value,
     },
-    StructuredMemory {
-        #[serde(default)]
-        raw: Value,
-    },
     StructuredApiLines {
         #[serde(default)]
         raw: Value,
@@ -209,22 +204,6 @@ enum ApiNormalizeVisionReq {
         language: String,
         source_lang: String,
     },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ApiChapterPronounReq {
-    pages_ocr: Vec<ChapterOcrPageInput>,
-    #[serde(default = "default_ja_lang")]
-    source_lang: String,
-    #[serde(default = "default_vi_lang")]
-    language: String,
-    #[serde(default)]
-    guide: String,
-}
-
-fn default_ja_lang() -> String {
-    "ja".to_string()
 }
 
 pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
@@ -329,9 +308,6 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
                 PronounParseReq::Term { raw } => {
                     Some(json!({ "result": parse_translation_term(&raw) }))
                 }
-                PronounParseReq::StructuredMemory { raw } => {
-                    Some(json!({ "result": extract_structured_memory(&raw) }))
-                }
                 PronounParseReq::StructuredApiLines { raw } => {
                     Some(json!({ "result": extract_structured_api_lines(&raw) }))
                 }
@@ -415,18 +391,6 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
                     "entries": normalize_vision_discovery(&obj, &language, &source_lang)
                 })),
             }
-        }
-        44 => {
-            let req: ApiChapterPronounReq = serde_json::from_value(value.clone()).ok()?;
-            Some(
-                serde_json::to_value(build_chapter_pronoun_analysis_prompt(
-                    &req.pages_ocr,
-                    &req.source_lang,
-                    &req.language,
-                    &req.guide,
-                ))
-                .ok()?,
-            )
         }
         _ => None,
     }

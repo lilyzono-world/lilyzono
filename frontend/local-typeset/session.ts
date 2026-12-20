@@ -443,7 +443,6 @@ export type RetranslateHandler = (
 export interface TypesetSession {
   readonly completed: number;
   setRetranslate?(handler: RetranslateHandler): void;
-  seedChapterMemory?(memory: ChapterPronounMemory): void;
   getChapterMemory?(): ChapterPronounMemory;
   removePage(files: ReadonlyArray<File>, index: number): void;
   downloadPages(format: 'png' | 'psd', progress: ProgressCallback): Promise<void>;
@@ -1565,9 +1564,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     setRetranslate(handler) {
       retranslateHandler = handler;
     },
-    seedChapterMemory(memory) {
-      chapterMemory = memory;
-    },
     getChapterMemory() {
       return chapterMemory;
     },
@@ -1960,7 +1956,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         readingOrder = 'rtl',
         sfxMode = 'remove',
         pageIndex,
-        prefetchedRegions,
         reportFeature = trackFeatureUse,
       },
       results,
@@ -2011,7 +2006,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         ...(pageIndex !== undefined ? { index: pageIndex } : {}),
         font: 'Arial',
       });
-      if (cleanupStrategy !== 'safe' && (!provider || ['translate_google', 'translate_bergamot'].includes(translationFeature)) && !apiKeyConfig && !page.recognized && !prefetchedRegions) {
+      if (cleanupStrategy !== 'safe' && (!provider || ['translate_google', 'translate_bergamot'].includes(translationFeature)) && !apiKeyConfig && !page.recognized) {
         const layout = await detectLayout(image, readingOrder !== 'ltr', false, progress, undefined, sfxMode, effectiveSourceLang, { cpuOnly: cleanupStrategy === 'medium' });
         if (gen !== sessionGeneration) return;
         page.recognized = await prepareImageScene(page, layout.map(region => ({ ...region, translation: '' })), progress, false);
@@ -2026,7 +2021,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
       const contextPages = provider ? pages : previousChapterPages(pages, pageIndex);
       if (provider) {
-        page.translated ??= await provider(image, progress, page.recognized ?? prefetchedRegions);
+        page.translated ??= await provider(image, progress, page.recognized);
       } else if (apiKeyConfig && effectiveSourceLang !== 'ja') {
         const {
           encodeBlobForVision,
@@ -2036,23 +2031,19 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           VisionUnsupportedError,
         } = await import('../translation/api-key.js');
         let triedVision = false;
-        if (!page.translated && apiKeyConfig.sendImage !== false && isVisionCapableApiConfig(apiKeyConfig)) {
+        if (!page.translated && isVisionCapableApiConfig(apiKeyConfig)) {
           if (!page.recognized) {
-            if (prefetchedRegions) {
-              page.recognized = prefetchedRegions;
-            } else {
-              progress('Đang nhận diện bóng thoại…');
-              page.recognized = await detectLayout(
-                image,
-                readingOrder !== 'ltr',
-                false,
-                progress,
-                undefined,
-                sfxMode,
-                effectiveSourceLang,
-                { cpuOnly: cleanupStrategy === 'medium', detector: layoutDetector },
-              );
-            }
+            progress('Đang nhận diện bóng thoại…');
+            page.recognized = await detectLayout(
+              image,
+              readingOrder !== 'ltr',
+              false,
+              progress,
+              undefined,
+              sfxMode,
+              effectiveSourceLang,
+              { cpuOnly: cleanupStrategy === 'medium', detector: layoutDetector },
+            );
           }
           if (gen !== sessionGeneration) return;
           const visionImage = await encodeBlobForVision(image);
@@ -2084,7 +2075,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         if (!page.translated && !triedVision) {
           // Text-only engines may already have OCR from an earlier run. A vision-only
           // layout has no text and must still fall back to real recognition.
-          page.recognized ??= prefetchedRegions;
           if (!page.recognized || !page.recognized.some(region => region.ja.trim())) {
             progress('Đang chuẩn bị nhận diện và OCR…');
             page.recognized = await readJapaneseLayout(
@@ -2112,23 +2102,19 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           });
         }
       } else if (!page.recognized) {
-        if (prefetchedRegions) {
-          page.recognized = prefetchedRegions;
-        } else {
-          progress('Đang chuẩn bị nhận diện và OCR…');
-          const reviewAt =
-            sfxMode === 'keep' || effectiveSourceLang !== 'ja' ? undefined : Date.now();
-          page.recognized = await readJapaneseLayout(
-            image,
-            progress,
-            readingOrder !== 'ltr',
-            reviewAt,
-            sfxMode,
-            effectiveSourceLang,
-            cleanupStrategy === 'medium',
-            layoutDetector,
-          );
-        }
+        progress('Đang chuẩn bị nhận diện và OCR…');
+        const reviewAt =
+          sfxMode === 'keep' || effectiveSourceLang !== 'ja' ? undefined : Date.now();
+        page.recognized = await readJapaneseLayout(
+          image,
+          progress,
+          readingOrder !== 'ltr',
+          reviewAt,
+          sfxMode,
+          effectiveSourceLang,
+          cleanupStrategy === 'medium',
+          layoutDetector,
+        );
       }
       if (gen !== sessionGeneration) return;
       if (!page.translated) {

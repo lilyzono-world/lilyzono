@@ -43,7 +43,6 @@ import {
   createChapterMemory,
   encodeAnnotatedPageForVision,
   extractStructuredApiLines,
-  extractStructuredMemory,
   mergeChapterMemory,
   type StructuredApiExtraction,
   type StructuredMemoryUpdate,
@@ -718,7 +717,7 @@ export async function translateWithApiKey(
       }).prompt
     : '';
   const annotatedImage =
-    options.image && config.sendImage !== false && isVisionCapableApiConfig(config)
+    options.image && isVisionCapableApiConfig(config)
       ? await encodeAnnotatedPageForVision(
           options.image,
           entries.map(e => e.source),
@@ -1030,9 +1029,6 @@ export async function translatePageWithVisionApi(options: {
   pageIndex?: number;
 }): Promise<{ entries: DialogueEntry[] }> {
   const config = validateApiKeyConfig(options.config);
-  if (config.sendImage === false) {
-    throw new VisionUnsupportedError('Vision API cần ảnh, nhưng tùy chọn gửi ảnh đã tắt.');
-  }
   await editorCore();
   const hasRegions = options.detectedRegions.length > 0;
   const encoded = options.visionImage
@@ -1142,51 +1138,4 @@ export async function translatePageWithVisionApi(options: {
     sourceLang: options.sourceLang,
   }).entries as unknown as DialogueEntry[];
   return { entries };
-}
-
-/**
- * Run a single lightweight text-only pre-pass over OCR dialogue across multiple pages
- * so the AI establishes every recurring character and Vietnamese pronoun relation upfront.
- */
-export async function analyzeChapterPronounsWithApiKey(
-  pagesOcr: ReadonlyArray<{ page: number; lines: ReadonlyArray<string> }>,
-  options: {
-    config: ApiKeyConfig;
-    sourceLang?: SourceLanguage;
-    language?: TargetLanguage;
-    instructions?: string;
-    progress?: ProgressCallback;
-  },
-): Promise<ChapterPronounMemory> {
-  const memory = createChapterMemory();
-  const nonEmpty = pagesOcr.filter(p => p.lines.some(l => l.trim()));
-  if (!nonEmpty.length || options.language === 'en') return memory;
-
-  const config = validateApiKeyConfig(options.config);
-  await editorCore();
-  const guide = (options.instructions ?? '').trim();
-  const { system, userText } = pageJson(
-    requireEditorCore(),
-    TranslationJsonOp.API_CHAPTER_PRONOUN_ANALYSIS,
-    {
-      pagesOcr: nonEmpty,
-      sourceLang: options.sourceLang ?? 'ja',
-      language: options.language ?? 'vi',
-      guide,
-    },
-  );
-  if (!userText) return memory;
-
-  options.progress?.('Đang phân tích nhân vật & quan hệ xưng hô cả chương…');
-  const raw =
-    config.provider === 'gemini'
-      ? await callGemini(config, system, [], userText)
-      : config.provider === 'claude'
-        ? await callClaude(config, system, [], userText)
-        : await callOpenAiCompatible(config, system, [], userText);
-
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return memory;
-  const { characters, relations } = extractStructuredMemory(raw as Record<string, unknown>);
-  mergeChapterMemory(memory, { characters, relations }, 0);
-  return memory;
 }

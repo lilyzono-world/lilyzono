@@ -1,5 +1,5 @@
 use crate::text::{
-    collapse_whitespace, is_js_whitespace, js_round, js_trim, parse_json, utf16_len, utf16_slice,
+    collapse_whitespace, is_js_whitespace, js_round, js_trim, parse_json, utf16_slice,
 };
 use crate::{
     jvr_manga::{
@@ -122,19 +122,6 @@ pub struct VisionRegionsResult {
     pub speakers: Map<String, Value>,
     pub drift: Option<String>,
     pub metadata: StructuredMemoryUpdate,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ChapterOcrPageInput {
-    pub page: usize,
-    pub lines: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChapterPronounPromptResult {
-    pub system: String,
-    pub user_text: String,
 }
 
 pub fn bubble_id(index: usize) -> String {
@@ -849,76 +836,6 @@ pub fn normalize_vision_discovery(
     entries
 }
 
-pub fn build_chapter_pronoun_analysis_prompt(
-    pages_ocr: &[ChapterOcrPageInput],
-    source_lang: &str,
-    language: &str,
-    guide: &str,
-) -> ChapterPronounPromptResult {
-    if language == "en" {
-        return ChapterPronounPromptResult {
-            system: String::new(),
-            user_text: String::new(),
-        };
-    }
-    let non_empty: Vec<&ChapterOcrPageInput> = pages_ocr
-        .iter()
-        .filter(|p| p.lines.iter().any(|l| !js_trim(l).is_empty()))
-        .collect();
-    if non_empty.is_empty() {
-        return ChapterPronounPromptResult {
-            system: String::new(),
-            user_text: String::new(),
-        };
-    }
-
-    let mut chunks = Vec::new();
-    let mut char_budget = 0usize;
-    for item in non_empty.into_iter().take(24) {
-        let line_text = item
-            .lines
-            .iter()
-            .map(|l| js_trim(l))
-            .filter(|l| !l.is_empty())
-            .take(30)
-            .collect::<Vec<_>>()
-            .join(" | ");
-        if line_text.is_empty() {
-            continue;
-        }
-        let row = format!("P{}: {line_text}", item.page + 1);
-        let row_len = utf16_len(&row);
-        if char_budget + row_len > 14_000 {
-            break;
-        }
-        chunks.push(row);
-        char_budget += row_len;
-    }
-    if chunks.is_empty() {
-        return ChapterPronounPromptResult {
-            system: String::new(),
-            user_text: String::new(),
-        };
-    }
-
-    let source_label = source_language_label(source_lang);
-    let trimmed_guide = js_trim(guide);
-    let mut system_lines = vec![
-        format!("Bạn là biên tập viên manga/manhwa/manhua ({source_label} → tiếng Việt)."),
-        "Đọc toàn bộ lời thoại OCR theo thứ tự trang dưới đây để xác định trước danh sách nhân vật (tên, giới tính, vai vế/đặc điểm) và bảng xưng hô tiếng Việt cố định giữa từng cặp nhân vật.".to_string(),
-        "Không dùng \"bạn\" hay \"tôi\" gượng gạo với người thân/bạn thân; tuân thủ tuyệt đối [Ràng buộc] nếu có.".to_string(),
-        r#"Chỉ trả về JSON hợp lệ dạng: {"characters":[{"name":"...","traits":"nam/nữ, vai vế"}],"relations":["Nhân vật A → Nhân vật B: tự xưng / gọi"]}."#.to_string(),
-    ];
-    if !trimmed_guide.is_empty() {
-        system_lines.push(format!("[Ràng buộc xưng hô & thuật ngữ]\n{trimmed_guide}"));
-    }
-
-    ChapterPronounPromptResult {
-        system: system_lines.join("\n"),
-        user_text: chunks.join("\n"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -935,26 +852,6 @@ mod tests {
             json!({"ok": true})
         );
         assert_eq!(extract_json_object("not json at all"), Value::Null);
-    }
-
-    #[test]
-    fn chapter_pronoun_analysis_chunks_respecting_budget() {
-        let pages = vec![
-            ChapterOcrPageInput {
-                page: 0,
-                lines: vec![" 姉さん、待って！ ".to_string(), "".to_string()],
-            },
-            ChapterOcrPageInput {
-                page: 1,
-                lines: vec!["レン、早くしなさい".to_string()],
-            },
-        ];
-        let out = build_chapter_pronoun_analysis_prompt(&pages, "ja", "vi", "");
-        assert_eq!(
-            out.user_text,
-            "P1: 姉さん、待って！\nP2: レン、早くしなさい"
-        );
-        assert!(out.system.contains("Japanese manga → tiếng Việt"));
     }
 
     #[test]

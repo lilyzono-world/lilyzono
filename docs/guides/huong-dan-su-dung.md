@@ -72,4 +72,4 @@ JVR 7 và JVR 7 Lite đều khóa đích **Tiếng Việt**, áp dụng trực t
 
 ## Dùng API Key
 
-Trong mục **Bản dịch**, chọn **API Key**, chọn nhà cung cấp (**Gemini**, **OpenAI**, **OpenRouter**, **DeepSeek**, **Groq**, **Anthropic Claude** hoặc **Tùy chỉnh OpenAI-compatible**), dán khóa và nhập tên model. Bật **Chỉ nhớ API Key trong phiên này** nếu không muốn app giữ khóa cho lần sau. Kiểm tra tùy chọn gửi ảnh và chi phí của nhà cung cấp trước khi dịch nhiều trang.
+Trong mục **Bản dịch**, chọn **API Key**, chọn nhà cung cấp (**Gemini**, **OpenAI**, **OpenRouter**, **DeepSeek**, **Groq**, **Anthropic Claude** hoặc **Tùy chỉnh OpenAI-compatible**), dán khóa và nhập tên model. Bật **Chỉ nhớ API Key trong phiên này** nếu không muốn app giữ khóa cho lần sau. Với model đọc được ảnh, app gửi ảnh trang kèm lời thoại cho nhà cung cấp; model chỉ đọc chữ (như DeepSeek) chỉ nhận lời thoại. Xem chi phí của nhà cung cấp trước khi dịch nhiều trang.

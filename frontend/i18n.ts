@@ -366,8 +366,6 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.process.noSourceRetranslate': 'This page or box has no source text to retranslate.',
   'dyn.process.needTranslateTab': 'Select Google Translate, API Key, or Index / Hy-MT3 / JVR tab to retranslate.',
   'dyn.process.retranslating': 'Retranslating {done}/{total} box(es)…',
-  'dyn.process.prepassScanning': 'Reading OCR across {current}/{total} pages to map characters & pronouns…',
-  'dyn.process.prepassDone': 'Locked {chars} character(s) & {rels} pronoun pair(s) for the chapter.',
   'dyn.form.openedLzp': 'Opened {count} page(s) from project.',
   'dyn.form.max50': 'Studio accepts up to 50 pages at a time.',
   'dyn.form.addedImages': 'Added {count} image(s).',

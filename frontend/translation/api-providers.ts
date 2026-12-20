@@ -187,8 +187,6 @@ export function validateApiKeyConfig(config: ApiKeyConfig): ApiKeyConfig {
     apiKey,
     model,
     ...(baseUrl ? { baseUrl } : {}),
-    ...(typeof config.sendImage === 'boolean' ? { sendImage: config.sendImage } : {}),
-    ...(typeof config.chapterPrepass === 'boolean' ? { chapterPrepass: config.chapterPrepass } : {}),
   };
 }
 

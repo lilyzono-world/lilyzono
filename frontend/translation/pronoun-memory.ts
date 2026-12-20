@@ -88,14 +88,6 @@ export function parseTranslationTerm(raw: unknown): TranslationTerm | null {
   }).result as TranslationTerm | null;
 }
 
-/** Read only bounded, structured metadata; provider comments and raw dialogue are not series data. */
-export function extractStructuredMemory(raw: Record<string, unknown>): StructuredMemoryUpdate {
-  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
-    kind: 'structured_memory',
-    raw,
-  }).result as StructuredMemoryUpdate;
-}
-
 export function extractStructuredApiLines(raw: unknown): StructuredApiExtraction | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const parsed = pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {

@@ -37,8 +37,6 @@ const API_SESSION_KEY = 'lilyzono.api.key';
 const API_SESSION_PROFILES_KEY = 'lilyzono.api.session_profiles';
 const CLEANUP_STRATEGY_KEY = 'lilyzono.cleanup.strategy';
 const CUSTOM_MODEL_VALUE = '__custom__';
-// These two options have no control in Studio. Values saved by earlier versions still apply.
-const apiOptions = { sendImage: true, chapterPrepass: false };
 
 function savedCleanupStrategy(): CleanupStrategy | undefined {
   try {
@@ -81,7 +79,6 @@ export function readApiKeyConfigFromDom(): ApiKeyConfig {
     apiKey,
     model,
     baseUrl,
-    ...apiOptions,
   });
 }
 
@@ -470,8 +467,6 @@ export function setupSharedTranslationSettings(): void {
       if (apiKeyEl) apiKeyEl.value = resolvedKey;
       savedModel = resolvedModel;
       if (apiBaseUrlEl) apiBaseUrlEl.value = resolvedBase;
-      apiOptions.sendImage = saved.sendImage !== false;
-      apiOptions.chapterPrepass = saved.chapterPrepass === true;
     } catch {}
     const upgraded = migrateDeprecatedApiModel(savedProvider, savedModel);
     if (upgraded !== savedModel) migrated = true;
@@ -517,7 +512,6 @@ export function setupSharedTranslationSettings(): void {
             provider: providerValue,
             model: modelValue,
             baseUrl: baseValue,
-            ...apiOptions,
             sessionOnly: true,
             profiles: sanitizedProfiles,
           }),
@@ -530,7 +524,6 @@ export function setupSharedTranslationSettings(): void {
           apiKey: keyValue,
           model: modelValue,
           baseUrl: baseValue,
-          ...apiOptions,
           profiles: providerProfiles,
         };
         globalThis.localStorage?.setItem(API_STORAGE_KEY, JSON.stringify(payload));

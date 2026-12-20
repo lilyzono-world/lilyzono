@@ -455,7 +455,7 @@ test('batch signs its settings without credentials', async () => {
   const files = [image('page.png')];
   const plan = await app.prepareStudioBatch(files, 'full');
   assert.equal(plan.signature.includes(secret), false);
-  assert.match(plan.signature, /"gemini-2.5-flash",null,true,false/);
+  assert.match(plan.signature, /\["gemini","gemini-2.5-flash",null\]/);
   const session = {
     completed: 0,
     async append(_file, settings, results) {

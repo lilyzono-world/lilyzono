@@ -311,8 +311,6 @@ export interface ApiKeyConfig {
   apiKey: string;
   model: string;
   baseUrl?: string;
-  sendImage?: boolean;
-  chapterPrepass?: boolean;
 }
 
 export interface TypesetSettings {
@@ -332,7 +330,6 @@ export interface TypesetSettings {
   surface?: string;
   provider?: TranslationProvider;
   draft?: TranslationOutput;
-  prefetchedRegions?: DetectedLayoutEntry[];
   translationFeature?: string;
   onDetection?: (surface: string) => void;
   reportFeature?: (name: string) => void;
