@@ -4,6 +4,7 @@
 
 - API translation now waits up to 10 minutes for a local model, 3 minutes for a custom remote server and 90 seconds for a built-in provider, instead of 45 seconds. Set a different timeout (30–1800 seconds) in API settings, then resume without translating completed pages again. Local OCR requests are sent in groups of at most 16 regions.
 - Translate window: choose another application window, drag over the comic and use **Auto translate**, **Translate this page** or **Pause**. The translation shows in the Studio and is not saved to a project. It uses the translator, languages and cleanup chosen in Settings, and only models on this computer.
+- A small trailing mark such as an ellipsis can now be cleaned with a detected sound effect when a second mask picks it up. A thin line or a stroke continuing into the drawing is not enough.
 - The library, the chapter reader and the chapter scanner (tab capture, screenshots and screen recordings) are removed. The app is now the Studio alone: it opens there, and the logo leads back to it. **Chapters saved in the library can no longer be opened in the app**, and neither can its reading progress, notes or backup codes. Keep the previous version if you still need them. The picture and archive files on your computer and saved LZP projects are not touched.
 - **Read** in the Studio is unchanged: it shows the open pages full screen on black.
 - Fonts are added from **File → Add fonts**.

@@ -190,6 +190,59 @@ fn query_rect(boxes: &[f32], query: usize, side: f64) -> (Rect, f64, f64) {
     )
 }
 
+/// A short trailing mark may contain too little ink for the general recovery
+/// rule. It must extend an existing effect along its reading axis, not start a
+/// new one. Reject lines that continue into the drawing beyond the proposal.
+fn isolated_tail(anchor: &InstanceMask, proposal: &InstanceMask, page: &RgbImage) -> bool {
+    // Fitting can leave empty rows at the ends after the five-pixel clip.
+    let (mut left, mut top, mut right, mut bottom) =
+        (anchor.right, anchor.bottom, anchor.left, anchor.top);
+    for (i, &pixel) in anchor.pixels.iter().enumerate() {
+        if pixel != 0 {
+            let x = anchor.left + i as i64 % anchor.width();
+            let y = anchor.top + i as i64 / anchor.width();
+            left = left.min(x);
+            top = top.min(y);
+            right = right.max(x + 1);
+            bottom = bottom.max(y + 1);
+        }
+    }
+    let (w, h) = (right - left, bottom - top);
+    let vertical = h > w;
+    let reach = w.min(h).clamp(8, 48);
+    let mut added = 0;
+    let mut solid = false;
+    let dark = |x: i64, y: i64| {
+        page.get_pixel_checked(x as u32, y as u32)
+            .is_some_and(|p| p.0.into_iter().max().unwrap() < 128)
+    };
+    for y in proposal.top..proposal.bottom {
+        for x in proposal.left..proposal.right {
+            if proposal.at(x, y) == 0 || anchor.at(x, y) != 0 || !dark(x, y) {
+                continue;
+            }
+            let aligned = if vertical {
+                (left..right).contains(&x) && (bottom..bottom + reach).contains(&y)
+            } else {
+                (top..bottom).contains(&y) && (right..right + reach).contains(&x)
+            };
+            if !aligned {
+                return false;
+            }
+            added += 1;
+            for yy in y - 1..=y + 1 {
+                for xx in x - 1..=x + 1 {
+                    if proposal.at(xx, yy) == 0 && anchor.at(xx, yy) == 0 && dark(xx, yy) {
+                        return false;
+                    }
+                }
+            }
+            solid |= dark(x + 1, y) && dark(x, y + 1) && dark(x + 1, y + 1);
+        }
+    }
+    solid && (8..40).contains(&added)
+}
+
 /// Compact lettering the model missed, kept only where a second query
 /// agrees on its location: at most six, each with up to three agreeing
 /// dialogue queries whose masks complete it.
@@ -1173,15 +1226,20 @@ impl Plan {
                 }
             }
             let ink_f = ink as f64;
-            if ink < 180 || (dark as f64) < ink_f * 0.24 {
-                keep[i] = false;
-                continue;
-            }
+            let substantial = ink >= 180 && dark as f64 >= ink_f * 0.24;
             let owner = overlaps
                 .iter()
                 .find(|(_, count)| *count as f64 >= ink_f * 0.48)
                 .map(|(owner, _)| *owner);
-            if let Some(owner) = owner.filter(|_| d.label == EFFECT && uncovered_dark >= 40) {
+            if let Some(owner) = owner.filter(|&p| {
+                d.label == EFFECT
+                    && ((substantial && uncovered_dark >= 40)
+                        || (detections[p].label == EFFECT
+                            && overlaps.len() == 1
+                            && (8..40).contains(&uncovered_dark)
+                            && uncovered <= 64
+                            && isolated_tail(&detections[p].mask, &d.mask, page)))
+            }) {
                 let (mask, rect) = (d.mask.clone(), d.rect);
                 let target = &mut detections[owner];
                 target.mask = combine(&target.mask, &mask);
@@ -1190,7 +1248,7 @@ impl Plan {
                 keep[i] = false;
                 continue;
             }
-            keep[i] = uncovered as f64 >= ink_f * 0.45;
+            keep[i] = substantial && uncovered as f64 >= ink_f * 0.45;
         }
         let detections: Vec<Detection> = detections
             .into_iter()
@@ -1606,6 +1664,55 @@ mod tests {
         assert!(plan.mask_queries().is_empty());
         let layout = plan.finish(&HashMap::new(), &white(40, 30), true).unwrap();
         assert_eq!(layout, Layout::default());
+    }
+
+    #[test]
+    fn a_second_effect_query_completes_a_short_ellipsis_without_a_second_entry() {
+        let mut page = white(400, 400);
+        let anchor = mask(100, 100, 116, 128, &[255; 16 * 28]);
+        let mut tail = mask(100, 100, 116, 142, &[0; 16 * 42]);
+        for y in 100..142 {
+            for x in 100..116 {
+                if y < 128
+                    || ((107..110).contains(&x) && matches!(y, 130..=132 | 135..=137 | 140..=141))
+                {
+                    tail.set(x, y, 255);
+                    page.put_pixel(x as u32, y as u32, Rgb([0; 3]));
+                }
+            }
+        }
+        let mut logits = vec![-20.0; QUERIES * CLASSES];
+        logits[1] = logit(0.8);
+        logits[CLASSES + 1] = logit(0.23);
+        let mut boxes = vec![0.0; QUERIES * 4];
+        boxes[..8].copy_from_slice(&[0.27, 0.285, 0.04, 0.07, 0.27, 0.3025, 0.04, 0.105]);
+        let layout = plan(&logits, &boxes, 400, 400)
+            .unwrap()
+            .finish(&HashMap::from([(0, anchor), (1, tail)]), &page, true)
+            .unwrap();
+        assert_eq!(layout.texts.len(), 1);
+        assert!(layout.texts[0].assisted);
+        assert_ne!(layout.texts[0].mask.as_ref().unwrap().at(108, 141), 0);
+    }
+
+    #[test]
+    fn short_tails_must_be_aligned_and_separate_from_artwork() {
+        let mut page = white(100, 100);
+        let anchor = mask(20, 20, 50, 36, &[255; 30 * 16]);
+        let proposal = mask(20, 20, 62, 36, &[255; 42 * 16]);
+        for x in 52..62 {
+            page.put_pixel(x, 28, Rgb([0; 3]));
+        }
+        assert!(!isolated_tail(&anchor, &proposal, &page), "hairline");
+        for x in 52..62 {
+            page.put_pixel(x, 29, Rgb([0; 3]));
+        }
+        assert!(isolated_tail(&anchor, &proposal, &page));
+        page.put_pixel(62, 29, Rgb([0; 3]));
+        assert!(
+            !isolated_tail(&anchor, &proposal, &page),
+            "line leaving the mask"
+        );
     }
 
     #[test]
