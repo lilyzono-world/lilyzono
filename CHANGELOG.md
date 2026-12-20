@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Studio now starts with all pages selected. Translate, scan, remove text and typeset skip pages already finished for that step, even after switching steps or reopening a saved project. Turn off **All** to work on just the current page.
+- With **All** selected, Studio skips pages already finished for the chosen step: translate, scan, remove text or typeset. Leave **All** off to run the step again on the current page.
 
 ## [v0.9.7](https://github.com/lilyzono-world/lilyzono/tree/v0.9.7) — Translate another window, cleaner coloured titles
 

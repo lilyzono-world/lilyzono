@@ -190,8 +190,6 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.btn.resume': 'Resume translation',
   'dyn.btn.start': 'Translate & Typeset',
   'dyn.btn.cleanResume': 'Resume cleaning',
-  'dyn.btn.detectResume': 'Resume detection',
-  'dyn.btn.typesetResume': 'Resume typesetting',
   'dyn.btn.cleanStart': 'Clean text',
   'dyn.reader.pageAlt': 'Page {num}',
   'dyn.session.viewOriginal': 'View original',

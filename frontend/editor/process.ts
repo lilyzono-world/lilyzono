@@ -421,7 +421,8 @@ export async function runEditorProcess({
       }
       if (active.size) await editorCore();
       const stages = new Map([...active].map(([index, page]) => [index, completedStages(page)]));
-      const done = new Set(targets.filter(i => stages.get(i)?.includes(stage)));
+      // Only All is incremental. Selecting a page explicitly requests a fresh run.
+      const done = new Set(pageIndices ? [] : targets.filter(i => stages.get(i)?.includes(stage)));
       skipped = done.size;
       if (skipped === targets.length) {
         if (stage === 'cleanup') await session.showClean(targets.map(i => files[i]));
@@ -473,7 +474,7 @@ export async function runEditorProcess({
         setStatusProgress(completed, targets.length, true);
         const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, provider);
         options.draft = drafts?.get(files[i]);
-        if (stages.get(i)?.includes('cleanup')) options.cleaned = active.get(i)?.clean;
+        if (!pageIndices && stages.get(i)?.includes('cleanup')) options.cleaned = active.get(i)?.clean;
         const progress = thinkingProgress(setStatus, completed, targets.length);
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);
         else if (stage === 'detect') await session.appendDetect(files[i], options, results, progress);

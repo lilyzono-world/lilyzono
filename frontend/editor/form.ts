@@ -1,5 +1,5 @@
 import { setStudioReading } from '../app-mode.js';
-import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { t, tf } from '../i18n.js';
 import { readImageArchive, readProject } from '../local-typeset/project.js';
 import { createTypesetSession } from '../local-typeset/session.js';
 import { setStatus } from '../status.js';
@@ -307,7 +307,6 @@ export function setTranslationMode(mode: TranslationMode, persist = true): void 
 }
 
 export function setupTranslationSettings(): void {
-  onUiLanguageChange(updateActionLabels);
   const scriptFile = byId<HTMLInputElement>('translation-file');
   const scriptName = byId('script-file-name');
   const clearScript = byId<HTMLButtonElement>('clear-script-file');
@@ -468,29 +467,6 @@ export function setupDraftRecovery(): void {
   });
 }
 
-export function studioResumeLabel(selector: string): string | undefined {
-  if (!uploadTypeset.completed && !state.translationJob) return;
-  switch (selector) {
-    case '#translate-submit-btn': return t('dyn.btn.resume', 'Dịch tiếp');
-    case '#detect-submit-btn': return t('dyn.btn.detectResume', 'Quét tiếp');
-    case '#clean-submit-btn': return t('dyn.btn.cleanResume', 'Xóa chữ tiếp');
-    case '#submit-btn': return t('dyn.btn.typesetResume', 'Dàn chữ tiếp');
-  }
-}
-
-function updateActionLabels(): void {
-  const labels = [
-    ['translate-submit-btn', t('dyn.btn.start', 'Dịch & dàn chữ')],
-    ['detect-submit-btn', t('studio.detect', 'Quét thoại')],
-    ['clean-submit-btn', t('dyn.btn.cleanStart', 'Xóa chữ')],
-    ['submit-btn', t('studio.typeset', 'Dàn chữ')],
-  ] as const;
-  for (const [id, initial] of labels) {
-    const button = maybeById(id);
-    if (button) button.textContent = studioResumeLabel(`#${id}`) ?? initial;
-  }
-}
-
 export function updateTranslateButton(): void {
   const localModel = parseLocalModel(byId<HTMLSelectElement>('local-model').value);
   byId<HTMLSelectElement>('local-target').disabled = state.processing || Boolean(lockedTargetForModel(localModel));
@@ -498,7 +474,9 @@ export function updateTranslateButton(): void {
   byId<HTMLButtonElement>('export-ocr-project').disabled = state.processing || !state.files.length;
   const pending = state.translationMode === state.translationJob?.provider;
   const count = uploadTypeset.completed;
-  updateActionLabels();
+  byId('clean-submit-btn').textContent = state.translationJob?.provider === 'cleanup'
+    ? t('dyn.btn.cleanResume', 'Xóa chữ tiếp') : t('dyn.btn.cleanStart', 'Xóa chữ');
+  button.textContent = pending ? t('dyn.btn.resume', 'Dịch tiếp') : t('dyn.btn.start', 'Dịch và dàn chữ');
   button.disabled = state.processing;
   byId('local-download-text').hidden =
     (state.resultMode !== 'local' && state.resultMode !== 'jvr' && state.resultMode !== 'api') || !count;

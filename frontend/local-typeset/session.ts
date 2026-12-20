@@ -1503,7 +1503,12 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     const previous = pages[old];
     // A translated line protects a page against automatic translation, but
     // does not prove the full pipeline ran (e.g. a hand-lettered scan).
-    const prior = previous ? completedStages(previous).filter(step => step !== 'full' || previous.completedStages?.includes('full')) : [];
+    // A fresh scan replaces the old text. Only carry over a background
+    // actually reused by the new scan, not a stale translation marker.
+    const prior = previous ? completedStages(previous).filter(step => {
+      if (stage === 'detect') return step === 'cleanup' && !!page.scene?.base;
+      return step !== 'full' || previous.completedStages?.includes('full');
+    }) : [];
     page.completedStages = [...new Set([...prior, stage])];
     if (results) showPage(page, index, results);
     if (previous) {

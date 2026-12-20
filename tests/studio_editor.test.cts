@@ -758,14 +758,16 @@ for (const [button, stage] of [['translate-submit-btn', 'full'], ['detect-submit
     assert.deepEqual(Array.from(await app.uploadTypeset.exportPages(), page=>page.index), [0,1,2]);
     assert.match(fields.get('status-banner').textContent, /3 trang/);
     assert.equal(fields.get('process-all-pages').disabled,false);
+    assert.deepEqual(touched, [files[1]], 'All does not repeat completed work');
     fields.get('process-all-pages').setAttribute('aria-pressed','false');
     await app.handleProcessSubmit({ preventDefault() {}, submitter:{id:button} });
     assert.match(fields.get('status-banner').textContent, /1 trang/);
     assert.equal((await app.uploadTypeset.exportPages()).length,3);
-    assert.deepEqual(touched, [files[1]], 'repeating the action is a no-op in either scope');
+    assert.deepEqual(touched, [files[1], files[0]], 'turning All off reruns the current page');
+    touched.length = 0;
     files.push(new File(['new'], 'added.png', { type: 'image/png' }));
     await app.runEditorProcess({stage});
-    assert.deepEqual(touched, [files[1], files[3]], 'only the added image needs work');
+    assert.deepEqual(touched, [files[3]], 'only the added image needs work');
   });
 }
 
@@ -796,6 +798,9 @@ test('resuming another step preserves completed output, including pages restored
   assert.equal(after[1].output, saved[1].output);
   assert.ok(after[0].completedStages.includes('full'));
   assert.equal(app.editorState.translationJob, null);
+  await app.runEditorProcess({ stage: 'detect', pageIndices: [1] });
+  await app.runEditorProcess({ stage: 'full' });
+  assert.deepEqual(seen, [files[0], files[0], files[1]], 'a fresh single-page scan invalidates the old translation');
 });
 
 test('skipped pages keep their place in numbered and flat scripts', async () => {
