@@ -50,7 +50,6 @@ export interface EditorCoreExports
   parse_script(format: number): number;
 
   // Cleanup & imaging
-  cleanup_panel(w: number, h: number, l: number, t: number, r: number, b: number): WasmPtr;
   cleanup_balloon(w: number, h: number, l: number, t: number, r: number, b: number): WasmPtr;
   white_balloon_fill(
     width: number,
@@ -91,7 +90,7 @@ export interface EditorCoreExports
   prepare_image_mask(pixels: number): WasmPtr;
   masked_image_tensor(): WasmPtr;
   mask_dilate(width: number, height: number, radius: number): WasmPtr;
-  mask_erode(width: number, height: number, radius: number): WasmPtr;
+  mask_resize_selection(width: number, height: number, radius: number, grow: boolean): WasmPtr;
   mask_guard_borders(width: number, height: number): WasmPtr;
   mask_halo_dilation(width: number, height: number, base: number, extra: number): WasmPtr;
   studio_printed_cell(width: number, height: number, left: number, top: number, right: number, bottom: number): number;
@@ -118,7 +117,6 @@ export interface EditorCoreExports
   prepare_glyph_mask(width: number, height: number): WasmPtr;
   prepare_glyph_boxes(count: number): WasmPtr;
   prepare_glyph_blocks(count: number): WasmPtr;
-  glyph_rim(span: number): number;
   glyph_window(left: number, top: number, right: number, bottom: number, sx: number, sy: number, freeText: boolean): WasmBool;
   glyph_lines(left: number, top: number, right: number, bottom: number, sx: number, sy: number): number;
   glyph_columns(left: number, top: number, right: number, bottom: number): number;
@@ -148,8 +146,6 @@ export interface EditorCoreExports
   scene_join(): number;
   scene_zoom_crop(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number): void;
   scene_zoom_match(left: number, top: number, right: number, bottom: number): number;
-  scene_overlap(al: number, at: number, ar: number, ab: number, bl: number, bt: number, br: number, bb: number): number;
-  scene_coverage(al: number, at: number, ar: number, ab: number, bl: number, bt: number, br: number, bb: number): number;
   scene_mask(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number, x: number, y: number, originLeft: number, originTop: number, side: number, sx: number, sy: number): WasmPtr;
   prepare_scene_seed(): WasmPtr;
   scene_seed(grow: number): WasmPtr;
@@ -161,6 +157,19 @@ export interface EditorCoreExports
   scene_any_overlap(left: number, top: number, right: number, bottom: number, threshold: number): WasmBool;
   scene_worth_reading(score: number, inverse: boolean): WasmBool;
   scene_wants_closer_look(left: number, top: number, right: number, bottom: number, score: number, sfx: boolean, inverse: boolean, pageWidth: number, pageHeight: number): WasmBool;
+  /** Writes four flags: worth reading, dark and white ink together, isolated ink, padded ink. */
+  scene_readings(left: number, top: number, right: number, bottom: number, support: number, matched: boolean, sfx: boolean): void;
+  /** Boxes in through prepare_scene_input, the window out through scene_output. */
+  text_marks_probe(pageWidth: number, pageHeight: number): WasmBool;
+  keylines_probe(pageWidth: number, pageHeight: number): WasmBool;
+  background_bands_probe(pageWidth: number, pageHeight: number): WasmBool;
+  outline_probe(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number): number;
+  strip_chunks(left: number, top: number, right: number, bottom: number): number;
+  scene_strokes_fit(width: number, height: number): WasmBool;
+  white_letters_fit(width: number, height: number): WasmBool;
+  line_probes(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number): number;
+  line_probe_matches(index: number): WasmBool;
+  reading_order_insert(kept: number, rtl: boolean): void;
   prepare_scene_masks(len: number): WasmPtr;
   scene_masks_agree(len: number): WasmBool;
   scene_widened(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number): void;
@@ -196,11 +205,7 @@ export interface EditorCoreExports
     b: number,
   ): WasmPtr;
   isolated_scene_ink(width: number, height: number): WasmPtr;
-  protect_glyph_mask(width: number, height: number): WasmPtr;
-  scene_glyph_mask(width: number, height: number): WasmPtr;
-  scene_glyph_mask_with_rim(width: number, height: number, radius: number): WasmPtr;
   tight_scene_mask(width: number, height: number, core_radius: number, halo_radius: number): WasmPtr;
-  tighten_mask_on_page(width: number, height: number, core_radius: number): WasmPtr;
   finish_inpaint(width: number, height: number): WasmPtr;
   binary_alpha(): WasmPtr;
   complete_outlined_glyphs(width: number, height: number): WasmPtr;
@@ -494,17 +499,6 @@ export interface EditorCoreExports
     pageW: number,
     pageH: number,
   ): number;
-  studio_contour_rows(w: number, h: number, x: number, y: number): number;
-  studio_is_display_lettering(
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-    width: number,
-    height: number,
-    jaLen: number,
-    forceSfx: boolean | number,
-  ): WasmBool;
   studio_sfx_occupied_box(
     left: number,
     width: number,
@@ -604,32 +598,7 @@ export interface EditorCoreExports
   ): WasmBool;
 
   // Detection, glyphs, layout & OCR
-  effect_is_line(
-    width: number,
-    height: number,
-    start: number,
-    end: number,
-    vertical: boolean | number,
-  ): WasmBool;
-  effect_is_ruled_tone(
-    width: number,
-    height: number,
-    short_start: number,
-    short_end: number,
-    long_start: number,
-    long_end: number,
-    vertical: boolean | number,
-  ): WasmBool;
-  effect_is_speedlines(
-    width: number,
-    height: number,
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-  ): WasmBool;
   prepare_detections(n: number): WasmPtr;
-  order_detections(width: number, height: number, include_balloons: boolean | number): number;
   order_detections_in_direction(
     width: number,
     height: number,
@@ -672,8 +641,6 @@ export interface EditorCoreExports
   window_selection(ax: number, ay: number, bx: number, by: number, width: number, height: number): WasmPtr;
   prepare_rooms(regions: number, balloons: number): WasmPtr;
   assign_rooms(count: number): void;
-  prepare_words(count: number): WasmPtr;
-  shaped_lines(width: number, gap: number, diamond: boolean | number): number;
   ocr_token_input(length: number): WasmPtr;
   ocr_best_token(): number;
   ocr_text_input(len: number): WasmPtr;
@@ -735,6 +702,8 @@ export interface EditorCoreExports
     detected: boolean,
     inBalloon: boolean,
   ): WasmBool;
+  confirmed_white_reading(japanesePage: boolean, matched: boolean, sfx: boolean): WasmBool;
+  latin_readings(): WasmBool;
   corroborated_outlined_japanese(): WasmBool;
   confirmed_white_japanese(): WasmBool;
   numeric_caption_evidence(): WasmBool;

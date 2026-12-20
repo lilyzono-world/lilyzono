@@ -1,13 +1,9 @@
 import { requireOffscreen2d } from '../types/dom.js';
-import { asPixelBox, type DrawMask, type PixelBox } from '../types/domain.js';
-import { type EditorCoreExports, wasmF64, wasmU8 } from '../types/wasm.js';
+import { type DrawMask, type PixelBox } from '../types/domain.js';
+import { wasmU8 } from '../types/wasm.js';
 import { includeIsolatedTextMarks } from './caption-mask.js';
+import { sceneBoxes } from './probes.js';
 import { requireEditorCore } from './wasm.js';
-
-const boxOut = (core: EditorCoreExports): PixelBox => {
-  const [left, top, right, bottom] = wasmF64(core, core.scene_output(), 4);
-  return asPixelBox({ left, top, right, bottom });
-};
 
 // Continue ink already selected inside a detected text box. The component
 // must be separated from the surrounding drawing by a lighter keyline.
@@ -21,7 +17,8 @@ export function completeSceneStrokes(
   const { left, top, right, bottom } = box;
   const width = right - left, height = bottom - top;
   const area = width * height;
-  if (width < 16 || height < 16 || area > 1_000_000) return drawMask;
+  const core = requireEditorCore();
+  if (!core.scene_strokes_fit(width, height)) return drawMask;
 
   const mask = new OffscreenCanvas(width, height);
   const target = requireOffscreen2d(mask, { willReadFrequently: true });
@@ -29,7 +26,6 @@ export function completeSceneStrokes(
   drawMask(target);
   const { data: alpha } = target.getImageData(0, 0, width, height);
   const { data: pixels } = context.getImageData(left, top, width, height);
-  const core = requireEditorCore();
   wasmU8(core, core.prepare_rgba(area), pixels.length).set(pixels);
   wasmU8(core, core.prepare_image_mask(area), alpha.length).set(alpha);
   const ptr = core.complete_scene_strokes(
@@ -57,7 +53,7 @@ export function completeVerifiedEffect<
   const { source, box, readMask, drawMask } = region;
   const core = requireEditorCore();
   core.scene_effect_probe(source.left, source.top, source.right, source.bottom, box.left, box.top, box.right, box.bottom, context.canvas.width, context.canvas.height);
-  const expanded = boxOut(core);
+  const [expanded] = sceneBoxes(core, 1);
   const completed = completeSceneStrokes(context, source, expanded, readMask, 0.20);
   const connected: T = completed === readMask
     ? region
@@ -87,7 +83,7 @@ export function completeWhiteEffectTail<
   if (!core.scene_effect_tail(source.left, source.top, source.right, source.bottom, context.canvas.width, context.canvas.height)) {
     return connected;
   }
-  const tail = boxOut(core);
+  const [tail] = sceneBoxes(core, 1);
   const marks = includeIsolatedTextMarks(context, tail, tail, connected.readMask, undefined, true);
   if (marks.drawMask === connected.readMask) return connected;
   const combined: DrawMask = target => {
@@ -99,7 +95,7 @@ export function completeWhiteEffectTail<
     box: (core.scene_union(
       connected.box.left, connected.box.top, connected.box.right, connected.box.bottom,
       marks.box.left, marks.box.top, marks.box.right, marks.box.bottom,
-    ), boxOut(core)),
+    ), sceneBoxes(core, 1)[0]),
     drawMask: combined,
     readMask: target => { connected.readMask(target); marks.drawMask(target); },
   };

@@ -141,16 +141,7 @@ pub extern "C" fn assign_rooms(count: usize) {
 // Canvas supplies measured word advances; Rust chooses breaks for the balloon shape.
 thread_local! { static WORDS: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) }; }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn prepare_words(count: usize) -> *mut f64 {
-    WORDS.with_borrow_mut(|words| {
-        words.resize(count, 0.0);
-        words.as_mut_ptr()
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn shaped_lines(width: f64, gap: f64, diamond: bool) -> usize {
+fn shaped_lines(width: f64, gap: f64, diamond: bool) -> usize {
     WORDS.with_borrow_mut(|words| {
         let n = words.len();
         if n == 0 || width <= 0.0 || words.iter().any(|&v| v > width) {
@@ -211,7 +202,6 @@ pub extern "C" fn shaped_lines(width: f64, gap: f64, diamond: bool) -> usize {
 mod balloon;
 mod cleanup_boundaries;
 mod cleanup_ops;
-mod cleanup_panel;
 mod cleanup_plan;
 mod cleanup_review;
 mod comic_layout;
@@ -235,6 +225,7 @@ mod outlined;
 mod paper;
 mod pdf;
 mod printed_ink;
+mod probes;
 mod project_ops;
 mod quality;
 mod redraw_windows;
@@ -245,3 +236,6 @@ mod screentone;
 mod studio;
 mod telea;
 mod translation;
+
+#[cfg(test)]
+mod page_tests;

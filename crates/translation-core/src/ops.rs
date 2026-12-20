@@ -5,56 +5,19 @@ use crate::{
         normalize_vision_discovery, normalize_vision_regions,
     },
     jvr_manga::{
-        JvrPromptOptions, PageSummary, build_jvr_system_prompt, classify_jvr_pronoun_registers,
-        clean_jvr_translation_text, detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift,
-        has_jvr_english_leak, has_jvr_page_repetition_defect, has_jvr_repetition_defect,
-        has_jvr_romaji_dialogue_leak, is_jvr_romaji_sfx_leak, lookup_jvr_sfx_hints,
-        repair_jvr_translation_text, summarize_jvr_pronoun_lock,
+        JvrPromptOptions, PageSummary, build_jvr_system_prompt, detect_jvr_ja_pronoun_cues,
+        detect_jvr_pronoun_drift, lookup_jvr_sfx_hints, summarize_jvr_pronoun_lock,
     },
     jvr9_quality::{Jvr9Row, build_jvr9_block_prompt, parse_jvr9_numbered, plan_jvr9},
+    page_lines::{PageContextRequest, PageReplyRequest, check_page_reply, page_context},
     pronoun_memory::{
         ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox, TurnLineInput,
         compute_som_badge_rect, extract_structured_api_lines, format_chapter_memory_prompt,
-        merge_chapter_memory, parse_character_profile, parse_relation_entry,
-        parse_translation_term, previous_chapter_page_indices,
+        merge_chapter_memory, previous_chapter_page_indices,
     },
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case")]
-enum JvrLineRequest {
-    Clean {
-        text: String,
-    },
-    Repair {
-        text: String,
-        #[serde(default)]
-        ja_source: String,
-    },
-    Repetition {
-        text: String,
-        #[serde(default)]
-        ja_source: String,
-    },
-    English {
-        text: String,
-    },
-    RomajiDialogue {
-        text: String,
-    },
-    RomajiSfx {
-        text: String,
-    },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct JvrPageRepetitionReq {
-    translations: Vec<(String, String)>,
-    source: Vec<(String, String)>,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,11 +30,6 @@ struct JvrSourceReq {
 struct JvrSfxHintsReq {
     source: Vec<(String, String)>,
     sfx_keys: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct JvrLinesReq {
-    lines: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -112,18 +70,6 @@ struct Jvr9ParseReq {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum PronounParseReq {
-    Character {
-        #[serde(default)]
-        raw: Value,
-    },
-    Relation {
-        #[serde(default)]
-        raw: Value,
-    },
-    Term {
-        #[serde(default)]
-        raw: Value,
-    },
     StructuredApiLines {
         #[serde(default)]
         raw: Value,
@@ -209,33 +155,12 @@ enum ApiNormalizeVisionReq {
 pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
     match op {
         20 => {
-            let req: JvrLineRequest = serde_json::from_value(value.clone()).ok()?;
-            match req {
-                JvrLineRequest::Clean { text } => {
-                    Some(json!({ "text": clean_jvr_translation_text(&text) }))
-                }
-                JvrLineRequest::Repair { text, ja_source } => {
-                    Some(json!({ "text": repair_jvr_translation_text(&text, &ja_source) }))
-                }
-                JvrLineRequest::Repetition { text, ja_source } => {
-                    Some(json!({ "matched": has_jvr_repetition_defect(&text, &ja_source) }))
-                }
-                JvrLineRequest::English { text } => {
-                    Some(json!({ "matched": has_jvr_english_leak(&text) }))
-                }
-                JvrLineRequest::RomajiDialogue { text } => {
-                    Some(json!({ "matched": has_jvr_romaji_dialogue_leak(&text) }))
-                }
-                JvrLineRequest::RomajiSfx { text } => {
-                    Some(json!({ "matched": is_jvr_romaji_sfx_leak(&text) }))
-                }
-            }
+            let req: PageContextRequest = serde_json::from_value(value.clone()).ok()?;
+            Some(serde_json::to_value(page_context(&req)).ok()?)
         }
         21 => {
-            let req: JvrPageRepetitionReq = serde_json::from_value(value.clone()).ok()?;
-            Some(
-                json!({ "defect": has_jvr_page_repetition_defect(&req.translations, &req.source) }),
-            )
+            let req: PageReplyRequest = serde_json::from_value(value.clone()).ok()?;
+            Some(serde_json::to_value(check_page_reply(&req)).ok()?)
         }
         22 => {
             let req: JvrSourceReq = serde_json::from_value(value.clone()).ok()?;
@@ -244,10 +169,6 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         23 => {
             let req: JvrSfxHintsReq = serde_json::from_value(value.clone()).ok()?;
             Some(json!({ "hints": lookup_jvr_sfx_hints(&req.source, &req.sfx_keys) }))
-        }
-        24 => {
-            let req: JvrLinesReq = serde_json::from_value(value.clone()).ok()?;
-            Some(json!({ "registers": classify_jvr_pronoun_registers(&req.lines) }))
         }
         25 => {
             let req: JvrPagesReq = serde_json::from_value(value.clone()).ok()?;
@@ -299,15 +220,6 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         32 => {
             let req: PronounParseReq = serde_json::from_value(value.clone()).ok()?;
             match req {
-                PronounParseReq::Character { raw } => {
-                    Some(json!({ "result": parse_character_profile(&raw) }))
-                }
-                PronounParseReq::Relation { raw } => {
-                    Some(json!({ "result": parse_relation_entry(&raw) }))
-                }
-                PronounParseReq::Term { raw } => {
-                    Some(json!({ "result": parse_translation_term(&raw) }))
-                }
                 PronounParseReq::StructuredApiLines { raw } => {
                     Some(json!({ "result": extract_structured_api_lines(&raw) }))
                 }

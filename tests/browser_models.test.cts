@@ -392,14 +392,7 @@ test('JVR 7 mode uses Gemma 4 non-thinking JSON sampling, Japanese cues, 15-regi
     },
   });
 
-  assert.equal(app.isJvrRomajiSfxLeak('Doki'), true);
   assert.equal(app.lookupJvrSfxHints({ B002: 'ドキッ' }, ['B002']).length, 1);
-  assert.equal(app.hasJvrRepetitionDefect('Tôi tôi tôi không biết'), true);
-  assert.equal(app.hasJvrPageRepetitionDefect(
-    { B001: 'Tôi không hiểu đâu', B002: 'Tôi không hiểu đâu', B003: 'Tôi không hiểu đâu' },
-    { B001: 'あ', B002: 'い', B003: 'う' },
-  ), true);
-  assert.equal(app.cleanJvrTranslationText('  "Xin chào......"  '), 'Xin chào…');
   assert.ok(app.detectJvrJaPronounCues({ B001: 'お姉ちゃん、そっちは大丈夫？' }).some(c => c.includes('chị – em')));
 
   const page1Entries = [{ ja: 'お姉ちゃんおはよう', kind: 'dialogue' }, { ja: 'ドキッ', kind: 'free_text' }];
@@ -455,7 +448,7 @@ test('JVR 7 mode uses Gemma 4 non-thinking JSON sampling, Japanese cues, 15-regi
   assert.equal(requests[2].messages.some(m => m.role === 'assistant'), true);
 });
 
-test('JVR v2.5 classifies SelfName, catches hyphenated stutters & tai-ha/ta-nguoi drift, and salvages repaired outputs', async () => {
+test('JVR keeps the repaired line when every attempt loops', async () => {
   let calls = 0;
   const { app } = loadFrontend({
     async browserCompletion() {
@@ -467,9 +460,6 @@ test('JVR v2.5 classifies SelfName, catches hyphenated stutters & tai-ha/ta-nguo
     },
   });
 
-  assert.equal(app.classifyJvrPronounRegisters(['Mẹ ơi, hôm nay bé Hana được giải nhất!']).includes('self-name'), true);
-  assert.equal(app.repairJvrTranslationText('Tôi tôi tôi không biết'), 'Tôi không biết');
-
   const salvaged = await app.translateIndexPage([{ ja: 'わからない', kind: 'dialogue' }], {
     language: 'vi',
     translationModel: 'jvr',
@@ -478,21 +468,10 @@ test('JVR v2.5 classifies SelfName, catches hyphenated stutters & tai-ha/ta-nguo
   });
   assert.equal(calls, 3);
   assert.equal(salvaged.entries[0].translation, 'Tôi không biết');
-
-  assert.equal(
-    app.checkedLines({ B001: "Cậu đến rồi chứ?','B003':'Ừ." }, ['B001'], true, { B001: '来たの？' }),
-    undefined,
-  );
-  assert.equal(
-    app.checkedLines({ B001: 'Là 蒼穹石 đấy' }, ['B001'], true, { B001: '蒼穹石だ' }),
-    undefined,
-  );
 });
 
-test('JVR leak and drift TS wrappers cross the WASM boundary cleanly', () => {
+test('a form of address that does not fit the Japanese is reported', () => {
   const { app } = loadFrontend({});
-  assert.equal(app.hasJvrEnglishLeak('Sera, the Lam Khung Thạch should sleep here.'), true);
-  assert.equal(app.hasJvrRomajiDialogueLeak('Yaba, phải chạy nhanh lên!'), true);
   assert.ok(app.detectJvrPronounDrift([], { B001: 'Ngài ơi, sứ giả đến rồi.' }, { B001: '陛下、使者が参りました。' }));
 });
 

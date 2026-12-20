@@ -38,7 +38,7 @@ Các phần dưới đây ghi lại pipeline và phép đo **trước khi tích 
 
 Cache xử lý ảnh tăng revision lên 17. LZP, khóa, khôi phục, hoàn tác và PSD dùng các patch này qua scene hiện có.
 
-Kiểm tra tự động: `npm run test:scene-browser` so sánh pixel của overlay An toàn với overlay ghép khối, kiểm tra vùng được bảo vệ, sửa nét cuối luồng và sở hữu pixel khi các vùng chồng nhau. `SCENE_FIXTURE=<đường dẫn ảnh> npm run test:extra-high-fixture` chạy model thật, ghi ảnh An toàn/Extra High/mask và báo cáo trong `output/extra-high-*`; ảnh người dùng không nằm trong repository. Kiểm tra này xác nhận hai cách lưu/ghép cùng kết quả, không khẳng định tự động xóa hoàn hảo mọi chữ trên ảnh.
+Kiểm tra tự động: `npm run test:scene-browser` so sánh pixel của overlay An toàn với overlay ghép khối, kiểm tra vùng được bảo vệ, sửa nét cuối luồng và sở hữu pixel khi các vùng chồng nhau. Kiểm tra này xác nhận hai cách lưu/ghép cùng kết quả, không khẳng định tự động xóa hoàn hảo mọi chữ trên ảnh.
 
 Kết quả thử trên trang người dùng cung cấp (1411 × 2000, CPU một luồng): nhận diện 7 vùng, phục hồi thêm 3 vùng, lưu 10 khối; không có vùng bị bỏ qua/từ chối. Ảnh ghép từ các khối không khác pixel nào với overlay cuối của cùng lượt An toàn; không thay đổi pixel ngoài mask. Lượt đầu gồm nạp model mất khoảng 349 giây. Kiểm tra trực quan vẫn thấy vài vết phục hồi nền hiệu ứng, nên không coi đây là phép đo chứng minh xóa hoàn hảo hoặc benchmark hai lượt inference độc lập.
 
@@ -79,7 +79,7 @@ Phân tích dựa trên mã nguồn Koharu tại commit `1b6b6e2`. Pipeline tác
 - Mask tự động hoàn thiện cả viền/nền trắng của chữ lớn. Chỉ thành phần sáng có đủ nét chữ đã xác minh làm điểm tựa mới được thêm; nền sáng nối tới mép vùng kiểm tra không được lấp toàn bộ. Chữ cảnh đã xác minh đi qua phục hồi nền thay vì lấy viền trắng của chữ làm bằng chứng cho nền giấy trắng.
 - Vùng chữ có viền dài từ 160 px dùng ngữ cảnh gốc 768–1024 px, giới hạn trong panel. Đầu vào được thu về tối đa 512 px mỗi chiều (bội số 32); model dự phòng luôn nhận 512 × 512. Patch vẫn chỉ ghi vào mask ở độ phân giải gốc, không ghi toàn bộ cửa sổ ngữ cảnh.
 - Kiểm tra lại trang người dùng 1411 × 2000 bằng model thật trên CPU: 7 vùng nhận diện và 3 vùng bổ sung; 10 khối chỉnh sửa riêng; không vùng bỏ qua; 0 pixel thay đổi ngoài mask; ghép các khối Extra High khớp từng pixel với nền An toàn. Dải trắng ở cột chữ giữa trang được thay bằng nền tia sáng và đường cong nối tiếp; SFX bên trái giữ được nhiều đường nền hơn. Nét tổng hợp trong vùng che lớn vẫn có thể mờ, không bảo đảm tái tạo chính xác phần tranh vốn bị chữ che.
-- Chạy lại bằng `SCENE_FIXTURE=<đường dẫn ảnh> npm run test:extra-high-fixture`; ảnh gốc và ảnh kiểm thử không nằm trong repository. `CLEANUP_REVISION = 18` làm mới kết quả tự động cũ khi xử lý lại.
+- Ảnh gốc và ảnh kiểm thử không nằm trong repository. `CLEANUP_REVISION = 18` làm mới kết quả tự động cũ khi xử lý lại.
 
 ## Dịch
 

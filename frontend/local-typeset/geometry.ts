@@ -8,7 +8,7 @@ import {
 import { wasmF64 } from '../types/wasm.js';
 import { editorCore } from './wasm.js';
 
-export interface RoomRegionInput extends RawBox {
+interface RoomRegionInput extends RawBox {
   /** Legacy detector label: 1 marks dialogue. */
   label?: number;
   /** Set by detectors whose labels mean something else (HighRes uses 0 for dialogue). */
@@ -16,7 +16,7 @@ export interface RoomRegionInput extends RawBox {
 }
 
 /** Only dialogue regions take a share of the balloon that holds them. */
-export const opensBalloonRoom = (region: RoomRegionInput): boolean => region.dialogue ?? region.label === 1;
+const opensBalloonRoom = (region: RoomRegionInput): boolean => region.dialogue ?? region.label === 1;
 
 export async function letteringRooms(
   regions: ReadonlyArray<RoomRegionInput>,
@@ -58,38 +58,4 @@ export function pixelBox(box: NormalizedBox | RawBox, width: number, height: num
     right: Math.min(width, Math.ceil(box.right * width) + padding),
     bottom: Math.min(height, Math.ceil(box.bottom * height) + padding),
   });
-}
-
-export function elongatedStripChunks(box: PixelBox): PixelBox[] {
-  const w = box.right - box.left;
-  const h = box.bottom - box.top;
-  const shortSide = Math.min(w, h);
-  const longSide = Math.max(w, h);
-  if (shortSide < 12 || longSide < 360 || longSide < 3 * shortSide) return [];
-  const span = Math.min(longSide, Math.min(320, Math.max(160, shortSide * 4)));
-  const starts = (start: number, end: number): Array<[number, number]> => {
-    const length = end - start;
-    const raw = [
-      start + Math.round(length * 0.12),
-      start + Math.round((length - span) * 0.52),
-      end - span - Math.round(length * 0.04),
-    ];
-    const unique: Array<[number, number]> = [];
-    for (const s of raw) {
-      const clampedStart = Math.max(start, Math.min(end - span, s));
-      const clampedEnd = Math.min(end, clampedStart + span);
-      if (clampedEnd <= clampedStart) continue;
-      if (!unique.some(([u0, u1]) => u0 === clampedStart && u1 === clampedEnd)) {
-        unique.push([clampedStart, clampedEnd]);
-      }
-    }
-    return unique;
-  };
-  return h >= w
-    ? starts(box.top, box.bottom).map(([top, bottom]) =>
-        asPixelBox({ left: box.left, top, right: box.right, bottom }),
-      )
-    : starts(box.left, box.right).map(([left, right]) =>
-        asPixelBox({ left, top: box.top, right, bottom: box.bottom }),
-      );
 }

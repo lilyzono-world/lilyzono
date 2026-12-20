@@ -1,4 +1,3 @@
-import { trackUsage } from '../analytics.js';
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
 import { readImageArchive } from '../local-typeset/project.js';
 import { createTypesetSession, download } from '../local-typeset/session.js';
@@ -89,10 +88,9 @@ export function setupStudioBatch(): void {
     translations.push([element, key]);
     return element;
   }
-  function button(id: string, track: string, primary = false): HTMLButtonElement {
+  function button(id: string, primary = false): HTMLButtonElement {
     const el = document.createElement('button');
     el.id = `studio-batch-${id}`;
-    el.dataset.gaButton = `studio_batch_${track}`;
     el.type = 'button';
     el.className = `btn btn-${primary ? 'primary' : 'secondary'}`;
     return el;
@@ -118,12 +116,12 @@ export function setupStudioBatch(): void {
     return row;
   }
 
-  const launch = label(button('open', 'open'), 'open');
+  const launch = label(button('open'), 'open');
   launch.setAttribute('aria-haspopup', 'dialog');
   launch.setAttribute('aria-controls', dialog.id);
   const heading = label(document.createElement('h2'), 'title');
   heading.id = 'studio-batch-title';
-  const close = label(button('close', 'close'), 'close');
+  const close = label(button('close'), 'close');
   const header = document.createElement('header');
   header.append(heading, close);
   const intro = label(document.createElement('p'), 'intro');
@@ -140,9 +138,9 @@ export function setupStudioBatch(): void {
   folderFiles.multiple = true;
   folderFiles.setAttribute('webkitdirectory', '');
   folderFiles.hidden = true;
-  const archives = label(button('add-archives', 'archives'), 'archives');
+  const archives = label(button('add-archives'), 'archives');
   archives.autofocus = true;
-  const folder = label(button('add-folder', 'folder'), 'folder');
+  const folder = label(button('add-folder'), 'folder');
   const [actionField, action] = select('action', 'action');
   action.append(label(option('full', ''), 'full'), label(option('cleanup', ''), 'cleanup'));
   action.value = 'full';
@@ -159,18 +157,18 @@ export function setupStudioBatch(): void {
   const list = document.createElement('ol');
   list.id = 'studio-batch-queue';
   list.setAttribute('aria-labelledby', heading.id);
-  const start = button('start', 'start', true);
-  const stop = button('stop', 'stop');
-  const retry = label(button('retry', 'retry', true), 'retry');
-  const skip = label(button('skip', 'skip'), 'skip');
-  const restart = label(button('restart', 'restart'), 'restart');
-  const clear = label(button('clear', 'clear'), 'clear');
+  const start = button('start', true);
+  const stop = button('stop');
+  const retry = label(button('retry', true), 'retry');
+  const skip = label(button('skip'), 'skip');
+  const restart = label(button('restart'), 'restart');
+  const clear = label(button('clear'), 'clear');
   const [targetField, target] = select('target', 'target');
   const [formatField, format] = select('format', 'format');
   format.append(option('cbz', 'CBZ'), option('pdf', 'PDF'), option('png', 'PNG (ZIP)'), option('psd', 'PSD (ZIP)'));
   format.value = 'cbz';
-  const exportBtn = label(button('export', 'export'), 'export');
-  const saveBtn = button('save', 'save');
+  const exportBtn = label(button('export'), 'export');
+  const saveBtn = button('save');
   const exportActions = actions(targetField, formatField, exportBtn, saveBtn);
   exportActions.classList.add('studio-batch-exports');
   dialog.append(header, intro, localNote, archiveFiles, folderFiles, actions(archives, folder, actionField), hint,
@@ -318,19 +316,15 @@ export function setupStudioBatch(): void {
         status.textContent = `${local('exporting')} ${packing}`;
         if (done === total) saveBtn.disabled = true;
       };
-      let pageCount: number;
       if (saving) {
         const saved = await saveStudioBatchExport(selected, fmt, progress, saving.signal);
         if (saved === undefined) { notice = 'cancelled'; return; }
-        pageCount = saved;
         notice = 'saved';
       } else {
         const result = await buildStudioBatchExport(selected, fmt, progress);
         download(result.blob, result.filename);
-        pageCount = result.pageCount;
         notice = 'exported';
       }
-      trackUsage('export', { surface: 'studio', format: `batch_${fmt}`, page_count: pageCount });
     } catch (error) {
       notice = saving?.signal.aborted ? 'cancelled' : error instanceof StudioBatchExportLimit ? 'exportLimit'
         : toDisk ? 'saveFailed' : 'exportFailed';

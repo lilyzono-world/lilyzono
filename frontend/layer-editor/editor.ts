@@ -1,8 +1,6 @@
-import { trackFeatureUse } from '../analytics.js';
 import { t, tf } from '../i18n.js';
 import { writePsd } from '../local-typeset/psd.js';
 import { editorCore } from '../local-typeset/wasm.js';
-import { setStatus } from '../status.js';
 import { cleanJapanesePage } from '../translation/japanese-page.js';
 import { byId, require2d } from '../types/dom.js';
 import { asNormalizedBox, type LayerNode, type Polygon, type PsdDocument } from '../types/domain.js';
@@ -24,28 +22,6 @@ const control = <T extends HTMLElement = HTMLElement>(id: string): T => byId<T>(
 const MAX_IMAGE = 24_000_000;
 const MAX_HISTORY = 100 * 1024 * 1024;
 let opening = false;
-
-export function setupLayerEditor(): void {
-  const file = control<HTMLInputElement>('file');
-  byId('open-layer-file').addEventListener('click', () => file.click());
-  file.addEventListener('change', async () => {
-    const selection = file.files?.[0];
-    file.value = '';
-    if (!selection) return;
-    try {
-      if (await openLayerEditor(selection)) {
-        const format = /\.psb$/i.test(selection.name)
-          ? 'psb'
-          : /\.psd$/i.test(selection.name) || selection.type === 'image/vnd.adobe.photoshop'
-            ? 'psd'
-            : 'image';
-        trackFeatureUse(`layer_import_${format}`);
-      }
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error), true);
-    }
-  });
-}
 
 export async function openLayerEditor(file: File | Blob, displayName = file instanceof File ? file.name : 'layer.png'): Promise<boolean> {
   const dialog = control<HTMLDialogElement>('dialog');
@@ -72,7 +48,6 @@ export async function openLayerEditor(file: File | Blob, displayName = file inst
       }
     }
     mount(dialog, core, doc, displayName);
-    trackFeatureUse('layer_editor');
     return true;
   } finally {
     opening = false;
@@ -289,7 +264,6 @@ function mount(
     to.push(step);
     modified = true;
     sync();
-    trackFeatureUse(action === 'undo' ? 'layer_undo' : 'layer_redo');
   }
   on('undo', 'click', () => restore(history, future, 'undo'));
   on('redo', 'click', () => restore(future, history, 'redo'));
@@ -311,12 +285,10 @@ function mount(
     preview.style.width = `${(event.target as HTMLInputElement).value}%`;
     schedule();
   });
-  on('zoom', 'change', () => trackFeatureUse('layer_zoom'));
   on('drop-selection', 'click', () => {
     if (!selection) return;
     selection = undefined;
     sync();
-    trackFeatureUse('layer_drop_selection');
   });
   const brushColor = (): number => parseInt(control<HTMLInputElement>('brush-color').value.slice(1) + 'ff', 16);
   for (const [id, erase] of [
@@ -332,7 +304,6 @@ function mount(
       const points = selection.points.map(point => inverse.transformPoint(point));
       if (paintSelection(core, copy, points, brushColor(), erase)) {
         replace(active, { ink: copy }, ink.width * ink.height * 4);
-        trackFeatureUse(erase ? 'layer_clear_selection' : 'layer_fill_selection');
       }
     });
   }
@@ -376,25 +347,13 @@ function mount(
         }
       }
       notice(t('dyn.layer.cleanedSelection', 'Đã xóa chữ trong vùng chọn.'));
-      trackFeatureUse('cleanup_selection');
     } catch (error) {
       notice(error instanceof Error ? error.message : String(error), true);
     } finally {
       workspace.inert = saving = false;
     }
   });
-  const propertyFeatures = {
-    name: 'layer_rename',
-    blend: 'layer_blend',
-    visible: 'layer_visibility',
-    opacity: 'layer_opacity',
-    left: 'layer_move',
-    top: 'layer_move',
-    width: 'layer_resize',
-    height: 'layer_resize',
-    angle: 'layer_rotate',
-  } as const;
-  for (const [key, feature] of Object.entries(propertyFeatures) as Array<[keyof typeof propertyFeatures, string]>) {
+  for (const key of ['name', 'blend', 'visible', 'opacity', 'left', 'top', 'width', 'height', 'angle'] as const) {
     on(key, 'change', event => {
       if (!active || gesture) return;
       const field = event.target as HTMLInputElement;
@@ -410,7 +369,7 @@ function mount(
             : field.type === 'number'
               ? Math.round(Math.max(-32768, Math.min(32768, field.valueAsNumber)))
               : field.value;
-      if (replace(active, { [key]: value } as Partial<LayerNode>)) trackFeatureUse(feature);
+      replace(active, { [key]: value } as Partial<LayerNode>);
     });
   }
   function add(text: boolean): void {
@@ -427,7 +386,6 @@ function mount(
     };
     redo();
     remember({ undo: () => doc.layers.splice(index, 1), redo, bytes: ink.width * ink.height * 4 });
-    trackFeatureUse(text ? 'layer_add_text' : 'layer_add_image');
     if (text) control('text').focus();
   }
   on('add', 'click', () => add(false));
@@ -460,7 +418,6 @@ function mount(
       ink: { width: w, height: h },
     });
     replace(active, patch, patch.ink.width * patch.ink.height * 4);
-    trackFeatureUse('layer_edit_text');
   });
   for (const [id, delta] of [
     ['up', 1],
@@ -485,7 +442,6 @@ function mount(
           };
       redo();
       remember({ undo, redo });
-      trackFeatureUse(delta ? 'layer_reorder' : 'layer_remove');
     });
   }
 
@@ -549,7 +505,6 @@ function mount(
         clonePoint = last;
         chooseSample = false;
         notice(t('dyn.layer.sampledClone', 'Đã lấy mẫu. Kéo trên lớp để sao chép vùng ảnh.'));
-        trackFeatureUse('layer_clone_sample');
         return;
       }
       if (tool === 'clone' && !clonePoint) {
@@ -599,7 +554,6 @@ function mount(
     if (currentGesture.tool === 'lasso') {
       if (!cancel && currentGesture.points.length >= 3) {
         selection = { layer: currentGesture.layer, points: currentGesture.points };
-        trackFeatureUse('layer_lasso');
       }
       sync();
       return;
@@ -613,20 +567,12 @@ function mount(
       currentGesture.tool === 'move'
         ? { left: currentGesture.layer.left, top: currentGesture.layer.top }
         : { ink: currentGesture.layer.ink };
-    if (
-      replace(
-        currentGesture.layer,
-        patch,
-        currentGesture.tool === 'move' ? 0 : currentGesture.layer.ink.width * currentGesture.layer.ink.height * 4,
-        currentGesture.before,
-      )
-    ) {
-      trackFeatureUse(
-        currentGesture.tool === 'move'
-          ? 'layer_move'
-          : (['layer_brush', 'layer_erase', 'layer_clone'] as const)[currentGesture.tool],
-      );
-    }
+    replace(
+      currentGesture.layer,
+      patch,
+      currentGesture.tool === 'move' ? 0 : currentGesture.layer.ink.width * currentGesture.layer.ink.height * 4,
+      currentGesture.before,
+    );
   }
   listen(preview, 'pointerup', event => finish(event));
   listen(preview, 'pointercancel', event => finish(event, true));
@@ -669,7 +615,6 @@ function mount(
         setTimeout(() => URL.revokeObjectURL(url), 1500);
         if (format === 'psd') modified = false;
         notice(tf('dyn.layer.createdFile', 'Đã tạo tệp {ext}.', { ext: format.toUpperCase() }));
-        trackFeatureUse(format === 'psd' ? 'layer_export_psd' : 'layer_export_png');
       } catch (error) {
         notice(error instanceof Error ? error.message : String(error), true);
       } finally {

@@ -1,6 +1,6 @@
 export type TranslationMode = 'local' | 'file' | 'free' | 'jvr' | 'api';
 
-export interface EditorState {
+interface EditorState {
   files: File[];
   translationMode: TranslationMode;
   translationJob: { provider: string } | null;

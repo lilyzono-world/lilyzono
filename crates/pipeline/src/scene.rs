@@ -512,6 +512,32 @@ pub fn wants_closer_look(
         && (w / page_width).max(h / page_height) >= 0.15
 }
 
+/// Which readings of a box may follow the plain ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Readings {
+    /// Large enough to read at all.
+    pub any: bool,
+    /// The dark and the white-ink readings may confirm it together.
+    pub together: bool,
+    /// With only the ink inside its mask.
+    pub isolated: bool,
+    /// Once more with a margin around that ink.
+    pub padded: bool,
+}
+
+/// `support` is the detector's score and `matched` whether another model
+/// found text at the same place.
+pub fn readings(source: Rect, support: f64, matched: bool, sfx: bool) -> Readings {
+    let short = (source.right - source.left).min(source.bottom - source.top);
+    let effect = sfx && matched;
+    Readings {
+        any: short >= 9.0,
+        together: effect && support >= 0.75,
+        isolated: matched || support >= 0.5,
+        padded: effect && short >= 60.0,
+    }
+}
+
 /// Whether two masks drawn at the same size agree: at least 22 shared
 /// pixels (alpha 128 or more) and 27 % of the larger mask.
 pub fn masks_agree(first: &[u8], second: &[u8]) -> bool {
@@ -630,6 +656,21 @@ pub fn union(a: Rect, b: Rect) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn further_readings_need_support_and_size() {
+        let of = |side: f64, support, matched, sfx| {
+            let r = readings(Rect::new(0.0, 0.0, side, 200.0), support, matched, sfx);
+            [r.any, r.together, r.isolated, r.padded]
+        };
+        assert_eq!(of(9.0, 0.0, false, false), [true, false, false, false]);
+        assert!(!of(8.9, 1.0, true, true)[0]);
+        assert_eq!(of(60.0, 0.75, true, true), [true; 4]);
+        assert_eq!(of(59.0, 0.74, true, true), [true, false, true, false]);
+        assert_eq!(of(60.0, 0.9, true, false), [true, false, true, false]);
+        assert_eq!(of(60.0, 0.5, false, true), [true, false, true, false]);
+        assert!(!of(60.0, 0.49, false, true)[2]);
+    }
 
     #[test]
     fn spreads_split_with_overlap() {

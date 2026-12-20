@@ -18,6 +18,7 @@ pub mod api_key;
 pub mod jvr9_quality;
 pub mod jvr_manga;
 pub mod ops;
+pub mod page_lines;
 pub mod pronoun_memory;
 mod text;
 

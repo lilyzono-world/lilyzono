@@ -21,9 +21,7 @@ export function zoomAround(
 export function altWheelZoom(
   element: HTMLElement,
   zoom: (factor: number, point: { x: number; y: number }, target: EventTarget | null) => boolean | undefined,
-  onGesture?: () => void,
 ): void {
-  let lastStep = -Infinity;
   element.addEventListener(
     'wheel',
     event => {
@@ -31,22 +29,18 @@ export function altWheelZoom(
       const factor = event.deltaY < 0 ? 1.2 : 1 / 1.2;
       if (!zoom(factor, { x: event.clientX, y: event.clientY }, event.target)) return;
       event.preventDefault();
-      const now = Date.now();
-      if (now - lastStep >= 250) onGesture?.();
-      lastStep = now;
     },
     { passive: false },
   );
 }
 
-export interface TouchZoomOptions {
+interface TouchZoomOptions {
   shouldHandle?: (target: EventTarget | null) => boolean;
   zoom: (factor: number, point: { x: number; y: number }, target: EventTarget | null) => boolean | undefined;
   onDoubleTap?: (point: { x: number; y: number }, target: EventTarget | null) => boolean | void;
-  onGesture?: () => void;
 }
 
-export interface TouchZoomHandle {
+interface TouchZoomHandle {
   isRecentGesture: () => boolean;
 }
 
@@ -56,13 +50,11 @@ const TOUCH_ZOOM_IGNORE =
 export function attachTouchZoom(element: HTMLElement, options: TouchZoomOptions): TouchZoomHandle {
   let pinchDist = 0;
   let pinchTarget: EventTarget | null = null;
-  let pinchMid = { x: 0, y: 0 };
   let pinchActive = false;
   let singleMoved = false;
   let singleStart: { x: number; y: number } | undefined;
   let lastTap: { time: number; x: number; y: number } | undefined;
   let recentGestureUntil = 0;
-  let lastReport = -Infinity;
 
   const touchDistance = (a: Touch, b: Touch): number => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   const touchMidpoint = (a: Touch, b: Touch) => ({
@@ -72,11 +64,6 @@ export function attachTouchZoom(element: HTMLElement, options: TouchZoomOptions)
 
   const markGesture = (): void => {
     recentGestureUntil = Date.now() + 340;
-    const now = Date.now();
-    if (now - lastReport >= 350) {
-      options.onGesture?.();
-      lastReport = now;
-    }
   };
 
   element.addEventListener?.(
@@ -87,7 +74,6 @@ export function attachTouchZoom(element: HTMLElement, options: TouchZoomOptions)
         pinchActive = true;
         singleStart = undefined;
         pinchDist = touchDistance(event.touches[0], event.touches[1]);
-        pinchMid = touchMidpoint(event.touches[0], event.touches[1]);
         pinchTarget = event.target;
         return;
       }
@@ -114,7 +100,6 @@ export function attachTouchZoom(element: HTMLElement, options: TouchZoomOptions)
               markGesture();
             }
             pinchDist = nextDist;
-            pinchMid = mid;
           }
         }
         event.preventDefault?.();

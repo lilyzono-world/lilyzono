@@ -148,10 +148,6 @@ export function reasoningField(provider: ApiKeyProvider, model: string): { reaso
   return provider === 'openrouter' && model.trim().startsWith('meta/muse-glimmer-1.5') ? { reasoning: { effort: 'low' } } : {};
 }
 
-export function prefersCompletionTokensField(provider: ApiKeyProvider, model: string): boolean {
-  return provider === 'openai' || /(?:^|\/)(?:o[1-9](?:$|[-._])|gpt-5(?:$|[-._]))/iu.test(model.trim());
-}
-
 export function validateApiBaseUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) throw new Error('Hãy nhập Base URL cho API tùy chỉnh.');

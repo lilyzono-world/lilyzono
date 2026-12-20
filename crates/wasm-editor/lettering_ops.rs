@@ -12,7 +12,6 @@ use std::cell::RefCell;
 struct State {
     f64_in: Vec<f64>,
     u32_in: Vec<u32>,
-    u8_buf: Vec<u8>,
     f64_out: Vec<f64>,
     u32_out: Vec<u32>,
 }
@@ -34,14 +33,6 @@ pub extern "C" fn prepare_lettering_u32(len: usize) -> *mut u32 {
     STATE.with_borrow_mut(|s| {
         s.u32_in.resize(len, 0);
         s.u32_in.as_mut_ptr()
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn prepare_lettering_u8(len: usize) -> *mut u8 {
-    STATE.with_borrow_mut(|s| {
-        s.u8_buf.resize(len, 0);
-        s.u8_buf.as_mut_ptr()
     })
 }
 
@@ -449,16 +440,6 @@ pub extern "C" fn lettering_sfx_select_trial(
             }
         }
         needs_refit
-    })
-}
-
-/// Normalizes binary mask alpha in-place inside `prepare_lettering_u8` (`alpha >= 1 -> 255`).
-#[unsafe(no_mangle)]
-pub extern "C" fn lettering_normalize_mask_alpha(len: usize) -> *const u8 {
-    STATE.with_borrow_mut(|s| {
-        let count = len.min(s.u8_buf.len());
-        render::normalize_mask_alpha(&mut s.u8_buf[..count]);
-        s.u8_buf.as_ptr()
     })
 }
 

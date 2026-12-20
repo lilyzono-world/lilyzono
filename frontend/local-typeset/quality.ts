@@ -14,8 +14,8 @@ const ISSUE_WINDOW = 24;
 const EXPORT_CONTROL = [
   '#local-typeset-exports [data-format]:not([data-format="lzp"])',
   '#manual-typeset-exports [data-format]:not([data-format="lzp"])',
-  '.canvas-results button[data-ga-button="page_export_png"]',
-  '.canvas-results button[data-ga-button="page_export_psd"]',
+  '.canvas-results button[data-action="page_export_png"]',
+  '.canvas-results button[data-action="page_export_psd"]',
 ].join(', ');
 
 interface StudioQualityPage extends QualityPage {
@@ -79,10 +79,10 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''):
   return el;
 }
 
-function button(analytics: string, className = 'btn btn-ghost btn-sm'): HTMLButtonElement {
+function button(action: string, className = 'btn btn-ghost btn-sm'): HTMLButtonElement {
   const el = element('button', className);
   el.type = 'button';
-  el.dataset.gaButton = analytics;
+  el.dataset.action = action;
   return el;
 }
 
@@ -119,7 +119,6 @@ export function setupQualityTools(): void {
   const presetTools = element('details', 'studio-quality-presets');
   presetTools.id = 'studio-series-style';
   const presetTitle = element('summary');
-  presetTitle.dataset.gaButton = 'studio_style_toggle';
   const styleHelp = element('p', 'studio-quality-hint');
   const seriesLabel = element('label', 'studio-quality-series');
   const seriesText = element('span');

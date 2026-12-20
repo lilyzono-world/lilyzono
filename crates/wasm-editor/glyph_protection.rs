@@ -480,3 +480,42 @@ pub(crate) fn tighten_mask_on_page(
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isolated_coloured_art_is_kept_and_coloured_text_outlines_are_not() {
+        let (width, height) = (48, 24);
+        let mut rgba = vec![255; width * height * 4];
+        let mut mask = vec![255; width * height * 4];
+        for y in 5..15 {
+            for x in 5..17 {
+                rgba[4 * (y * width + x)..][..3].fill(0);
+            }
+            for x in [17, 35] {
+                rgba[4 * (y * width + x)..][..3].copy_from_slice(&[30, 50, 160]);
+            }
+        }
+        assert!(protect(width, height, &rgba, &mut mask));
+        let alpha = |x: usize| mask[4 * (10 * width + x) + 3];
+        assert_eq!([alpha(35), alpha(17), alpha(16)], [0, 255, 255]);
+    }
+
+    #[test]
+    fn outline_grows_by_the_radius_and_no_further() {
+        let (width, height) = (23, 13);
+        let mut mask = vec![0; width * height * 4];
+        for y in 3..10 {
+            mask[4 * y * width + 3] = 255;
+        }
+        include_outline(width, height, &mut mask, 4);
+        let alpha = |x: usize, y: usize| mask[4 * (y * width + x) + 3];
+        assert_eq!(alpha(3, 6), 255);
+        assert_eq!(alpha(4, 6), 255);
+        assert_eq!(alpha(5, 6), 0);
+        assert_eq!(alpha(8, 6), 0);
+        assert_eq!(alpha(width - 1, 5), 0);
+    }
+}

@@ -331,21 +331,6 @@ pub extern "C" fn isolated_scene_ink(width: usize, height: usize) -> *const u8 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn protect_glyph_mask(width: usize, height: usize) -> *const u8 {
-    refine_glyph_mask(width, height, 0)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn scene_glyph_mask(width: usize, height: usize) -> *const u8 {
-    refine_glyph_mask(width, height, 4)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn scene_glyph_mask_with_rim(width: usize, height: usize, radius: u8) -> *const u8 {
-    refine_glyph_mask(width, height, radius.clamp(1, 9))
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn tight_scene_mask(
     width: usize,
     height: usize,
@@ -364,24 +349,6 @@ pub extern "C" fn tight_scene_mask(
             &mut tile.mask,
             core_radius,
             halo_radius,
-        );
-        tile.mask.as_ptr()
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn tighten_mask_on_page(width: usize, height: usize, core_radius: u8) -> *const u8 {
-    TILE.with_borrow_mut(|tile| {
-        let len = width.saturating_mul(height).saturating_mul(4);
-        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
-            return std::ptr::null();
-        }
-        super::glyph_protection::tighten_mask_on_page(
-            width,
-            height,
-            &tile.rgba,
-            &mut tile.mask,
-            core_radius,
         );
         tile.mask.as_ptr()
     })
@@ -425,24 +392,6 @@ pub extern "C" fn complete_outlined_glyphs(width: usize, height: usize) -> *cons
             &mut tile.mask,
         );
         tile.mask.as_ptr()
-    })
-}
-
-fn refine_glyph_mask(width: usize, height: usize, radius: u8) -> *const u8 {
-    TILE.with_borrow_mut(|tile| {
-        let len = width.saturating_mul(height).saturating_mul(4);
-        if width == 0 || height == 0 || tile.rgba.len() != len || tile.mask.len() != len {
-            return std::ptr::null();
-        }
-        if radius > 0 {
-            super::glyph_protection::include_outline(width, height, &mut tile.mask, radius);
-        }
-        let protected = super::glyph_protection::protect(width, height, &tile.rgba, &mut tile.mask);
-        if radius > 0 || protected {
-            tile.mask.as_ptr()
-        } else {
-            std::ptr::null()
-        }
     })
 }
 
@@ -585,10 +534,10 @@ pub extern "C" fn supported_caption_alpha(pixels: usize) -> *const u8 {
 pub extern "C" fn include_caption_ellipses(
     width: usize,
     height: usize,
-    left: usize,
-    top: usize,
-    right: usize,
-    bottom: usize,
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
 ) -> *const u8 {
     TILE.with_borrow_mut(|tile| {
         let len = width.saturating_mul(height).saturating_mul(4);
@@ -600,7 +549,7 @@ pub extern "C" fn include_caption_ellipses(
             &tile.rgba,
             width,
             height,
-            [left, top, right, bottom],
+            [left, top, right, bottom].map(|edge| edge.ceil() as usize),
         );
         tile.mask.as_ptr()
     })
@@ -957,13 +906,6 @@ pub extern "C" fn mask_dilate(width: usize, height: usize, radius: f64) -> *cons
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn mask_erode(width: usize, height: usize, radius: f64) -> *const u8 {
-    replace_mask(width, height, false, |t| {
-        lilyzono_pipeline::cleanup::alpha::erode(&t.mask, width, height, radius)
-    })
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn mask_guard_borders(width: usize, height: usize) -> *const u8 {
     replace_mask(width, height, true, |t| {
         lilyzono_pipeline::cleanup::borders::guard(&t.rgba, &t.mask, width, height)
@@ -1239,6 +1181,30 @@ pub extern "C" fn mask_ink_bounds(width: usize, height: usize, left: f64, top: f
 pub extern "C" fn mask_selection(width: usize, height: usize) -> *const u8 {
     replace_mask(width, height, false, |t| {
         lilyzono_pipeline::cleanup::regions::selection(&t.mask)
+    })
+}
+
+/// The selection grown or shrunk by `radius`; null when nothing is selected.
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_resize_selection(
+    width: usize,
+    height: usize,
+    radius: f64,
+    grow: bool,
+) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let resized = tile_sized(tile, width, height, false)
+            .then(|| {
+                lilyzono_pipeline::cleanup::regions::resize_selection(
+                    &tile.mask, width, height, radius, grow,
+                )
+            })
+            .flatten();
+        let Some(resized) = resized else {
+            return std::ptr::null();
+        };
+        tile.mask = resized;
+        tile.mask.as_ptr()
     })
 }
 

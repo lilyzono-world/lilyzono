@@ -9,6 +9,8 @@
 //! TypeScript, so the browser and the app produce the same masks.
 
 use super::fit::{Mask, glyph_mask};
+use crate::cleanup::windows;
+use crate::reading_order;
 use image::RgbImage;
 use std::collections::{HashMap, HashSet};
 
@@ -905,43 +907,6 @@ fn holder<'a>(d: &Detection, candidates: &[&'a Detection]) -> Option<&'a Detecti
     shares.first().map(|(c, _)| *c)
 }
 
-/// Sorts as V8's `Array.prototype.sort` does for arrays under 64 items: one
-/// leading run, then binary insertion. The reading-order comparison isn't a
-/// total order, so the algorithm decides the result; this keeps the order
-/// Studio has always produced, and never panics as `sort_by` may.
-fn v8_sort<T: Copy>(items: &mut [T], compare: impl Fn(&T, &T) -> f64) {
-    let high = items.len();
-    if high < 2 {
-        return;
-    }
-    let mut run = 2;
-    let descending = compare(&items[1], &items[0]) < 0.0;
-    for index in 2..high {
-        let order = compare(&items[index], &items[index - 1]);
-        if (descending && order >= 0.0) || (!descending && order < 0.0) {
-            break;
-        }
-        run += 1;
-    }
-    if descending {
-        items[..run].reverse();
-    }
-    for start in run..high {
-        let pivot = items[start];
-        let (mut left, mut right) = (0, start);
-        while left < right {
-            let middle = left + ((right - left) >> 1);
-            if compare(&pivot, &items[middle]) < 0.0 {
-                right = middle;
-            } else {
-                left = middle + 1;
-            }
-        }
-        items.copy_within(left..start, left + 1);
-        items[left] = pivot;
-    }
-}
-
 /// A block of lettering found on the page, in reading order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Text {
@@ -1240,19 +1205,9 @@ impl Plan {
         let mut texts: Vec<usize> = (0..detections.len())
             .filter(|&i| detections[i].label < BALLOON)
             .collect();
-        // Lilyzono's right-to-left or left-to-right reading order.
-        v8_sort(&mut texts, |&a, &b| {
-            let (a, b) = (&detections[a].rect, &detections[b].rect);
-            let shared = a.bottom.min(b.bottom) - a.top.max(b.top);
-            if shared > (a.bottom - a.top).min(b.bottom - b.top) * 0.5 {
-                if rtl {
-                    b.right - a.right
-                } else {
-                    a.left - b.left
-                }
-            } else {
-                a.top - b.top
-            }
+        reading_order::sort(&mut texts, rtl, |&i| {
+            let r = detections[i].rect;
+            windows::Rect::new(r.left, r.top, r.right, r.bottom)
         });
         let mut result = Vec::with_capacity(texts.len());
         for &index in &texts {
@@ -1629,19 +1584,6 @@ mod tests {
         assert_eq!(text[16..21], [1.0, 1.0, 2.0, 3.0, 3.0]);
         assert_eq!(text[21], 1.0);
         assert_eq!(masks, [255, 0]);
-    }
-
-    #[test]
-    fn reading_order_sort_keeps_ties_and_reverses_a_leading_descending_run() {
-        let mut items = [3, 1, 2, 5, 4];
-        v8_sort(&mut items, |a, b| f64::from(*a) - f64::from(*b));
-        assert_eq!(items, [1, 2, 3, 4, 5]);
-        let mut descending = [5, 4, 3, 1, 2];
-        v8_sort(&mut descending, |a, b| f64::from(*a) - f64::from(*b));
-        assert_eq!(descending, [1, 2, 3, 4, 5]);
-        let mut stable = [(1, 'a'), (0, 'b'), (1, 'c'), (0, 'd')];
-        v8_sort(&mut stable, |a, b| f64::from(a.0) - f64::from(b.0));
-        assert_eq!(stable, [(0, 'b'), (0, 'd'), (1, 'a'), (1, 'c')]);
     }
 
     #[test]

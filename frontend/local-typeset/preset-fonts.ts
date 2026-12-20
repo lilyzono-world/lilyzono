@@ -1,11 +1,9 @@
-import { trackFeatureUse } from '../analytics.js';
 import { maybeById } from '../types/dom.js';
 import { type DialogueEntry, type FontRole } from '../types/domain.js';
 import { tf } from '../i18n.js';
 import { setStatus } from '../status.js';
 import { PageJsonOp, type FontDefinition } from '../types/wasm.js';
 import { fontNames } from '../types/wasm-rules.js';
-import { DISPLAY_FONT, DISPLAY_POSTSCRIPT } from './display-lettering.js';
 import { editorCore, pageJson } from './wasm.js';
 
 const STORE = 'gai-bang';
@@ -53,7 +51,7 @@ interface StoredFont {
   custom?: boolean;
 }
 
-export interface AvailableFontOption {
+interface AvailableFontOption {
   family: string;
   category: 'custom' | 'preset' | 'builtin';
 }
@@ -105,6 +103,9 @@ export function listAvailableFonts(): AvailableFontOption[] {
   }
   return result;
 }
+
+const DISPLAY_FONT = '000 ObelixPro TB';
+const DISPLAY_POSTSCRIPT = '000ObelixProTB';
 
 // preparePresetFonts has already restored custom faces. Probe local names only
 // when a page needs display lettering, without adding a fifth profile role.
@@ -311,7 +312,6 @@ export function setupPresetFonts(): void {
     try {
       const { imported } = await importUserFonts(selected);
       setStatus(tf('dyn.fonts.added', 'Đã thêm font: {fonts}. Chọn font trên thanh chỉnh chữ.', { fonts: imported.join(', ') }));
-      trackFeatureUse('import_fonts');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true);
     }

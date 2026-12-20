@@ -12,7 +12,7 @@ import { whiteInkView } from './white-ink.js';
 const SIDE = 960;
 let initialized = false;
 
-export interface ScenePrototype {
+interface ScenePrototype {
   data: Float32Array;
   width: number;
   height: number;
@@ -25,7 +25,7 @@ export interface ScenePrototype {
   sy: number;
 }
 
-export interface SceneCandidate {
+interface SceneCandidate {
   source: PixelBox;
   score: number;
   sfx: boolean;
@@ -53,14 +53,6 @@ const input = (core: EditorCoreExports, values: ArrayLike<number>): void => {
 };
 
 const edges = ({ left, top, right, bottom }: PixelBox): number[] => [left, top, right, bottom];
-
-/** Share of `source` that `other` covers. */
-export const sceneCoverage = (source: PixelBox, other: PixelBox): number =>
-  requireEditorCore().scene_coverage(source.left, source.top, source.right, source.bottom, other.left, other.top, other.right, other.bottom);
-
-/** Intersection over union. */
-export const sceneOverlap = (a: PixelBox, b: PixelBox): number =>
-  requireEditorCore().scene_overlap(a.left, a.top, a.right, a.bottom, b.left, b.top, b.right, b.bottom);
 
 interface SceneView {
   x: number;

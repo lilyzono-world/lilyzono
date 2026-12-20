@@ -27,9 +27,9 @@ export function whiteLetterMask(
   const { left, top, right, bottom } = box;
   const w = right - left, h = bottom - top;
   const area = w * h;
-  if (w < 16 || h < 16 || area > 250000) return null;
-  const data = requireOffscreen2d(view).getImageData(left, top, w, h).data;
   const core = requireEditorCore();
+  if (!core.white_letters_fit(w, h)) return null;
+  const data = requireOffscreen2d(view).getImageData(left, top, w, h).data;
   wasmU8(core, core.prepare_rgba(area), data.length).set(data);
   if (anchor) {
     const probe = new OffscreenCanvas(w, h);

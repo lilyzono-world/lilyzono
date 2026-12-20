@@ -2,10 +2,10 @@ import type { TypesetSession } from '../local-typeset/session.js';
 import type { PageState, ProgressCallback } from '../types/domain.js';
 
 export type BatchStage = 'full' | 'cleanup';
-export type BatchStatus = 'pending' | 'running' | 'paused' | 'error' | 'completed' | 'skipped';
+type BatchStatus = 'pending' | 'running' | 'paused' | 'error' | 'completed' | 'skipped';
 export type BatchIssue = 'archive' | 'pages' | 'settings' | 'changed' | 'process';
 
-export interface BatchSource {
+interface BatchSource {
   label: string;
   path: string;
   input: { archive: File } | { images: File[] };

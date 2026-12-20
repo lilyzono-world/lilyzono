@@ -15,7 +15,6 @@ const bundle = bundleFrontend(`
     createChapterMemory,
     encodeAnnotatedPageForVision,
     extractStructuredApiLines,
-    formatChapterMemoryPrompt,
     previousChapterPages,
     mergeChapterMemory,
     QUICK_PRONOUN_PAIRS,
@@ -99,7 +98,7 @@ test('pronoun memory TS wrappers marshal JSON and defaults across the WASM bound
   mod.mergeChapterMemory(mem, structured, 2);
   const pages = [7, 1, 4].map(index => ({ index }));
   assert.deepEqual(Array.from(mod.previousChapterPages(pages, 4), page => page.index), [1]);
-  assert.match(mod.formatChapterMemoryPrompt(mem, 'vi', 4), /\[Character & Pronoun Memory \(Cross-Page\)\]/);
+  assert.equal(mem.characters[0].name, 'Aoi');
 });
 
 test('computeSomBadgeRect & encodeAnnotatedPageForVision stamp numbered badges and release bitmap', async () => {

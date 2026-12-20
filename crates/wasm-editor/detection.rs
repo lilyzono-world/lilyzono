@@ -4,8 +4,7 @@ use std::cell::RefCell;
 /// Reject a thin detection when its dark marks share a narrow band with a
 /// line entering from outside the box. Text beside a line can still be kept
 /// when it occupies a distinct band.
-#[unsafe(no_mangle)]
-pub extern "C" fn effect_is_line(
+pub(crate) fn effect_is_line(
     width: usize,
     height: usize,
     start: usize,
@@ -65,8 +64,7 @@ pub extern "C" fn effect_is_line(
 /// A ruled strip of uniform tone can look like one long sound effect.
 /// Verify both rails, then average over the print pattern to look for ink
 /// in the interior. Real lettering interrupts that tone.
-#[unsafe(no_mangle)]
-pub extern "C" fn effect_is_ruled_tone(
+pub(crate) fn effect_is_ruled_tone(
     width: usize,
     height: usize,
     short_start: usize,
@@ -139,8 +137,7 @@ pub extern "C" fn effect_is_ruled_tone(
 
 /// Parallel speedlines or smooth parallel artwork rails look like narrow elongated bands
 /// without broken horizontal/vertical glyph strokes inside them.
-#[unsafe(no_mangle)]
-pub extern "C" fn effect_is_speedlines(
+pub(crate) fn effect_is_speedlines(
     width: usize,
     height: usize,
     left: usize,
@@ -242,11 +239,6 @@ struct Detection {
     rect: Rect,
     score: f64,
     label: f64,
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn order_detections(width: f64, height: f64, include_balloons: bool) -> usize {
-    order_detections_in_direction(width, height, include_balloons, true)
 }
 
 fn order_page_detections(mut kept: Vec<Detection>, rtl: bool) -> Vec<Detection> {

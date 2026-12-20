@@ -1,4 +1,3 @@
-import { trackFeatureUse } from './analytics.js';
 import { setupAppShell } from './app-shell.js';
 import { setStudioReading, setupAppMode } from './app-mode.js';
 import { setupUiLanguageToggle, t } from './i18n.js';
@@ -13,7 +12,7 @@ import { setupSharedTranslationSettings } from './editor/shared-settings.js';
 import { setupPresetFonts } from './local-typeset/preset-fonts.js';
 import { setupQualityTools } from './local-typeset/quality.js';
 import { setStatus } from './status.js';
-import { byId, maybeById } from './types/dom.js';
+import { maybeById } from './types/dom.js';
 
 function bootstrap(): void {
   setupUiLanguageToggle();
@@ -35,14 +34,7 @@ function bootstrap(): void {
     if (!selection) return;
     try {
       const { openLayerEditor } = await import('./layer-editor/editor.js');
-      if (await openLayerEditor(selection)) {
-        const format = /\.psb$/i.test(selection.name)
-          ? 'psb'
-          : /\.psd$/i.test(selection.name) || selection.type === 'image/vnd.adobe.photoshop'
-            ? 'psd'
-            : 'image';
-        trackFeatureUse(`layer_import_${format}`);
-      }
+      await openLayerEditor(selection);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true);
     }
@@ -51,7 +43,6 @@ function bootstrap(): void {
   setupSharedTranslationSettings();
   setupStudioBatch();
   setupQualityTools();
-  byId('theme-toggle').addEventListener('click', () => trackFeatureUse('theme_change'));
 
   setupDeskMenus();
   setupModelPicker();

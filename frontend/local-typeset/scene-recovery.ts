@@ -1,9 +1,8 @@
-import { confirmedSceneJapanese } from '../translation/japanese-evidence.js';
+import { confirmedSceneJapanese, confirmedWhiteReading, latinReadings } from '../translation/japanese-evidence.js';
 import { readCleanupRegion } from '../translation/manga-ocr.js';
 import { readSceneText } from '../translation/scene-ocr.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import {
-  asPixelBox,
   type CleanupRegionInput,
   type DialogueKind,
   type DrawMask,
@@ -19,6 +18,7 @@ import {
 import { includeCaptionEllipses, supportedCaptionAlpha } from './caption-mask.js';
 import { pixelBox, relativeBox } from './geometry.js';
 import { isNonTextLineRegion } from './line-filter.js';
+import { sceneBoxes } from './probes.js';
 import {
   detectSceneRegions,
   type SceneRegionMask,
@@ -30,7 +30,7 @@ import { editorCore, requireEditorCore } from './wasm.js';
 import { type EditorCoreExports, wasmF64, wasmU8 } from '../types/wasm.js';
 import { whiteInkView } from './white-ink.js';
 
-export interface ExistingSceneEntry {
+interface ExistingSceneEntry {
   index: number;
   source: PixelBox;
   kind?: DialogueKind;
@@ -38,7 +38,7 @@ export interface ExistingSceneEntry {
   preserveCaption?: boolean;
 }
 
-export type SceneVerifyFn = (
+type SceneVerifyFn = (
   source: PixelBox,
   support?: number,
   matched?: boolean,
@@ -46,7 +46,7 @@ export type SceneVerifyFn = (
   sfx?: boolean,
 ) => Promise<boolean>;
 
-export interface RecoveredSceneRegion {
+interface RecoveredSceneRegion {
   source: PixelBox;
   box: PixelBox;
   drawMask: DrawMask;
@@ -58,11 +58,6 @@ export interface RecoveredSceneRegion {
 // this file runs OCR and draws masks.
 
 const edges = ({ left, top, right, bottom }: PixelBox): number[] => [left, top, right, bottom];
-
-const boxOut = (core: EditorCoreExports): PixelBox => {
-  const [left, top, right, bottom] = wasmF64(core, core.scene_output(), 4);
-  return asPixelBox({ left, top, right, bottom });
-};
 
 function useEntries(
   core: EditorCoreExports,
@@ -159,10 +154,13 @@ export function sceneVerifier(
   let failed = false;
   let white: OffscreenCanvas | undefined;
   return async (source, support = 0, matched = false, region, sfx = false) => {
-    const shortSide = Math.min(source.right - source.left, source.bottom - source.top);
-    if (failed || shortSide < 9) return false;
+    if (failed) return false;
     const options = { japanesePage, support, matched, sfx };
     try {
+      const core = await editorCore();
+      core.scene_readings(source.left, source.top, source.right, source.bottom, support, matched, sfx);
+      const [any, together, isolatedInk, paddedInk] = wasmF64(core, core.scene_output(), 4);
+      if (!any) return false;
       const reads = [
         await readSceneText(image, source, progress),
         await readSceneText(image, source, progress, 7),
@@ -173,37 +171,20 @@ export function sceneVerifier(
         await readSceneText(white, source, progress),
         await readSceneText(white, source, progress, 7),
       ];
-      if (sfx && matched && support >= 0.75 && confirmedSceneJapanese([...reads, ...negative], options)) {
+      if (together && confirmedSceneJapanese([...reads, ...negative], options)) {
         return true;
       }
       if (confirmedSceneJapanese(negative, options)) {
         if (matched || support > 0) return true;
         const manga = await readCleanupRegion(white, relativeBox(source, image.width, image.height), progress, 0);
-        const chars = new Set(negative.flatMap(read => read.text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu) ?? []));
-        const shared = [...chars].some(ch => manga.text.includes(ch));
-        if (
-          (manga.confidence >= 0.50 && confirmedSceneJapanese([...negative, manga], { ...options, support: 0.35 })) ||
-          (manga.confidence >= 0.65 && shared)
-        ) {
-          return true;
-        }
+        if (confirmedWhiteReading(negative, manga, options)) return true;
       }
-      if (
-        reads.every(
-          ({ text, confidence }) =>
-            confidence >= 0.70 &&
-            /^[\p{Script=Latin}\p{N}\p{P}\s]+$/u.test(text) &&
-            /[\p{Script=Latin}\p{N}]/u.test(text),
-        )
-      ) {
-        return false;
-      }
-      const core = requireEditorCore();
+      if (latinReadings(reads)) return false;
       core.scene_widened(source.left, source.top, source.right, source.bottom, image.width, image.height);
-      const wider = boxOut(core);
+      const wider = sceneBoxes(core, 1)[0];
       reads.push(await readSceneText(image, wider, progress));
       if (confirmedSceneJapanese(reads, options)) return true;
-      if (!region || !(matched || support >= 0.5)) return false;
+      if (!region || !isolatedInk) return false;
       const isolated = await readSceneText(image, source, progress, 0, region.readMask);
       if (confirmedSceneJapanese([...reads, isolated], options)) return true;
       const inverse = await readSceneText(image, source, progress, 0, region.readMask, true);
@@ -211,7 +192,7 @@ export function sceneVerifier(
       if (sfx && matched && confirmedSceneJapanese([isolated, inverse], { ...options, isolatedEffect: true })) {
         return true;
       }
-      if (!sfx || !matched || shortSide < 60) return false;
+      if (!paddedInk) return false;
       const padded = await readSceneText(image, source, progress, 5, region.readMask, true);
       return confirmedSceneJapanese([inverse, padded], { ...options, isolatedEffect: true });
     } catch (error) {
@@ -236,7 +217,7 @@ export async function captionInk<T extends { source: PixelBox; box: PixelBox; dr
   let precise: { drawMask: DrawMask } | GlyphMaskRegion | null = glyphMaskRegion(glyphs, region.source, width, height, 4);
   const core = requireEditorCore();
   if (core.scene_caption_crop(region.box.left, region.box.top, region.box.right, region.box.bottom, width, height)) {
-    const crop = boxOut(core);
+    const crop = sceneBoxes(core, 1)[0];
     try {
       progress('Đang tách nét chữ cảnh ở độ phân giải gốc…');
       const [make] = await segmentGlyphCrops(image, [crop], progress);
@@ -267,7 +248,7 @@ export async function captionInk<T extends { source: PixelBox; box: PixelBox; dr
   ).data;
   const { source } = region;
   core.scene_within(source.left, source.top, source.right, source.bottom, left, top, right, bottom);
-  includeCaptionEllipses(selected, pixels, widthInPixels, heightInPixels, boxOut(core));
+  includeCaptionEllipses(selected, pixels, widthInPixels, heightInPixels, sceneBoxes(core, 1)[0]);
   context.putImageData(new ImageData(selected, widthInPixels, heightInPixels), 0, 0);
   const drawMask: DrawMask = target => target.drawImage(canvas, left, top);
   return { ...region, drawMask, readMask: drawMask };

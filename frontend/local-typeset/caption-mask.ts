@@ -1,6 +1,7 @@
 import { requireOffscreen2d } from '../types/dom.js';
-import { asPixelBox, type DrawMask, type PixelBox, type RawBox } from '../types/domain.js';
+import { type DrawMask, type PixelBox } from '../types/domain.js';
 import { wasmClampedCopy, wasmU8 } from '../types/wasm.js';
+import { probeBox } from './probes.js';
 import { requireEditorCore } from './wasm.js';
 
 // Intersect independent text masks; never enlarge the region allowed to change.
@@ -25,21 +26,13 @@ export function includeCaptionEllipses(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
-  bounds: RawBox = { left: 0, top: 0, right: width, bottom: height },
+  { left, top, right, bottom }: PixelBox,
 ): Uint8ClampedArray {
-  if (width < 4 || height < 4) return selected;
   const area = width * height;
   const core = requireEditorCore();
   wasmU8(core, core.prepare_rgba(area), area * 4).set(pixels);
   wasmU8(core, core.prepare_image_mask(area), area * 4).set(selected);
-  const ptr = core.include_caption_ellipses(
-    width,
-    height,
-    Math.max(0, Math.ceil(bounds.left)),
-    Math.max(0, Math.ceil(bounds.top)),
-    Math.max(0, Math.ceil(bounds.right)),
-    Math.max(0, Math.ceil(bounds.bottom)),
-  );
+  const ptr = core.include_caption_ellipses(width, height, left, top, right, bottom);
   if (ptr) selected.set(wasmU8(core, ptr, selected.length));
   return selected;
 }
@@ -56,25 +49,10 @@ export function includeIsolatedTextMarks(
   panel?: PixelBox | null,
   lightInk = false,
 ): { box: PixelBox; drawMask: DrawMask } {
-  const maxW = context.canvas.width;
-  const maxH = context.canvas.height;
-  let left = Math.max(0, Math.min(box.left, source.left - 4));
-  let top = Math.max(0, Math.min(box.top, source.top - 4));
-  let right = Math.min(maxW, Math.max(box.right, source.right + 4));
-  let bottom = Math.min(maxH, Math.max(box.bottom, source.bottom + 4));
-  if (panel) {
-    left = Math.max(left, panel.left + 1);
-    top = Math.max(top, panel.top + 1);
-    right = Math.min(right, panel.right - 1);
-    bottom = Math.min(bottom, panel.bottom - 1);
-  }
-  const probe = asPixelBox({ left, top, right, bottom });
+  const probe = probeBox('text_marks_probe', context.canvas, source, box, ...(panel ? [panel] : []));
+  if (!probe) return { box, drawMask };
   const w = probe.right - probe.left;
   const h = probe.bottom - probe.top;
-  if (w < 12 || h < 12 || w * h > 160_000 || Math.max(source.right - source.left, source.bottom - source.top) > 320) {
-    return { box, drawMask };
-  }
-
   const maskCanvas = new OffscreenCanvas(w, h);
   const maskCtx = requireOffscreen2d(maskCanvas, { willReadFrequently: true });
   maskCtx.translate(-probe.left, -probe.top);

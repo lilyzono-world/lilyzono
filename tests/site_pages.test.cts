@@ -224,14 +224,14 @@ test('i18n tf, onUiLanguageChange, all HTML data-i18n keys, and live DialogueIns
     { font: 'Arial', entries: [{ kind: 'dialogue', ja: 'こんにちは', translation: 'Xin chào' }], unplaced: [] },
     { onChange() {}, onSelect() {}, notify() {} },
   );
-  assert.equal(created.find(n => n.tagName === 'BUTTON' && n.textContent === 'Thêm vùng chữ')?.dataset.gaButton, 'dialogue_add');
+  assert.equal(created.find(n => n.tagName === 'BUTTON' && n.textContent === 'Thêm vùng chữ')?.dataset.action, 'dialogue_add');
   app.setUiLanguage('en', fakeDoc);
-  assert.equal(created.find(n => n.dataset?.gaButton === 'dialogue_add')?.textContent, 'Add box');
-  assert.equal(created.find(n => n.dataset?.gaButton === 'dialogue_undo')?.textContent, 'Undo');
-  assert.equal(created.find(n => n.dataset?.gaButton === 'dialogue_remove')?.textContent, 'Delete box');
+  assert.equal(created.find(n => n.dataset?.action === 'dialogue_add')?.textContent, 'Add box');
+  assert.equal(created.find(n => n.dataset?.action === 'dialogue_undo')?.textContent, 'Undo');
+  assert.equal(created.find(n => n.dataset?.action === 'dialogue_remove')?.textContent, 'Delete box');
   assert.ok(inspector.wrapper);
   app.setUiLanguage('vi', fakeDoc);
-  assert.equal(created.find(n => n.dataset?.gaButton === 'dialogue_add')?.textContent, 'Thêm vùng chữ');
+  assert.equal(created.find(n => n.dataset?.action === 'dialogue_add')?.textContent, 'Thêm vùng chữ');
 });
 
 test('the generated service worker caches the shell and leaves the API alone', () => {

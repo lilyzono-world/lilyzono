@@ -80,10 +80,10 @@ test('series presets are separate and portable, and do not save fixed sizes or u
   assert.deepEqual(plain(core.loadSeriesStyle('frieren', storage)), plain(preset));
   assert.equal(core.loadSeriesStyle('ANOTHER   MANGA', storage).font, 'Tahoma');
   assert.equal(core.loadSeriesStyle('third', storage), undefined);
-  assert.doesNotMatch(storage.getItem(core.SERIES_STYLE_STORAGE_KEY), /private|size|leading|ellipse/);
+  assert.doesNotMatch(storage.getItem('lilyzono.studio.series-style.v1'), /private|size|leading|ellipse/);
   assert.equal(core.saveSeriesStyle('', preset, storage), false);
   assert.equal(core.saveSeriesStyle('Test', preset, { ...storage, setItem() { throw Error('quota'); } }), false);
-  storage.setItem(core.SERIES_STYLE_STORAGE_KEY, 'not JSON');
+  storage.setItem('lilyzono.studio.series-style.v1', 'not JSON');
   assert.equal(core.loadSeriesStyle('Frieren', storage), undefined);
 });
 
@@ -215,9 +215,6 @@ test('quality panel mounts once, scans both Studio result trees, localizes, and 
   rows[4].children[0].click();
   assert.equal(h.selection.index, 2);
   assert.equal(h.focused(), h.ids('thumb-2'));
-  const analytics = h.ids('studio-quality-tools').flat().filter(n => n.tag === 'button').map(n => n.dataset.gaButton);
-  assert.equal(new Set(analytics).size, analytics.length);
-  assert.ok(analytics.every(value => /^[a-z][a-z0-9_]{0,23}$/.test(value)));
 });
 
 test('quality panel loads the WASM core before scanning when opened cold, without faking clean results', async () => {

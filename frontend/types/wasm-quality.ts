@@ -8,7 +8,7 @@ export const QualityJsonOp = {
 
 export type QualityJsonOpCode = (typeof QualityJsonOp)[keyof typeof QualityJsonOp];
 
-export interface WasmQualityEntry {
+interface WasmQualityEntry {
   kind?: string;
   ja?: string;
   translation?: string;
@@ -17,7 +17,7 @@ export interface WasmQualityEntry {
   outlinedEffect?: boolean;
 }
 
-export interface WasmQualitySnapshot {
+interface WasmQualitySnapshot {
   entries: WasmQualityEntry[];
   unplaced: string[];
   overflow: number[];
@@ -25,7 +25,7 @@ export interface WasmQualitySnapshot {
   layoutPending: boolean;
 }
 
-export interface WasmQualityPage {
+interface WasmQualityPage {
   pageIndex: number;
   editor?: WasmQualitySnapshot;
 }
@@ -38,7 +38,7 @@ export interface WasmPositionEntry {
   source?: [number, number, number, number] | null;
 }
 
-export interface WasmVisibleEntry {
+interface WasmVisibleEntry {
   visible?: boolean;
   translation?: string;
 }

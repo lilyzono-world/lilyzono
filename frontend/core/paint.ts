@@ -20,7 +20,7 @@ const GRAPHEME_SEGMENTER =
     ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
     : undefined;
 
-export function splitGraphemes(text: string): string[] {
+function splitGraphemes(text: string): string[] {
   if (!text) return [];
   if (GRAPHEME_SEGMENTER) {
     return Array.from(GRAPHEME_SEGMENTER.segment(text), seg => seg.segment);
@@ -53,7 +53,7 @@ export function measureTextWithSpacing(
 }
 
 /** Draws horizontal text honoring per-grapheme tracking identically across Chromium, Firefox, and Safari. */
-export function drawTextWithSpacing(
+function drawTextWithSpacing(
   context: CanvasRenderingContext2D,
   text: string,
   x: number,

@@ -12,25 +12,21 @@ import {
 import { wasmF32, wasmF64, wasmU32, wasmU8 } from '../types/wasm.js';
 
 import {
-  CJK_SCRIPT,
-  HANGUL,
   hasSourceScript,
   KANA_SCRIPT,
 } from './source-scripts.js';
 
-export { CJK_SCRIPT, HANGUL, hasSourceScript, KANA_SCRIPT };
-
-export const KO_REC_ONNX_URL =
+const KO_REC_ONNX_URL =
   'https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean/rec.onnx';
-export const KO_REC_DICT_URL =
+const KO_REC_DICT_URL =
   'https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean/dict.txt';
 
-export const ZH_REC_ONNX_URL =
+const ZH_REC_ONNX_URL =
   'https://huggingface.co/deepghs/paddleocr/resolve/e7bd63d9c674c96bd4fdab435af0efb383919c18/rec/ch_PP-OCRv4_rec/model.onnx';
-export const ZH_REC_DICT_URL =
+const ZH_REC_DICT_URL =
   'https://huggingface.co/deepghs/paddleocr/resolve/e7bd63d9c674c96bd4fdab435af0efb383919c18/rec/ch_PP-OCRv4_rec/dict.txt';
 
-export type CjkRecLang = 'ko' | 'zh';
+type CjkRecLang = 'ko' | 'zh';
 
 interface PpOcrModel {
   session: InferenceSession;

@@ -146,7 +146,7 @@ export function residualImproved(
 
 // The second look can expose plain paper that the first run couldn't safely
 // classify. This also handles fragmented glyph edges too small for the model.
-export async function reviewWhitePaper(
+async function reviewWhitePaper(
   output: OffscreenCanvasRenderingContext2D,
   groups: ReadonlyArray<CleanupGroup>,
   index: number,
@@ -177,7 +177,7 @@ export async function reviewWhitePaper(
   return target => target.drawImage(accepted, box.left, box.top);
 }
 
-export interface ResidualCandidate {
+interface ResidualCandidate {
   index: number;
   box: PixelBox;
   map: Uint8Array;

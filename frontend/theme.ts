@@ -11,7 +11,6 @@
   }
   type Theme = 'light' | 'dark';
   const storageKey = 'lilyzono_theme';
-  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   let toggle: HTMLButtonElement | null = null;
   let preference = readPreference();

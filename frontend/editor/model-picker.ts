@@ -103,7 +103,6 @@ export function setupModelPicker(): void {
       section.append(heading, ...found.map(choice => {
         const button = document.createElement('button');
         button.type = 'button';
-        button.dataset.gaButton = 'model_pick';
         button.setAttribute('aria-pressed', String(isCurrent(choice)));
         const name = document.createElement('span');
         name.textContent = choice.name;

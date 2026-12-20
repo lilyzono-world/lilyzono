@@ -1,17 +1,15 @@
 import type { NormalizedBox } from './domain.js';
 export const TranslationJsonOp = {
-  JVR_LINE: 20,
-  JVR_PAGE_REPETITION: 21,
+  PAGE_CONTEXT: 20,
+  PAGE_REPLY: 21,
   JVR_JA_PRONOUN_CUES: 22,
   JVR_SFX_HINTS: 23,
-  JVR_PRONOUN_REGISTERS: 24,
   JVR_PRONOUN_LOCK: 25,
   JVR_PRONOUN_DRIFT: 26,
   JVR_SYSTEM_PROMPT: 27,
   JVR9_PLAN: 28,
   JVR9_BUILD_PROMPT: 29,
   JVR9_PARSE_NUMBERED: 30,
-  GLOSSARY_EXTRACT: 31,
   PRONOUN_PARSE: 32,
   PRONOUN_MERGE_MEMORY: 33,
   PRONOUN_PREV_PAGES: 34,
@@ -30,14 +28,38 @@ export interface WasmPageSummary {
   entries: ReadonlyArray<{ ja?: string; translation?: string }>;
 }
 
-export interface WasmJvr9Row {
+export interface WasmPageTurn {
+  source: Record<string, string>;
+  translations: Record<string, string>;
+  /** `source` and `translations` as JSON text. */
+  input: string;
+  output: string;
+}
+
+export interface WasmPageContext {
+  source: Record<string, string>;
+  sfxKeys: string[];
+  panels: string;
+  chapterGlossary: string[];
+  turns: WasmPageTurn[];
+}
+
+export interface WasmPageReply {
+  lines: Record<string, string> | null;
+  /** Lines that pass only after their loops were removed. */
+  repaired: Record<string, string> | null;
+  repeatsPrevious: boolean;
+  wrongLanguage: boolean;
+}
+
+interface WasmJvr9Row {
   key: string;
   source: string;
   speaker: string;
   label: string;
 }
 
-export interface WasmJvr9Batch {
+interface WasmJvr9Batch {
   start: number;
   end: number;
   keys: string[];
@@ -46,18 +68,23 @@ export interface WasmJvr9Batch {
 
 export interface TranslationJsonContract {
   20: {
-    req:
-      | { op: 'clean'; text: string }
-      | { op: 'repair'; text: string; ja_source?: string }
-      | { op: 'repetition'; text: string; ja_source?: string }
-      | { op: 'english'; text: string }
-      | { op: 'romaji_dialogue'; text: string }
-      | { op: 'romaji_sfx'; text: string };
-    res: { text?: string; matched?: boolean };
+    req: {
+      entries: ReadonlyArray<{ ja: string; kind?: string; panel?: NormalizedBox }>;
+      pages: ReadonlyArray<WasmPageSummary>;
+      sourceLang: string;
+    };
+    res: WasmPageContext;
   };
   21: {
-    req: { translations: Array<[string, string]>; source: Array<[string, string]> };
-    res: { defect: boolean };
+    req: {
+      reply: string;
+      source: Record<string, string>;
+      sourceLang: string;
+      strict: boolean;
+      repair: boolean;
+      previous?: WasmPageTurn;
+    };
+    res: WasmPageReply;
   };
   22: {
     req: { source: Array<[string, string]> };
@@ -66,10 +93,6 @@ export interface TranslationJsonContract {
   23: {
     req: { source: Array<[string, string]>; sfxKeys: string[] };
     res: { hints: string[] };
-  };
-  24: {
-    req: { lines: string[] };
-    res: { registers: string[] };
   };
   25: {
     req: { pages: WasmPageSummary[] };
@@ -123,20 +146,8 @@ export interface TranslationJsonContract {
     req: { raw: string; keys: string[] };
     res: { lines: Record<string, string> | null };
   };
-  31: {
-    req: {
-      entries: ReadonlyArray<{ ja?: string; translation?: string }>;
-      existingGlossary: string;
-      limit: number;
-    };
-    res: { suggestions: Array<{ source: string; target: string; count: number }> };
-  };
   32: {
-    req:
-      | { kind: 'character'; raw: unknown }
-      | { kind: 'relation'; raw: unknown }
-      | { kind: 'term'; raw: unknown }
-      | { kind: 'structured_api_lines'; raw: unknown };
+    req: { kind: 'structured_api_lines'; raw: unknown };
     res: { result: unknown };
   };
   33: {
@@ -202,7 +213,6 @@ export interface TranslationJsonContract {
       pages: ReadonlyArray<WasmPageSummary>;
       chapterMemory?: unknown;
       pageIndex?: number;
-      chapterGlossary: string[];
       detectedRegions: ReadonlyArray<{ ja?: string; kind?: string; source: NormalizedBox }>;
     };
     res: {

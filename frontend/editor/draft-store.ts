@@ -3,14 +3,14 @@ const STORE = 'drafts';
 const DRAFT_KEY = 'latest';
 const MAX_DRAFT_BYTES = 120 * 1024 * 1024;
 
-export interface DraftSummary {
+interface DraftSummary {
   pageCount: number;
   firstPageName: string;
   updatedAt: number;
   size: number;
 }
 
-export interface SavedDraftRecord extends DraftSummary {
+interface SavedDraftRecord extends DraftSummary {
   blob: Blob;
 }
 

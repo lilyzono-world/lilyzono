@@ -10,11 +10,6 @@ let idle: ReturnType<typeof setTimeout> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
 const LIMIT = 15 * 60_000;
 const pending = new Map<string, { listeners: ProgressCallback[]; result: Promise<DetectedLayoutEntry[]> }>();
-const ordered = (entries: DetectedLayoutEntry[], rtl: boolean): DetectedLayoutEntry[] => [...entries].sort((a, b) => {
-  const x = a.source, y = b.source;
-  return Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > Math.min(x.bottom - x.top, y.bottom - y.top) * 0.5
-    ? rtl ? y.right - x.right : x.left - y.left : x.top - y.top;
-});
 
 /** Serialize HighRes work off the OCR thread and retain one session across pages. */
 export async function koharuLayout(image: Blob, rtl: boolean, progress: ProgressCallback, cpuOnly = false): Promise<DetectedLayoutEntry[]> {
@@ -43,7 +38,7 @@ export async function koharuLayout(image: Blob, rtl: boolean, progress: Progress
 
 async function layoutOnce(image: Blob, rtl: boolean, progress: ProgressCallback, cpuOnly: boolean, forcedCpu: boolean, version: string, key: string): Promise<DetectedLayoutEntry[]> {
   const saved = await readHighresCache(key);
-  if (saved) { progress('HighRes: mask đã lưu.'); return ordered(saved, rtl); }
+  if (saved) { progress('HighRes: mask đã lưu.'); return saved; }
   const execute = (cpu: boolean): Promise<DetectedLayoutEntry[]> => new Promise((resolve, reject) => {
     clearTimeout(idle);
     if (retained && retainedCpu !== cpu) { retained.terminate(); retained = undefined; }
@@ -95,5 +90,5 @@ async function layoutOnce(image: Blob, rtl: boolean, progress: ProgressCallback,
     }
   } else entries = await run(true);
   await writeHighresCache(key, entries);
-  return ordered(entries, rtl);
+  return entries;
 }

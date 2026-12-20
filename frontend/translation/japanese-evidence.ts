@@ -13,8 +13,11 @@ function loadReads(core: EditorCoreExports, reads: ReadonlyArray<OcrEvidenceRead
   const encoded = reads.map(read => encode.encode(read.text));
   let total = 0;
   for (const bytes of encoded) total += bytes.length;
-  const textOut = wasmU8(core, core.prepare_evidence_text(total), total);
-  const metaOut = wasmF64(core, core.prepare_evidence_reads(reads.length), reads.length * 2);
+  // Either call can grow the core's memory, which detaches earlier views.
+  const textPtr = core.prepare_evidence_text(total);
+  const metaPtr = core.prepare_evidence_reads(reads.length);
+  const textOut = wasmU8(core, textPtr, total);
+  const metaOut = wasmF64(core, metaPtr, reads.length * 2);
   let offset = 0;
   for (let i = 0; i < reads.length; i++) {
     const bytes = encoded[i];
@@ -52,6 +55,21 @@ export function confirmedSceneJapanese(
 ): boolean {
   const core = loadReads(requireEditorCore(), reads);
   return Boolean(core.confirmed_scene_japanese(japanesePage, support, matched, isolatedEffect, sfx));
+}
+
+/** Whether the manga reader confirms text read on the white-ink view. */
+export function confirmedWhiteReading(
+  negative: ReadonlyArray<OcrEvidenceRead>,
+  manga: OcrEvidenceRead,
+  { japanesePage, matched, sfx }: { japanesePage: boolean; matched: boolean; sfx: boolean },
+): boolean {
+  const core = loadReads(requireEditorCore(), [...negative, manga]);
+  return Boolean(core.confirmed_white_reading(japanesePage, matched, sfx));
+}
+
+/** Whether every reading is confidently Latin text. */
+export function latinReadings(reads: ReadonlyArray<OcrEvidenceRead>): boolean {
+  return Boolean(loadReads(requireEditorCore(), reads).latin_readings());
 }
 
 export function confirmedJapanese(

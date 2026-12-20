@@ -1,6 +1,6 @@
 import type { EntryStyle } from '../types/domain.js';
 
-export const SERIES_STYLE_STORAGE_KEY = 'lilyzono.studio.series-style.v1';
+const SERIES_STYLE_STORAGE_KEY = 'lilyzono.studio.series-style.v1';
 const LIMIT = 50;
 export const SERIES_STYLE_NAME_LIMIT = 80;
 

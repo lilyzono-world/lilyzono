@@ -1,17 +1,16 @@
-import { trackFeatureUse } from '../analytics.js';
 import { isStudioReading } from '../app-mode.js';
 import { type PageTool } from '../local-typeset/session.js';
 import { setStatus } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import { altWheelZoom, attachTouchZoom, zoomAround } from './page-zoom.js';
 
-export interface CanvasToolbarBrush {
+interface CanvasToolbarBrush {
   size(): number;
   color(): number;
   setColor?(hex: string): void;
 }
 
-export interface CanvasToolbarHandle {
+interface CanvasToolbarHandle {
   show(next: HTMLImageElement | undefined, mode: PageTool, nextFile: File | undefined): void;
   setBusy(value: boolean): void;
   /** Back to the default size: the whole page while editing, the reading width while reading. */
@@ -147,16 +146,15 @@ export function setupCanvasToolbar(
     return true;
   }
 
-  const reportZoom = (): void => trackFeatureUse('page_zoom');
   deskSlider.addEventListener('input', () => {
     if (!image?.naturalWidth) return;
     const shown = image.getBoundingClientRect().width;
-    if (shown > 0 && adjust((image.naturalWidth * deskSlider.valueAsNumber) / (100 * shown))) reportZoom();
+    if (shown > 0) adjust((image.naturalWidth * deskSlider.valueAsNumber) / (100 * shown));
   });
   for (const proxy of document.querySelectorAll<HTMLButtonElement>('#desk-zoom [data-desk-action]')) {
     proxy.addEventListener('click', () => byId(proxy.dataset.deskAction!).click());
   }
-  altWheelZoom(surface, adjust, reportZoom);
+  altWheelZoom(surface, adjust);
   surface.addEventListener('wheel', event => {
     if (
       !event.shiftKey ||
@@ -186,27 +184,23 @@ export function setupCanvasToolbar(
     onDoubleTap: point => {
       if (zoom !== undefined) {
         resetZoom();
-        trackFeatureUse('page_fit');
         return true;
       }
       return adjust(2, point);
     },
-    onGesture: reportZoom,
   });
   for (const [id, factor] of [
     ['canvas-zoom-out', 0.8],
     ['canvas-zoom-in', 1.25],
   ] as const) {
     byId(id).addEventListener('click', () => {
-      if (adjust(factor)) reportZoom();
+      adjust(factor);
     });
   }
   byId('canvas-zoom-reset').addEventListener('click', () => {
-    if (zoom !== undefined || surface.classList.contains('natural-zoom')) trackFeatureUse('page_fit');
     resetZoom();
   });
   fit.addEventListener('click', () => {
-    if (image?.naturalWidth) trackFeatureUse('page_fit');
     if (zoom !== undefined) {
       resetZoom();
       return;

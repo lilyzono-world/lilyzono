@@ -1,8 +1,8 @@
 use lilyzono_translation::jvr_manga::{
-    PageEntrySummary, PageSummary, classify_jvr_pronoun_registers, clean_jvr_translation_text,
-    detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift, has_jvr_english_leak,
-    has_jvr_page_repetition_defect, has_jvr_repetition_defect, has_jvr_romaji_dialogue_leak,
-    is_jvr_romaji_sfx_leak, lookup_jvr_sfx_hints, repair_jvr_translation_text,
+    PageEntrySummary, PageSummary, clean_jvr_translation_text, detect_jvr_ja_pronoun_cues,
+    detect_jvr_pronoun_drift, has_jvr_english_leak, has_jvr_page_repetition_defect,
+    has_jvr_repetition_defect, has_jvr_romaji_dialogue_leak, is_jvr_romaji_sfx_leak,
+    lookup_jvr_sfx_hints, repair_jvr_translation_text,
 };
 
 fn kv(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -76,19 +76,7 @@ fn jvr_sfx_hints_page_repetition_cleaning_and_ja_cues() {
 }
 
 #[test]
-fn jvr_v2_5_classifies_self_name_catches_stutters_and_repairs_outputs() {
-    assert!(
-        classify_jvr_pronoun_registers(&["Mẹ ơi, hôm nay bé Hana được giải nhất!".to_string()])
-            .contains(&"self-name".to_string())
-    );
-    assert!(
-        !classify_jvr_pronoun_registers(&[
-            "Cậu bé chạy nhanh quá!".to_string(),
-            "Cô bé đó giỏi lắm!".to_string(),
-        ])
-        .contains(&"self-name".to_string())
-    );
-
+fn jvr_v2_5_catches_stutters_and_repairs_outputs() {
     let cues = detect_jvr_ja_pronoun_cues(&kv(&[
         ("B001", "お嬢様、お義兄さんが来ました"),
         ("B002", "あいつは逃げたぞ"),

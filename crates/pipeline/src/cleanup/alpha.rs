@@ -116,6 +116,14 @@ mod tests {
     }
 
     #[test]
+    fn dilation_keeps_partial_alpha() {
+        let mut src = vec![0u8; 80 * 20 * 4];
+        src[3] = 1;
+        src[7] = 127;
+        assert_eq!(dilate(&src, 80, 20, 3.0)[11], 127);
+    }
+
+    #[test]
     fn erosion_shrinks_and_clears_the_edges() {
         let (w, h) = (8, 8);
         let mut src = vec![0u8; w * h * 4];

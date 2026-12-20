@@ -1,13 +1,13 @@
 import { pageJson, requireEditorCore } from '../local-typeset/wasm.js';
-import { type NormalizedBox, type PageState, type TargetLanguage } from '../types/domain.js';
+import { type NormalizedBox, type PageState } from '../types/domain.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
 
-export interface CharacterProfile {
+interface CharacterProfile {
   name: string;
   traits?: string;
 }
 
-export interface CharacterRelation {
+interface CharacterRelation {
   speaker: string;
   listener: string;
   selfPronoun: string;
@@ -15,7 +15,7 @@ export interface CharacterRelation {
   note?: string;
 }
 
-export interface ChapterTurnRecord {
+interface ChapterTurnRecord {
   page: number;
   sp?: string;
   to?: string;
@@ -30,7 +30,7 @@ export interface ChapterPronounMemory {
   recentTurns: ChapterTurnRecord[];
 }
 
-export interface TranslationTerm {
+interface TranslationTerm {
   source: string;
   target: string;
 }
@@ -41,7 +41,7 @@ export interface StructuredMemoryUpdate {
   terms: TranslationTerm[];
 }
 
-export interface StructuredApiExtraction extends StructuredMemoryUpdate {
+interface StructuredApiExtraction extends StructuredMemoryUpdate {
   flatLines: Record<string, string>;
   speakers: Record<string, { sp?: string; to?: string }>;
   rawObj: Record<string, unknown>;
@@ -65,27 +65,6 @@ export function createChapterMemory(genre?: string): ChapterPronounMemory {
     relations: [],
     recentTurns: [],
   };
-}
-
-export function parseCharacterProfile(raw: unknown): CharacterProfile | null {
-  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
-    kind: 'character',
-    raw,
-  }).result as CharacterProfile | null;
-}
-
-export function parseRelationEntry(raw: unknown): CharacterRelation | null {
-  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
-    kind: 'relation',
-    raw,
-  }).result as CharacterRelation | null;
-}
-
-export function parseTranslationTerm(raw: unknown): TranslationTerm | null {
-  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_PARSE, {
-    kind: 'term',
-    raw,
-  }).result as TranslationTerm | null;
 }
 
 export function extractStructuredApiLines(raw: unknown): StructuredApiExtraction | null {
@@ -127,19 +106,6 @@ export function previousChapterPages(pages: readonly PageState[], pageIndex?: nu
     pageIndex,
   }).order;
   return order ? order.map(i => pages[i]) : pages;
-}
-
-export function formatChapterMemoryPrompt(
-  memory?: ChapterPronounMemory,
-  language: TargetLanguage = 'vi',
-  pageIndex?: number,
-): string {
-  if (!memory) return '';
-  return pageJson(requireEditorCore(), TranslationJsonOp.PRONOUN_FORMAT_PROMPT, {
-    memory,
-    language,
-    ...(pageIndex !== undefined ? { pageIndex } : {}),
-  }).prompt;
 }
 
 export function computeSomBadgeRect(

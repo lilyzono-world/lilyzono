@@ -37,7 +37,7 @@ export interface EnginePack {
   error?: string;
 }
 
-export interface EngineCuda extends EnginePack {
+interface EngineCuda extends EnginePack {
   driver: boolean;
 }
 
@@ -80,26 +80,9 @@ export function engineStatus(): Promise<EngineStatus | undefined> {
   return pending;
 }
 
-/** Current CUDA pack state, fetched fresh (for a settings panel). */
-export async function engineCuda(): Promise<EngineCuda | undefined> {
-  if (!engineRequested()) return undefined;
-  const response = await fetch(`${ENGINE_ORIGIN}/status`, { cache: 'no-store', signal: AbortSignal.timeout(3000) }).catch(() => undefined);
-  if (!response?.ok) return undefined;
-  return ((await response.json()) as EngineStatus).cuda ?? undefined;
-}
-
 /** Starts downloading the CUDA pack (about 1.5 GB) in the app. */
 export async function engineInstallCuda(): Promise<EngineCuda> {
   return installPack('cuda') as Promise<EngineCuda>;
-}
-
-/** Current OpenVINO pack state, fetched fresh. Worth offering when the engine
- * reports HighRes on "cpu", i.e. no GPU provider works on this machine. */
-export async function engineOpenVino(): Promise<EnginePack | undefined> {
-  if (!engineRequested()) return undefined;
-  const response = await fetch(`${ENGINE_ORIGIN}/status`, { cache: 'no-store', signal: AbortSignal.timeout(3000) }).catch(() => undefined);
-  if (!response?.ok) return undefined;
-  return ((await response.json()) as EngineStatus).openvino ?? undefined;
 }
 
 /** Starts downloading the OpenVINO pack (about 80 MB) in the app. */
@@ -144,17 +127,12 @@ async function post(path: string, body: BodyInit): Promise<Response> {
   return response;
 }
 
-export interface EngineHighRes {
+interface EngineHighRes {
   id: string;
   labels: Float32Array;
   boxes: Float32Array;
   provider: string;
   inferenceMs: number;
-}
-
-/** Runs HighRes on a 1x3x1920x1920 input. Masks stay in the app until requested. */
-export async function engineHighRes(input: Float32Array, cpu: boolean): Promise<EngineHighRes> {
-  return highResResult(await post(`/highres?device=${cpu ? 'cpu' : 'gpu'}`, owned(input)));
 }
 
 async function highResResult(response: Response): Promise<EngineHighRes> {

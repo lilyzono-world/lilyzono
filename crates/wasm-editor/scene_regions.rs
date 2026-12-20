@@ -33,11 +33,21 @@ fn put(state: &mut State, values: impl IntoIterator<Item = f64>) {
     state.output.extend(values);
 }
 
+pub(crate) fn write_output(values: impl IntoIterator<Item = f64>) {
+    STATE.with_borrow_mut(|s| put(s, values));
+}
+
+/// The boxes in `prepare_scene_input`, four numbers each.
+pub(crate) fn with_input<T>(read: impl FnOnce(&[Rect]) -> T) -> T {
+    let boxes: Vec<Rect> = STATE.with_borrow(|s| s.input.chunks_exact(4).map(rect).collect());
+    read(&boxes)
+}
+
 fn rect(values: &[f64]) -> Rect {
     Rect::new(values[0], values[1], values[2], values[3])
 }
 
-fn edges(r: Rect) -> [f64; 4] {
+pub(crate) fn edges(r: Rect) -> [f64; 4] {
     [r.left, r.top, r.right, r.bottom]
 }
 
@@ -260,35 +270,6 @@ pub extern "C" fn scene_zoom_match(left: f64, top: f64, right: f64, bottom: f64)
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn scene_overlap(
-    al: f64,
-    at: f64,
-    ar: f64,
-    ab: f64,
-    bl: f64,
-    bt: f64,
-    br: f64,
-    bb: f64,
-) -> f64 {
-    scene::overlap(Rect::new(al, at, ar, ab), Rect::new(bl, bt, br, bb))
-}
-
-/// Share of the first box covered by the second.
-#[unsafe(no_mangle)]
-pub extern "C" fn scene_coverage(
-    al: f64,
-    at: f64,
-    ar: f64,
-    ab: f64,
-    bl: f64,
-    bt: f64,
-    br: f64,
-    bb: f64,
-) -> f64 {
-    scene::coverage(Rect::new(al, at, ar, ab), Rect::new(bl, bt, br, bb))
-}
-
 /// The mask of a box from the prepared prototypes and weights, read
 /// through the view the prototypes came from. Returns the mask at
 /// prototype resolution (RGBA, alpha only) and writes `[width, height,
@@ -502,6 +483,23 @@ pub extern "C" fn scene_wants_closer_look(
         page_width,
         page_height,
     )
+}
+
+/// Writes which readings may follow the plain ones, as four flags: any at
+/// all, dark and white ink together, isolated ink, padded ink.
+#[unsafe(no_mangle)]
+pub extern "C" fn scene_readings(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    support: f64,
+    matched: bool,
+    sfx: bool,
+) {
+    let source = Rect::new(left, top, right, bottom);
+    let r = scene::readings(source, support, matched, sfx);
+    write_output([r.any, r.together, r.isolated, r.padded].map(flag));
 }
 
 /// Room for two masks of `len` bytes each, one after the other.

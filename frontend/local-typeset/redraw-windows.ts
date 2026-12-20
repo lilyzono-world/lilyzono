@@ -15,7 +15,7 @@ import { requireEditorCore } from './wasm.js';
 
 export const MODEL_SIDE = 512;
 
-export interface RedrawRegionInput {
+interface RedrawRegionInput {
   box: PixelBox;
   panel?: PixelBox | null;
   drawMask: DrawMask;

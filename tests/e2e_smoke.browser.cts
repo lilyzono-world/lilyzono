@@ -53,8 +53,8 @@ const { createHash } = require('node:crypto');
     cdp.on('Network.requestWillBeSent', ({ request }) => {
       if (/^https?:/.test(request.url)) {
         const url = new URL(request.url);
-        // The shell still loads web fonts and analytics, and may check the loopback native helper.
-        const shell = /^(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.googletagmanager\.com|([\w-]+\.)?google-analytics\.com)$/.test(url.hostname);
+        // The shell still loads web fonts, and may check the loopback native helper.
+        const shell = /^(fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(url.hostname);
         if (url.hostname !== '127.0.0.1' && !shell) {
           unexpectedRequests.push(url.origin + url.pathname);
         }
@@ -81,7 +81,7 @@ const { createHash } = require('node:crypto');
       } else if (
         entry.level === 'error' &&
         (!entry.url || entry.url.startsWith(baseUrl)) &&
-        !/fonts\.googleapis|fonts\.gstatic|googletagmanager/i.test(text)
+        !/fonts\.googleapis|fonts\.gstatic/i.test(text)
       ) {
         const pathname = entry.url ? new URL(entry.url).pathname : '(unknown URL)';
         sameOriginErrors.push(`${text} [${pathname}]`);
@@ -276,8 +276,8 @@ const { createHash } = require('node:crypto');
     const studioRendered = await waitFor(
       () => cdp.evaluate(`(() => {
         const img = document.querySelector('#manual-typeset-results .qwen-page img');
-        const cmp = document.querySelector('#manual-typeset-results button[data-ga-button="page_compare"]');
-        const addBtn = document.querySelector('button[data-ga-button="dialogue_add"]');
+        const cmp = document.querySelector('#manual-typeset-results button[data-action="page_compare"]');
+        const addBtn = document.querySelector('button[data-action="dialogue_add"]');
         const boxesBtn = document.getElementById('canvas-toggle-boxes');
         const frame = document.querySelector('#manual-typeset-results .lettering-frame');
         return img && img.complete && img.naturalWidth > 0 && cmp && addBtn && boxesBtn && frame ? {
@@ -296,7 +296,7 @@ const { createHash } = require('node:crypto');
     assert.equal(studioRendered.hasShowBoxes, true);
 
     // Add a bubble, double-click box 0 on canvas -> opens .inline-bubble-editor, live-syncs to sidebar, closes on Escape & renders via WASM
-    await cdp.evaluate(`document.querySelector('button[data-ga-button="dialogue_add"]').click()`);
+    await cdp.evaluate(`document.querySelector('button[data-action="dialogue_add"]').click()`);
     await waitFor(
       () => cdp.evaluate(`(() => {
         const guide = document.querySelector('#manual-typeset-results .lettering-guide[data-box-index="0"]');
@@ -425,7 +425,7 @@ const { createHash } = require('node:crypto');
         return origClick.apply(this, arguments);
       };
       try {
-        document.querySelector('#manual-typeset-results button[data-ga-button="page_export_png"]').click();
+        document.querySelector('#manual-typeset-results button[data-action="page_export_png"]').click();
         document.querySelector('#manual-typeset-exports button[data-format="lzp"]').click();
         const deadline = Date.now() + 10000;
         while (captured.length < 2 && Date.now() < deadline) {
@@ -451,17 +451,17 @@ const { createHash } = require('node:crypto');
 
     const studioEnBtn = await cdp.evaluate(`(() => {
       // Test Studio Duplicate Bubble + Chapter Find & Replace
-      const dupBtn = document.querySelector('button[data-ga-button="dialogue_duplicate"]');
+      const dupBtn = document.querySelector('button[data-action="dialogue_duplicate"]');
       dupBtn.click();
       const countAfterDup = document.querySelectorAll('.dialogue-list li').length;
       const findBox = document.querySelector('.dialogue-find-replace');
       const inputs = findBox.querySelectorAll('input[type="text"]');
       inputs[0].value = 'Koharu';
       inputs[1].value = 'Lilyzono';
-      document.querySelector('button[data-ga-button="dialogue_replace_all"]').click();
+      document.querySelector('button[data-action="dialogue_replace_all"]').click();
       const replacedText = document.querySelector('.dialogue-list textarea[lang="vi"]')?.value || '';
       document.getElementById('ui-lang-toggle').click();
-      const text = document.querySelector('#manual-typeset-results button[data-ga-button="page_compare"]')?.textContent;
+      const text = document.querySelector('#manual-typeset-results button[data-action="page_compare"]')?.textContent;
       const cleanupLabels = ['koharu', 'medium'].map(value =>
         document.querySelector('#cleanup-strategy option[value="' + value + '"]')?.textContent.trim());
       document.getElementById('ui-lang-toggle').click();
@@ -497,7 +497,7 @@ const { createHash } = require('node:crypto');
       await settle();
       const sizeInput = document.querySelector('.text-style-bar .size-stepper input[type="number"]');
       const sizeAfterStep = sizeInput.value;
-      const autoSizeBtn = document.querySelector('.text-style-bar button[data-ga-button="typography_size_auto"]');
+      const autoSizeBtn = document.querySelector('.text-style-bar button[data-action="typography_size_auto"]');
       autoSizeBtn.click();
       await settle();
       const sizeAfterAuto = sizeInput.value;
@@ -733,12 +733,12 @@ const { createHash } = require('node:crypto');
       const maskBarHiddenAfter = maskBar.hidden;
 
       // Auto-contrast ink detection, batch page contrast, Custom Style Preset & Pro Paint
-      const contrastBtn = document.querySelector('.text-style-bar button[data-ga-button="typography_contrast"]');
+      const contrastBtn = document.querySelector('.text-style-bar button[data-action="typography_contrast"]');
       contrastBtn?.click();
       await new Promise(r => setTimeout(r, 260));
       const fillInputAfterContrast = document.querySelector('.text-style-bar .is-fill input[type="color"]')?.value || '';
 
-      const batchContrastBtn = document.querySelector('.text-style-bar button[data-ga-button="batch_contrast"]');
+      const batchContrastBtn = document.querySelector('.text-style-bar button[data-action="batch_contrast"]');
       batchContrastBtn?.click();
       await new Promise(r => setTimeout(r, 280));
       const batchContrastDone = Boolean(batchContrastBtn && !batchContrastBtn.disabled);
@@ -826,23 +826,23 @@ const { createHash } = require('node:crypto');
       cloneBtn?.click();
       await settle();
 
-      document.querySelector('.text-style-bar button[data-ga-button="preset_save"]')?.click();
+      document.querySelector('.text-style-bar button[data-action="preset_save"]')?.click();
       await settle();
       const customFormInput = document.querySelector('.text-style-bar .custom-preset-form input[type="text"]');
       if (customFormInput) {
         customFormInput.value = 'Boss SFX';
         customFormInput.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      document.querySelector('.text-style-bar button[data-ga-button="preset_save_confirm"]')?.click();
+      document.querySelector('.text-style-bar button[data-action="preset_save_confirm"]')?.click();
       await settle();
       const savedPresetJson = localStorage.getItem('lilyzono.custom.presets') || '';
-      const customChip = document.querySelector('.text-style-bar button[data-ga-button="preset_custom"]');
+      const customChip = document.querySelector('.text-style-bar button[data-action="preset_custom"]');
       const customChipCreated = Boolean(customChip && savedPresetJson.includes('Boss SFX'));
       customChip?.click();
       await settle();
-      document.querySelector('.text-style-bar button[data-ga-button="preset_delete"]')?.click();
+      document.querySelector('.text-style-bar button[data-action="preset_delete"]')?.click();
       await settle();
-      const customChipDeleted = !document.querySelector('.text-style-bar button[data-ga-button="preset_custom"]');
+      const customChipDeleted = !document.querySelector('.text-style-bar button[data-action="preset_custom"]');
 
       // Toggle Vertical text, Gradient color fill, and Arc Curve + Inline Preset selector on-canvas
       const moreBtn = document.querySelector('.text-style-more-btn');
@@ -1004,10 +1004,6 @@ const { createHash } = require('node:crypto');
       left: [], title: true, selected: 'true', page: true, fills: true, back: 6, editing: 'true',
     });
 
-    const analyticsPages = await cdp.evaluate(`window.dataLayer
-      .filter(entry => entry[0] === 'event' && entry[1] === 'page_view')
-      .map(entry => [entry[2].page_title, new URL(entry[2].page_location).pathname])`);
-    assert.deepEqual(analyticsPages, [['Lilyzono – Studio', '/studio']]);
     await cdp.evaluate(`document.getElementById('brand-home').click()`);
     assert.ok(await cdp.evaluate(`document.querySelectorAll('#file-list .page-select').length > 0 &&
       document.querySelector('#workspace').getClientRects().length > 0`), 'The logo stays in Studio with the open pages');

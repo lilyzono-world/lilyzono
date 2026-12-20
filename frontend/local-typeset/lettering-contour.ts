@@ -1,7 +1,6 @@
 import { type DialogueEntry, type NormalizedBox } from '../types/domain.js';
 import { type BalloonContour, type EditorCoreExports, wasmF64, wasmI32, wasmU8 } from '../types/wasm.js';
 import { pixelBox } from './geometry.js';
-import { requireEditorCore } from './wasm.js';
 
 const cache = new WeakMap<Blob, Map<string, BalloonContour | null>>();
 
@@ -10,17 +9,6 @@ function readContourRows(core: EditorCoreExports, count: number, top: number): B
   const rows: Array<[number, number]> = new Array(count);
   for (let i = 0; i < count; i++) rows[i] = [flat[i * 2], flat[i * 2 + 1]];
   return { top, rows };
-}
-
-// Keep one contiguous interior span per raster row. A line must fit every
-// row it covers; a notch or tail cannot be hidden by a rectangular envelope.
-export function contourRows(mask: Uint8Array, width: number, height: number, x: number, y: number): BalloonContour {
-  const core = requireEditorCore();
-  const len = width * height * 4;
-  const ptr = core.prepare_rgba(width * height);
-  wasmU8(core, ptr, len).set(mask.subarray(0, len));
-  const count = core.studio_contour_rows(width, height, x, y);
-  return readContourRows(core, count, y);
 }
 
 export function letteringContours(

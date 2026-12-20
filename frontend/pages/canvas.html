@@ -1,55 +1,55 @@
 <section class="canvas-workspace" aria-labelledby="canvas-heading">
   <header class="canvas-toolbar">
     <div class="canvas-heading">
-      <button type="button" id="toggle-page-dock" class="btn btn-ghost dock-collapse-btn" title="Thu gọn danh sách trang" aria-pressed="false" data-ga-button="toggle_page_dock">◧</button>
+      <button type="button" id="toggle-page-dock" class="btn btn-ghost dock-collapse-btn" title="Thu gọn danh sách trang" aria-pressed="false">◧</button>
       <h1 id="canvas-heading">Studio</h1>
       <span class="desk-stage-label"><span aria-hidden="true">/</span> <span data-i18n="studio.typeset">Dàn chữ</span></span>
       <nav id="canvas-pages" class="canvas-pages" aria-label="Đổi trang" hidden>
-        <button type="button" id="canvas-prev-page" class="btn btn-ghost" aria-label="Trang trước" data-ga-button="canvas_prev_page">‹</button>
+        <button type="button" id="canvas-prev-page" class="btn btn-ghost" aria-label="Trang trước">‹</button>
         <p id="canvas-page-label" aria-live="polite"></p>
-        <button type="button" id="canvas-next-page" class="btn btn-ghost" aria-label="Trang sau" data-ga-button="canvas_next_page">›</button>
+        <button type="button" id="canvas-next-page" class="btn btn-ghost" aria-label="Trang sau">›</button>
       </nav>
-      <button type="button" id="canvas-settings" class="btn btn-ghost canvas-settings-shortcut" data-ga-button="canvas_settings" data-i18n="studio.tabSettings">Thiết lập</button>
+      <button type="button" id="canvas-settings" class="btn btn-ghost canvas-settings-shortcut" data-i18n="studio.tabSettings">Thiết lập</button>
     </div>
     <div class="workspace-actions">
-      <button type="button" id="process-all-pages" class="btn btn-ghost" aria-pressed="false" title="Bật để áp dụng bốn thao tác cho tất cả trang đã nạp; tắt để xử lý trang đang xem" data-i18n="studio.processAll" data-i18n-title="studio.processAllTitle" data-ga-button="process_all_pages">Tất cả</button>
-      <button type="submit" id="translate-submit-btn" class="btn btn-primary" title="Tự động xóa chữ, dịch và dàn chữ (Ctrl/Cmd + Enter)" data-ga-button="translate_typeset" data-i18n="studio.translateTypeset">Dịch &amp; dàn chữ</button>
-      <button type="submit" id="detect-submit-btn" class="btn btn-secondary" title="Chỉ quét bóng thoại &amp; OCR chữ gốc để chỉnh tay trước" data-ga-button="detect_text" data-i18n="studio.detect">Quét thoại</button>
-      <button type="submit" id="clean-submit-btn" class="btn btn-secondary" title="Chỉ xóa chữ Nhật và làm sạch nền" data-ga-button="clean_text" data-i18n="studio.clean">Xóa chữ</button>
-      <button type="submit" id="submit-btn" class="btn btn-ghost" title="Dàn chữ theo bản dịch có sẵn hoặc chèn thủ công" data-ga-button="typeset" data-i18n="studio.typeset">Dàn chữ</button>
-      <button type="button" id="desk-compare-btn" class="btn btn-ghost desk-compare" aria-pressed="false" title="So sánh bản gốc và thành phẩm (4)" data-ga-button="canvas_view_split" data-i18n="studio.viewSplit">So sánh</button>
+      <button type="button" id="process-all-pages" class="btn btn-ghost" aria-pressed="false" title="Bật để áp dụng bốn thao tác cho tất cả trang đã nạp; tắt để xử lý trang đang xem" data-i18n="studio.processAll" data-i18n-title="studio.processAllTitle">Tất cả</button>
+      <button type="submit" id="translate-submit-btn" class="btn btn-primary" title="Tự động xóa chữ, dịch và dàn chữ (Ctrl/Cmd + Enter)" data-i18n="studio.translateTypeset">Dịch &amp; dàn chữ</button>
+      <button type="submit" id="detect-submit-btn" class="btn btn-secondary" title="Chỉ quét bóng thoại &amp; OCR chữ gốc để chỉnh tay trước" data-i18n="studio.detect">Quét thoại</button>
+      <button type="submit" id="clean-submit-btn" class="btn btn-secondary" title="Chỉ xóa chữ Nhật và làm sạch nền" data-i18n="studio.clean">Xóa chữ</button>
+      <button type="submit" id="submit-btn" class="btn btn-ghost" title="Dàn chữ theo bản dịch có sẵn hoặc chèn thủ công" data-i18n="studio.typeset">Dàn chữ</button>
+      <button type="button" id="desk-compare-btn" class="btn btn-ghost desk-compare" aria-pressed="false" title="So sánh bản gốc và thành phẩm (4)" data-i18n="studio.viewSplit">So sánh</button>
     </div>
   </header>
   <div id="canvas-display-bar" class="canvas-display-bar" hidden>
     <div id="canvas-view-modes" class="canvas-view-modes" role="group" aria-label="Màn hiển thị" data-i18n-aria="studio.viewBarAria">
-      <button type="button" class="view-mode-btn" data-view-mode="rendered" aria-pressed="true" data-ga-button="canvas_view_rendered" data-i18n="studio.viewRendered">Thành phẩm</button>
-      <button type="button" class="view-mode-btn" data-view-mode="clean" aria-pressed="false" data-ga-button="canvas_view_clean" data-i18n="studio.viewClean">Bản sạch</button>
-      <button type="button" class="view-mode-btn" data-view-mode="original" aria-pressed="false" data-ga-button="canvas_view_original" data-i18n="studio.viewOriginal">Bản gốc</button>
-      <button type="button" class="view-mode-btn" data-view-mode="split" aria-pressed="false" data-ga-button="canvas_view_split" data-i18n="studio.viewSplit">So sánh</button>
-      <button type="button" class="view-mode-btn" data-view-mode="mask" aria-pressed="false" data-ga-button="canvas_view_mask" data-i18n="studio.viewMask">Lớp Mask</button>
+      <button type="button" class="view-mode-btn" data-view-mode="rendered" aria-pressed="true" data-i18n="studio.viewRendered">Thành phẩm</button>
+      <button type="button" class="view-mode-btn" data-view-mode="clean" aria-pressed="false" data-i18n="studio.viewClean">Bản sạch</button>
+      <button type="button" class="view-mode-btn" data-view-mode="original" aria-pressed="false" data-i18n="studio.viewOriginal">Bản gốc</button>
+      <button type="button" class="view-mode-btn" data-view-mode="split" aria-pressed="false" data-i18n="studio.viewSplit">So sánh</button>
+      <button type="button" class="view-mode-btn" data-view-mode="mask" aria-pressed="false" data-i18n="studio.viewMask">Lớp Mask</button>
     </div>
-    <button type="button" id="canvas-toggle-boxes" class="btn btn-ghost btn-sm view-boxes-toggle" aria-pressed="false" title="Bật/tắt khung bóng thoại trên ảnh (H)" data-i18n-title="studio.toggleBoxesTitle" data-ga-button="canvas_toggle_boxes" data-i18n="studio.toggleBoxes">Khung thoại</button>
-    <button type="button" id="canvas-fullscreen" class="btn btn-ghost btn-sm view-fullscreen-btn" aria-pressed="false" title="Xem ảnh toàn màn hình" data-i18n-title="studio.fullscreenTitle" data-ga-button="canvas_fullscreen" data-i18n="studio.fullscreen">Toàn màn hình</button>
+    <button type="button" id="canvas-toggle-boxes" class="btn btn-ghost btn-sm view-boxes-toggle" aria-pressed="false" title="Bật/tắt khung bóng thoại trên ảnh (H)" data-i18n-title="studio.toggleBoxesTitle" data-i18n="studio.toggleBoxes">Khung thoại</button>
+    <button type="button" id="canvas-fullscreen" class="btn btn-ghost btn-sm view-fullscreen-btn" aria-pressed="false" title="Xem ảnh toàn màn hình" data-i18n-title="studio.fullscreenTitle" data-i18n="studio.fullscreen">Toàn màn hình</button>
     <div id="canvas-mask-bar" class="canvas-mask-bar" hidden>
-      <button type="button" id="mask-auto-detect" class="btn btn-ghost btn-sm mask-action-btn" data-ga-button="mask_auto_detect" title="Tự quét chữ bằng AI để tạo Mask" data-i18n="studio.maskDetect">Tự động quét Mask</button>
-      <button type="button" id="mask-from-boxes" class="btn btn-ghost btn-sm mask-action-btn" data-ga-button="mask_from_boxes" title="Tô Mask tự động từ các khung thoại hiện có (không cần tải AI)" data-i18n="studio.maskFromBoxes">Tô từ khung thoại</button>
-      <button type="button" id="mask-dilate" class="btn btn-ghost btn-sm mask-action-btn" data-ga-button="mask_dilate" title="Mở rộng vùng Mask thêm 2px" data-i18n="studio.maskDilate">Mở rộng +2px</button>
-      <button type="button" id="mask-erode" class="btn btn-ghost btn-sm mask-action-btn" data-ga-button="mask_erode" title="Thu nhỏ vùng Mask bớt 2px" data-i18n="studio.maskErode">Thu nhỏ -2px</button>
-      <button type="button" id="mask-undo" class="btn btn-ghost btn-sm mask-action-btn" data-ga-button="mask_undo" title="Hoàn tác nét Mask (Ctrl+Z)" data-i18n="studio.maskUndo">Hoàn tác</button>
-      <button type="button" id="mask-redo" class="btn btn-ghost btn-sm mask-action-btn" data-ga-button="mask_redo" title="Làm lại nét Mask (Ctrl+Y)" data-i18n="studio.maskRedo">Làm lại</button>
-      <button type="button" id="mask-clear" class="btn btn-ghost btn-sm mask-action-btn" data-ga-button="mask_clear" title="Xóa toàn bộ Mask đang vẽ" data-i18n="studio.maskClear">Xóa Mask</button>
+      <button type="button" id="mask-auto-detect" class="btn btn-ghost btn-sm mask-action-btn" title="Tự quét chữ bằng AI để tạo Mask" data-i18n="studio.maskDetect">Tự động quét Mask</button>
+      <button type="button" id="mask-from-boxes" class="btn btn-ghost btn-sm mask-action-btn" title="Tô Mask tự động từ các khung thoại hiện có (không cần tải AI)" data-i18n="studio.maskFromBoxes">Tô từ khung thoại</button>
+      <button type="button" id="mask-dilate" class="btn btn-ghost btn-sm mask-action-btn" title="Mở rộng vùng Mask thêm 2px" data-i18n="studio.maskDilate">Mở rộng +2px</button>
+      <button type="button" id="mask-erode" class="btn btn-ghost btn-sm mask-action-btn" title="Thu nhỏ vùng Mask bớt 2px" data-i18n="studio.maskErode">Thu nhỏ -2px</button>
+      <button type="button" id="mask-undo" class="btn btn-ghost btn-sm mask-action-btn" title="Hoàn tác nét Mask (Ctrl+Z)" data-i18n="studio.maskUndo">Hoàn tác</button>
+      <button type="button" id="mask-redo" class="btn btn-ghost btn-sm mask-action-btn" title="Làm lại nét Mask (Ctrl+Y)" data-i18n="studio.maskRedo">Làm lại</button>
+      <button type="button" id="mask-clear" class="btn btn-ghost btn-sm mask-action-btn" title="Xóa toàn bộ Mask đang vẽ" data-i18n="studio.maskClear">Xóa Mask</button>
       <label class="mask-opacity-field" title="Độ mờ lớp Mask">
         <span data-i18n="studio.maskOpacity">Mờ</span>
         <input id="mask-opacity" type="range" min="15" max="95" step="5" value="52" aria-label="Độ mờ lớp Mask" />
       </label>
-      <button type="button" id="mask-undo-clean" class="btn btn-ghost btn-sm mask-action-btn" data-ga-button="mask_undo_clean" title="Khôi phục lớp ảnh sạch trước khi xóa Mask" data-i18n="studio.maskUndoClean">Hoàn tác xóa nền</button>
-      <button type="button" id="mask-inpaint-lama" class="btn btn-primary btn-sm mask-apply-btn" data-ga-button="mask_inpaint_lama" title="Xóa nền phẳng tức thì bằng WASM hoặc vùng phức tạp bằng LaMa" data-i18n="studio.maskInpaint">Xóa vùng Mask (LaMa)</button>
+      <button type="button" id="mask-undo-clean" class="btn btn-ghost btn-sm mask-action-btn" title="Khôi phục lớp ảnh sạch trước khi xóa Mask" data-i18n="studio.maskUndoClean">Hoàn tác xóa nền</button>
+      <button type="button" id="mask-inpaint-lama" class="btn btn-primary btn-sm mask-apply-btn" title="Xóa nền phẳng tức thì bằng WASM hoặc vùng phức tạp bằng LaMa" data-i18n="studio.maskInpaint">Xóa vùng Mask (LaMa)</button>
     </div>
   </div>
   <div id="status-bar" class="status-bar" hidden>
     <div class="status-bar-row">
       <p id="status-banner" class="status-banner" role="status" hidden></p>
-      <button type="button" id="stop-process-btn" class="btn btn-ghost status-stop-btn" hidden data-ga-button="stop_process" data-i18n="studio.stop">Dừng</button>
+      <button type="button" id="stop-process-btn" class="btn btn-ghost status-stop-btn" hidden data-i18n="studio.stop">Dừng</button>
     </div>
     <div id="status-progress" class="status-progress" hidden aria-hidden="true">
       <div id="status-progress-bar" class="status-progress-bar"></div>
@@ -58,35 +58,35 @@
   <div id="draft-recovery-banner" class="draft-recovery-banner" role="region" aria-label="Khôi phục bản nháp" hidden>
     <span id="draft-recovery-text"></span>
     <div class="draft-recovery-actions">
-      <button type="button" id="draft-restore-btn" class="btn btn-primary" data-ga-button="draft_restore" data-i18n="studio.draftRestore">Khôi phục</button>
-      <button type="button" id="draft-discard-btn" class="btn btn-ghost" data-ga-button="draft_discard" data-i18n="studio.draftDiscard">Bỏ qua</button>
+      <button type="button" id="draft-restore-btn" class="btn btn-primary" data-i18n="studio.draftRestore">Khôi phục</button>
+      <button type="button" id="draft-discard-btn" class="btn btn-ghost" data-i18n="studio.draftDiscard">Bỏ qua</button>
     </div>
   </div>
   <div class="canvas-board">
     <div id="canvas-toolrail" class="canvas-toolrail" role="group" aria-label="Công cụ trên trang" hidden>
-      <button type="button" data-page-tool="room" aria-label="Chỉnh khung thoại" aria-pressed="false" title="Chỉnh khung thoại" data-ga-button="page_tool_room"><span class="tool-glyph tool-room" aria-hidden="true"></span></button>
-      <button type="button" data-page-tool="brush" aria-label="Cọ vẽ" aria-pressed="false" title="Cọ vẽ" data-ga-button="page_tool_brush"><span class="tool-glyph tool-brush" aria-hidden="true"></span></button>
-      <button type="button" data-page-tool="erase" aria-label="Tẩy nét vẽ" aria-pressed="false" title="Tẩy nét vẽ" data-ga-button="page_tool_erase"><span class="tool-glyph tool-erase" aria-hidden="true"></span></button>
-      <button type="button" data-page-tool="clone" aria-label="Clone Stamp vá nền (S)" aria-pressed="false" title="Clone Stamp nhân bản vùng ảnh (S · Alt+Click lấy mẫu)" data-ga-button="page_tool_clone" data-i18n-title="studio.toolCloneTitle" data-i18n-aria="studio.toolCloneAria"><span class="tool-glyph tool-clone" aria-hidden="true"></span></button>
-      <button type="button" data-page-tool="mask-add" aria-label="Cọ tô Mask (M)" aria-pressed="false" title="Cọ tô Mask xóa chữ (M)" data-ga-button="page_tool_mask" data-i18n-title="studio.toolMaskTitle" data-i18n-aria="studio.toolMaskAria"><span class="tool-glyph tool-mask-add" aria-hidden="true"></span></button>
-      <button type="button" data-page-tool="mask-erase" aria-label="Tẩy nét Mask (X)" aria-pressed="false" title="Tẩy nét Mask (X)" data-ga-button="page_tool_mask_erase" data-i18n-title="studio.toolMaskEraseTitle" data-i18n-aria="studio.toolMaskEraseAria"><span class="tool-glyph tool-mask-erase" aria-hidden="true"></span></button>
-      <button type="button" data-page-tool="mask-rect" aria-label="Kéo khung vuông tô Mask (K)" aria-pressed="false" title="Kéo khung vuông tô Mask (K)" data-ga-button="page_tool_mask_rect" data-i18n-title="studio.toolMaskRectTitle" data-i18n-aria="studio.toolMaskRectAria"><span class="tool-glyph tool-mask-rect" aria-hidden="true"></span></button>
+      <button type="button" data-page-tool="room" aria-label="Chỉnh khung thoại" aria-pressed="false" title="Chỉnh khung thoại"><span class="tool-glyph tool-room" aria-hidden="true"></span></button>
+      <button type="button" data-page-tool="brush" aria-label="Cọ vẽ" aria-pressed="false" title="Cọ vẽ"><span class="tool-glyph tool-brush" aria-hidden="true"></span></button>
+      <button type="button" data-page-tool="erase" aria-label="Tẩy nét vẽ" aria-pressed="false" title="Tẩy nét vẽ"><span class="tool-glyph tool-erase" aria-hidden="true"></span></button>
+      <button type="button" data-page-tool="clone" aria-label="Clone Stamp vá nền (S)" aria-pressed="false" title="Clone Stamp nhân bản vùng ảnh (S · Alt+Click lấy mẫu)" data-i18n-title="studio.toolCloneTitle" data-i18n-aria="studio.toolCloneAria"><span class="tool-glyph tool-clone" aria-hidden="true"></span></button>
+      <button type="button" data-page-tool="mask-add" aria-label="Cọ tô Mask (M)" aria-pressed="false" title="Cọ tô Mask xóa chữ (M)" data-i18n-title="studio.toolMaskTitle" data-i18n-aria="studio.toolMaskAria"><span class="tool-glyph tool-mask-add" aria-hidden="true"></span></button>
+      <button type="button" data-page-tool="mask-erase" aria-label="Tẩy nét Mask (X)" aria-pressed="false" title="Tẩy nét Mask (X)" data-i18n-title="studio.toolMaskEraseTitle" data-i18n-aria="studio.toolMaskEraseAria"><span class="tool-glyph tool-mask-erase" aria-hidden="true"></span></button>
+      <button type="button" data-page-tool="mask-rect" aria-label="Kéo khung vuông tô Mask (K)" aria-pressed="false" title="Kéo khung vuông tô Mask (K)" data-i18n-title="studio.toolMaskRectTitle" data-i18n-aria="studio.toolMaskRectAria"><span class="tool-glyph tool-mask-rect" aria-hidden="true"></span></button>
       <div id="canvas-brush-options" class="canvas-brush-options" hidden>
         <input id="canvas-brush-color" type="color" value="#ffffff" aria-label="Màu cọ" title="Màu cọ" />
         <input id="canvas-brush-size" type="number" min="1" max="256" value="24" aria-label="Cỡ cọ (px)" title="Cỡ cọ (px)" />
-        <button type="button" id="paint-undo" class="paint-history-btn" hidden disabled title="Hoàn tác nét cọ (Ctrl+Z)" aria-label="Hoàn tác nét cọ" data-ga-button="paint_undo" data-i18n-title="studio.paintUndo">↶</button>
-        <button type="button" id="paint-redo" class="paint-history-btn" hidden disabled title="Làm lại nét cọ (Ctrl+Y)" aria-label="Làm lại nét cọ" data-ga-button="paint_redo" data-i18n-title="studio.paintRedo">↷</button>
+        <button type="button" id="paint-undo" class="paint-history-btn" hidden disabled title="Hoàn tác nét cọ (Ctrl+Z)" aria-label="Hoàn tác nét cọ" data-i18n-title="studio.paintUndo">↶</button>
+        <button type="button" id="paint-redo" class="paint-history-btn" hidden disabled title="Làm lại nét cọ (Ctrl+Y)" aria-label="Làm lại nét cọ" data-i18n-title="studio.paintRedo">↷</button>
       </div>
       <div class="canvas-zoom-tools">
-        <button type="button" id="canvas-zoom-in" aria-label="Phóng to" title="Phóng to (Alt + lăn chuột)" data-ga-button="canvas_zoom_in">+</button>
+        <button type="button" id="canvas-zoom-in" aria-label="Phóng to" title="Phóng to (Alt + lăn chuột)">+</button>
         <output id="canvas-zoom-level" aria-label="Mức thu phóng">—</output>
-        <button type="button" id="canvas-zoom-out" aria-label="Thu nhỏ" title="Thu nhỏ" data-ga-button="canvas_zoom_out">−</button>
-        <button type="button" id="canvas-zoom-reset" aria-label="Thu phóng vừa khung" title="Vừa khung" data-ga-button="canvas_zoom_reset"><span class="tool-glyph tool-fit" aria-hidden="true">⛶</span></button>
+        <button type="button" id="canvas-zoom-out" aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
+        <button type="button" id="canvas-zoom-reset" aria-label="Thu phóng vừa khung" title="Vừa khung"><span class="tool-glyph tool-fit" aria-hidden="true">⛶</span></button>
       </div>
     </div>
     <div id="canvas-surface" class="canvas-surface">
       <div id="canvas-welcome" class="canvas-welcome">
-        <button id="dropzone" class="dropzone" type="button" data-ga-button="dropzone">
+        <button id="dropzone" class="dropzone" type="button">
           <span class="upload-symbol" aria-hidden="true">
             <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3M12 16V4m-5 5 5-5 5 5" />
@@ -99,9 +99,9 @@
           </span>
         </button>
         <div class="welcome-actions">
-          <button type="button" id="welcome-raw-btn" class="btn btn-primary" data-ga-button="welcome_pick_raw" data-i18n="studio.pickFiles">Chọn ảnh / CBZ</button>
-          <button type="button" id="welcome-lzp-btn" class="btn btn-secondary" data-ga-button="welcome_open_lzp" data-i18n="studio.openProject">Mở LZP / PSD</button>
-          <button type="button" id="welcome-sample-btn" class="btn btn-secondary" data-ga-button="welcome_open_sample" data-i18n="studio.openSample">Mở trang mẫu</button>
+          <button type="button" id="welcome-raw-btn" class="btn btn-primary" data-i18n="studio.pickFiles">Chọn ảnh / CBZ</button>
+          <button type="button" id="welcome-lzp-btn" class="btn btn-secondary" data-i18n="studio.openProject">Mở LZP / PSD</button>
+          <button type="button" id="welcome-sample-btn" class="btn btn-secondary" data-i18n="studio.openSample">Mở trang mẫu</button>
         </div>
       </div>
       <div id="canvas-preview" class="canvas-preview" hidden>
@@ -113,31 +113,31 @@
   </div>
   <footer class="canvas-footer">
     <div id="desk-zoom" class="desk-zoom" role="group" aria-label="Thu phóng">
-      <button type="button" data-desk-action="canvas-zoom-out" data-ga-button="desk_zoom_out" aria-label="Thu nhỏ">−</button>
+      <button type="button" data-desk-action="canvas-zoom-out" aria-label="Thu nhỏ">−</button>
       <input id="desk-zoom-slider" type="range" min="5" max="300" value="39" aria-label="Mức thu phóng" />
-      <button type="button" data-desk-action="canvas-zoom-in" data-ga-button="desk_zoom_in" aria-label="Phóng to">+</button>
+      <button type="button" data-desk-action="canvas-zoom-in" aria-label="Phóng to">+</button>
       <output id="desk-zoom-value" aria-hidden="true">—</output>
-      <button type="button" data-desk-action="canvas-zoom-reset" data-ga-button="desk_zoom_reset" aria-label="Vừa khung">⛶</button>
+      <button type="button" data-desk-action="canvas-zoom-reset" aria-label="Vừa khung">⛶</button>
     </div>
     <span id="backend-badge" class="status-badge online" data-i18n="studio.onDeviceBadge">Trên máy</span>
-    <button type="button" id="canvas-fit" class="btn btn-ghost" aria-pressed="true" hidden data-ga-button="canvas_fit" data-i18n="reader.fit">Vừa</button>
-    <button type="button" id="canvas-open-dialogue" class="btn btn-secondary inspector-shortcut" hidden data-ga-button="canvas_open_dialogue" data-i18n="studio.editDialogue">Chỉnh thoại</button>
+    <button type="button" id="canvas-fit" class="btn btn-ghost" aria-pressed="true" hidden data-i18n="reader.fit">Vừa</button>
+    <button type="button" id="canvas-open-dialogue" class="btn btn-secondary inspector-shortcut" hidden data-i18n="studio.editDialogue">Chỉnh thoại</button>
     <div class="canvas-export">
-      <button type="button" id="local-download-text" class="btn btn-ghost" hidden data-ga-button="local_download_text" data-i18n="studio.downloadTxt">TXT</button>
+      <button type="button" id="local-download-text" class="btn btn-ghost" hidden data-i18n="studio.downloadTxt">TXT</button>
       <div id="manual-typeset-exports" class="workspace-actions" hidden>
-        <button type="button" class="btn btn-primary" data-format="png" data-ga-button="manual_export_png" data-i18n="studio.exportPng">PNG ZIP</button>
-        <button type="button" class="btn btn-secondary" data-format="psd" data-ga-button="manual_export_psd" data-i18n="studio.exportPsd">PSD ZIP</button>
-        <button type="button" class="btn btn-secondary" data-format="pdf" data-ga-button="manual_export_pdf" data-i18n="studio.exportPdf">PDF</button>
-        <button type="button" class="btn btn-secondary" data-format="lzp" data-ga-button="manual_export_lzp" data-i18n="studio.saveLzp">Lưu LZP</button>
+        <button type="button" class="btn btn-primary" data-format="png" data-i18n="studio.exportPng">PNG ZIP</button>
+        <button type="button" class="btn btn-secondary" data-format="psd" data-i18n="studio.exportPsd">PSD ZIP</button>
+        <button type="button" class="btn btn-secondary" data-format="pdf" data-i18n="studio.exportPdf">PDF</button>
+        <button type="button" class="btn btn-secondary" data-format="lzp" data-i18n="studio.saveLzp">Lưu LZP</button>
       </div>
       <div id="local-typeset-exports" class="workspace-actions" hidden>
-        <button type="button" class="btn btn-primary" data-format="png" data-ga-button="batch_export_png" data-i18n="studio.exportPng">PNG ZIP</button>
-        <button type="button" class="btn btn-secondary" data-format="psd" data-ga-button="batch_export_psd" data-i18n="studio.exportPsd">PSD ZIP</button>
-        <button type="button" class="btn btn-secondary" data-format="pdf" data-ga-button="batch_export_pdf" data-i18n="studio.exportPdf">PDF</button>
-        <button type="button" class="btn btn-secondary" data-format="lzp" data-ga-button="batch_export_lzp" data-i18n="studio.saveLzp">Lưu LZP</button>
+        <button type="button" class="btn btn-primary" data-format="png" data-i18n="studio.exportPng">PNG ZIP</button>
+        <button type="button" class="btn btn-secondary" data-format="psd" data-i18n="studio.exportPsd">PSD ZIP</button>
+        <button type="button" class="btn btn-secondary" data-format="pdf" data-i18n="studio.exportPdf">PDF</button>
+        <button type="button" class="btn btn-secondary" data-format="lzp" data-i18n="studio.saveLzp">Lưu LZP</button>
       </div>
     </div>
-    <a href="disclaimer.html" class="btn btn-ghost" target="_blank" rel="noopener" title="Miễn trừ trách nhiệm" data-ga-button="canvas_disclaimer" data-i18n="studio.disclaimer">Miễn trừ</a>
+    <a href="disclaimer.html" class="btn btn-ghost" target="_blank" rel="noopener" title="Miễn trừ trách nhiệm" data-i18n="studio.disclaimer">Miễn trừ</a>
     <span id="canvas-dimensions" class="canvas-dimensions" hidden></span>
   </footer>
 </section>

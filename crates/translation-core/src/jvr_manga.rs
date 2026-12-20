@@ -1,6 +1,4 @@
-use crate::text::{
-    collapse_whitespace, is_js_whitespace, is_letter, is_upper_letter, js_trim, utf16_len,
-};
+use crate::text::{collapse_whitespace, is_js_whitespace, is_letter, js_trim, utf16_len};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -1771,56 +1769,6 @@ fn classify_lines_registers(lines: &[String]) -> Vec<(PronounRegisterDef, usize)
     hits
 }
 
-const SELF_NAME_PREFIX_GUARD: &[&str] = &["cậu", "cô", "em", "đứa", "thằng", "con", "nhỏ"];
-const SELF_NAME_VERBS: &[&str] = &[
-    "được", "muốn", "thích", "không", "cũng", "sẽ", "đã", "biết", "vẽ", "ngoan", "đi", "làm", "ăn",
-    "hứa", "xin",
-];
-
-fn has_jvr_self_name(lines: &[String]) -> bool {
-    for raw in lines {
-        let spans = extract_letter_spans(raw);
-        for i in 0..spans.len() {
-            if spans[i].lower != "bé" {
-                continue;
-            }
-            let prev = if i > 0 {
-                spans[i - 1].lower.as_str()
-            } else {
-                ""
-            };
-            if SELF_NAME_PREFIX_GUARD.contains(&prev) {
-                continue;
-            }
-            let Some(next) = spans.get(i + 1) else {
-                continue;
-            };
-            let next_raw = &raw[next.start..next.end];
-            if SELF_NAME_VERBS.contains(&next.lower.as_str())
-                || next_raw.chars().next().is_some_and(is_upper_letter)
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-pub fn classify_jvr_pronoun_registers(lines: &[String]) -> Vec<String> {
-    let mut ids: Vec<String> = classify_lines_registers(lines)
-        .into_iter()
-        .map(|(def, _)| def.id.to_string())
-        .collect();
-    if has_jvr_self_name(lines) && !ids.iter().any(|id| id == "self-name") {
-        ids.push("self-name".to_string());
-    }
-    if ids.is_empty() {
-        vec!["neutral".to_string()]
-    } else {
-        ids
-    }
-}
-
 fn rank_chapter_registers(pages: &[PageSummary]) -> Vec<(PronounRegisterDef, usize)> {
     let recent = if pages.len() > 6 {
         &pages[pages.len() - 6..]
@@ -2403,18 +2351,6 @@ mod tests {
         assert!(cues.iter().any(|c| c.contains("そっち/こっち")));
         assert!(cues.iter().any(|c| c.contains("お前")));
         assert!(cues.iter().any(|c| c.contains("陛下")));
-
-        assert!(
-            classify_jvr_pronoun_registers(&["Mẹ ơi, hôm nay bé Hana được giải nhất!".into()])
-                .contains(&"self-name".to_string())
-        );
-        assert!(
-            !classify_jvr_pronoun_registers(&[
-                "Cậu bé chạy nhanh quá!".into(),
-                "Cô bé đó giỏi lắm!".into()
-            ])
-            .contains(&"self-name".to_string())
-        );
 
         let prev = page(&[("姉さん", "Chị ơi đợi em với!")]);
         assert!(

@@ -13,7 +13,7 @@ export interface ArcGlyphPlacement {
   angle: number;
 }
 
-export interface RenderEntryMetaInput {
+interface RenderEntryMetaInput {
   kind: string;
   manual: boolean;
   roomEdited: boolean;
@@ -27,7 +27,7 @@ export interface RenderEntryMetaInput {
   sourceBox: NormalizedBox | null;
 }
 
-export interface RenderEntryClassificationResult {
+interface RenderEntryClassificationResult {
   kinds: number[];
   needsDisplayFont: boolean;
   autoViLeading: number;
@@ -51,7 +51,6 @@ export interface LetteringJsonContract {
 export interface LetteringCoreExports {
   prepare_lettering_f64(len: number): number;
   prepare_lettering_u32(len: number): number;
-  prepare_lettering_u8(len: number): number;
   lettering_f64_output(): number;
   lettering_u32_output(): number;
   lettering_clamp_spacing(px: number): number;
@@ -69,5 +68,4 @@ export interface LetteringCoreExports {
   lettering_sfx_select_nominal(entryCount: number, posCount: number): number;
   lettering_sfx_trial_limits(entryCount: number, posCount: number, sfxScale: number): number;
   lettering_sfx_select_trial(entryCount: number, baseCount: number, trialCount: number): number;
-  lettering_normalize_mask_alpha(len: number): number;
 }

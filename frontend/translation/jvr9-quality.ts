@@ -3,12 +3,9 @@ import type { ProgressCallback } from '../types/domain.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
 import { browserChat } from './browser-llm.js';
 
-export const JVR9_QUALITY_REASONING_BUDGET = 768;
-export const JVR9_QUALITY_REASONING_MESSAGE = '\nDone thinking. Output ONLY the numbered Vietnamese lines now.';
-
 type Lines = Record<string, string>;
 
-export function parseJvr9Numbered(raw: string, keys: string[]): Lines | undefined {
+function parseJvr9Numbered(raw: string, keys: string[]): Lines | undefined {
   return (
     pageJson(requireEditorCore(), TranslationJsonOp.JVR9_PARSE_NUMBERED, { raw, keys }).lines ?? undefined
   );

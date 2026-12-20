@@ -1,6 +1,5 @@
 import type { CleanupStrategy } from '../types/domain.js';
 
-export const DEFAULT_CLEANUP_STRATEGY: CleanupStrategy = 'koharu';
 export const LIGHT_CLEANUP = { strategy: 'safe', detector: 'legacy' } as const;
 
 export function cleanupLayoutDetector(strategy?: CleanupStrategy) {
@@ -8,9 +7,9 @@ export function cleanupLayoutDetector(strategy?: CleanupStrategy) {
 }
 
 /** The two modes offered to users: HighRes on an NVIDIA GPU, or HighRes on the CPU. */
-export type ProcessingMode = 'koharu' | 'medium';
-export const NVIDIA_MODE: ProcessingMode = 'koharu';
-export const CPU_MODE: ProcessingMode = 'medium';
+type ProcessingMode = 'koharu' | 'medium';
+const NVIDIA_MODE: ProcessingMode = 'koharu';
+const CPU_MODE: ProcessingMode = 'medium';
 
 /**
  * Saved settings and chapters may still name the retired light mode ('safe').
@@ -24,7 +23,7 @@ export function processingMode(value: unknown): ProcessingMode | undefined {
 let nvidia: boolean | undefined;
 
 /** WebGL names the GPU the browser renders with; WebView2 in the app uses the high-performance one. */
-export function hasNvidiaGpu(): boolean {
+function hasNvidiaGpu(): boolean {
   if (nvidia !== undefined) return nvidia;
   nvidia = false;
   try {

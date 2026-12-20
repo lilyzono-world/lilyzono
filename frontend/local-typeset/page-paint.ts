@@ -1,4 +1,3 @@
-import { trackFeatureUse } from '../analytics.js';
 import { t, tf } from '../i18n.js';
 import { canvas, paintSegment } from '../layer-editor/pixels.js';
 import { require2d } from '../types/dom.js';
@@ -12,7 +11,7 @@ interface PaintArtworkState {
 
 const MAX_PAINT_UNDO = 25;
 
-export interface PagePaintSettings {
+interface PagePaintSettings {
   size(): number;
   color(): number;
   setColor?: (hex: string) => void;
@@ -20,7 +19,7 @@ export interface PagePaintSettings {
   clone?: boolean;
 }
 
-export interface PagePaintController {
+interface PagePaintController {
   mode(next?: PagePaintSettings): Promise<void>;
   refresh(): Promise<void>;
   showOriginal(value: boolean): void;
@@ -142,7 +141,7 @@ export function setupPagePaint(
     onHistoryChange?.();
   }
 
-  function persistLayer(activeOverlay: HTMLCanvasElement, feature: string): void {
+  function persistLayer(activeOverlay: HTMLCanvasElement): void {
     const state = artwork.get(file) ?? {};
     artwork.set(file, state);
     state.saving = new Promise<void>(resolve =>
@@ -152,7 +151,6 @@ export function setupPagePaint(
         state.saving = undefined;
         resolve();
         if (blob) {
-          trackFeatureUse(feature);
           onHistoryChange?.();
           onSave();
         }
@@ -238,7 +236,6 @@ export function setupPagePaint(
       const pxData = ctx.getImageData(0, 0, 1, 1).data;
       const hex = rgbToHex(pxData[0], pxData[1], pxData[2]);
       settings?.setColor?.(hex);
-      trackFeatureUse('page_eyedropper');
       notify(tf('dyn.paint.pickedColor', 'Đã hút màu {color}.', { color: hex }));
     } finally {
       scratch.width = scratch.height = 0;
@@ -275,7 +272,6 @@ export function setupPagePaint(
       if (settings.clone) {
         cloneSource = point(event);
         positionCloneReticle(cloneSource);
-        trackFeatureUse('page_clone_sample');
         notify(t('dyn.paint.cloneSampled', 'Đã lấy điểm mẫu Clone. Kéo chuột để nhân bản vùng ảnh.'));
       } else {
         sampleEyedropper(event);
@@ -345,13 +341,12 @@ export function setupPagePaint(
   });
   function finish(event: PointerEvent): void {
     if (stroke?.pointer !== event.pointerId || !overlay) return;
-    const feature = stroke.tool === 2 ? 'page_clone' : stroke.tool === 1 ? 'page_erase' : 'page_brush';
     if (stroke.clone) {
       stroke.clone.canvas.width = stroke.clone.canvas.height = 0;
       positionCloneReticle(cloneSource);
     }
     stroke = undefined;
-    persistLayer(overlay, feature);
+    persistLayer(overlay);
   }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
     frame.addEventListener(event, finish);
@@ -373,7 +368,7 @@ export function setupPagePaint(
         if (redoStack.length > MAX_PAINT_UNDO) redoStack.shift();
       }
       ctx.putImageData(prev, 0, 0);
-      persistLayer(overlay, 'page_paint_undo');
+      persistLayer(overlay);
       onHistoryChange?.();
       return true;
     },
@@ -386,7 +381,7 @@ export function setupPagePaint(
         if (undoStack.length > MAX_PAINT_UNDO) undoStack.shift();
       }
       ctx.putImageData(next, 0, 0);
-      persistLayer(overlay, 'page_paint_redo');
+      persistLayer(overlay);
       onHistoryChange?.();
       return true;
     },

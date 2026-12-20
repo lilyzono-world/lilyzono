@@ -8,7 +8,7 @@ import { HIGHRES_MASK_SIDE } from './highres-input.js';
  * or in the app's engine. Load the page first with loadHighResPage. This
  * file only moves values across those boundaries.
  */
-export interface HighResText {
+interface HighResText {
   /** 0 dialogue, 1 effect. */
   label: number;
   score: number;
