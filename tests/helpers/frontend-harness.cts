@@ -52,19 +52,12 @@ const bundle = bundleFrontend(`
     cleanJapanesePage,
     readJapaneseLayout,
   } from './translation/japanese-page.js';
-  export { translateIndexPage, checkedLines } from './translation/index-page.js';
+  export { translateIndexPage } from './translation/index-page.js';
   export { translateWithApiKey } from './translation/api-key.js';
   export {
-    isJvrRomajiSfxLeak,
     lookupJvrSfxHints,
-    hasJvrEnglishLeak,
-    hasJvrRepetitionDefect,
-    hasJvrPageRepetitionDefect,
-    hasJvrRomajiDialogueLeak,
     detectJvrJaPronounCues,
     detectJvrPronounDrift,
-    cleanJvrTranslationText,
-    repairJvrTranslationText,
   } from './translation/jvr-manga.js';
   export { inferenceWeights } from './local-typeset/inference-weights.js';
   export { BROWSER_MODELS, browserChat, inspectBrowserModels, installBrowserModel, clearBrowserModelCache, abortBrowserModelDownload } from './translation/browser-llm.js';

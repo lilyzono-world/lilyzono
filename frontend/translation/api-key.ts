@@ -23,14 +23,7 @@ import {
   validateApiBaseUrl,
   validateApiKeyConfig,
 } from './api-providers.js';
-import {
-  bubbleId,
-  checkedLines,
-  extractChapterGlossary,
-  numbered,
-  panelGroupSummary,
-  previousTurns,
-} from './index-page.js';
+import { bubbleId, checkPageReply, pageContext } from './page-lines.js';
 import {
   detectJvrJaPronounCues,
   detectJvrPronounDrift,
@@ -674,17 +667,13 @@ export async function translateWithApiKey(
 ) {
   const sourceLang: SourceLanguage = options.sourceLang ?? 'ja';
   const config = validateApiKeyConfig(options.config);
-  const source = numbered(entries);
+  await editorCore();
+  const context = pageContext(entries, options.pages, sourceLang);
+  const { source, sfxKeys, panels, chapterGlossary, turns } = context;
   const keys = Object.keys(source);
   if (!keys.length) return { entries: entries.map(entry => ({ ...entry, translation: '' })) };
-  await editorCore();
 
   const guide = (options.instructions ?? '').trim();
-  const chapterGlossary = extractChapterGlossary(options.pages, false, sourceLang);
-  const panels = panelGroupSummary(entries);
-  const sfxKeys = entries.flatMap((entry, index) =>
-    entry.ja.trim() && entry.kind === 'free_text' ? [bubbleId(index)] : [],
-  );
   const vi = options.language === 'vi';
   const isJa = sourceLang === 'ja';
   const memoryPrompt = vi
@@ -706,8 +695,6 @@ export async function translateWithApiKey(
   const sfxHints = vi && isJa ? lookupJvrSfxHints(source, sfxKeys) : [];
   const pronounLock = vi ? summarizeJvrPronounLock(options.pages) : [];
   const jaCues = vi && isJa ? detectJvrJaPronounCues(source) : [];
-  const turns = previousTurns(options.pages, false);
-  const previous = turns.at(-1);
   const sourceJson = JSON.stringify(source);
   const promptReq = {
     sourceLang,
@@ -753,23 +740,20 @@ export async function translateWithApiKey(
         ? await callClaude(config, system, activeTurns, initialPrompt.userPayload, activeImage)
         : await callOpenAiCompatible(config, system, activeTurns, initialPrompt.userPayload, activeImage);
     const extracted = extractStructuredApiLines(raw);
-    const lineCandidate = extracted?.flatLines ?? raw;
-    const translations = checkedLines(lineCandidate, keys, vi, source, false, sourceLang);
+    const { lines: translations, repaired, repeatsPrevious } = checkPageReply(
+      JSON.stringify(extracted?.flatLines ?? raw ?? null),
+      context,
+      { sourceLang, strict: vi, repair: vi && isJa },
+    );
     if (!translations) {
-      if (vi && isJa) {
-        const repaired = checkedLines(lineCandidate, keys, true, source, true, sourceLang);
-        if (repaired && !detectJvrPronounDrift(options.pages, repaired, source, guide)) {
-          fallbackCandidate ??= repaired;
-          fallbackExtracted ??= extracted;
-        }
+      if (repaired && !detectJvrPronounDrift(options.pages, repaired, source, guide)) {
+        fallbackCandidate ??= repaired;
+        fallbackExtracted ??= extracted;
       }
       withHistory = false;
       continue;
     }
-    const echoed = previous ? keys.filter(key =>
-      source[key] !== previous.source[key] && translations[key] === previous.translations[key],
-    ).length : 0;
-    if (echoed >= 2 && 2 * echoed >= keys.length) {
+    if (repeatsPrevious) {
       withHistory = false;
       continue;
     }
@@ -1022,7 +1006,6 @@ export async function translatePageWithVisionApi(options: {
   options.progress(`Vision ${providerLabel} (${config.model}) đang đọc và dịch trang…`);
 
   const guide = (options.instructions ?? '').trim();
-  const chapterGlossary = extractChapterGlossary(options.pages, false, options.sourceLang);
   const sfxKeep = options.sfxMode === 'keep';
   const { system: visionSystem, userPrompt } = pageJson(
     requireEditorCore(),
@@ -1035,7 +1018,6 @@ export async function translatePageWithVisionApi(options: {
       pages: options.pages,
       chapterMemory: options.chapterMemory,
       ...(options.pageIndex !== undefined ? { pageIndex: options.pageIndex } : {}),
-      chapterGlossary,
       detectedRegions: options.detectedRegions,
     },
   );

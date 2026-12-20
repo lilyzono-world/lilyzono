@@ -11,78 +11,11 @@ function summarizePages(pages: readonly PageState[]): WasmPageSummary[] {
   }));
 }
 
-/** Clean minor formatting/punctuation noise produced by local models. */
-export function cleanJvrTranslationText(text: string): string {
-  return pageJson(requireEditorCore(), TranslationJsonOp.JVR_LINE, { op: 'clean', text }).text ?? '';
-}
-
-/** Detect degenerate word, phrase, or syllable repetition loops in a Vietnamese line. */
-export function hasJvrRepetitionDefect(viText: string, jaSource = ''): boolean {
-  return Boolean(
-    pageJson(requireEditorCore(), TranslationJsonOp.JVR_LINE, {
-      op: 'repetition',
-      text: viText,
-      ja_source: jaSource,
-    }).matched,
-  );
-}
-
-/** Detect English sentences or untranslated ASCII clauses inside Vietnamese output. */
-export function hasJvrEnglishLeak(viText: string): boolean {
-  return Boolean(
-    pageJson(requireEditorCore(), TranslationJsonOp.JVR_LINE, {
-      op: 'english',
-      text: viText,
-    }).matched,
-  );
-}
-
-/** Detect untranslated Japanese romaji interjections inside Vietnamese dialogue. */
-export function hasJvrRomajiDialogueLeak(viText: string): boolean {
-  return Boolean(
-    pageJson(requireEditorCore(), TranslationJsonOp.JVR_LINE, {
-      op: 'romaji_dialogue',
-      text: viText,
-    }).matched,
-  );
-}
-
-/** Collapse accidental decoder word, syllable, or clause loops while keeping valid manga phrasing intact. */
-export function repairJvrTranslationText(viText: string, jaSource = ''): string {
-  return (
-    pageJson(requireEditorCore(), TranslationJsonOp.JVR_LINE, {
-      op: 'repair',
-      text: viText,
-      ja_source: jaSource,
-    }).text ?? ''
-  );
-}
-
-/** Check single-line and cross-bubble copy-paste repetition defects across a page. */
-export function hasJvrPageRepetitionDefect(
-  translations: Record<string, string>,
-  source: Record<string, string>,
-): boolean {
-  return pageJson(requireEditorCore(), TranslationJsonOp.JVR_PAGE_REPETITION, {
-    translations: Object.entries(translations),
-    source: Object.entries(source),
-  }).defect;
-}
-
 /** Scan current page Japanese lines for relationship/register cues to anchor Vietnamese pronouns. */
 export function detectJvrJaPronounCues(source: Record<string, string>): string[] {
   return pageJson(requireEditorCore(), TranslationJsonOp.JVR_JA_PRONOUN_CUES, {
     source: Object.entries(source),
   }).cues;
-}
-
-export function isJvrRomajiSfxLeak(text: string): boolean {
-  return Boolean(
-    pageJson(requireEditorCore(), TranslationJsonOp.JVR_LINE, {
-      op: 'romaji_sfx',
-      text,
-    }).matched,
-  );
 }
 
 export function lookupJvrSfxHints(

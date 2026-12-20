@@ -6,6 +6,7 @@ use crate::{
         JvrPromptOptions, PageSummary, build_jvr_system_prompt, clean_jvr_translation_text,
         detect_jvr_pronoun_drift, summarize_jvr_pronoun_lock,
     },
+    page_lines::chapter_glossary,
     pronoun_memory::{
         ChapterPronounMemory, NormalizedBox, SpeakerPair, StructuredMemoryUpdate,
         extract_structured_memory, format_chapter_memory_prompt,
@@ -83,8 +84,6 @@ pub struct VisionPromptRequest {
     #[serde(default)]
     pub page_index: Option<usize>,
     #[serde(default)]
-    pub chapter_glossary: Vec<String>,
-    #[serde(default)]
     pub detected_regions: Vec<VisionRegionInput>,
 }
 
@@ -128,14 +127,14 @@ pub fn bubble_id(index: usize) -> String {
     format!("B{:03}", index + 1)
 }
 
-fn is_hangul_char(ch: char) -> bool {
+pub(crate) fn is_hangul_char(ch: char) -> bool {
     matches!(
         ch,
         '\u{ac00}'..='\u{d7a3}' | '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}'
     )
 }
 
-fn is_kana_char(ch: char) -> bool {
+pub(crate) fn is_kana_char(ch: char) -> bool {
     matches!(
         ch,
         '\u{3041}'..='\u{3096}'
@@ -605,10 +604,11 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
     if !memory_section.is_empty() {
         system_lines.push(memory_section);
     }
-    if !req.chapter_glossary.is_empty() {
+    let chapter_glossary = chapter_glossary(&req.pages, &req.source_lang);
+    if !chapter_glossary.is_empty() {
         system_lines.push(format!(
             "[Chapter recurring terms]\n{}",
-            req.chapter_glossary.join("\n")
+            chapter_glossary.join("\n")
         ));
     }
     if !guide.is_empty() {
