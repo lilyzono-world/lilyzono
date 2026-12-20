@@ -162,7 +162,7 @@ test('translateWithApiKey sends Visual SoM for Japanese when image is given, pre
       image: new Blob(['page'], { type: 'image/png' }),
       chapterMemory: mem,
       pageIndex: 1,
-      config: { provider: 'gemini', apiKey: 'AIzaTestSom123', model: 'gemini-3.5-flash-lite' },
+      config: { provider: 'gemini', apiKey: 'AIza-test-test', model: 'gemini-3.5-flash-lite' },
       progress() {},
     },
   );
