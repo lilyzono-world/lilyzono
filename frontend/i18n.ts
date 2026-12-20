@@ -243,6 +243,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.inspector.listAria': 'Dialogue layers',
   'dyn.inspector.boxNum': 'Box {num}',
   'dyn.inspector.unreadOcr': 'Text not detected',
+  'dyn.inspector.reviewOcr': 'Check against the page before translating',
   'dyn.inspector.hiddenTag': 'Hidden',
   'dyn.inspector.effect': 'Sound effect',
   'dyn.inspector.tools': 'Tools',

@@ -3,6 +3,64 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const { mockElement, mockTranslationWorker, loadFrontend } = require('./helpers/frontend-harness.cts');
 
+test('scan flags doubtful free text in both languages without changing the source or dialogue', () => {
+  const created = [];
+  const { app } = loadFrontend({
+    document: {
+      createElement() {
+        const el = Object.assign(mockElement(), { dataset: {}, click() {} });
+        Object.defineProperty(el, 'firstElementChild', { get: () => el.children[0] });
+        created.push(el);
+        return el;
+      },
+    },
+  });
+  const effect = { kind: 'free_text', ja: 'それは、', translation: '' };
+  const entries = [
+    { ...effect, id: 'a' },
+    { ...effect, id: 'b', kind: 'dialogue', fontRole: 'sfx' },
+    { ...effect, id: 'c', ja: 'カチ' },
+    { ...effect, id: 'd', manual: true },
+    { ...effect, id: 'e', ja: '' },
+    { ...effect, id: 'f', kind: 'dialogue' },
+  ];
+  const page = { entries, ocr: true, language: 'vi', font: 'Arial' };
+  const inspector = app.createDialogueInspector(page, { onChange() {}, onSelect() {}, notify() {} });
+  const rows = created.find(el => el.className === 'dialogue-list').children;
+  const marked = () => rows.map(row => row.className.includes('needs-ocr-review'));
+  const [first] = rows;
+  const label = first.children.find(el => el.className === 'dialogue-line-label');
+  const source = first.children.find(el => el.className === 'dialogue-source');
+  assert.deepEqual(marked(), [true, false, false, false, false, false]);
+  assert.equal(label.hidden, false);
+  assert.match(label.textContent, /Đối chiếu với ảnh trước khi dịch/);
+  assert.match(source.getAttribute('aria-label'), /Đối chiếu với ảnh trước khi dịch/);
+  app.setUiLanguage('en');
+  assert.equal(label.textContent, 'Sound effect · Check against the page before translating');
+  assert.match(source.getAttribute('aria-label'), /Check against the page before translating/);
+  assert.equal(source.value, effect.ja);
+  assert.equal(inspector.entries[0].translation, '');
+  assert.equal(inspector.history.past.length, 0);
+
+  source.value = 'ぽか';
+  source.input();
+  assert.equal(label.textContent, 'Sound effect');
+  assert.doesNotMatch(source.getAttribute('aria-label'), /Check/);
+  assert.equal(inspector.entries[0].ja, 'ぽか');
+  assert.equal(inspector.action('undo'), true);
+  assert.equal(marked()[0], true);
+  inspector.applySources([{ id: 'c', text: 'いいんじゃん' }, { id: 'a', text: 'がばっ' }]);
+  assert.deepEqual(marked(), [false, false, true, false, false, false]);
+  assert.equal(inspector.entries[1].ja, effect.ja);
+
+  for (const [sourceLang, ocr, expected] of [['auto', true, true], ['ja', false, false], ['ko', true, false], ['zh', true, false]]) {
+    created.length = 0;
+    app.createDialogueInspector({ ...page, sourceLang, ocr }, { onChange() {}, onSelect() {}, notify() {} });
+    const list = created.find(el => el.className === 'dialogue-list');
+    assert.equal(list.children[0].className.includes('needs-ocr-review'), expected, sourceLang);
+  }
+});
+
 test('a supplied script follows reading order and preserves extra lines', async () => {
   const source = { left: 0, top: 0, right: 1, bottom: 1 };
   const effect = { kind: 'free_text', ja: '', source, room: source };

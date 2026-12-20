@@ -95,6 +95,12 @@ export function editorIssuePositions(
   });
 }
 
+export function freeTextOcrFlags(entries: PageQualitySnapshot['entries']): boolean[] {
+  return pageJson(requireEditorCore(), QualityJsonOp.REVIEW_FREE_TEXT_OCR, {
+    entries: entries.map(({ kind, ja, manual }) => ({ kind, ja, manual })),
+  });
+}
+
 export function hasVisibleTranslation(entries: PageQualitySnapshot['entries']): boolean {
   return pageJson(requireEditorCore(), QualityJsonOp.HAS_VISIBLE_TRANSLATION, {
     entries: entries.map(entry => ({

@@ -4,6 +4,7 @@ export const QualityJsonOp = {
   CHECK_PROJECT: 60,
   EDITOR_ISSUE_POSITIONS: 61,
   HAS_VISIBLE_TRANSLATION: 62,
+  REVIEW_FREE_TEXT_OCR: 63,
 } as const;
 
 export type QualityJsonOpCode = (typeof QualityJsonOp)[keyof typeof QualityJsonOp];
@@ -65,5 +66,9 @@ export interface QualityJsonContract {
       entries: WasmVisibleEntry[];
     };
     res: boolean;
+  };
+  63: {
+    req: { entries: Array<{ kind: string; ja: string; manual?: boolean }> };
+    res: boolean[];
   };
 }
