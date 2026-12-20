@@ -311,6 +311,7 @@ export interface ApiKeyConfig {
   apiKey: string;
   model: string;
   baseUrl?: string;
+  timeoutSeconds?: number;
 }
 
 export interface TypesetSettings {

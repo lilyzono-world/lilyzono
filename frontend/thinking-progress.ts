@@ -1,3 +1,4 @@
+import { tf } from './i18n.js';
 import type { ProgressCallback } from './types/domain.js';
 
 /** Stage-weighted progress: holds during opaque model inference, never a timer. */
@@ -17,6 +18,10 @@ export function thinkingProgress(report: ProgressCallback, completed = 0, total 
     if (/lama|phuc hoi|va vung/.test(text)) value = 80 + part * 16;
     if (/dang dung|dang dan chu|render/.test(text)) value = 98;
     highest = Math.max(highest, value);
-    report(`Thinking ${Math.min(99, Math.floor((100 * completed + highest) / Math.max(1, total)))}%`);
+    const percent = Math.min(99, Math.floor((100 * completed + highest) / Math.max(1, total)));
+    // Show only elapsed seconds, never provider messages or request details.
+    const wait = /^API (\d+)s$/.exec(message);
+    const elapsed = wait ? tf('dyn.api.wait', 'Đang chờ AI: {seconds}s', { seconds: wait[1] }) : '';
+    report(`Thinking ${percent}%${elapsed ? ` · ${elapsed}` : ''}`);
   };
 }

@@ -122,6 +122,12 @@
           <pre class="api-cors-code"><code></code></pre>
         </details>
       </div>
+      <div class="field">
+        <label for="api-timeout" class="field-label" data-i18n="studio.apiTimeout">Thời gian chờ dịch (giây)</label>
+        <input type="number" id="api-timeout" min="30" max="1800" step="1" inputmode="numeric" aria-describedby="api-timeout-hint api-timeout-error" />
+        <p id="api-timeout-hint" class="field-note" data-i18n="studio.apiTimeoutHint">Để trống để dùng giá trị mặc định hiển thị cho nhà cung cấp này. Nhập số nguyên từ 30 đến 1800.</p>
+        <p id="api-timeout-error" class="api-status-note" data-status="error" role="alert" data-i18n="dyn.api.invalidTimeout" hidden>Thời gian chờ dịch phải là số nguyên từ 30 đến 1800 giây.</p>
+      </div>
       <p class="field-note" data-i18n="studio.apiPrivacy">Key chỉ lưu trên trình duyệt của bạn và gọi trực tiếp tới nhà cung cấp.</p>
     </div>
     <div class="workspace-settings-grid">
