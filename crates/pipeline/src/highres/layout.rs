@@ -8,6 +8,8 @@
 //! Lilyzono's. The arithmetic is f64 throughout, as it was in Studio's
 //! TypeScript, so the browser and the app produce the same masks.
 
+mod artwork;
+
 use super::fit::{Mask, glyph_mask};
 use crate::cleanup::windows;
 use crate::reading_order;
@@ -1211,10 +1213,16 @@ impl Plan {
         });
         let mut result = Vec::with_capacity(texts.len());
         for &index in &texts {
-            let d = &detections[index];
-            let balloon = holder(d, &balloons).map(|c| c.rect);
-            let panel = holder(d, &panels).map(|c| c.rect);
-            let mut glyphs = d.mask.clone();
+            let mut d = detections[index].clone();
+            // A mask alone cannot veto OCR: even a maskless entry gets read.
+            // Trim before assigning the balloon, which a long trail can obscure.
+            let original_bottom = d.rect.bottom;
+            if !artwork::keep_lettering(&mut d, page, &balloons) {
+                continue;
+            }
+            let balloon = holder(&d, &balloons).map(|c| c.rect);
+            let panel = holder(&d, &panels).map(|c| c.rect);
+            let mut glyphs = d.mask;
             if d.label == EFFECT {
                 trim_detached_effect_ink(&mut glyphs, &d.rect);
             }
@@ -1227,6 +1235,14 @@ impl Plan {
             let mut grown = grow_mask(&glyphs, &d.rect, width, height, radius);
             if d.label == EFFECT {
                 trim_large_effect_islands(&mut grown, width, height);
+                artwork::spare_line(&mut grown, &d.rect, page);
+            }
+            if d.rect.bottom < original_bottom {
+                // Do not dilate back across the thought balloon's outline.
+                grown = clip(
+                    &grown,
+                    [grown.left, grown.top, grown.right, d.rect.bottom as i64],
+                );
             }
             let spared = (d.label == EFFECT || strengthened.contains(&d.query)).then_some(&glyphs);
             protect_connected_artwork(&mut grown, page, spared);
@@ -1249,6 +1265,9 @@ impl Plan {
         })
     }
 }
+
+#[cfg(test)]
+mod drawn_marks;
 
 #[cfg(test)]
 mod tests {
