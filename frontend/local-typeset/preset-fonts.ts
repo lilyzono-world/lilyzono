@@ -4,7 +4,6 @@ import { tf } from '../i18n.js';
 import { setStatus } from '../status.js';
 import { PageJsonOp, type FontDefinition } from '../types/wasm.js';
 import { fontNames } from '../types/wasm-rules.js';
-import { DISPLAY_FONT, DISPLAY_POSTSCRIPT } from './display-lettering.js';
 import { editorCore, pageJson } from './wasm.js';
 
 const STORE = 'gai-bang';
@@ -52,7 +51,7 @@ interface StoredFont {
   custom?: boolean;
 }
 
-export interface AvailableFontOption {
+interface AvailableFontOption {
   family: string;
   category: 'custom' | 'preset' | 'builtin';
 }
@@ -104,6 +103,9 @@ export function listAvailableFonts(): AvailableFontOption[] {
   }
   return result;
 }
+
+const DISPLAY_FONT = '000 ObelixPro TB';
+const DISPLAY_POSTSCRIPT = '000ObelixProTB';
 
 // preparePresetFonts has already restored custom faces. Probe local names only
 // when a page needs display lettering, without adding a fifth profile role.

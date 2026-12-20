@@ -15,7 +15,7 @@ function place(element: HTMLElement, box: NormalizedBox): void {
   });
 }
 
-export interface RoomEditorHandle {
+interface RoomEditorHandle {
   frame: HTMLDivElement;
   readonly boxesVisible: boolean;
   activate(): Promise<void>;
@@ -32,7 +32,7 @@ export interface RoomEditorHandle {
 }
 
 /** A line's text taken off the page: what is left behind it, and the text alone. Both are page-sized. */
-export interface LiftedText {
+interface LiftedText {
   backdrop: HTMLCanvasElement;
   text: HTMLCanvasElement;
 }

@@ -28,7 +28,6 @@ import { HANGUL } from './source-scripts.js';
 const MODEL = 'index-translate-9b';
 const KANA = /[\u3041-\u3096\u30a1-\u30fa\u31f0-\u31ff\uff66-\uff9f]/u;
 const CJK_HAN = /[\u4e00-\u9fff]/u;
-export const HANGUL_RE = HANGUL;
 const JSON_KEY_LEAK = /['"]?\s*,\s*['"]?B\d{2,4}['"]?\s*:|^\s*B\d{2,4}\s*['"]?\s*:/iu;
 
 type Lines = Record<string, string>;
@@ -235,14 +234,14 @@ export function checkedLines(
     const line = fields[key];
     if (typeof line !== 'string') return;
     const rawTrimmed = line.trim();
-    if (!rawTrimmed || KANA.test(rawTrimmed) || HANGUL_RE.test(rawTrimmed)) return;
+    if (!rawTrimmed || KANA.test(rawTrimmed) || HANGUL.test(rawTrimmed)) return;
     if (sourceLang !== 'ja') {
       if (JSON_KEY_LEAK.test(rawTrimmed)) return;
       if ((sourceLang === 'zh' || sourceLang === 'auto' || strictJvr) && CJK_HAN.test(rawTrimmed)) return;
       const cleaned = strictJvr
         ? cleanJvrTranslationText(rawTrimmed)
         : rawTrimmed.replace(/\s+/gu, ' ');
-      if (!cleaned || KANA.test(cleaned) || HANGUL_RE.test(cleaned)) return;
+      if (!cleaned || KANA.test(cleaned) || HANGUL.test(cleaned)) return;
       if (strictJvr && CJK_HAN.test(cleaned)) return;
       lines[key] = cleaned;
     } else if (strictJvr) {

@@ -2,7 +2,7 @@ import { asNormalizedBox, type NormalizedBox, type Point } from '../types/domain
 import { wasmF64 } from '../types/wasm.js';
 import { requireEditorCore } from './wasm.js';
 
-export const MAX_MASK_POINTS = 4096;
+const MAX_MASK_POINTS = 4096;
 
 export function maskBounds(points: unknown): NormalizedBox | null {
   if (!Array.isArray(points) || points.length < 3 || points.length > MAX_MASK_POINTS) return null;

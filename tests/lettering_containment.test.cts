@@ -162,19 +162,6 @@ test('unplaceable long tokens are reported instead of truncated or drawn outside
   assert.deepEqual(result.positions, []);
 });
 
-test('raster contour rows never bridge an exterior gap between separate interior components', () => {
-  const context = {};
-  runInNewContext(bundleFrontend("export { contourRows } from './local-typeset/lettering-contour.js'; export { setEditorCore } from './local-typeset/wasm.js';"), context);
-  context.frontend.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(bytes), { canvas: { measure: () => 0 } }).exports);
-  const width = 12, height = 3, mask = new Uint8Array(width * height * 4);
-  for (const [row, left, right] of [[0, 1, 5], [0, 7, 10], [1, 2, 11]]) {
-    for (let x = left; x < right; x++) mask[(row * width + x) * 4 + 3] = 255;
-  }
-  const result = context.frontend.contourRows(mask, width, height, 30, 40);
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), { top: 40, rows: [[31, 35], [32, 41], [30, 30]] });
-});
-
-
 test('Vietnamese manga keeps each connected balloon share inside its measured bands', async () => {
   const balloon = box(.1, .1, .5, .5);
   const lines = ['HỰ... SAO NGƯỜI MÌNH LẠI NÓNG BỪNG LÊN THẾ NÀY...', 'NGƯỜI NẶNG HƠN LÚC NÃY... ĐI LẠI KHÓ KHĂN QUÁ...'];

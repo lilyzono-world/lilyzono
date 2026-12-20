@@ -11,7 +11,7 @@ interface PaintArtworkState {
 
 const MAX_PAINT_UNDO = 25;
 
-export interface PagePaintSettings {
+interface PagePaintSettings {
   size(): number;
   color(): number;
   setColor?: (hex: string) => void;
@@ -19,7 +19,7 @@ export interface PagePaintSettings {
   clone?: boolean;
 }
 
-export interface PagePaintController {
+interface PagePaintController {
   mode(next?: PagePaintSettings): Promise<void>;
   refresh(): Promise<void>;
   showOriginal(value: boolean): void;

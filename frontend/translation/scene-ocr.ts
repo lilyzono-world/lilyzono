@@ -51,7 +51,7 @@ async function loadSceneReader(): Promise<SceneReader> {
   }
 }
 
-export function sceneInput(
+function sceneInput(
   image: OffscreenCanvas,
   box: RawBox,
   margin: number,

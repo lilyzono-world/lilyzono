@@ -10,11 +10,11 @@ import { abortBrowserModelDownload } from '../translation/browser-llm.js';
 import { detectLayout, readJapaneseLayout } from '../translation/japanese-page.js';
 import {
   encodeBlobForVision,
-  isVisionCapableApiConfig,
   translatePageWithVisionApi,
   translateWithApiKey,
   VisionUnsupportedError,
 } from '../translation/api-key.js';
+import { isVisionCapableApiConfig } from '../translation/api-providers.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
   type ApiKeyConfig,

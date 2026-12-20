@@ -80,10 +80,10 @@ test('series presets are separate and portable, and do not save fixed sizes or u
   assert.deepEqual(plain(core.loadSeriesStyle('frieren', storage)), plain(preset));
   assert.equal(core.loadSeriesStyle('ANOTHER   MANGA', storage).font, 'Tahoma');
   assert.equal(core.loadSeriesStyle('third', storage), undefined);
-  assert.doesNotMatch(storage.getItem(core.SERIES_STYLE_STORAGE_KEY), /private|size|leading|ellipse/);
+  assert.doesNotMatch(storage.getItem('lilyzono.studio.series-style.v1'), /private|size|leading|ellipse/);
   assert.equal(core.saveSeriesStyle('', preset, storage), false);
   assert.equal(core.saveSeriesStyle('Test', preset, { ...storage, setItem() { throw Error('quota'); } }), false);
-  storage.setItem(core.SERIES_STYLE_STORAGE_KEY, 'not JSON');
+  storage.setItem('lilyzono.studio.series-style.v1', 'not JSON');
   assert.equal(core.loadSeriesStyle('Frieren', storage), undefined);
 });
 

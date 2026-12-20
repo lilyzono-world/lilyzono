@@ -4,13 +4,13 @@ import { setStatus } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import { altWheelZoom, attachTouchZoom, zoomAround } from './page-zoom.js';
 
-export interface CanvasToolbarBrush {
+interface CanvasToolbarBrush {
   size(): number;
   color(): number;
   setColor?(hex: string): void;
 }
 
-export interface CanvasToolbarHandle {
+interface CanvasToolbarHandle {
   show(next: HTMLImageElement | undefined, mode: PageTool, nextFile: File | undefined): void;
   setBusy(value: boolean): void;
   /** Back to the default size: the whole page while editing, the reading width while reading. */

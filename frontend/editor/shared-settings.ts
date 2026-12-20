@@ -81,9 +81,9 @@ export function readApiKeyConfigFromDom(): ApiKeyConfig {
   });
 }
 
-export type JvrBrowserModel = 'jvr' | 'jvr-lite' | 'jvr-9-quality';
+type JvrBrowserModel = 'jvr' | 'jvr-lite' | 'jvr-9-quality';
 
-export function isJvrModel(value?: string): value is JvrBrowserModel {
+function isJvrModel(value?: string): value is JvrBrowserModel {
   return value === 'jvr' || value === 'jvr-lite' || value === 'jvr-9-quality';
 }
 

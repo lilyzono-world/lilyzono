@@ -34,13 +34,13 @@ export function altWheelZoom(
   );
 }
 
-export interface TouchZoomOptions {
+interface TouchZoomOptions {
   shouldHandle?: (target: EventTarget | null) => boolean;
   zoom: (factor: number, point: { x: number; y: number }, target: EventTarget | null) => boolean | undefined;
   onDoubleTap?: (point: { x: number; y: number }, target: EventTarget | null) => boolean | void;
 }
 
-export interface TouchZoomHandle {
+interface TouchZoomHandle {
   isRecentGesture: () => boolean;
 }
 

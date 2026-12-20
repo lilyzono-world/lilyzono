@@ -3,7 +3,6 @@ import type {
   CleanupResult,
   CleanupStrategy,
   DetectedLayoutEntry,
-  DialogueEntry,
   NormalizedBox,
   PixelBox,
   SourceLanguage,
@@ -17,7 +16,7 @@ export interface WorkerScope<TIn, TOut> {
   postMessage(message: TOut, transfer?: Transferable[]): void;
 }
 
-export type LayoutDetector = 'highres' | 'legacy';
+type LayoutDetector = 'highres' | 'legacy';
 
 export interface JapaneseWorkerInputMap {
   'scene-detect': SceneStageInput;

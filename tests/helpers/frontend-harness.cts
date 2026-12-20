@@ -68,9 +68,8 @@ const bundle = bundleFrontend(`
     readJapaneseLayout,
   } from './translation/japanese-page.js';
   export { translateIndexPage, checkedLines } from './translation/index-page.js';
-  export { translateWithApiKey, testApiKeyConnection, extractJsonObject, validateApiKeyConfig } from './translation/api-key.js';
+  export { translateWithApiKey, testApiKeyConnection, extractJsonObject } from './translation/api-key.js';
   export {
-    classifyJvrPronounRegisters,
     isJvrRomajiSfxLeak,
     lookupJvrSfxHints,
     hasJvrEnglishLeak,
@@ -85,15 +84,15 @@ const bundle = bundleFrontend(`
   export { inferenceWeights } from './local-typeset/inference-weights.js';
   export { BROWSER_MODELS, browserChat, inspectBrowserModels, installBrowserModel, clearBrowserModelCache, abortBrowserModelDownload } from './translation/browser-llm.js';
   export { parseSourceLanguage, readSourceLangFromDom } from './editor/shared-settings.js';
-  export { isVisionCapableApiConfig, reasoningField } from './translation/api-providers.js';
+  export { isVisionCapableApiConfig, reasoningField, validateApiKeyConfig } from './translation/api-providers.js';
   export { translatePageWithVisionApi, VisionUnsupportedError } from './translation/api-key.js';
   export {
     decodeLine,
     lineInput,
     loadLineDictionary,
     splitLines,
-    hasSourceScript,
   } from './translation/cjk-ocr.js';
+  export { hasSourceScript } from './translation/source-scripts.js';
   export { requireEditorCore } from './local-typeset/wasm.js';
   export { finishSceneText, loadSceneVocabulary, nextToken } from './translation/scene-ocr.js';
   export { assignMultilangNativeText } from './translation/native-ocr.js';

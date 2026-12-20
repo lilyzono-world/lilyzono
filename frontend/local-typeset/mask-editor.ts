@@ -4,9 +4,9 @@ import type { NormalizedBox } from '../types/domain.js';
 import { dilateAlphaBuffer, erodeAlphaBuffer } from './mask-ops.js';
 import { editorCore } from './wasm.js';
 
-export type MaskToolKind = 'mask-add' | 'mask-erase' | 'mask-rect';
+type MaskToolKind = 'mask-add' | 'mask-erase' | 'mask-rect';
 
-export interface MaskEditorController {
+interface MaskEditorController {
   mode(tool?: MaskToolKind, getSize?: () => number): void;
   setVisible(visible: boolean): void;
   setOpacity(opacity: number): void;
@@ -79,11 +79,11 @@ function morphMaskCanvas(targetCanvas: HTMLCanvasElement, radius: number, expand
   return true;
 }
 
-export function dilateMaskCanvas(targetCanvas: HTMLCanvasElement, radius = 2): boolean {
+function dilateMaskCanvas(targetCanvas: HTMLCanvasElement, radius = 2): boolean {
   return morphMaskCanvas(targetCanvas, radius, true);
 }
 
-export function erodeMaskCanvas(targetCanvas: HTMLCanvasElement, radius = 2): boolean {
+function erodeMaskCanvas(targetCanvas: HTMLCanvasElement, radius = 2): boolean {
   return morphMaskCanvas(targetCanvas, radius, false);
 }
 

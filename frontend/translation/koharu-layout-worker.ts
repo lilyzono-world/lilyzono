@@ -14,7 +14,7 @@ import { decodeEngineLayout, finishHighResLayout, planHighResLayout, projectHigh
 import { readSelectedMasks } from './highres-readback.js';
 import { disableEngine, engineHasLayout, engineHighResLayout, engineHighResMasks, engineHighResPage, engineReady } from './native-engine.js';
 
-export const HIGHRES_MODEL_URL = 'https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/resolve/a5818861f184f496c2e45063c9542ffb7abccd37/model.onnx';
+const HIGHRES_MODEL_URL = 'https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/resolve/a5818861f184f496c2e45063c9542ffb7abccd37/model.onnx';
 type HighResRequest = { image: Blob; rtl: boolean; cpu?: boolean };
 const worker = self as unknown as { location: Location; onmessage: (event: MessageEvent<HighResRequest>) => void; postMessage(data: unknown): void };
 const version = env.versions.web, file = 'ort-wasm-simd-threaded.asyncify';

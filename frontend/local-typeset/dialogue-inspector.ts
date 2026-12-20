@@ -43,9 +43,9 @@ const labelDefs = {
   shadow: ['dyn.inspector.styleShadow', 'Đổ bóng'],
 } as const;
 
-export type KoharuPresetId = 'dialogue' | 'manga' | 'manga-vi' | 'thought' | 'narration' | 'shout' | 'dark' | 'sfx';
+type KoharuPresetId = 'dialogue' | 'manga' | 'manga-vi' | 'thought' | 'narration' | 'shout' | 'dark' | 'sfx';
 
-export interface KoharuStylePreset {
+interface KoharuStylePreset {
   id: KoharuPresetId;
   i18nKey: string;
   viLabel: string;
@@ -216,7 +216,7 @@ export const KOHARU_STYLE_PRESETS: readonly KoharuStylePreset[] = [
   },
 ];
 
-export interface CustomStylePreset {
+interface CustomStylePreset {
   id: string;
   name: string;
   fontRole?: FontRole;

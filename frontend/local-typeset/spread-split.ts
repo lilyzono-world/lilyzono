@@ -1,7 +1,7 @@
 import { wasmF64 } from '../types/wasm.js';
 import { requireEditorCore } from './wasm.js';
 
-export interface SpreadSlice {
+interface SpreadSlice {
   left: number;
   top: number;
   width: number;

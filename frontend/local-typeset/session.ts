@@ -11,6 +11,7 @@ import {
   recognizeImageScene,
   saveImageSceneMask,
 } from '../translation/japanese-page.js';
+import { isVisionCapableApiConfig } from '../translation/api-providers.js';
 import { type ChapterPronounMemory, createChapterMemory, previousChapterPages } from '../translation/pronoun-memory.js';
 import { blobToJpegPage, buildPdfFromJpegs } from './pdf-export.js';
 import {
@@ -128,7 +129,7 @@ const cleanedPages = new WeakMap<
 export const getPageEditor = (entry?: HTMLElement | null): PageEditorHandle | undefined =>
   entry ? pageEditors.get(entry) : undefined;
 
-export function status(element: HTMLElement, message: string, error = false): void {
+function status(element: HTMLElement, message: string, error = false): void {
   element.textContent = message;
   element.dataset.error = String(error);
   element.hidden = !message;
@@ -413,7 +414,7 @@ async function pngFor(page: PageState, paint?: Blob | null): Promise<Blob> {
   }
 }
 
-export type RetranslateHandler = (
+type RetranslateHandler = (
   entries: ReadonlyArray<DialogueEntry>,
   pages: ReadonlyArray<PageState>,
   progress: ProgressCallback,
@@ -471,7 +472,7 @@ export interface TypesetSession {
   showClean(images: ReadonlyArray<File>): Promise<void>;
 }
 
-export interface TypesetSessionOptions {
+interface TypesetSessionOptions {
   onMutate?: () => void;
   onRetranslate?: RetranslateHandler;
 }
@@ -1949,7 +1950,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       } else if (apiKeyConfig && effectiveSourceLang !== 'ja') {
         const {
           encodeBlobForVision,
-          isVisionCapableApiConfig,
           translatePageWithVisionApi,
           translateWithApiKey,
           VisionUnsupportedError,

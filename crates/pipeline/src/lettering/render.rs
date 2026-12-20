@@ -1179,4 +1179,74 @@ mod tests {
             ]
         );
     }
+
+    /// Whether an entry on a page of the given size is drawn as display lettering.
+    fn display(width: f64, height: f64, change: impl FnOnce(&mut RenderEntryMeta)) -> bool {
+        let mut entry = RenderEntryMeta {
+            kind: "dialogue",
+            manual: false,
+            room_edited: false,
+            has_balloon: false,
+            has_shape: false,
+            has_style_keys: false,
+            font_role: None,
+            label: None,
+            outlined_effect: false,
+            ja: "大発見！！",
+            printed: None,
+            source_box: Some(Rect::new(0.0, 0.0, 0.07, 0.24)),
+        };
+        change(&mut entry);
+        classify_render_entries(&[entry], width, height, "Arial", "Arial", "en", None)
+            .needs_display_font
+    }
+
+    #[test]
+    fn explicit_effects_can_be_square_but_must_be_large() {
+        let page = |change: fn(&mut RenderEntryMeta), right, bottom| {
+            display(1000.0, 1500.0, |entry| {
+                change(entry);
+                entry.source_box = Some(Rect::new(0.0, 0.0, right, bottom));
+            })
+        };
+        assert!(!page(|_| {}, 0.15, 0.1));
+        let hints: [fn(&mut RenderEntryMeta); 4] = [
+            |entry| entry.kind = "free_text",
+            |entry| entry.font_role = Some("sfx"),
+            |entry| entry.label = Some(1),
+            |entry| entry.outlined_effect = true,
+        ];
+        for hint in hints {
+            assert!(page(hint, 0.15, 0.1));
+            assert!(!page(hint, 0.041, 0.2));
+            assert!(!page(hint, 0.119, 0.07));
+        }
+        // The shape is judged in pixels, so it also depends on the page.
+        assert!(display(2000.0, 1000.0, |entry| {
+            entry.source_box = Some(Rect::new(0.0, 0.0, 0.09, 0.07));
+        }));
+    }
+
+    #[test]
+    fn balloons_edits_other_roles_and_bad_boxes_are_not_display_lettering() {
+        assert!(display(1000.0, 1500.0, |entry| entry.font_role = Some("normal")));
+        assert!(display(1000.0, 1500.0, |entry| entry.room_edited = true));
+        let changes: [fn(&mut RenderEntryMeta); 10] = [
+            |entry| entry.has_balloon = true,
+            |entry| entry.manual = true,
+            |entry| entry.has_shape = true,
+            |entry| entry.has_style_keys = true,
+            |entry| entry.font_role = Some("square"),
+            |entry| entry.font_role = Some("thought"),
+            |entry| entry.source_box = None,
+            |entry| entry.source_box = Some(Rect::new(0.0, 0.0, f64::NAN, 0.24)),
+            |entry| entry.source_box = Some(Rect::new(0.0, 0.0, 1.2, 0.05)),
+            |entry| entry.source_box = Some(Rect::new(0.0, 0.6, 0.07, 0.24)),
+        ];
+        for change in changes {
+            assert!(!display(1000.0, 1500.0, change));
+        }
+        assert!(!display(0.0, 1500.0, |_| {}));
+        assert!(!display(1000.0, f64::INFINITY, |_| {}));
+    }
 }

@@ -13,7 +13,7 @@ export interface ArcGlyphPlacement {
   angle: number;
 }
 
-export interface RenderEntryMetaInput {
+interface RenderEntryMetaInput {
   kind: string;
   manual: boolean;
   roomEdited: boolean;
@@ -27,7 +27,7 @@ export interface RenderEntryMetaInput {
   sourceBox: NormalizedBox | null;
 }
 
-export interface RenderEntryClassificationResult {
+interface RenderEntryClassificationResult {
   kinds: number[];
   needsDisplayFont: boolean;
   autoViLeading: number;

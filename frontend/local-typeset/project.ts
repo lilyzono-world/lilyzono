@@ -9,7 +9,7 @@ import { isPdfFile, readPdfImageArchive } from './pdf-import.js';
 import { deserializeScene, serializeScene } from './scene-project.js';
 import { editorCore, pageJson } from './wasm.js';
 
-export type StudioFrame = { name: string; bounds: NormalizedBox };
+type StudioFrame = { name: string; bounds: NormalizedBox };
 const studioFrames = new WeakMap<File, StudioFrame[]>();
 export const studioFramesFor = (file: File): readonly StudioFrame[] => studioFrames.get(file) ?? [];
 

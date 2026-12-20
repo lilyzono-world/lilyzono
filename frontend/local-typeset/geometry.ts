@@ -8,7 +8,7 @@ import {
 import { wasmF64 } from '../types/wasm.js';
 import { editorCore } from './wasm.js';
 
-export interface RoomRegionInput extends RawBox {
+interface RoomRegionInput extends RawBox {
   /** Legacy detector label: 1 marks dialogue. */
   label?: number;
   /** Set by detectors whose labels mean something else (HighRes uses 0 for dialogue). */
@@ -16,7 +16,7 @@ export interface RoomRegionInput extends RawBox {
 }
 
 /** Only dialogue regions take a share of the balloon that holds them. */
-export const opensBalloonRoom = (region: RoomRegionInput): boolean => region.dialogue ?? region.label === 1;
+const opensBalloonRoom = (region: RoomRegionInput): boolean => region.dialogue ?? region.label === 1;
 
 export async function letteringRooms(
   regions: ReadonlyArray<RoomRegionInput>,

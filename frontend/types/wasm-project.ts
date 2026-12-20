@@ -9,8 +9,8 @@ import type {
   TargetLanguage,
 } from './domain.js';
 
-export type ProjectWasmPtr = number;
-export type ProjectWasmBool = number;
+type ProjectWasmPtr = number;
+type ProjectWasmBool = number;
 
 export interface ProjectCoreExports {
   prepare_project_bytes(len: number): ProjectWasmPtr;
@@ -42,12 +42,12 @@ export const ProjectJsonOp = {
 
 export type ProjectJsonOpCode = (typeof ProjectJsonOp)[keyof typeof ProjectJsonOp];
 
-export interface ValidatedStudioFrame {
+interface ValidatedStudioFrame {
   name: string;
   bounds: NormalizedBox;
 }
 
-export interface ValidatedV2PagePlan {
+interface ValidatedV2PagePlan {
   base: string;
   raw: string;
   name: string;
@@ -76,13 +76,13 @@ export interface ValidatedV2PagePlan {
   ocr: boolean;
 }
 
-export interface ValidatedLegacyLayerPlan {
+interface ValidatedLegacyLayerPlan {
   path: string;
   blend: GlobalCompositeOperation;
   opacity: number;
 }
 
-export interface ValidatedLegacyPagePlan {
+interface ValidatedLegacyPagePlan {
   raw: string;
   name: string;
   rawMime: string;
@@ -90,7 +90,7 @@ export interface ValidatedLegacyPagePlan {
   regions: unknown[];
 }
 
-export type ValidateManifestResponse =
+type ValidateManifestResponse =
   | { ok: false; error: string }
   | { ok: true; version: 2 | 3; pages: ValidatedV2PagePlan[] }
   | { ok: true; version: 1; pages: ValidatedLegacyPagePlan[] };

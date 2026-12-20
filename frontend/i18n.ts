@@ -1,8 +1,8 @@
 import { maybeById } from './types/dom.js';
 
-export type UiLanguage = 'vi' | 'en';
+type UiLanguage = 'vi' | 'en';
 
-export const UI_LANGUAGE_STORAGE_KEY = 'lilyzono.ui.lang';
+const UI_LANGUAGE_STORAGE_KEY = 'lilyzono.ui.lang';
 
 export const EN_UI_STRINGS: Record<string, string> = {
   'page.title': 'Lilyzono – Translate Manga, Manhwa & Manhua',

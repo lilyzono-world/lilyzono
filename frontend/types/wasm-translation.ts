@@ -30,14 +30,14 @@ export interface WasmPageSummary {
   entries: ReadonlyArray<{ ja?: string; translation?: string }>;
 }
 
-export interface WasmJvr9Row {
+interface WasmJvr9Row {
   key: string;
   source: string;
   speaker: string;
   label: string;
 }
 
-export interface WasmJvr9Batch {
+interface WasmJvr9Batch {
   start: number;
   end: number;
   keys: string[];

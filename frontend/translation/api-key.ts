@@ -19,7 +19,6 @@ import {
   mergeApiModelOptions,
   migrateDeprecatedApiModel,
   parseApiKeyProvider,
-  prefersCompletionTokensField,
   reasoningField,
   validateApiBaseUrl,
   validateApiKeyConfig,
@@ -40,7 +39,6 @@ import {
 } from './jvr-manga.js';
 import {
   type ChapterPronounMemory,
-  createChapterMemory,
   encodeAnnotatedPageForVision,
   extractStructuredApiLines,
   mergeChapterMemory,
@@ -48,25 +46,6 @@ import {
 } from './pronoun-memory.js';
 import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
-
-export {
-  API_PROVIDERS,
-  type ApiConnectionResult,
-  type ApiModelOption,
-  type ChapterPronounMemory,
-  createChapterMemory,
-  DEPRECATED_GEMINI_DEFAULT_MODELS,
-  encodeAnnotatedPageForVision,
-  extractStructuredApiLines,
-  isLocalApiBaseUrl,
-  isVisionCapableApiConfig,
-  mergeApiModelOptions,
-  migrateDeprecatedApiModel,
-  parseApiKeyProvider,
-  prefersCompletionTokensField,
-  validateApiBaseUrl,
-  validateApiKeyConfig,
-};
 
 export function extractJsonObject(raw: string): unknown {
   return pageJson(requireEditorCore(), TranslationJsonOp.API_EXTRACT_JSON, { raw }).value;
@@ -839,7 +818,7 @@ export async function translateWithApiKey(
   throw new Error(`API (${config.model}) trả bản dịch thiếu câu, lặp từ, còn ${sourceNoun} hoặc lặp trang trước. Bấm Dịch tiếp để thử lại.`);
 }
 
-export interface EncodedVisionImage {
+interface EncodedVisionImage {
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
   base64: string;
   width: number;

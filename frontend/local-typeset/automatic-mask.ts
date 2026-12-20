@@ -15,7 +15,7 @@ import { requireEditorCore } from './wasm.js';
 const SIDE = 1024;
 const AREA = SIDE * SIDE;
 
-export type PrintedInkKind = DialogueKind | 'beside-outline' | 'outlined' | 'repeated';
+type PrintedInkKind = DialogueKind | 'beside-outline' | 'outlined' | 'repeated';
 
 export interface GlyphSegmentation {
   canvas: OffscreenCanvas;
@@ -36,7 +36,7 @@ export interface GlyphMaskRegion {
   readMask?: DrawMask;
 }
 
-export interface UnclaimedGlyphCandidate {
+interface UnclaimedGlyphCandidate {
   source: PixelBox;
   box: PixelBox;
   drawMask: DrawMask;
@@ -50,9 +50,6 @@ export interface GlyphBlockProposal {
 
 // Reading the glyph mask happens in lilyzono_pipeline::cleanup::glyphs; this
 // file runs the model, moves masks across the WASM boundary and draws them.
-
-/** Halo in px kept around glyphs `span` px across. */
-export const glyphRim = (span: number): number => requireEditorCore().glyph_rim(span);
 
 const output = (core: EditorCoreExports, count: number): Float64Array => wasmF64(core, core.glyph_output(), count);
 

@@ -13,7 +13,7 @@ import { wasmU8 } from '../types/wasm.js';
 import { cleanupLayoutDetector } from './cleanup-version.js';
 import { editorCore } from './wasm.js';
 
-export interface ParsedScriptPage {
+interface ParsedScriptPage {
   key: string | number;
   lines: string[];
 }

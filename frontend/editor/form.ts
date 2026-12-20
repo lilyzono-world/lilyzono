@@ -286,7 +286,7 @@ function hasSavedApiKey(): boolean {
 }
 
 /** Every way to get a translation, in the order the choices are listed. */
-export const TRANSLATION_MODES: readonly TranslationMode[] = ['free', 'api', 'jvr', 'local', 'file'];
+const TRANSLATION_MODES: readonly TranslationMode[] = ['free', 'api', 'jvr', 'local', 'file'];
 
 /** Picks the translator and shows what it needs in Settings. Google needs nothing, so the API key setup stays. */
 export function setTranslationMode(mode: TranslationMode, persist = true): void {

@@ -1,7 +1,7 @@
 import { maybeById } from './types/dom.js';
 
 /** What Studio does with its canvas when Read is switched on or off. */
-export interface StudioReading {
+interface StudioReading {
   changed(reading: boolean): void;
 }
 

@@ -11,7 +11,7 @@ import { maybeById } from './types/dom.js';
  * adds the few DOM pieces the app layout needs. Browsers never get the flag,
  * so the web layout is unchanged.
  */
-export function isDesktopShell(): boolean {
+function isDesktopShell(): boolean {
   return typeof document !== 'undefined' && document.documentElement?.dataset?.shell === 'desktop';
 }
 

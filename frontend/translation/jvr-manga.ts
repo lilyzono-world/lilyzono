@@ -95,12 +95,6 @@ export function lookupJvrSfxHints(
   }).hints;
 }
 
-export function classifyJvrPronounRegisters(lines: readonly string[]): string[] {
-  return pageJson(requireEditorCore(), TranslationJsonOp.JVR_PRONOUN_REGISTERS, {
-    lines: [...lines],
-  }).registers;
-}
-
 export function summarizeJvrPronounLock(pages: readonly PageState[]): string[] {
   return pageJson(requireEditorCore(), TranslationJsonOp.JVR_PRONOUN_LOCK, {
     pages: summarizePages(pages.slice(-6)),

@@ -2,7 +2,7 @@ import { onUiLanguageChange, t } from '../i18n.js';
 import { byId } from '../types/dom.js';
 import { editorState as state, type TranslationMode } from './state.js';
 
-export function translationModeLabel(mode: TranslationMode): string {
+function translationModeLabel(mode: TranslationMode): string {
   switch (mode) {
     case 'free': return t('studio.tabFree', 'Google Dịch');
     case 'api': return t('studio.tabApi', 'API Key');

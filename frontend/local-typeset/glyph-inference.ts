@@ -9,7 +9,7 @@ let gpuWorker: Worker | undefined;
 let allowGpu = !/[?&]cpu=1(?:&|$)/.test(globalThis.location?.search || '');
 let glyphTime: number | undefined;
 
-export interface GlyphPrediction {
+interface GlyphPrediction {
   data: Float32Array;
   dims: readonly number[];
   blocks?: Float32Array;

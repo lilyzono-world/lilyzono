@@ -17,7 +17,7 @@ export interface QualityPage {
   readonly editor?: PageQualitySnapshot;
 }
 
-export type QualityIssueKind = 'unopened' | 'missing' | 'unchanged' | 'original' | 'term' | 'number' | 'overflow' | 'uncleaned' | 'unplaced';
+type QualityIssueKind = 'unopened' | 'missing' | 'unchanged' | 'original' | 'term' | 'number' | 'overflow' | 'uncleaned' | 'unplaced';
 
 export type QualityIssue = {
   pageIndex: number;

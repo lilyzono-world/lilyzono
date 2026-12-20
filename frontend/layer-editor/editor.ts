@@ -1,7 +1,6 @@
 import { t, tf } from '../i18n.js';
 import { writePsd } from '../local-typeset/psd.js';
 import { editorCore } from '../local-typeset/wasm.js';
-import { setStatus } from '../status.js';
 import { cleanJapanesePage } from '../translation/japanese-page.js';
 import { byId, require2d } from '../types/dom.js';
 import { asNormalizedBox, type LayerNode, type Polygon, type PsdDocument } from '../types/domain.js';
@@ -23,21 +22,6 @@ const control = <T extends HTMLElement = HTMLElement>(id: string): T => byId<T>(
 const MAX_IMAGE = 24_000_000;
 const MAX_HISTORY = 100 * 1024 * 1024;
 let opening = false;
-
-export function setupLayerEditor(): void {
-  const file = control<HTMLInputElement>('file');
-  byId('open-layer-file').addEventListener('click', () => file.click());
-  file.addEventListener('change', async () => {
-    const selection = file.files?.[0];
-    file.value = '';
-    if (!selection) return;
-    try {
-      await openLayerEditor(selection);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error), true);
-    }
-  });
-}
 
 export async function openLayerEditor(file: File | Blob, displayName = file instanceof File ? file.name : 'layer.png'): Promise<boolean> {
   const dialog = control<HTMLDialogElement>('dialog');

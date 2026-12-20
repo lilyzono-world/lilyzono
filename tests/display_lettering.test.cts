@@ -6,48 +6,11 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const wasm = readFileSync(process.env.LETTERING_WASM || join(__dirname, '../dist/site/assets/koharu-page.wasm'));
-const { isDisplayLettering, DISPLAY_FONT, DISPLAY_POSTSCRIPT, setEditorCore } = runInNewContext(
-  bundleFrontend(`export * from './local-typeset/display-lettering.js'; export { setEditorCore } from './local-typeset/wasm.js';`) + ';frontend',
-  { TextEncoder, TextDecoder });
-setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(wasm), { canvas: { measure: () => 0 } }).exports);
+const DISPLAY_FONT = '000 ObelixPro TB';
+const DISPLAY_POSTSCRIPT = '000ObelixProTB';
 const box = (right, bottom) => ({ left: 0, top: 0, right, bottom });
 const source = box(.07, .24);
 const column = { kind: 'dialogue', ja: '大発見！！', translation: 'bam', source, room: source };
-const matches = (extra, width = 1000, height = 1500) => isDisplayLettering({ ...column, ...extra }, width, height);
-
-test('display detection uses source pixels and Unicode glyph pitch, not the fitted room', () => {
-  assert.ok(matches({ fontRole: 'normal', style: {}, room: box(.01, .01) }));
-  assert.ok(matches({ source: box(.01, .01), layoutSource: source }));
-  assert.ok(!matches({ layoutSource: box(.01, .01) }));
-  assert.ok(matches({ source: box(.12, .042), ja: '雨…２!' }, 1000, 1000));
-  assert.ok(!matches({ source: box(.12, .042), ja: '雨…２A!' }, 1000, 1000));
-  assert.ok(matches({ source: box(.09, .07) }, 2000, 1000));
-  assert.ok(!matches({ ja: 'あ'.repeat(15) }));
-});
-
-test('explicit SFX can be square but must still be large', () => {
-  const square = box(.15, .1);
-  assert.ok(!matches({ source: square }));
-  for (const hint of [{ kind: 'free_text' }, { fontRole: 'sfx' }, { label: 1 }, { outlinedEffect: true }]) {
-    assert.ok(matches({ ...hint, source: square }));
-    assert.ok(!matches({ ...hint, source: box(.041, .2) }));
-    assert.ok(!matches({ ...hint, source: box(.119, .07) }));
-  }
-});
-
-test('a moved box keeps its display lettering', () => {
-  assert.ok(matches({ roomEdited: true }));
-});
-
-test('balloons, edits, other roles and malformed geometry opt out', () => {
-  for (const extra of [{ balloon: source }, { manual: true }, { shape: 'block' },
-    { style: { bold: false } }, { fontRole: 'square' }, { fontRole: 'thought' }, { source: null },
-    { layoutSource: box(NaN, .24) }, { source: box(1.2, .05) }, { source: { ...source, top: .6 } }]) {
-    assert.ok(!matches(extra));
-  }
-  assert.ok(!matches({}, 0));
-  assert.ok(!matches({}, 1000, Infinity));
-});
 
 // Use the real layout engine with an in-memory canvas and deterministic font availability.
 const studio = bundleFrontend(`

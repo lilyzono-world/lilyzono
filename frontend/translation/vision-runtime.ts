@@ -1,4 +1,4 @@
-export interface VisionThreadOptions {
+interface VisionThreadOptions {
   cores?: number;
   memory?: number;
   isolated?: boolean;

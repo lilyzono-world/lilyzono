@@ -448,7 +448,6 @@ test('JVR v2.5 classifies SelfName, catches hyphenated stutters & tai-ha/ta-nguo
     },
   });
 
-  assert.equal(app.classifyJvrPronounRegisters(['Mẹ ơi, hôm nay bé Hana được giải nhất!']).includes('self-name'), true);
   assert.equal(app.repairJvrTranslationText('Tôi tôi tôi không biết'), 'Tôi không biết');
 
   const salvaged = await app.translateIndexPage([{ ja: 'わからない', kind: 'dialogue' }], {

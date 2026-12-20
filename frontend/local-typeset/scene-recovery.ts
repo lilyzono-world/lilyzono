@@ -30,7 +30,7 @@ import { editorCore, requireEditorCore } from './wasm.js';
 import { type EditorCoreExports, wasmF64, wasmU8 } from '../types/wasm.js';
 import { whiteInkView } from './white-ink.js';
 
-export interface ExistingSceneEntry {
+interface ExistingSceneEntry {
   index: number;
   source: PixelBox;
   kind?: DialogueKind;
@@ -38,7 +38,7 @@ export interface ExistingSceneEntry {
   preserveCaption?: boolean;
 }
 
-export type SceneVerifyFn = (
+type SceneVerifyFn = (
   source: PixelBox,
   support?: number,
   matched?: boolean,
@@ -46,7 +46,7 @@ export type SceneVerifyFn = (
   sfx?: boolean,
 ) => Promise<boolean>;
 
-export interface RecoveredSceneRegion {
+interface RecoveredSceneRegion {
   source: PixelBox;
   box: PixelBox;
   drawMask: DrawMask;

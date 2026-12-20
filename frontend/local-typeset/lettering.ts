@@ -3,13 +3,11 @@ import {
   alignCode,
   clampSpacing,
   computeArcGlyphPlacements,
-  drawTextWithSpacing,
   expandSfxRooms,
   layOutVerticalColumns,
   measureGlyphMetrics,
   measureTextWithSpacing,
   paint,
-  splitGraphemes,
   textFont,
 } from '../core/paint.js';
 import { require2d } from '../types/dom.js';
@@ -51,10 +49,8 @@ import { blockGeometry } from './image-scene.js';
 
 export {
   computeArcGlyphPlacements,
-  drawTextWithSpacing,
   layOutVerticalColumns,
   measureTextWithSpacing,
-  splitGraphemes,
 };
 
 const DEFAULT_FONT = 'Arial';
