@@ -1,4 +1,3 @@
-import { completedStages } from './quality-check.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { createRawChapterArchive } from './archive.js';
@@ -38,7 +37,7 @@ import { readPageMask, restorePageMask, setupMaskEditor } from './mask-editor.js
 import { readPagePaint, restorePagePaint, setupPagePaint } from './page-paint.js';
 import { writeProject } from './project.js';
 import { writePsd } from './psd.js';
-import { editorIssuePositions, hasVisibleTranslation, type PageQualitySnapshot } from './quality-check.js';
+import { completedStages, editorIssuePositions, hasVisibleTranslation, matchesLayoutSettings, type LayoutSettings, type PageQualitySnapshot } from './quality-check.js';
 import { captureSeriesStyle, type SeriesStylePreset } from './quality-presets.js';
 import { setupRoomEditor } from './room-editor.js';
 import { hasBlockGeometry, blockGeometry, commitScene, composeScene, emptyScene, identifyBlocks, replaceScene, sceneBlock, sceneRenderKey, travelScene, writableEntries } from './image-scene.js';
@@ -124,10 +123,13 @@ export interface PageEditorHandle {
 
 const pageEditors = new WeakMap<HTMLElement, PageEditorHandle>();
 const pageInspectors = new WeakMap<PageState, DialogueInspectorHandle>();
-const cleanedPages = new WeakMap<
-  Blob,
-  { entries: DialogueEntry[]; clean: Blob | null; cleanupSkipped: number[]; scene?: PageState['scene'] }
->();
+const cleanedPages = new WeakMap<Blob, LayoutSettings & Pick<PageState, 'entries' | 'clean' | 'cleanupSkipped' | 'scene'>>();
+
+function rememberCleanedPage(page: PageState): void {
+  if (page.cleanupMode !== 'all') return;
+  const { entries, clean, cleanupSkipped, scene, readingOrder, sfxMode, sourceLang } = page;
+  cleanedPages.set(page.image, { entries, clean, cleanupSkipped, scene, readingOrder, sfxMode, sourceLang });
+}
 export const getPageEditor = (entry?: HTMLElement | null): PageEditorHandle | undefined =>
   entry ? pageEditors.get(entry) : undefined;
 
@@ -282,7 +284,7 @@ async function updatePage(
     let output: Blob;
     try { output = await png(preview); } finally { releaseCanvas(preview); }
     Object.assign(page, { entries, scene, font, clean, cleanKey, cleanupSkipped, output, overflow, expandedRooms });
-    if (page.cleanupMode === 'all') cleanedPages.set(page.image, { entries, clean, cleanupSkipped, scene });
+    rememberCleanedPage(page);
     return;
   }
   // Automatic translation must also clean verified effects whose stylized
@@ -369,7 +371,7 @@ async function updatePage(
     overflow,
     expandedRooms,
   });
-  if (page.cleanupMode === 'all') cleanedPages.set(page.image, { entries, clean, cleanupSkipped });
+  rememberCleanedPage(page);
 }
 
 function button(text: string, action: string): HTMLButtonElement {
@@ -417,14 +419,12 @@ export interface TypesetSession {
   downloadProject(progress: ProgressCallback): Promise<void>;
   snapshotProject(): Promise<{ blob: Blob; pageCount: number; firstPageName: string; size: number } | null>;
   restore(imported: PageState[], results: HTMLElement, progress: ProgressCallback): Promise<void>;
-  downloadText(): Promise<void>;
+  downloadText(): Promise<boolean>;
   reset(): void;
   clearPending(): void;
   exportPages(): Promise<PageState[]>;
-  prepareLettering(): Promise<Map<File, TranslationOutput>>;
-  prepareCleanup(
-    settings: Pick<TypesetSettings, 'readingOrder' | 'sfxMode' | 'sourceLang'>,
-  ): Promise<Map<File, TranslationOutput>>;
+  prepareLettering(settings?: LayoutSettings): Promise<Map<File, TranslationOutput>>;
+  prepareCleanup(settings: LayoutSettings): Promise<Map<File, TranslationOutput>>;
   appendCleanup(
     image: File,
     settings: TypesetSettings,
@@ -1500,7 +1500,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
 
   // Publish a stage only after rendering succeeds. Until then the previous
   // editor, including any manual edits, remains available for another try.
-  function commitStage(page: PageState, stage: NonNullable<PageState['completedStages']>[number], results: HTMLElement | null): void {
+  function commitStage(page: PageState, stage: NonNullable<PageState['completedStages']>[number] | undefined, results: HTMLElement | null): void {
     const index = page.index ?? pages.length;
     const old = pages.findIndex((other, i) => other.image === page.image && (other.index ?? i) === index);
     const previous = pages[old];
@@ -1508,11 +1508,11 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     // does not prove the full pipeline ran (e.g. a hand-lettered scan).
     // A fresh scan replaces the old text. Only carry over a background
     // actually reused by the new scan, not a stale translation marker.
-    const prior = previous ? completedStages(previous).filter(step => {
+    const prior = previous ? completedStages(previous, page).filter(step => {
       if (stage === 'detect') return step === 'cleanup' && !!page.scene?.base;
       return step !== 'full' || previous.completedStages?.includes('full');
     }) : [];
-    page.completedStages = [...new Set([...prior, stage])];
+    if (stage) page.completedStages = [...new Set([...prior, stage])];
     if (results) showPage(page, index, results);
     if (previous) {
       previous.close?.();
@@ -1529,10 +1529,15 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
 
   function reset(): void {
     sessionGeneration++;
+    for (const page of pages) page.close?.();
     for (const url of objectUrls) releaseUrl(url);
     pending = undefined;
     pages.length = 0;
     chapterMemory = createChapterMemory?.() ?? { characters: [], relations: [], recentTurns: [] };
+  }
+
+  function requireExportPages(): void {
+    if (!pages.length) throw new Error(t('dyn.form.noExportPages', 'Chưa có trang nào sẵn sàng để xuất.'));
   }
 
   return {
@@ -1556,9 +1561,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
     },
     async downloadPages(format, progress) {
+      requireExportPages();
       const files: Array<{ filename: string; image: Blob }> = [];
       for (const [index, page] of pages.entries()) {
-        progress(`Đang đóng gói ${index + 1}/${pages.length}…`);
+        progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
         if (format === 'png') await page.flush?.();
         const name = page.image.name.replace(/\.[^.]+$/, '').replace(/[\\/]/g, '_');
         files.push({
@@ -1566,18 +1572,18 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           image: format === 'psd' ? await psdFor(page) : await pngFor(page),
         });
       }
-      if (files.length) {
-        download(await createRawChapterArchive(files), `lilyzono-${format}.zip`);
-      }
+      progress(t('dyn.export.packZip', 'Đang đóng gói ZIP…'));
+      download(await createRawChapterArchive(files), `lilyzono-${format}.zip`);
     },
     async downloadPdf(filename, progress) {
+      requireExportPages();
       const pdfPages = [];
       for (const [index, page] of pages.entries()) {
-        progress(`Đang chuyển trang sang PDF ${index + 1}/${pages.length}…`);
+        progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
         await page.flush?.();
         pdfPages.push(await blobToJpegPage(await pngFor(page)));
       }
-      if (!pdfPages.length) return 0;
+      progress(t('dyn.export.packPdf', 'Đang tạo PDF…'));
       const cleanBase = filename
         .trim()
         .replace(/[\\/:*?"<>|]+/g, '_')
@@ -1587,13 +1593,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       return pdfPages.length;
     },
     async downloadProject(progress) {
+      requireExportPages();
       for (const [index, page] of pages.entries()) {
-        progress(`Đang lưu dự án ${index + 1}/${pages.length}…`);
+        progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
         await page.flush?.();
       }
-      if (pages.length) {
-        download(await writeProject(pages), 'lilyzono.lzp');
-      }
+      progress(t('dyn.export.packLzp', 'Đang đóng gói dự án LZP…'));
+      download(await writeProject(pages), 'lilyzono.lzp');
     },
     async snapshotProject() {
       if (!pages.length) return null;
@@ -1611,9 +1617,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       reset();
       results.replaceChildren();
       for (const page of imported) {
+        page.index ??= pages.length;
         restorePagePaint(page.image, page.paint);
         restorePageMask?.(page.image, page.mask);
-        showPage(page, page.index ?? pages.length, results);
+        showPage(page, page.index, results);
         pages.push(page);
       }
     },
@@ -1652,38 +1659,39 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     },
     async downloadText() {
       for (const page of pages) await page.flush?.();
-      const text = pages
-        .filter(page => page.entries.length)
-        .map(page =>
-          [page.image.name, ...page.entries.map(item => `${item.ja}\n${item.translation}`)].join('\n\n'),
-        )
-        .join('\n\n');
-      if (text) {
-        const srcCode = pages[0].sourceLang && pages[0].sourceLang !== 'ja' ? pages[0].sourceLang : 'ja';
-        download(
-          new Blob([text], { type: 'text/plain;charset=utf-8' }),
-          `lilyzono-${srcCode}-${pages[0].language}.txt`,
-        );
-      }
+      const sections = pages.flatMap(page => {
+        const lines = page.entries.filter(item => item.ja.trim() || item.translation.trim());
+        return lines.length ? [{ page, text: [page.image.name, ...lines.map(item => `${item.ja}\n${item.translation}`)].join('\n\n') }] : [];
+      });
+      if (!sections.length) return false;
+      const { sourceLang = 'ja', language } = sections[0].page;
+      download(
+        new Blob([sections.map(section => section.text).join('\n\n')], { type: 'text/plain;charset=utf-8' }),
+        `lilyzono-${sourceLang}-${language}.txt`,
+      );
+      return true;
     },
     reset,
     clearPending() { pending = undefined; },
-    async prepareLettering() {
+    async prepareLettering(settings) {
       const drafts = new Map<File, TranslationOutput>();
       for (const page of pages) {
         await page.flush?.();
         if (page.entries.some(entry => entry.ja.trim() || entry.translation.trim())) {
+          const reuse = !settings || page.manual || matchesLayoutSettings(page, settings);
           drafts.set(page.image, {
             entries: page.entries,
             unplaced: page.unplaced,
             font: page.font,
             language: page.language,
-            ...(page.sourceLang && page.sourceLang !== 'ja' ? { sourceLang: page.sourceLang } : {}),
-            clean: page.clean,
-            scene: page.scene,
-            cleanupSkipped: page.cleanupSkipped,
-            script: page.script,
-            ocr: page.ocr,
+            ...(reuse ? {
+              sourceLang: page.sourceLang,
+              clean: page.clean,
+              scene: page.scene,
+              cleanupSkipped: page.cleanupSkipped,
+              script: page.script,
+              ocr: page.ocr,
+            } : {}),
           });
         }
       }
@@ -1692,15 +1700,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     // Text removal after a scan works on the scanned regions, so the text that
     // was read, translated or corrected stays with the page. Pages scanned with
     // other settings, or without HighRes masks, are detected again.
-    async prepareCleanup({ readingOrder = 'rtl', sfxMode = 'remove', sourceLang = 'ja' }) {
+    async prepareCleanup(settings) {
       const drafts = new Map<File, TranslationOutput>();
       for (const page of pages) {
         await page.flush?.();
         if (
           page.scene && !page.scene.base &&
-          (page.readingOrder ?? 'rtl') === readingOrder &&
-          (page.sfxMode ?? 'remove') === sfxMode &&
-          (page.sourceLang ?? 'ja') === sourceLang &&
+          matchesLayoutSettings(page, settings) &&
           page.entries.some(entry => entry.layoutModel === 'koharu-highres') &&
           page.entries.some(entry => entry.ja.trim() || entry.translation.trim())
         ) {
@@ -1784,13 +1790,14 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     },
     async appendLettering(
       image,
-      { language, keepScreentone = true, provider, draft, pageIndex },
+      { language, keepScreentone = true, provider, draft, pageIndex, readingOrder = 'rtl', sfxMode = 'remove', sourceLang = 'ja' },
       results,
       progress,
     ) {
       const gen = sessionGeneration;
       await editorCore();
-      const cached = cleanedPages.get(image);
+      const remembered = cleanedPages.get(image);
+      const cached = remembered && matchesLayoutSettings(remembered, { readingOrder, sfxMode, sourceLang }) ? remembered : undefined;
       const known = cached?.entries;
       const result = provider ? await provider(image, progress, known) : draft;
       if (gen !== sessionGeneration) return;
@@ -1803,6 +1810,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         index: pageIndex ?? pages.length,
         language: result?.language ?? language,
         keepScreentone,
+        readingOrder,
+        sfxMode,
+        ...(sourceLang !== 'ja' ? { sourceLang } : {}),
         cleanupMode: 'typeset',
         scene: background?.scene,
         baseClean: background?.clean ?? null,
@@ -1837,10 +1847,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       };
       await updatePage(page, [], page.font, () => {});
       if (gen !== sessionGeneration) return;
-      showPage(page, index, results);
-      pages.push(page);
-      pages.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-      sessionOptions?.onMutate?.();
+      commitStage(page, undefined, results);
     },
     async appendDetect(image, { language, cleaned, sourceLang, keepScreentone = true, cleanupStrategy = defaultCleanupStrategy(), readingOrder = 'rtl', sfxMode = 'remove', pageIndex }, results, progress) {
       const gen = sessionGeneration;

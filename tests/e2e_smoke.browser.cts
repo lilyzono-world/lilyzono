@@ -275,11 +275,11 @@ const { createHash } = require('node:crypto');
     await cdp.evaluate(`document.getElementById('dock-edit').click()`);
     const studioRendered = await waitFor(
       () => cdp.evaluate(`(() => {
-        const img = document.querySelector('#manual-typeset-results .qwen-page img');
-        const cmp = document.querySelector('#manual-typeset-results button[data-action="page_compare"]');
+        const img = document.querySelector('#local-typeset-results .qwen-page img');
+        const cmp = document.querySelector('#local-typeset-results button[data-action="page_compare"]');
         const addBtn = document.querySelector('button[data-action="dialogue_add"]');
         const boxesBtn = document.getElementById('canvas-toggle-boxes');
-        const frame = document.querySelector('#manual-typeset-results .lettering-frame');
+        const frame = document.querySelector('#local-typeset-results .lettering-frame');
         return img && img.complete && img.naturalWidth > 0 && cmp && addBtn && boxesBtn && frame ? {
           width: img.naturalWidth,
           src: img.src,
@@ -299,14 +299,14 @@ const { createHash } = require('node:crypto');
     await cdp.evaluate(`document.querySelector('button[data-action="dialogue_add"]').click()`);
     await waitFor(
       () => cdp.evaluate(`(() => {
-        const guide = document.querySelector('#manual-typeset-results .lettering-guide[data-box-index="0"]');
-        const outline = document.querySelector('#manual-typeset-results .lettering-outline');
+        const guide = document.querySelector('#local-typeset-results .lettering-guide[data-box-index="0"]');
+        const outline = document.querySelector('#local-typeset-results .lettering-outline');
         return Boolean(guide || (outline && !outline.hidden));
       })()`),
       'Overlay box marker 0 rendered on canvas',
     );
     const inlineSync = await cdp.evaluate(`(() => {
-      const frame = document.querySelector('#manual-typeset-results .lettering-frame');
+      const frame = document.querySelector('#local-typeset-results .lettering-frame');
       const img = frame.querySelector('img');
       const rect = img.getBoundingClientRect();
       frame.dispatchEvent(new MouseEvent('dblclick', {
@@ -339,7 +339,7 @@ const { createHash } = require('node:crypto');
 
     const typesetUpdated = await waitFor(
       () => cdp.evaluate(`(() => {
-        const img = document.querySelector('#manual-typeset-results .qwen-page img');
+        const img = document.querySelector('#local-typeset-results .qwen-page img');
         return img && img.src && img.src !== ${JSON.stringify(studioRendered.src)} && img.complete && img.naturalWidth > 0 ? img.naturalWidth : null;
       })()`),
       'Canvas + WASM updated manual typeset preview image',
@@ -352,7 +352,7 @@ const { createHash } = require('node:crypto');
       const splitBtn = document.querySelector('#canvas-view-modes button[data-view-mode="split"]');
       const renderedBtn = document.querySelector('#canvas-view-modes button[data-view-mode="rendered"]');
       const boxesBtn = document.getElementById('canvas-toggle-boxes');
-      const frame = document.querySelector('#manual-typeset-results .lettering-frame');
+      const frame = document.querySelector('#local-typeset-results .lettering-frame');
       const settle = () => new Promise(r => setTimeout(r, 50));
 
       const splitVisible = () => {
@@ -425,12 +425,24 @@ const { createHash } = require('node:crypto');
         return origClick.apply(this, arguments);
       };
       try {
-        document.querySelector('#manual-typeset-results button[data-action="page_export_png"]').click();
-        document.querySelector('#manual-typeset-exports button[data-format="lzp"]').click();
+        document.querySelector('#local-typeset-results button[data-action="page_export_png"]').click();
+        const menus = [...document.querySelectorAll('#desk-menus details')];
+        const fileMenu = menus.find(menu => ['Tệp', 'File'].includes(menu.querySelector('summary')?.textContent));
+        const save = [...fileMenu.querySelectorAll('button')].find(button => button.textContent.includes('LZP') && /Lưu|Save/.test(button.textContent));
+        const summary = fileMenu.querySelector('summary');
+        summary.click();
+        if (save.disabled) throw Error('Save LZP is disabled before exporting');
+        save.click();
+        summary.click();
+        if (!save.disabled) throw Error('The already open File menu did not disable exports');
+        const exportRoot = document.getElementById('local-typeset-exports');
+        if (exportRoot.querySelector('button:not(:disabled)')) throw Error('The footer still offers an export while busy');
         const deadline = Date.now() + 10000;
         while (captured.length < 2 && Date.now() < deadline) {
           await new Promise(r => setTimeout(r, 100));
         }
+        if (save.disabled) throw Error('The open File menu did not re-enable exports');
+        summary.click();
         const results = [];
         for (const item of captured) {
           const buf = new Uint8Array(await item.blob.slice(0, 8).arrayBuffer());
@@ -461,7 +473,7 @@ const { createHash } = require('node:crypto');
       document.querySelector('button[data-action="dialogue_replace_all"]').click();
       const replacedText = document.querySelector('.dialogue-list textarea[lang="vi"]')?.value || '';
       document.getElementById('ui-lang-toggle').click();
-      const text = document.querySelector('#manual-typeset-results button[data-action="page_compare"]')?.textContent;
+      const text = document.querySelector('#local-typeset-results button[data-action="page_compare"]')?.textContent;
       const cleanupLabels = ['koharu', 'medium'].map(value =>
         document.querySelector('#cleanup-strategy option[value="' + value + '"]')?.textContent.trim());
       document.getElementById('ui-lang-toggle').click();
@@ -529,7 +541,7 @@ const { createHash } = require('node:crypto');
           view: document.querySelector('#canvas-view-modes [aria-pressed="true"]')?.dataset.viewMode,
           maskBarHidden: maskBar.hidden, disabled: [...maskBar.querySelectorAll('button:disabled')].map(b => b.id),
           boxes: document.querySelectorAll('.dialogue-list li').length,
-          exportDisabled: document.querySelector('#manual-typeset-exports button[data-format="lzp"]').disabled,
+          exportDisabled: document.querySelector('#local-typeset-exports button[data-format="lzp"]').disabled,
         }));
       };
       maskViewBtn.click();
@@ -542,7 +554,7 @@ const { createHash } = require('node:crypto');
       const maskBrushBtn = document.querySelector('#canvas-toolrail button[data-page-tool="mask-add"]');
       maskBrushBtn.click();
       await waitForTool(() => maskBrushBtn.getAttribute('aria-pressed') === 'true', 'mask brush');
-      const frame = document.querySelector('#manual-typeset-results .lettering-frame');
+      const frame = document.querySelector('#local-typeset-results .lettering-frame');
       const rect = frame.getBoundingClientRect();
       frame.dispatchEvent(new PointerEvent('pointerdown', {
         bubbles: true, button: 0, isPrimary: true, pointerId: 1,
@@ -583,7 +595,7 @@ const { createHash } = require('node:crypto');
       };
       let lzpHasMask = false;
       try {
-        const saveProject = document.querySelector('#manual-typeset-exports button[data-format="lzp"]');
+        const saveProject = document.querySelector('#local-typeset-exports button[data-format="lzp"]');
         await waitForTool(() => !saveProject.disabled && !maskClearBtn.disabled, 'masked project ready to save');
         saveProject.click();
         const dlDeadline = Date.now() + 15000;

@@ -110,7 +110,17 @@ export function hasVisibleTranslation(entries: PageQualitySnapshot['entries']): 
   });
 }
 
-export function completedStages(page: PageState): NonNullable<PageState['completedStages']> {
+export type LayoutSettings = Pick<PageState, 'readingOrder' | 'sfxMode' | 'sourceLang'>;
+
+export function matchesLayoutSettings(page: LayoutSettings, current: LayoutSettings): boolean {
+  return (page.readingOrder ?? 'rtl') === (current.readingOrder ?? 'rtl') &&
+    (page.sfxMode ?? 'remove') === (current.sfxMode ?? 'remove') &&
+    (page.sourceLang ?? 'ja') === (current.sourceLang ?? 'ja');
+}
+
+export function completedStages(page: PageState, current: LayoutSettings): NonNullable<PageState['completedStages']> {
+  // Hand-lettered pages have no automatic layout settings to invalidate.
+  if (!page.manual && !matchesLayoutSettings(page, current)) return [];
   return pageJson(requireEditorCore(), QualityJsonOp.COMPLETED_STAGES, {
     stages: page.completedStages ?? [], mode: page.cleanupMode, ocr: page.ocr, script: page.script,
     entries: page.entries.map(({ translation }) => ({ translation })),

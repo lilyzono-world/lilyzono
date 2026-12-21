@@ -1,5 +1,6 @@
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
 import { maybeById } from '../types/dom.js';
+import { onStudioProcessingChange } from './form.js';
 import { getWorkbenchSelection } from './workbench.js';
 
 type Command = [vi: string, en: string, selector: string];
@@ -8,11 +9,11 @@ const commands: [string, string, Command[]][] = [
   ['Tệp', 'File', [
     ['Thêm trang', 'Add pages', '#add-pages'], ['Mở LZP', 'Open LZP', '#open-project'], ['Mở PSD', 'Open PSD', '#open-layer-file'],
     ['Thêm font', 'Add fonts', '#add-fonts'],
-    ['Lưu dự án LZP', 'Save LZP project', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="lzp"]'],
-    ['Xuất PNG ZIP', 'Export PNG ZIP', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="png"]'],
-    ['Xuất PSD ZIP', 'Export PSD ZIP', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="psd"]'],
-    ['Xuất PDF', 'Export PDF', '.canvas-export .workspace-actions:not([hidden]):not(.inactive-export) [data-format="pdf"]'],
-    ['Tải văn bản', 'Download text', '#local-download-text:not([hidden]):not(.inactive-export)'],
+    ['Lưu dự án LZP', 'Save LZP project', '#local-typeset-exports:not([hidden]) [data-format="lzp"]'],
+    ['Xuất PNG ZIP', 'Export PNG ZIP', '#local-typeset-exports:not([hidden]) [data-format="png"]'],
+    ['Xuất PSD ZIP', 'Export PSD ZIP', '#local-typeset-exports:not([hidden]) [data-format="psd"]'],
+    ['Xuất PDF', 'Export PDF', '#local-typeset-exports:not([hidden]) [data-format="pdf"]'],
+    ['Tải văn bản', 'Download text', '#local-download-text:not([hidden])'],
     ['Bỏ tất cả trang…', 'Remove all pages…', '#file-selection:not([hidden]) #clear-files'],
   ]],
   ['Chỉnh sửa', 'Edit', [
@@ -39,12 +40,14 @@ export function setupDeskMenus(): void {
   const canvas = document.querySelector('.canvas-workspace');
   if (!root || !run || !canvas) return;
   let open: HTMLDetailsElement | undefined;
+  let refreshOpen: (() => void) | undefined;
   const media = matchMedia('(min-width: 761px)');
   const local = (vi: string, en: string) => getUiLanguage() === 'en' ? en : vi;
   function close(restoreFocus = false): void {
     if (!open) return;
     const last = open;
     open = undefined;
+    refreshOpen = undefined;
     last.open = false;
     if (restoreFocus) last.querySelector('summary')?.focus();
   }
@@ -74,24 +77,29 @@ export function setupDeskMenus(): void {
             return;
           }
           const el = target(selector);
+          if (!el || el.matches(':disabled, [hidden]')) return;
           close(true);
-          el?.click();
+          el.click();
         };
         pop.append(b);
         return { b, selector };
       });
+      const refreshButtons = () => {
+        for (const { b, selector } of buttons) {
+          if (selector === '@licenses') continue;
+          const el = selector === '@page' ? null : target(selector);
+          b.disabled = selector === '@page' ? !selectedPage() : !el || el.matches(':disabled, [hidden]');
+          if (el?.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', el.getAttribute('aria-pressed')!);
+        }
+      };
       summary.addEventListener('click', event => {
         event.preventDefault();
         if (open === details) { close(); return; }
         close();
-        for (const { b, selector } of buttons) {
-          if (selector === '@licenses') continue;
-          const el = selector === '@page' ? null : target(selector);
-          b.disabled = selector === '@page' ? !selectedPage() : !el || el.hasAttribute('disabled') || el.hasAttribute('hidden');
-          if (el?.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', el.getAttribute('aria-pressed')!);
-        }
+        refreshButtons();
         details.open = true;
         open = details;
+        refreshOpen = refreshButtons;
       });
       details.append(summary, pop);
       return details;
@@ -135,6 +143,7 @@ export function setupDeskMenus(): void {
   const observer = new MutationObserver(sync);
   const watch = [target('#canvas-page-label'), target('#process-all-pages')];
   for (const el of watch) if (el) observer.observe(el, { attributes: true, subtree: true, childList: true, attributeFilter: ['aria-selected', 'aria-pressed'] });
+  onStudioProcessingChange(() => refreshOpen?.());
   media.addEventListener('change', sync);
   onUiLanguageChange(() => { render(); sync(); });
   render(); sync();

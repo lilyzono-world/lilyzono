@@ -30,7 +30,7 @@ import {
   type SourceLanguage,
   type TargetLanguage,
 } from '../types/domain.js';
-import { clearUploadTypeset, updateTranslateButton } from './form.js';
+import { updateTranslateButton, uploadTypeset } from './form.js';
 import { editorState as state } from './state.js';
 
 const API_STORAGE_KEY = 'lilyzono.api.config';
@@ -130,7 +130,7 @@ function formatStorageNote(info: BrowserModelStorageInfo, selected: LocalTransla
 export function setupSharedTranslationSettings(): void {
   const studioSfx = maybeById<HTMLSelectElement>('sfx-mode');
   studioSfx?.addEventListener('change', () => {
-    clearUploadTypeset();
+    uploadTypeset.clearPending();
     state.translationJob = null;
     updateTranslateButton();
   });
@@ -145,7 +145,7 @@ export function setupSharedTranslationSettings(): void {
         orderSelect.dispatchEvent(new Event('change'));
       }
     }
-    clearUploadTypeset();
+    uploadTypeset.clearPending();
     state.translationJob = null;
     updateTranslateButton();
     synchronizeMode();
