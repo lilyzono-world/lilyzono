@@ -184,10 +184,13 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
         const block = entry.balloon ? sceneBlock(scene, entry) : undefined;
         return block?.mask ? [block.mask.box] : [];
       });
+      // A note crossing the outline can have its own mask, separate from the dialogue.
+      const balloonFrames = entries.flatMap(entry => entry.layoutModel === 'koharu-highres' && entry.balloon && !entry.polygon
+        ? [pixelBox(entry.balloon, scene.width, scene.height, 12)] : []);
       const recoverLinework = entries.some(entry => entry.kind === 'free_text' && entry.layoutModel === 'koharu-highres' &&
         Boolean(core.studio_scene_recover_linework_fits(entry.source.left, entry.source.top, entry.source.right, entry.source.bottom)));
       const result = await inpaintMask({
-        image, mask, baseClean, keepScreentone, protectBorders: false, feather: false, artworkRegions, balloonRegions, recoverLinework, cpuOnly: input.cpuOnly,
+        image, mask, baseClean, keepScreentone, protectBorders: false, feather: false, artworkRegions, balloonRegions, balloonFrames, recoverLinework, cpuOnly: input.cpuOnly,
       }, progress, wasmPaths);
       output = await createImageBitmap(result.overlay);
     } else output = await createImageBitmap(baseClean);

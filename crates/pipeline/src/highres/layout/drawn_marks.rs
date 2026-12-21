@@ -453,3 +453,86 @@ fn a_caption_on_plain_paper_keeps_its_whole_mask() {
     let mask = result.texts[0].mask.as_ref().unwrap();
     assert_ne!(mask.at(286, 190), 0);
 }
+
+// Exercise the stored masks from Plan::finish, not a hand-painted repair mask.
+fn interrupted_balloon(gap: i32, panel: bool, label: u8) -> Vec<u8> {
+    let mut p = page();
+    for y in 48..153 {
+        for x in 48..153 {
+            if x % 4 == 0 && y % 4 == 0 && (x - 100_i32).pow(2) + (y - 100_i32).pow(2) > 42 * 42 {
+                p.put_pixel(x as u32, y as u32, Rgb([60; 3]));
+            }
+        }
+    }
+    ring(&mut p, 100, 100, 40);
+    black(&mut p, 97, 90, 5, 20);
+    black(&mut p, 99, 139, 2, 8); // tail
+    for x in 100 - gap..=100 + gap {
+        for y in 49..74 {
+            p.put_pixel(x as u32, y, Rgb([255; 3]));
+        }
+    }
+    black(&mut p, 98, 53, 3, 17);
+    black(&mut p, 94, 56, 12, 3);
+    if panel {
+        black(&mut p, 60, 40, 2, 120);
+    }
+    let result = layout(
+        &p,
+        &[
+            (BALLOON, [60, 60, 141, 141]),
+            (DIALOGUE, [97, 90, 102, 110]),
+            (label, [94, 53, 106, 70]),
+        ],
+    );
+    assert_eq!(result.texts.len(), 2);
+    let mut rgba = Vec::new();
+    let mut mask = Vec::new();
+    for y in 48..153 {
+        for x in 48..153 {
+            rgba.extend(p.get_pixel(x, y).0);
+            rgba.push(255);
+            let alpha = result
+                .texts
+                .iter()
+                .map(|t| t.mask.as_ref().unwrap().at(x.into(), y.into()))
+                .max()
+                .unwrap();
+            mask.extend([0, 0, 0, alpha]);
+        }
+    }
+    let out = crate::cleanup::balloon_outline::repair(&rgba, &mask, 105, 105)
+        .unwrap_or_else(|| vec![0; mask.len()]);
+    for (i, pixel) in out.as_chunks::<4>().0.iter().enumerate() {
+        // Neither tone outside the line nor paper and tail below it are overpainted.
+        if mask[i * 4 + 3] == 0 || !(59..=64).contains(&(48 + i / 105)) {
+            assert_eq!(pixel[3], 0);
+        }
+    }
+    out
+}
+
+fn joined(layer: &[u8], x: usize) -> bool {
+    (59..=63).any(|y| {
+        let i = ((y - 48) * 105 + x - 48) * 4;
+        layer[i + 3] == 255 && layer[i] < 100
+    })
+}
+
+#[test]
+fn highres_crossing_note_joins_the_balloon() {
+    for label in [EFFECT, DIALOGUE] {
+        let layer = interrupted_balloon(8, false, label);
+        for x in 92..=108 {
+            assert!(joined(&layer, x), "gap at {x}, label {label}");
+        }
+    }
+}
+
+#[test]
+fn highres_crossing_note_leaves_open_and_panel_cut_balloons_alone() {
+    for (gap, panel) in [(19, false), (8, true)] {
+        let layer = interrupted_balloon(gap, panel, EFFECT);
+        assert!(layer.iter().all(|&byte| byte == 0));
+    }
+}
