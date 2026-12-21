@@ -258,6 +258,69 @@ const lines = Array.from({ length: 17 }, (_, i) => ({
   ja: `大丈夫ですか${i}`, kind: 'dialogue', source: { left: 0.1, top: 0.2, right: 0.4, bottom: 0.3 },
 }));
 
+const gemini = { provider: 'gemini', apiKey: 'test', model: 'gemini-test' };
+
+test('Gemini checks a sample translation with the page timeout and ignores thought parts', async () => {
+  const deadlines = [];
+  const { mod } = loadMod({
+    AbortSignal: { timeout(ms) { deadlines.push(ms); return AbortSignal.timeout(ms); } },
+    async fetch(_url, init) {
+      if (init.method === 'GET') return Response.json({ models: [] });
+      const body = JSON.parse(init.body);
+      assert.match(body.contents[0].parts[0].text, /Translate.*B001/);
+      assert.equal(body.generationConfig.responseMimeType, 'application/json');
+      assert.equal(body.generationConfig.maxOutputTokens, undefined);
+      return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
+        { thought: true, text: 'not the answer' }, { text: '{"B001":"Hello"}' },
+      ] } }] });
+    },
+  });
+  for (const timeoutSeconds of [undefined, 240]) {
+    const result = await mod.testApiKeyConnection({ ...gemini, timeoutSeconds });
+    assert.equal(result.ok, true, result.error);
+    assert.deepEqual(deadlines.splice(0), [15_000, (timeoutSeconds ?? 180) * 1000]);
+  }
+});
+
+test('Gemini rejects empty, stopped and malformed replies in checks and translations', async () => {
+  const answer = text => ({ candidates: [{ content: { parts: [{ text }] } }] });
+  for (const [data, message] of [
+    [{}, /không trả về câu trả lời/],
+    [{ candidates: [{ content: { parts: [{ thought: true, text: '{"B001":"Hello"}' }] } }] }, /không trả về câu trả lời/],
+    [{ promptFeedback: { blockReason: 'SAFETY' } }, /SAFETY/],
+    [{ candidates: [{ finishReason: 'MAX_TOKENS' }] }, /MAX_TOKENS/],
+    [answer('not json'), /JSON/],
+    ['broken envelope', /JSON/],
+  ]) {
+    const { mod } = loadMod({ async fetch(_url, init) {
+      if (init.method === 'GET') return Response.json({ models: [] });
+      return typeof data === 'string' ? new Response(data) : Response.json(data);
+    } });
+    const check = await mod.testApiKeyConnection(gemini);
+    assert.equal(check.ok, false);
+    assert.match(check.error, message);
+    await assert.rejects(mod.translateWithApiKey(lines.slice(0, 1), {
+      language: 'vi', pages: [], config: gemini, progress() {},
+    }), message);
+  }
+});
+
+test('Gemini connection errors distinguish timeouts, quota and overload', async () => {
+  for (const status of [0, 429, 503]) {
+    let attempts = 0;
+    const { mod } = loadMod({ async fetch(_url, init) {
+      if (init.method === 'GET') return Response.json({ models: [] });
+      attempts++;
+      if (!status) throw new DOMException('timeout', 'TimeoutError');
+      return new Response('', { status, headers: { 'Retry-After': '0' } });
+    } });
+    const result = await mod.testApiKeyConnection({ ...gemini, timeoutSeconds: 210 });
+    assert.equal(result.ok, false);
+    assert.match(result.error, status ? new RegExp(`HTTP ${status}`) : /210 giây/);
+    assert.equal(attempts, status ? 3 : 1);
+  }
+});
+
 test('translation deadlines separate local, remote and cloud calls from the short connection check', async () => {
   const deadlines = [];
   const { mod } = loadMod({
@@ -267,6 +330,7 @@ test('translation deadlines separate local, remote and cloud calls from the shor
   const options = { language: 'vi', pages: [], progress() {} };
   for (const [config, seconds] of [
     [localApi, 600],
+    [gemini, 180],
     [{ ...localApi, baseUrl: 'https://localhost:1234/v1/' }, 600],
     [{ ...localApi, baseUrl: 'https://localhost.example.org/v1', apiKey: 'test' }, 180],
     [{ ...localApi, provider: 'openai', apiKey: 'test' }, 90],
