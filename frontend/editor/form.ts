@@ -111,7 +111,8 @@ export function setupDropzone(
       updateTranslateButton();
     }
     const count = files.length;
-    if (rough) setStatus(tf('dyn.strip.rough', 'Đã tách {strips} dải ảnh dài: thêm {count} trang. {rough} chỗ cắt không có khoảng trống giữa các khung nên đi qua tranh.', { strips, count, rough }));
+    // Shown as an error because the edit view hides every other message, and these pages need a look.
+    if (rough) setStatus(tf('dyn.strip.rough', 'Đã tách {strips} dải ảnh dài: thêm {count} trang. {rough} chỗ cắt không có khoảng trống giữa các khung nên đi qua tranh.', { strips, count, rough }), true);
     else if (strips) setStatus(tf('dyn.strip.done', 'Đã tách {strips} dải ảnh dài: thêm {count} trang.', { strips, count }));
     else if (adding) setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count }));
   }

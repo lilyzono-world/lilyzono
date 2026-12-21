@@ -11,12 +11,12 @@ New here? The **Quick guide** opens on the first start and walks through a pract
 ## Translate a chapter
 
 1. **Open the pages.** Choose **Pick images / CBZ**, drop files on the window or paste a picture with `Ctrl+V`. Studio opens images, PDF, CBZ and ZIP, up to 50 pages at a time.
-2. **Choose the translator** by clicking the model name at the top of the window. In the settings next to it, set the language the comic is in (**From**), **Translate to** and the reading order.
+2. **Choose the translator** by clicking the model name at the top of the window. In the **Config** tab, set the language the comic is in (**From**), **Translate to** and the reading order.
 3. **Try one page.** With **All pages** off, choose **Translate & Typeset**. Studio finds and reads the text, removes it, translates it and letters the page.
 4. **Do the rest.** Turn on **All pages** and choose **Translate & Typeset** again. Finished pages are skipped.
 5. **Read** shows the pages full screen on black. `Esc` returns to the Studio.
 
-To work in steps, use **Detect & OCR**, **Clean text** and **Typeset** instead, and type or correct lines in between.
+To work in steps, use **Edit → Detect dialogue**, **Clean text** and **Typeset** instead, and type or correct lines in between.
 
 ### Long webtoon strips
 

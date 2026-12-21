@@ -66,6 +66,12 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
       };
       // 14 open pages, then 35 pages and one more strip: 50 images, but 63 pages.
       window.tooMany = () => pick(...Array.from({ length: 35 }, (_, i) => new File([page], i + '.png', { type: 'image/png' })), strip);
+      // Hatching from top to bottom leaves nowhere to cut.
+      ctx.fillStyle = '#222';
+      for (let y = 0; y < 4000; y += 9) for (let x = 0; x < width; x += 14) ctx.fillRect(x + (y % 5), y, 6, 5);
+      const dense = new OffscreenCanvas(width, 4000); dense.getContext('2d').drawImage(ctx.canvas, 0, 0);
+      const packed = new File([await dense.convertToBlob()], 'dense.png', { type: 'image/png' });
+      window.noGap = () => pick(packed);
       pick(strip);
       return { ms, order: [out.files[0] === page, out.files.at(-1) === broken], names: pages.map(p => p.name), sizes, total: top, different, inPanel,
         strips: out.strips, rough: out.rough, jpeg: [jpeg.files.length, jpeg.strips, jpeg.rough] };
@@ -91,6 +97,13 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     })()`), 'Studio refuses more than 50 pages after splitting');
     assert.match(refused.text, /63 trang/);
     assert.equal(refused.pages, result.names.length, 'the open pages stay');
+    await cdp.evaluate('noGap()');
+    const rough = await waitFor(() => cdp.evaluate(`(() => {
+      const banner = document.getElementById('status-banner'), pages = document.querySelectorAll('#file-list .page-select').length;
+      return pages > ${result.names.length} && { text: banner.textContent, height: banner.getBoundingClientRect().height };
+    })()`), 'Studio opens a strip without gaps');
+    assert.match(rough.text, /[1-3] chỗ cắt .* đi qua tranh/);
+    assert.ok(rough.height > 10, 'the warning is on screen');
     console.log(result);
   } finally {
     cdp?.close();
