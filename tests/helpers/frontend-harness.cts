@@ -109,6 +109,15 @@ function mockElement() {
   };
 }
 
+/** An `Image` whose every source loads at once and has this size. */
+function loadedImage(width, height) {
+  return function Image() {
+    return Object.defineProperty(Object.assign(mockElement(), { naturalWidth: width, naturalHeight: height }), 'src', {
+      set() { queueMicrotask(() => this.onload?.()); },
+    });
+  };
+}
+
 function mockTranslationWorker(recognize) {
   return class {
     constructor(url, options) {
@@ -191,7 +200,7 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
     URLSearchParams,
     setTimeout,
     clearTimeout,
-    Image: function Image() { return mockElement(); },
+    Image: loadedImage(30, 30),
     Option: class Option {
       constructor(textContent, value) { Object.assign(this, { textContent, value }); }
     },
@@ -238,4 +247,4 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
   return { app, listeners, fields, loadBundle };
 }
 
-module.exports = { pageWasm, pageModule, bundle, mockElement, mockTranslationWorker, mockCanvas, loadFrontend };
+module.exports = { pageWasm, pageModule, bundle, mockElement, loadedImage, mockTranslationWorker, mockCanvas, loadFrontend };

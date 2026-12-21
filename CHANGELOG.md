@@ -8,6 +8,7 @@
 - With the interface in English, errors, progress lines, tooltips, edit history and the layer names of exported PSD files are in English too. Many of them used to stay in Vietnamese.
 - **Translate to** also offers Spanish, Portuguese (Brazil), Indonesian, French, German and Italian with Google Translate, an API key or your own translation file. Dialogue is lettered the way English is: Spanish, Portuguese, French and Italian words can be split at their own syllables, and a French `!` or `?` never starts a line. Models on this computer still translate into Vietnamese or English only.
 - On a first start in English, **Translate to** is set to English instead of Vietnamese.
+- Long webtoon strips are split into pages when you add them, in Studio and in **Batch**. Any image taller than 3,000 px and more than 2.5 times as tall as it is wide is cut in the gaps between panels. Until now the whole strip was shrunk to 3,000 px before it was read, which left an 800 × 20,000 px strip 120 px wide. No pixel is changed, so the pages stacked again are the same strip. Studio says when it found no gap and a cut crosses artwork.
 - Prompts for a translation into English no longer carry Vietnamese notes about the characters and the numbered boxes.
 
 ## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports

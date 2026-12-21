@@ -1,6 +1,7 @@
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
 import { readImageArchive } from '../local-typeset/project.js';
 import { createTypesetSession, download } from '../local-typeset/session.js';
+import { splitLongStrips } from '../local-typeset/strip-split.js';
 import { abortBrowserModelDownload } from '../translation/browser-llm.js';
 import { maybeById } from '../types/dom.js';
 import { buildStudioBatchExport, canSaveStudioBatch, saveStudioBatchExport, StudioBatchExportLimit, type BatchFormat } from './batch-export.js';
@@ -184,6 +185,7 @@ export function setupStudioBatch(): void {
   const queue = createStudioBatchQueue({
     createSession: createTypesetSession,
     readArchive: readImageArchive,
+    split: async files => (await splitLongStrips(files, () => {})).files,
     prepare: prepareStudioBatch,
     stopDownload: abortBrowserModelDownload,
     update: render,

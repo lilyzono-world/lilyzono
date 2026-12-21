@@ -101,6 +101,9 @@ export interface EditorCoreExports
   mask_cover_outline(width: number, height: number, reach: number): WasmPtr;
   telea_smooth_boundary(width: number, height: number, maxGrad: number): WasmBool;
   telea_fill(width: number, height: number, radius: number): WasmPtr;
+  strip_begin(width: number, height: number): WasmBool;
+  strip_rows(): WasmBool;
+  strip_cuts(): number;
   vertical_bands(width: number, height: number, maxSide: number): number;
   vertical_bands_ptr(): WasmPtr;
   mask_regions(width: number, height: number, cellSize: number): number;

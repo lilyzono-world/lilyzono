@@ -1092,7 +1092,7 @@ test('Studio uses an installed font in the picker and saves only its family in L
     assert.ok(app.listAvailableFonts().every(font => font.category !== 'system'));
   }
   const { app, get, accept, click, downloads } = studioExportHarness(['Consolas']);
-  accept([new File(['image'], 'font-test.png', { type: 'image/png' })]);
+  await accept([new File(['image'], 'font-test.png', { type: 'image/png' })]);
   assert.equal(await app.openManualPage(app.editorState.files, 0), true);
   const editor = app.getPageEditor(get('local-typeset-results').children[0]);
   typeManualLine(editor, 'Font test');
@@ -1115,7 +1115,7 @@ for (const manualFirst of [true, false]) {
   test(`ZIP and LZP include both Studio pages (manual ${manualFirst ? 'first' : 'last'})`, async () => {
     const { app, get, accept, click, downloads } = studioExportHarness();
     const files = ['one.png', 'two.png', 'unopened.png'].map(name => new File(['image'], name, { type: 'image/png' }));
-    accept(files);
+    await accept(files);
     app.editorState.translationMode = 'local';
     const openManual = () => app.openManualPage(app.editorState.files, 1);
     const auto = () => app.runEditorProcess({ stage: 'full', pageIndices: [0] });
@@ -1166,7 +1166,7 @@ for (const manualFirst of [true, false]) {
     await click('png');
     assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-two.png']);
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
-    accept([new File(['image'], 'next.png', { type: 'image/png' })]);
+    await accept([new File(['image'], 'next.png', { type: 'image/png' })]);
     await app.openManualPage(app.editorState.files, 0);
     await click('png');
     assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-next.png']);
@@ -1175,7 +1175,7 @@ for (const manualFirst of [true, false]) {
 
 test('All protects hand edits on stale automatic pages', async () => {
   const { app, get, accept } = studioExportHarness();
-  accept(['edited.png', 'untouched.png'].map(name => new File(['image'], name, { type: 'image/png' })));
+  await accept(['edited.png', 'untouched.png'].map(name => new File(['image'], name, { type: 'image/png' })));
   app.editorState.translationMode = 'local';
   await app.runEditorProcess({ stage: 'full' });
   const editorAt = index => get('local-typeset-results').children.map(app.getPageEditor).find(editor => editor.index === index);
@@ -1202,7 +1202,7 @@ test('Studio reports an empty export and ignores whitespace-only dialogue', asyn
   const { app, get, accept, click, downloads } = studioExportHarness();
   await click('lzp');
   assert.match(get('status-banner').textContent, /Chưa có trang/);
-  accept([new File(['image'], 'blank.png', { type: 'image/png' })]);
+  await accept([new File(['image'], 'blank.png', { type: 'image/png' })]);
   await app.openManualPage(app.editorState.files, 0);
   const editor = app.getPageEditor(get('local-typeset-results').children[0]);
   typeManualLine(editor, '   ');
@@ -1215,7 +1215,7 @@ test('Studio reports an empty export and ignores whitespace-only dialogue', asyn
 
 test('Studio disables exports during jobs and never shows completion before packing finishes', async () => {
   const { app, get, accept, click, progress, progressBar, controls, downloads } = studioExportHarness();
-  accept([new File(['image'], 'one.png', { type: 'image/png' })]);
+  await accept([new File(['image'], 'one.png', { type: 'image/png' })]);
   await app.openManualPage(app.editorState.files, 0);
   app.setUiLanguage('en');
   const text = get('local-download-text');

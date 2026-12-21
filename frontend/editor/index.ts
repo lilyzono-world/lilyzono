@@ -14,7 +14,7 @@ import { setupWorkbench } from './workbench.js';
 
 export function setupEditor(
   openLayerFile?: (file: File) => Promise<boolean>,
-): (fileList: FileList | File[] | null | undefined) => void {
+): (fileList: FileList | File[] | null | undefined) => Promise<void> {
   uploadTypeset.setRetranslate?.(retranslateEntries);
   setupWorkbench(openManualPage, closeEditorPage, moveEditorPage);
   const acceptFiles = setupDropzone(openLayerFile);

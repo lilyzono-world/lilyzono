@@ -2,6 +2,7 @@ import { setStudioReading } from '../app-mode.js';
 import { getUiLanguage, isFirstRun, t, tf } from '../i18n.js';
 import { readImageArchive, readProject } from '../local-typeset/project.js';
 import { createTypesetSession } from '../local-typeset/session.js';
+import { splitLongStrips } from '../local-typeset/strip-split.js';
 import { setStatus, setStatusProgress } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
@@ -74,7 +75,7 @@ export async function openProjectFile(file: File): Promise<void> {
 
 export function setupDropzone(
   openLayerFile?: (file: File) => Promise<boolean>,
-): (fileList: FileList | File[] | null | undefined) => void {
+): (fileList: FileList | File[] | null | undefined) => Promise<void> {
   const dropzone = byId('dropzone');
   const surface = byId('canvas-surface');
   const fileInput = byId<HTMLInputElement>('file-input');
@@ -92,28 +93,33 @@ export function setupDropzone(
     setStatus('');
   }
 
-  function addImages(valid: File[]): void {
+  async function addImages(valid: File[]): Promise<void> {
     hideRecoveryBanner();
     setStudioReading(false);
     valid.sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
     if (!valid.length) return;
-    if (state.files.length + valid.length > 50) {
-      setStatus(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'), true);
-      return;
+    if (state.files.length + valid.length > 50) throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
+    const { files, strips, rough } = await splitLongStrips(valid, setStatus);
+    if (state.files.length + files.length > 50) {
+      throw new Error(tf('dyn.strip.max50', 'Sau khi tách trang, chương này cần {count} trang, còn Studio mở tối đa 50 trang một lần. Theo lô nhận tối đa 120 trang mỗi chương.', { count: state.files.length + files.length }));
     }
-    if (!state.files.length) setFiles(valid);
+    const adding = state.files.length > 0;
+    if (!adding) setFiles(files);
     else {
-      state.files.push(...valid);
+      state.files.push(...files);
       renderFiles();
       updateTranslateButton();
-      setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count: valid.length }));
     }
+    const count = files.length;
+    if (rough) setStatus(tf('dyn.strip.rough', 'Đã tách {strips} dải ảnh dài: thêm {count} trang. {rough} chỗ cắt không có khoảng trống giữa các khung nên đi qua tranh.', { strips, count, rough }));
+    else if (strips) setStatus(tf('dyn.strip.done', 'Đã tách {strips} dải ảnh dài: thêm {count} trang.', { strips, count }));
+    else if (adding) setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count }));
   }
 
-  async function importArchives(archives: File[], initialImages: File[]): Promise<void> {
+  async function importFiles(archives: File[], images: File[]): Promise<void> {
     setProcessing(true);
     try {
-      const collected = [...initialImages];
+      const collected = [...images];
       for (const archive of archives) {
         const remaining = 50 - state.files.length - collected.length;
         if (remaining <= 0) {
@@ -122,7 +128,7 @@ export function setupDropzone(
         setStatus(tf('dyn.form.extracting', 'Đang giải nén ảnh từ {name}…', { name: archive.name }));
         collected.push(...(await readImageArchive(archive, remaining)));
       }
-      addImages(collected);
+      await addImages(collected);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true);
     } finally {
@@ -130,7 +136,7 @@ export function setupDropzone(
     }
   }
 
-  function acceptFiles(fileList: FileList | File[] | null | undefined): void {
+  async function acceptFiles(fileList: FileList | File[] | null | undefined): Promise<void> {
     if (state.processing) return;
     const all = Array.from(fileList || []);
     if (!all.length) return;
@@ -147,26 +153,22 @@ export function setupDropzone(
       }
     }
     if (projects.length === 1 && !images.length && !archives.length && !psdFiles.length) {
-      void openProjectFile(projects[0]);
+      await openProjectFile(projects[0]);
       return;
     }
     if (psdFiles.length === 1 && !images.length && !archives.length && !projects.length && openLayerFile) {
       setStudioReading(false);
-      void openLayerFile(psdFiles[0]);
+      await openLayerFile(psdFiles[0]);
       return;
     }
-    if (archives.length) {
-      void importArchives(archives, images);
-      return;
-    }
-    if (!images.length) {
+    if (!archives.length && !images.length) {
       setStatus(
         t('dyn.form.unsupported', 'Chỉ hỗ trợ ảnh PNG, JPG, WEBP, GIF, AVIF, tệp ZIP/CBZ/PDF, dự án LZP hoặc PSD/PSB.'),
         true,
       );
       return;
     }
-    addImages(images);
+    await importFiles(archives, images);
   }
 
   dropzone.addEventListener('click', () => fileInput.click());
@@ -180,7 +182,7 @@ export function setupDropzone(
     dropzone.focus();
   });
   fileInput.addEventListener('change', () => {
-    acceptFiles(fileInput.files);
+    void acceptFiles(fileInput.files);
     fileInput.value = '';
   });
 
@@ -197,7 +199,7 @@ export function setupDropzone(
   surface.addEventListener('drop', e => {
     e.preventDefault();
     surface.classList.remove('dragover');
-    acceptFiles(e.dataTransfer?.files);
+    void acceptFiles(e.dataTransfer?.files);
   });
   document.addEventListener('paste', event => {
     const target = event.target as { closest?: (selector: string) => Element | null } | null;
@@ -222,7 +224,7 @@ export function setupDropzone(
     }
     if (!files.length) return;
     event.preventDefault();
-    acceptFiles(files);
+    void acceptFiles(files);
   });
   return acceptFiles;
 }

@@ -5,7 +5,7 @@ const { setImmediate: tick } = require('node:timers/promises');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
-const { pageModule } = require('./helpers/frontend-harness.cts');
+const { loadedImage, pageModule } = require('./helpers/frontend-harness.cts');
 
 const core = bundleFrontend(`
   export { createStudioBatchQueue, groupStudioBatch } from './editor/batch-queue.js';
@@ -30,6 +30,7 @@ function load(bundle = core, globals = {}) {
     document: { createElement: () => canvas(), addEventListener() {} },
     window: { location: { hostname: 'localhost', href: 'http://localhost/' } },
     createImageBitmap: async () => ({ width: 2, height: 3, close() {} }),
+    Image: loadedImage(2, 3),
     ...globals,
   });
 }
@@ -75,6 +76,7 @@ function queueFixture(overrides = {}, app = load()) {
       extracted.push(file.name);
       return [image(`${file.name}-1.png`), image(`${file.name}-2.png`)];
     },
+    split: async files => files,
     prepare(files, stage) {
       plans.push(stage);
       return {
@@ -144,6 +146,15 @@ test('the queue extracts archives lazily, runs one chapter at a time, and keeps 
   assert.equal(f.sessions, 1);
   assert.equal(f.queue.chapters[0].result.length, 2);
   assert.equal(await f.queue.chapters[0].result[0].output.text(), 'rendered:Stone 2.zip-1.png');
+});
+
+test('a long strip counts as the pages it is split into', async () => {
+  const f = queueFixture({ split: async files => files.flatMap(file => [image(`${file.name}-a`), image(`${file.name}-b`)]) });
+  f.queue.add([{ label: 'Webtoon', path: 'Webtoon', input: { images: [image('strip.png')] } }]);
+  await f.queue.run('full');
+  assert.deepEqual(statuses(f.queue), ['completed']);
+  assert.deepEqual(f.visited, ['strip.png-a', 'strip.png-b']);
+  assert.deepEqual([f.queue.chapters[0].pageCount, f.queue.chapters[0].done], [2, 2]);
 });
 
 test('pause waits for the current page; resume does not redo it', async () => {
