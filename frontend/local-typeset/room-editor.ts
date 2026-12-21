@@ -67,7 +67,7 @@ export function setupRoomEditor(
     rooms: () => ReadonlyArray<DialogueEntry>;
     selected: () => number;
     choose: (index: number, focus?: boolean) => void;
-    change: (index: number, room: NormalizedBox) => void;
+    change: (index: number, room: NormalizedBox, fontSize?: number) => void;
     add: (room: NormalizedBox) => void;
     action: (name: 'remove' | 'undo' | 'redo') => void;
     onMode: (enabled: boolean) => void;
@@ -182,6 +182,9 @@ export function setupRoomEditor(
   let opening: number | undefined;
 
   function applyInlineLabels(): void {
+    for (const handle of handles) {
+      handle.title = t('dyn.room.resizeHint', 'Kéo góc để đổi cỡ khung và chữ. Giữ Shift để khóa tỉ lệ khung.');
+    }
     inlineDone.textContent = t('dyn.inline.done', 'Xong');
     inlineTextarea.placeholder = t('dyn.inline.placeholder', 'Nhập lời thoại dịch…');
     inlineDecSize.title = t('dyn.inline.sizeMinus', 'Giảm cỡ chữ');
@@ -354,8 +357,8 @@ export function setupRoomEditor(
   }
 
   function readDrag(activeCore: EditorCoreExports, ptr: number) {
-    const [left, top, right, bottom, hasX, snapX, hasY, snapY, outcome, id, dx, dy, index] =
-      wasmF64(activeCore, ptr, 13);
+    const [left, top, right, bottom, hasX, snapX, hasY, snapY, outcome, id, dx, dy, index, fontSize] =
+      wasmF64(activeCore, ptr, 14);
     offset = [dx, dy];
     showLifted(id, index);
     return {
@@ -363,6 +366,7 @@ export function setupRoomEditor(
       snapX: hasX ? snapX : null,
       snapY: hasY ? snapY : null,
       outcome,
+      fontSize: fontSize > 0 ? fontSize : undefined,
     };
   }
 
@@ -485,6 +489,7 @@ export function setupRoomEditor(
       room?.left ?? 0, room?.top ?? 0, room?.right ?? 0, room?.bottom ?? 0,
       ...start,
       image.naturalWidth, image.naturalHeight,
+      entries[index]?.style?.size ?? 0,
     );
   }
 
@@ -533,7 +538,8 @@ export function setupRoomEditor(
 
   frame.addEventListener('pointermove', event => {
     if (core && drag?.id === event.pointerId) {
-      const { box, snapX, snapY } = readDrag(core, core.room_drag_move(editorId, ...point(event), !event.altKey));
+      const { box, snapX, snapY, fontSize } = readDrag(core, core.room_drag_move(editorId, ...point(event), !event.altKey, event.shiftKey));
+      outlineBadge.textContent = fontSize === undefined ? String(drag.index + 1) : `${fontSize} px`;
       frame.classList?.add?.('dragging');
       outline.hidden = false;
       place(outline, box);
@@ -573,10 +579,10 @@ export function setupRoomEditor(
     if (opening === event.pointerId) opening = undefined;
     if (!core || drag?.id !== event.pointerId) return;
     const { index } = drag;
-    const { box, outcome } = readDrag(core, core.room_drag_release(editorId, ...point(event), !event.altKey));
+    const { box, outcome, fontSize } = readDrag(core, core.room_drag_release(editorId, ...point(event), !event.altKey, event.shiftKey));
     endDrag();
     hideSnapGuides();
-    if (outcome === 1) change(index, box);
+    if (outcome === 1) change(index, box, fontSize);
     else if (outcome === 2) add(box);
     draw();
   });
@@ -612,6 +618,8 @@ export function setupRoomEditor(
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
+      // The frame handles this edit; don't undo it again in the workbench.
+      event.stopPropagation();
       action(event.shiftKey ? 'redo' : 'undo');
       return;
     }

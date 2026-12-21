@@ -326,7 +326,7 @@ export interface DialogueInspectorHandle {
   readonly font: string;
   readonly selected: number;
   readonly history: PageHistory;
-  changeRoom(i: number, room: NormalizedBox): void;
+  changeRoom(i: number, room: NormalizedBox, size?: number): void;
 }
 
 export function createDialogueInspector(
@@ -1670,8 +1670,8 @@ export function createDialogueInspector(
     get history() {
       return { past: past.slice(), future: future.slice(), current: revision };
     },
-    changeRoom(i, room) {
-      replace(i, { room, roomEdited: true }, { label: 'Chỉnh khung chữ' });
+    changeRoom(i, room, size) {
+      replace(i, { room, roomEdited: true, ...(size !== undefined ? { style: { ...state.entries[i]?.style, size } } : {}) }, { label: 'Chỉnh khung chữ' });
     },
   };
 }

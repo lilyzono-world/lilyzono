@@ -621,9 +621,10 @@ export interface EditorCoreExports
     y: number,
     pageWidth: number,
     pageHeight: number,
+    fontSize: number,
   ): void;
-  room_drag_move(editor: number, x: number, y: number, snap: boolean): WasmPtr;
-  room_drag_release(editor: number, x: number, y: number, snap: boolean): WasmPtr;
+  room_drag_move(editor: number, x: number, y: number, snap: boolean, lockAspect: boolean): WasmPtr;
+  room_drag_release(editor: number, x: number, y: number, snap: boolean, lockAspect: boolean): WasmPtr;
   room_drag_cancel(editor: number): void;
   room_drag_rest(
     editor: number,

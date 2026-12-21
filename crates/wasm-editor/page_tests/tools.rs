@@ -73,20 +73,25 @@ fn brushes_clone_erase_and_fill_the_chosen_pixels_only() {
 
 #[test]
 fn a_dragged_box_reports_where_it_lands_and_which_text_is_lifted() {
-    let state = |ptr| read::<f64>(ptr, 13);
+    let state = |ptr| read::<f64>(ptr, 14);
     let editor = room_drag_editor();
     assert_ne!(room_drag_editor(), editor);
     write(room_drag_peers(1), &[0.75, 0.0, 1.0, 0.125]);
     let press = |grip, at| {
-        room_drag_press(editor, grip, 3, 0.25, 0.25, 0.5, 0.5, at, at, 800.0, 800.0);
+        room_drag_press(
+            editor, grip, 3, 0.25, 0.25, 0.5, 0.5, at, at, 800.0, 800.0, 24.0,
+        );
     };
     press(1, 0.375);
-    let moved = state(room_drag_move(editor, 0.625, 0.5, true));
+    let moved = state(room_drag_move(editor, 0.625, 0.5, true, false));
     let lift = moved[9];
     assert!(lift > 0.0);
     assert_eq!(moved[..7], [0.5, 0.375, 0.75, 0.625, 1.0, 0.5, 1.0]);
-    assert_eq!(moved[10..], [0.25, 0.125, 3.0]);
-    assert_eq!(state(room_drag_release(editor, 0.625, 0.5, true))[8], 1.0);
+    assert_eq!(moved[10..13], [0.25, 0.125, 3.0]);
+    assert_eq!(
+        state(room_drag_release(editor, 0.625, 0.5, true, false))[8],
+        1.0
+    );
     let rest = |redrawn| {
         let ptr = room_drag_rest(editor, redrawn, true, 0.5, 0.375, 0.75, 0.625);
         state(ptr)[9]
@@ -94,8 +99,15 @@ fn a_dragged_box_reports_where_it_lands_and_which_text_is_lifted() {
     assert_eq!(rest(false), lift);
     assert_eq!(rest(true), 0.0);
     press(5, 0.5);
-    let released = state(room_drag_release(editor, 0.0, 1.0, true));
+    let released = state(room_drag_release(editor, 0.0, 1.0, true, false));
     assert_eq!(released[..4], [0.25, 0.25, 0.26, 1.0]);
+    press(5, 0.5);
+    let preview = state(room_drag_move(editor, 0.75, 0.75, true, true));
+    let released = state(room_drag_release(editor, 0.75, 0.75, true, true));
+    assert_eq!(preview[..4], [0.25, 0.25, 0.75, 0.75]);
+    assert_eq!(preview[..4], released[..4]);
+    assert_eq!(preview[13], 48.0);
+    assert_eq!(released[13], 48.0);
 }
 
 #[test]

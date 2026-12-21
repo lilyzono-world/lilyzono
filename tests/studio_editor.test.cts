@@ -591,13 +591,14 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
 
   // 1. setupRoomEditor tests
   const entries = [
-    { kind: 'dialogue', ja: 'こんにちは', translation: 'Xin chào', room: { left: 0.1, top: 0.1, right: 0.4, bottom: 0.3 } },
+    { kind: 'dialogue', ja: 'こんにちは', translation: 'Xin chào', room: { left: 0.1, top: 0.1, right: 0.4, bottom: 0.3 }, style: { size: 40, font: 'Consolas' } },
     { kind: 'dialogue', ja: 'さようなら', translation: 'Tạm biệt', room: { left: 0.5, top: 0.5, right: 0.8, bottom: 0.7 } },
   ];
   let selectedIdx = 0;
   const textEdits = [];
   const sizeNudges = [];
   const visToggles = [];
+  const roomChanges = [];
   const image = {
     naturalWidth: 1000,
     naturalHeight: 1400,
@@ -608,7 +609,11 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
     rooms: () => entries,
     selected: () => selectedIdx,
     choose: idx => { selectedIdx = idx; },
-    change: (idx, box) => { entries[idx].room = box; },
+    change: (idx, box, fontSize) => {
+      roomChanges.push(fontSize);
+      entries[idx].room = box;
+      if (fontSize !== undefined) entries[idx].style = { ...entries[idx].style, size: fontSize };
+    },
     add: box => entries.push({ kind: 'dialogue', ja: '', translation: '', room: box }),
     action: () => {},
     onMode: () => {},
@@ -667,6 +672,34 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
   pointer('pointerup', 150, 190);
   assert.ok(!roomEditor.frame.classList.contains('dragging'));
   assert.ok(Math.abs(entries[0].room.left - started.left - 0.1) < 1e-6 && Math.abs(entries[0].room.top - started.top - 0.1) < 1e-6);
+  const handle = findAll(roomEditor.frame, n => n.dataset?.corner === 'se')[0];
+  const initial = { ...entries[0].room };
+  const w = initial.right - initial.left;
+  const h = initial.bottom - initial.top;
+  const resize = (type, x, y, shiftKey) => roomEditor.frame.dispatch(type, {
+    button: 0, isPrimary: true, pointerId: 9, pointerType: 'mouse',
+    clientX: x * 500, clientY: y * 700, shiftKey, target: handle,
+  });
+  assert.ok(roomChanges.every(size => size === undefined), 'moving and keyboard nudges do not resize text');
+  resize('pointerdown', initial.right, initial.bottom, false);
+  resize('pointermove', initial.left + w * 2, initial.bottom, false);
+  assert.equal(entries[0].style.size, 40, 'preview does not alter the entry');
+  assert.equal(findAll(roomEditor.frame, n => n.textContent === '57 px').length, 1);
+  resize('pointerup', initial.left + w * 1.5, initial.top + h * 1.5, true);
+  assert.ok(Math.abs(entries[0].room.right - (initial.left + w * 1.5)) < 1e-8);
+  assert.ok(Math.abs(entries[0].room.bottom - (initial.top + h * 1.5)) < 1e-8);
+  assert.deepEqual(entries[0].style, { size: 60, font: 'Consolas' });
+  resize('pointerdown', entries[0].room.right, entries[0].room.bottom, false);
+  resize('pointermove', initial.right, initial.bottom, true);
+  roomEditor.frame.dispatch('lostpointercapture');
+  assert.equal(entries[0].style.size, 60, 'cancel does not commit');
+  selectedIdx = 1;
+  const auto = { ...entries[1].room };
+  resize('pointerdown', auto.right, auto.bottom, false);
+  resize('pointerup', auto.right + 0.05, auto.bottom + 0.07, true);
+  assert.equal(roomChanges.at(-1), undefined, 'auto-sized text stays automatic');
+  assert.equal(entries[1].style, undefined);
+  selectedIdx = 0;
   // Let go before the editor has opened: the box is selected and stays where it was.
   roomEditor.deactivate();
   const before = { ...entries[1].room };
@@ -709,6 +742,18 @@ test('Koharu Studio room-editor & dialogue-inspector: visible boxes, hover sync,
   inspector.setExternalHover(-1);
   assert.equal(findAll(inspector.wrapper, n => n.classList?.contains?.('is-hovered')).length, 0);
 
+  const originalRoom = { ...inspector.entries[0].room };
+  const enlarged = { ...originalRoom, bottom: 0.6 };
+  inspector.changeRoom(0, enlarged, 34);
+  assert.equal(inspector.entries[0].style.size, 34);
+  assert.equal(inspector.entries[0].room.bottom, 0.6);
+  assert.equal(inspector.action('undo'), true);
+  assert.equal(inspector.entries[0].style.size, 24);
+  assert.deepEqual({ ...inspector.entries[0].room }, originalRoom);
+  assert.equal(inspector.action('redo'), true);
+  assert.equal(inspector.entries[0].style.size, 34);
+  assert.equal(inspector.entries[0].room.bottom, 0.6);
+  assert.equal(inspector.action('undo'), true);
   inspector.setEntryTranslation(0, 'Mới');
   assert.equal(inspector.entries[0].translation, 'Mới');
   inspector.nudgeSize(2);

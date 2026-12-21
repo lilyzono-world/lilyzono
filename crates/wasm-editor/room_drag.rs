@@ -11,7 +11,7 @@ struct State {
     editors: u32,
     drags: HashMap<u32, RoomDrag>,
     peers: Vec<f64>,
-    output: [f64; 13],
+    output: [f64; 14],
 }
 
 thread_local! {
@@ -27,14 +27,15 @@ fn peers(state: &State) -> Vec<Rect> {
 }
 
 /// Writes `[left, top, right, bottom, has_snap_x, snap_x, has_snap_y, snap_y,
-/// outcome, lift, dx, dy, lifted index]`; outcome is 1 for a changed box and 2
+/// outcome, lift, dx, dy, lifted index, resized font size (0 = unchanged)]`; outcome is 1 for a changed box and 2
 /// for a new one, lift is 0 while no text is off the page.
 fn write(state: &mut State, editor: u32, dragged: Option<Dragged>, outcome: Drop) -> *const f64 {
-    let mut out = [0.0; 13];
+    let mut out = [0.0; 14];
     if let Some(Dragged {
         box_,
         snap_x,
         snap_y,
+        font_size,
     }) = dragged
     {
         out[..4].copy_from_slice(&[box_.left, box_.top, box_.right, box_.bottom]);
@@ -42,6 +43,7 @@ fn write(state: &mut State, editor: u32, dragged: Option<Dragged>, outcome: Drop
         out[5] = snap_x.unwrap_or(0.0);
         out[6] = f64::from(u8::from(snap_y.is_some()));
         out[7] = snap_y.unwrap_or(0.0);
+        out[13] = font_size.unwrap_or(0.0);
     }
     out[8] = match outcome {
         Drop::Nothing => 0.0,
@@ -50,7 +52,7 @@ fn write(state: &mut State, editor: u32, dragged: Option<Dragged>, outcome: Drop
     };
     if let Some(drag) = state.drags.get(&editor) {
         if let (Some(lift), Some(index)) = (drag.lifted(), drag.lifted_index()) {
-            out[9..].copy_from_slice(&[f64::from(lift.id), lift.dx, lift.dy, index as f64]);
+            out[9..13].copy_from_slice(&[f64::from(lift.id), lift.dx, lift.dy, index as f64]);
         }
         if drag.is_idle() {
             state.drags.remove(&editor);
@@ -92,6 +94,7 @@ pub extern "C" fn room_drag_press(
     y: f64,
     page_width: f64,
     page_height: f64,
+    font_size: f64,
 ) {
     let grip = match grip {
         0 => Grip::New,
@@ -108,26 +111,39 @@ pub extern "C" fn room_drag_press(
             Rect::new(left, top, right, bottom),
             (x, y),
             (page_width, page_height),
+            (font_size > 0.0).then_some(font_size),
         );
     });
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn room_drag_move(editor: u32, x: f64, y: f64, snap: bool) -> *const f64 {
+pub extern "C" fn room_drag_move(
+    editor: u32,
+    x: f64,
+    y: f64,
+    snap: bool,
+    lock_aspect: bool,
+) -> *const f64 {
     STATE.with_borrow_mut(|s| {
         let peers = peers(s);
         let drag = s.drags.entry(editor).or_default();
-        let dragged = drag.drag((x, y), &peers, snap);
+        let dragged = drag.drag((x, y), &peers, snap, lock_aspect);
         write(s, editor, dragged, Drop::Nothing)
     })
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn room_drag_release(editor: u32, x: f64, y: f64, snap: bool) -> *const f64 {
+pub extern "C" fn room_drag_release(
+    editor: u32,
+    x: f64,
+    y: f64,
+    snap: bool,
+    lock_aspect: bool,
+) -> *const f64 {
     STATE.with_borrow_mut(|s| {
         let peers = peers(s);
         let drag = s.drags.entry(editor).or_default();
-        let (outcome, dragged) = drag.release((x, y), &peers, snap);
+        let (outcome, dragged) = drag.release((x, y), &peers, snap, lock_aspect);
         write(s, editor, dragged, outcome)
     })
 }

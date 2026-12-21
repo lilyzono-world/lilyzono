@@ -484,6 +484,50 @@ const { createHash } = require('node:crypto');
     assert.equal(studioEnBtn.countAfterDup, 2);
     assert.match(studioEnBtn.replacedText, /Lilyzono/);
 
+    // Drag a real corner through Chromium input so pointer capture and modifier
+    // keys work exactly as they do with a mouse.
+    await cdp.evaluate(`(() => {
+      const size = document.querySelector('.text-style-bar .size-stepper input[type="number"]');
+      size.value = '40';
+      size.dispatchEvent(new Event('input', { bubbles: true }));
+      const tool = document.querySelector('#canvas-toolrail [data-page-tool="room"]');
+      if (tool.getAttribute('aria-pressed') !== 'true') tool.click();
+    })()`);
+    const frameQuery = `document.querySelector('#local-typeset-results .lettering-frame.editing')`;
+    await waitFor(() => cdp.evaluate(`Boolean((${frameQuery})?.querySelector('[data-corner="se"]')?.getClientRects().length)`), 'room corner ready');
+    const measureResize = () => cdp.evaluate(`(() => {
+      const frame = ${frameQuery};
+      const handle = frame.querySelector('[data-corner="se"]').getBoundingClientRect();
+      const outline = frame.querySelector('.lettering-outline');
+      const box = ['left', 'top', 'width', 'height'].map(key => parseFloat(outline.style[key]));
+      const image = frame.querySelector('img').getBoundingClientRect();
+      const size = +document.querySelector('.text-style-bar .size-stepper input[type="number"]').value;
+      return { box, size, x: handle.left + handle.width / 2, y: handle.top + handle.height / 2,
+        dx: image.width * box[2] * 0.25 / 100, dy: image.height * box[3] * 0.1 / 100 };
+    })()`);
+    const resizeFrom = async (before, modifiers) => {
+      const dragEvent = (type, x, y, button, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button, buttons, modifiers, clickCount: 1 });
+      await dragEvent('mousePressed', before.x, before.y, 'left', 1);
+      await dragEvent('mouseMoved', before.x + before.dx, before.y + before.dy, 'left', 1);
+      await dragEvent('mouseReleased', before.x + before.dx, before.y + before.dy, 'left', 0);
+      await waitFor(async () => (await measureResize()).size > before.size, 'scaled font after corner drop');
+      return measureResize();
+    };
+    const undoResize = () => cdp.evaluate(`(${frameQuery}).dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))`);
+    const beforeResize = await measureResize();
+    assert.equal(beforeResize.size, 40);
+    const unlocked = await resizeFrom(beforeResize, 0);
+    const ratio = state => state.box[2] / state.box[3];
+    assert.ok(Math.abs(ratio(unlocked) - ratio(beforeResize)) > 0.01, 'ordinary corner drag changes aspect ratio');
+    await undoResize();
+    await waitFor(async () => (await measureResize()).size === 40, 'one undo restores the original font size');
+    assert.deepEqual((await measureResize()).box, beforeResize.box, 'one undo restores the original box');
+    const locked = await resizeFrom(await measureResize(), 8);
+    assert.ok(Math.abs(ratio(locked) - ratio(beforeResize)) < 1e-6, 'Shift preserves the original aspect ratio');
+    assert.deepEqual(locked.box.slice(0, 2), beforeResize.box.slice(0, 2), 'opposite corner remains anchored');
+    await undoResize();
+    console.log('✓ Studio corner resize scales text; Shift preserves ratio; one undo restores both.');
+
     // 5b. Verify Koharu-style Mask Layer, Cleanup Strategy selector, Style Presets & Auto size reset
     const koharuStudio = await cdp.evaluate(`(async () => {
       const settle = () => new Promise(r => setTimeout(r, 60));

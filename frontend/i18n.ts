@@ -402,6 +402,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.export.packLzp': 'Packing the LZP project…',
   'dyn.form.noDraft': 'No saved draft found to restore.',
   'dyn.room.aria': 'Dialogue box editor overlay',
+  'dyn.room.resizeHint': 'Drag a corner to resize the box and text. Hold Shift to keep the aspect ratio.',
   'dyn.room.loadError': 'Could not load box editor. Please try again.',
   'dyn.paint.tooBig': 'Image exceeds browser brush size limit.',
   'dyn.paint.mismatch': 'Paint layer dimensions do not match page size.',
