@@ -7,6 +7,12 @@
  */
 export const EN_MESSAGES: Record<string, string> = {
   // Page
+  'Tiếng Tây Ban Nha': 'Spanish',
+  'Tiếng Bồ Đào Nha (Brazil)': 'Portuguese (Brazil)',
+  'Tiếng Indonesia': 'Indonesian',
+  'Tiếng Pháp': 'French',
+  'Tiếng Đức': 'German',
+  'Tiếng Ý': 'Italian',
   'Lệnh Studio': 'Studio commands',
   'Đổi nền sáng / tối': 'Switch between light and dark',
   'kéo chuột': 'drag',

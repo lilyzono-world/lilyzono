@@ -722,6 +722,18 @@ mod tests {
     }
 
     #[test]
+    fn manifest_round_trips_every_target_language() {
+        for language in project::TARGET_LANGUAGES {
+            let manifest = build_manifest(&json!({ "pages": [{
+                "raw": "pages/0/raw.png", "name": "p1.png", "entries": [], "language": language,
+            }] }))
+            .unwrap();
+            let loaded = validate_manifest(&manifest).unwrap();
+            assert_eq!(loaded["pages"][0]["language"], language);
+        }
+    }
+
+    #[test]
     fn validate_manifest_handles_v3_edges_and_rejects_corrupt_inputs() {
         let valid_box = json!({ "left": 0.1, "top": 0.2, "right": 0.5, "bottom": 0.6 });
         let manifest = json!({

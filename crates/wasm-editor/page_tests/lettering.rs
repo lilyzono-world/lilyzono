@@ -169,6 +169,65 @@ fn english_splits_a_shared_balloon_and_hyphenates_at_a_readable_size() {
 }
 
 #[test]
+fn other_languages_are_lettered_like_english_and_split_at_their_own_syllables() {
+    let narrow = area([0.7, 0.1, 0.88, 0.35]);
+    let entry = |text: &str, room: &Value| json!({"kind": "dialogue", "ja": "信じられない", "translation": text, "room": room, "source": room});
+    // Two short lines in roomy balloons set the size of the page.
+    let short = [0.1, 0.5].map(|top| entry("Ah!", &area([0.1, top, 0.3, top + 0.26])));
+    let word = |language: &str, text: &str| {
+        let [first, second] = short.clone();
+        let entries = [first, second, entry(text, &narrow)];
+        let result = layout(json!({"width": 1000, "height": 1000, "language": language,
+            "font": "Arial", "entries": entries}));
+        assert_eq!(result["overflow"], json!([]), "{language}");
+        result["positions"][2].clone()
+    };
+    for (language, text, first) in [
+        ("es", "¡Increíble!", "¡Increí-"),
+        ("pt", "Inacreditável!", "Inacre-"),
+        ("fr", "Impossible !", "Impos-"),
+        ("it", "Incredibile!", "Incre-"),
+    ] {
+        let position = word(language, text);
+        assert_eq!(
+            position["lines"][0], first,
+            "{language}: {}",
+            position["lines"]
+        );
+        assert_eq!(joined(&position, "").replacen('-', "", 1), text);
+    }
+    // No syllable patterns: the whole word, smaller.
+    let german = word("de", "Unglaublich!");
+    assert_eq!(german["lines"], json!(["Unglaublich!"]));
+    assert!(num(&german["size"]) < num(&word("it", "Incredibile!")["size"]));
+}
+
+#[test]
+fn a_line_never_starts_with_a_mark_that_french_sets_apart() {
+    let room = area([0.1, 0.1, 0.3, 0.4]);
+    let entry = json!({"kind": "dialogue", "ja": "何だって？", "source": room, "room": room,
+        "translation": "« Quoi ? » Tu es sûr de toi ? Alors viens !"});
+    let mut checked = 0;
+    for shape in ["block", "ellipse", "diamond"] {
+        for size in 8..40 {
+            let entry = with(&entry, json!({"shape": shape, "style": {"size": size}}));
+            let result = layout(json!({"width": 1000, "height": 1000, "language": "fr",
+                "font": "Arial", "entries": [entry]}));
+            let Some(lines) = result["positions"][0]["lines"].as_array() else {
+                continue;
+            };
+            checked += 1;
+            for line in lines {
+                let line = line.as_str().unwrap();
+                assert!(!line.starts_with(['!', '?', '»']), "{shape} {size}: {line}");
+                assert!(!line.ends_with('«'), "{shape} {size}: {line}");
+            }
+        }
+    }
+    assert!(checked > 40, "only {checked} layouts fit");
+}
+
+#[test]
 fn effects_are_set_flat_inside_a_tall_japanese_region() {
     let source = area([0.887, 0.61, 0.935, 0.678]);
     let texts = ["Cough...", "Khụ..."];

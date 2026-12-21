@@ -14,9 +14,9 @@ function studio({ stored = {}, languages } = {}) {
     getItem: { value: key => localStorage[key] ?? null },
     setItem: { value: (key, value) => { localStorage[key] = String(value); } },
   });
-  const { app } = loadFrontend({ Event, localStorage, navigator: { languages } });
+  const { app, fields } = loadFrontend({ Event, localStorage, navigator: { languages } });
   const root = { documentElement: { dataset: {} }, querySelectorAll: () => [] };
-  return { app, localStorage, root };
+  return { app, fields, localStorage, root };
 }
 
 function english() {
@@ -126,4 +126,19 @@ test('without a saved choice the interface follows the system, except for whoeve
   assert.deepEqual(start({ languages: ['vi'], stored: { 'lilyzono.ui.lang': 'en' } }), ['en', 'en']);
   assert.deepEqual(start({ languages: ['en-US'], stored: { 'lilyzono.guide.seen': '1' } }), ['vi', 'vi']);
   assert.deepEqual(start({ languages: ['en-US'], stored: { lilyzono_theme: 'light' } }), ['vi', 'vi']);
+});
+
+test('a first run in English also translates into English', () => {
+  const target = options => {
+    const { app, fields, root } = studio(options);
+    const select = { value: 'vi', options: [{ value: 'vi' }, { value: 'en' }], addEventListener() {} };
+    fields.set('free-target', select);
+    app.setupUiLanguageToggle(root);
+    app.setupTranslationSettings();
+    return select.value;
+  };
+  assert.equal(target({ languages: ['en-US'] }), 'en');
+  assert.equal(target({ languages: ['vi-VN'] }), 'vi');
+  // An English interface chosen earlier says nothing about the comics.
+  assert.equal(target({ languages: ['en-US'], stored: { 'lilyzono.ui.lang': 'en' } }), 'vi');
 });

@@ -529,6 +529,13 @@ export const EN_UI_STRINGS: Record<string, string> = {
 let currentLang: UiLanguage = 'vi';
 const langListeners = new Set<(lang: UiLanguage) => void>();
 
+let firstRun = false;
+
+/** Whether this is the first start of Lilyzono on this computer. */
+export function isFirstRun(): boolean {
+  return firstRun;
+}
+
 /**
  * The saved choice; without one, the system's language. Anything Lilyzono has
  * already stored means someone who used it before it followed the system, and
@@ -543,8 +550,8 @@ function readLanguage(): UiLanguage {
     const storage = globalThis.localStorage;
     const saved = storage?.getItem?.(UI_LANGUAGE_STORAGE_KEY);
     if (saved === 'en' || saved === 'vi') return saved;
-    const usedBefore = Object.keys(storage ?? {}).some(key => /^lilyzono[._]/.test(key));
-    const language = usedBefore ? 'vi' : system;
+    firstRun = !Object.keys(storage ?? {}).some(key => /^lilyzono[._]/.test(key));
+    const language = firstRun ? system : 'vi';
     storage?.setItem?.(UI_LANGUAGE_STORAGE_KEY, language);
     return language;
   } catch {

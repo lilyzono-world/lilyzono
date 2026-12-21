@@ -6,6 +6,9 @@
 - The model lists for Gemini, OpenAI, OpenRouter, DeepSeek and Groq contain only models still offered on 21 December 2026. A saved model that was shut down, or shuts down by January 2027 (GPT-4o and GPT-4.1), is replaced by its successor when Studio opens, so check the model name in **API key** settings if you chose one yourself.
 - On its first start Studio uses the system's language: Vietnamese when Vietnamese is among the system's languages, English otherwise. Anyone who used Studio before keeps the language they had, and **Language** still changes it.
 - With the interface in English, errors, progress lines, tooltips, edit history and the layer names of exported PSD files are in English too. Many of them used to stay in Vietnamese.
+- **Translate to** also offers Spanish, Portuguese (Brazil), Indonesian, French, German and Italian with Google Translate, an API key or your own translation file. Dialogue is lettered the way English is: Spanish, Portuguese, French and Italian words can be split at their own syllables, and a French `!` or `?` never starts a line. Models on this computer still translate into Vietnamese or English only.
+- On a first start in English, **Translate to** is set to English instead of Vietnamese.
+- Prompts for a translation into English no longer carry Vietnamese notes about the characters and the numbered boxes.
 
 ## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports
 

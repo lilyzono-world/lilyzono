@@ -18,10 +18,44 @@ fn advance(text: &str, size: u32, _region: usize) -> f64 {
     text.chars().count() as f64 * f64::from(size) * 0.5
 }
 
+/// The words of a paragraph. French sets a space inside « and » and before ! ? : ;
+/// and a line must not break there, so such a mark stays with the word it belongs to.
+fn words(paragraph: &str) -> Vec<&str> {
+    let mark = |word: &str, marks: &str| word.chars().all(|c| marks.contains(c));
+    let mut words: Vec<&str> = Vec::new();
+    let mut end = 0;
+    for word in paragraph.split_whitespace() {
+        let start = end + paragraph[end..].find(word).unwrap_or(0);
+        end = start + word.len();
+        match words.last_mut() {
+            Some(last) if mark(word, "!?:;»") || mark(last, "«") => {
+                let from = last.as_ptr() as usize - paragraph.as_ptr() as usize;
+                *last = &paragraph[from..end];
+            }
+            _ => words.push(word),
+        }
+    }
+    words
+}
+
+/// Syllable patterns for lettering that may hyphenate. None of them covers
+/// Indonesian, and German's alone would take more than the core's size budget
+/// has left, so long words in those two are set smaller instead.
+fn hyphenation(language: &Value) -> Option<Lang> {
+    match language.as_str()? {
+        "en" => Some(Lang::English),
+        "es" => Some(Lang::Spanish),
+        "pt" => Some(Lang::Portuguese),
+        "fr" => Some(Lang::French),
+        "it" => Some(Lang::Italian),
+        _ => None,
+    }
+}
+
 fn lines(text: &str, size: u32, width: f64, shape: &str, region: usize) -> Option<Vec<String>> {
     let mut result = Vec::new();
     for p in text.split('\n') {
-        let words: Vec<_> = p.split_whitespace().collect();
+        let words = words(p);
         if words.is_empty() {
             result.push(String::new());
             continue;
@@ -424,7 +458,9 @@ struct Lettering<'a> {
     dialogue: bool,
     visible: bool,
     compact: bool,
+    /// Automatic dialogue in English, or in another language lettered like it.
     english: bool,
+    hyphenation: Option<Lang>,
     /// Placed by `place_caption`, at the size of the printed text.
     caption: bool,
     bounds: Option<Bounds>,
@@ -462,20 +498,21 @@ impl Lettering<'_> {
     }
 
     fn hyphenated(&self, frame: Rect, size: u32, shape: &str) -> Option<Placed> {
+        let language = self.hyphenation?;
         let height = frame.height();
         let width = frame.width();
         let mut end = 0;
         for word in self.text.split_whitespace().take(64) {
             let start = end + self.text[end..].find(word)?;
             end = start + word.len();
-            let letters = word.trim_matches(|c: char| !c.is_ascii_alphabetic());
-            if !(6..=64).contains(&letters.len())
-                || !letters.bytes().all(|c| c.is_ascii_alphabetic())
+            let letters = word.trim_matches(|c: char| !c.is_alphabetic());
+            if !(6..=64).contains(&letters.chars().count())
+                || !letters.chars().all(char::is_alphabetic)
             {
                 continue;
             }
             let start = start + word.find(letters)?;
-            let mut points: Vec<_> = hyphenate_bounded(letters, Lang::English, 2, 2)
+            let mut points: Vec<_> = hyphenate_bounded(letters, language, 2, 2)
                 .scan(0, |offset, part| {
                     *offset += part.len();
                     Some(*offset)
@@ -609,7 +646,7 @@ pub fn layout(input: &Value) -> Option<Value> {
     let contours = &input["balloonContours"];
     let mut shares: Vec<_> = (0..entries.len())
         .map(|i| {
-            if input["language"] == "en" || input["language"] == "vi" {
+            if input["language"].is_string() {
                 balloon_share(entries, i, w, h, contours)
             } else {
                 None
@@ -889,7 +926,9 @@ fn layout_with(
         .as_str()
         .or_else(|| input["psdFont"].as_str())
         .unwrap_or("Arial");
-    let english = input["language"] == "en";
+    let english = input["language"]
+        .as_str()
+        .is_some_and(|language| language != "vi");
     let uniform = input["uniform"].as_bool().unwrap_or(true);
     let mut letterings = Vec::new();
     let mut overflow = Vec::new();
@@ -1000,6 +1039,7 @@ fn layout_with(
             visible,
             compact,
             english: english_auto,
+            hyphenation: hyphenation(&input["language"]),
             caption: false,
             bounds,
             joins: if let Some(gaps) = item["joins"].as_array() {

@@ -234,6 +234,38 @@ pub fn source_language_label(source_lang: &str) -> &'static str {
     }
 }
 
+/// The target language as the English prompts name it. Vietnamese has prompts of its own.
+fn target_language_name(language: &str) -> &'static str {
+    match language {
+        "es" => "Spanish",
+        "pt" => "Brazilian Portuguese",
+        "id" => "Indonesian",
+        "fr" => "French",
+        "de" => "German",
+        "it" => "Italian",
+        _ => "English",
+    }
+}
+
+/// English has one word for "you"; the other languages have to choose, and keep to it.
+fn address_instruction(language: &str) -> Option<String> {
+    (!matches!(language, "en" | "vi")).then(|| {
+        format!(
+            "Choose the formal or informal {} form of address from the relationship, and keep it the same whenever the same two characters talk.",
+            target_language_name(language)
+        )
+    })
+}
+
+/// How a reply may note who addresses whom.
+fn relation_example(language: &str) -> &'static str {
+    if language == "vi" {
+        "A → B: tự xưng / gọi"
+    } else {
+        "A → B: word A uses for themselves / word A uses for B"
+    }
+}
+
 pub fn build_multilingual_api_system_prompt(opts: &MultilingualPromptInput) -> String {
     let source_label = source_language_label(&opts.source_lang);
     let mut lines = Vec::new();
@@ -290,7 +322,8 @@ pub fn build_multilingual_api_system_prompt(opts: &MultilingualPromptInput) -> S
         }
     } else {
         lines.push(format!(
-            "Translate {source_label} dialogue, narration and sound effects into natural English."
+            "Translate {source_label} dialogue, narration and sound effects into natural {}.",
+            target_language_name(&opts.language)
         ));
         lines.push(
             "Preserve meaning, tone, uncertainty and the numbered JSON keys. Use panel grouping and earlier pages as context.".to_string(),
@@ -299,6 +332,7 @@ pub fn build_multilingual_api_system_prompt(opts: &MultilingualPromptInput) -> S
             "Keep each balloon concise. Use the provided forms of address and names exactly."
                 .to_string(),
         );
+        lines.extend(address_instruction(&opts.language));
         if !opts.panels.is_empty() {
             lines.push(opts.panels.clone());
         }
@@ -387,11 +421,15 @@ pub fn build_translate_api_prompts(req: &TranslateApiPromptRequest) -> Translate
         }
     } else {
         let mut lines = vec![
-            "Translate Japanese manga dialogue, narration and sound effects into natural English.".to_string(),
+            format!(
+                "Translate Japanese manga dialogue, narration and sound effects into natural {}.",
+                target_language_name(&req.language)
+            ),
             "Preserve meaning, tone, uncertainty and the numbered JSON keys. Use the reading order and earlier pages as context.".to_string(),
             "Keep each balloon concise. Use the provided forms of address and names exactly.".to_string(),
             "When the relationship is unclear, use neutral wording. Never invent a speaker, gender or relationship.".to_string(),
         ];
+        lines.extend(address_instruction(&req.language));
         if !req.panels.is_empty() {
             lines.push(req.panels.clone());
         }
@@ -460,10 +498,17 @@ pub fn build_translate_api_prompts(req: &TranslateApiPromptRequest) -> Translate
             })
             .collect::<Vec<_>>()
             .join(", ");
-        format!(
-            "Ảnh đính kèm đã đánh khung đỏ [1]..[{}] tương ứng với {mappings}. Hãy nhìn mặt nhân vật, tuổi tác, giới tính và đuôi bóng thoại để chọn đúng người nói (\"sp\") và người nghe (\"to\").\n",
-            req.entries_count
-        )
+        if vi {
+            format!(
+                "Ảnh đính kèm đã đánh khung đỏ [1]..[{}] tương ứng với {mappings}. Hãy nhìn mặt nhân vật, tuổi tác, giới tính và đuôi bóng thoại để chọn đúng người nói (\"sp\") và người nghe (\"to\").\n",
+                req.entries_count
+            )
+        } else {
+            format!(
+                "The attached page has red boxes [1]..[{}], which are {mappings}. Look at the faces, ages, genders and balloon tails to tell who is speaking to whom.\n",
+                req.entries_count
+            )
+        }
     } else {
         String::new()
     };
@@ -605,16 +650,17 @@ pub fn clean_vision_translation(raw: &str, language: &str, source_lang: &str) ->
 }
 
 pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult {
-    let target_desc = if req.language == "en" {
-        "natural English"
+    let target_desc = if req.language == "vi" {
+        "tự nhiên bằng tiếng Việt".to_string()
     } else {
-        "tự nhiên bằng tiếng Việt"
+        format!("natural {}", target_language_name(&req.language))
     };
+    let relation = relation_example(&req.language);
     let source_desc = source_language_label(&req.source_lang);
     let guide = js_trim(&req.guide);
     let context_section = format_vision_context_section(&req.pages);
     let memory_section =
-        format_chapter_memory_prompt(req.chapter_memory.as_ref(), "vi", req.page_index);
+        format_chapter_memory_prompt(req.chapter_memory.as_ref(), &req.language, req.page_index);
     let pronoun_lock = if req.language == "vi" {
         summarize_jvr_pronoun_lock(&req.pages)
     } else {
@@ -645,6 +691,7 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
         "Omit furigana/ruby annotations. If a box is decorative art, noise, or watermark with no real text, set \"src\":\"\" and \"tr\":\"\". ".to_string(),
     ];
 
+    system_lines.extend(address_instruction(&req.language));
     if !pronoun_lock.is_empty() {
         system_lines.push(format!(
             "[Active Pronoun Lock]\nGiữ đúng xưng hô: {}",
@@ -695,10 +742,10 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
         );
         lines.push("Return ONLY valid JSON matching:".to_string());
         if sfx_keep {
-            lines.push(r#"{"relations":["A → B: tự xưng / gọi"],"B001":{"sp":"A","to":"B","src":"original text","tr":"translated text"}}"#.to_string());
+            lines.push(format!(r#"{{"relations":["{relation}"],"B001":{{"sp":"A","to":"B","src":"original text","tr":"translated text"}}}}"#));
             lines.push("Translate every key listed above. Do not add \"extra\".".to_string());
         } else {
-            lines.push(r#"{"relations":["A → B: tự xưng / gọi"],"B001":{"sp":"A","to":"B","src":"original text","tr":"translated text"},"extra":[{"box":[ymin,xmin,ymax,xmax],"src":"original","tr":"translated"}]}"#.to_string());
+            lines.push(format!(r#"{{"relations":["{relation}"],"B001":{{"sp":"A","to":"B","src":"original text","tr":"translated text"}},"extra":[{{"box":[ymin,xmin,ymax,xmax],"src":"original","tr":"translated"}}]}}"#));
             lines.push("If clear borderless speech/narration text sits completely outside all numbered boxes above, include it in \"extra\" (at most 6 items); otherwise omit \"extra\".".to_string());
         }
         lines.join("\n")
@@ -708,7 +755,7 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
                 "Detect all readable {source_desc} speech bubbles and narration boxes in this image, transcribe the original text in \"ja\", and translate it in \"translation\"."
             ),
             "Coordinates [ymin, xmin, ymax, xmax] MUST be integers from 0 to 1000 relative to the full image.".to_string(),
-            r#"Return ONLY valid JSON: {"relations":["A → B: xưng / gọi"],"bubbles":[{"sp":"A","to":"B","box":[ymin,xmin,ymax,xmax],"ja":"original","translation":"translated"}]}"#.to_string(),
+            format!(r#"Return ONLY valid JSON: {{"relations":["{relation}"],"bubbles":[{{"sp":"A","to":"B","box":[ymin,xmin,ymax,xmax],"ja":"original","translation":"translated"}}]}}"#),
             "Return {\"bubbles\":[]} if there is no text.".to_string(),
         ]
         .join("\n")
@@ -970,6 +1017,57 @@ mod tests {
             json!({"ok": true})
         );
         assert_eq!(extract_json_object("not json at all"), Value::Null);
+    }
+
+    #[test]
+    fn prompts_name_the_target_language_and_hold_vietnamese_only_for_vietnamese() {
+        let text = |language: &str, source_lang: &str| {
+            let request = serde_json::from_value(json!({
+                "sourceLang": source_lang, "language": language, "panels": "", "sfxKeys": ["B002"],
+                "sfxHints": [], "pronounLock": [], "jaCues": [], "chapterGlossary": [],
+                "entriesCount": 2, "keys": ["B001", "B002"], "sourceJson": "{}",
+                "hasAnnotatedImage": true
+            }))
+            .unwrap();
+            let prompts = build_translate_api_prompts(&request);
+            format!("{}\n{}", prompts.system, prompts.user_payload)
+        };
+        let vision = |language: &str, regions: Value| {
+            let request = serde_json::from_value(json!({
+                "language": language, "sourceLang": "ja", "detectedRegions": regions,
+                "chapterMemory": {"characters": [{"name": "Sora"}], "relations": [
+                    {"speaker": "Sora", "listener": "Aoi", "selfPronoun": "yo", "otherPronoun": "tú"}
+                ], "recentTurns": []}
+            }))
+            .unwrap();
+            let prompts = build_vision_api_prompts(&request);
+            format!("{}\n{}", prompts.system, prompts.user_prompt)
+        };
+        let region = json!([{"source": {"left": 0.1, "top": 0.1, "right": 0.2, "bottom": 0.2}}]);
+        for (language, name) in [
+            ("en", "English"),
+            ("es", "Spanish"),
+            ("pt", "Brazilian Portuguese"),
+            ("id", "Indonesian"),
+            ("fr", "French"),
+            ("de", "German"),
+            ("it", "Italian"),
+        ] {
+            for prompt in [
+                text(language, "ja"),
+                text(language, "ko"),
+                vision(language, region.clone()),
+                vision(language, json!([])),
+            ] {
+                assert!(prompt.contains(&format!("natural {name}")), "{prompt}");
+                assert_eq!(prompt.contains("form of address from"), language != "en");
+                for word in ["tiếng", "xưng", "Nhân vật", "Ảnh", "Dịch"] {
+                    assert!(!prompt.contains(word), "{language}: {word} in {prompt}");
+                }
+            }
+        }
+        assert!(text("vi", "ko").contains("tiếng Việt"));
+        assert!(vision("vi", region).contains("A → B: tự xưng / gọi"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { setStudioReading } from '../app-mode.js';
-import { t, tf } from '../i18n.js';
+import { getUiLanguage, isFirstRun, t, tf } from '../i18n.js';
 import { readImageArchive, readProject } from '../local-typeset/project.js';
 import { createTypesetSession } from '../local-typeset/session.js';
 import { setStatus, setStatusProgress } from '../status.js';
@@ -298,6 +298,10 @@ export function setupTranslationSettings(): void {
   const scriptFile = byId<HTMLInputElement>('translation-file');
   const scriptName = byId('script-file-name');
   const clearScript = byId<HTMLButtonElement>('clear-script-file');
+  // Someone who reads English most likely wants the comic in it as well.
+  if (isFirstRun() && getUiLanguage() === 'en') {
+    saveWebPrefs({ freeTarget: 'en', apiTarget: 'en', localTarget: 'en', fileTarget: 'en' });
+  }
   const prefs = readWebPrefs();
 
   function renderScriptFile(): void {

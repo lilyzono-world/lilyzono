@@ -519,7 +519,7 @@ pub fn format_chapter_memory_prompt(
     let Some(memory) = memory else {
         return String::new();
     };
-    let en = language == "en";
+    let en = language != "vi";
     let has_chars = !memory.characters.is_empty();
     let has_rels = !memory.relations.is_empty();
     let turns: Vec<&ChapterTurnRecord> = match page_index {

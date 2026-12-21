@@ -25,7 +25,7 @@ export type TextShape = '' | 'block' | 'ellipse' | 'diamond';
 export type CleanupMode = 'all' | 'typeset';
 export type CleanupStrategy = 'safe' | 'koharu' | 'medium';
 export type SourceLanguage = 'ja' | 'ko' | 'zh' | 'auto';
-export type TargetLanguage = 'en' | 'vi';
+export type TargetLanguage = 'vi' | 'en' | 'es' | 'pt' | 'id' | 'fr' | 'de' | 'it';
 export type ReadingOrder = 'rtl' | 'ltr';
 
 export interface EntryStyle {

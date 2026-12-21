@@ -803,7 +803,8 @@ export function setupSharedTranslationSettings(): void {
       parseLocalModel(localModelEl.value) === 'index-translate-9b' &&
       localModelEl.querySelector?.('option[value="hy-mt3-vi"]')
     ) {
-      localModelEl.value = 'hy-mt3-vi';
+      // Both use the same small model; hy-mt3 stops at its English.
+      localModelEl.value = field<HTMLSelectElement>('local-target').value === 'en' ? 'hy-mt3' : 'hy-mt3-vi';
       updateTranslateButton();
     }
     if (clearBtn) clearBtn.hidden = info.totalBytes <= 0;

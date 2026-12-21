@@ -357,7 +357,7 @@ export async function renderPage(
     await prepareVietnameseHandwriting();
   }
   if (presets.length) {
-    if (language === 'en') {
+    if (language !== 'vi') {
       const fallbackFor = new Set(
         presets
           .filter(({ role, family: presetFamily }) => (role === 'normal' || role === 'thought') && !hasPresetFont(presetFamily))
@@ -373,7 +373,7 @@ export async function renderPage(
           );
         }
       }
-    } else if (language === 'vi') {
+    } else {
       const missingRoles = new Map(
         presets
           .filter(({ family: presetFamily }) => !hasPresetFont(presetFamily))
