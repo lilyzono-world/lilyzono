@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added independent BYOM for Studio Agent: connect ChatGPT, Ollama, or LM Studio, choose a model from the provider catalog, and chat or request supported open-page actions. ChatGPT Usage shows 5-hour and weekly limits when reported. Downloads show their progress, sign-ins and downloads can be cancelled, and Agent remembers the provider and model.
 - **API key** translation works with Claude again. All three Claude models Studio offered had been shut down, and newer ones refused the request because of a setting it always sent. Studio now offers Claude Sonnet 5.6, Haiku 5.5 and Opus 5.6, and says so when Claude declines a page or stops early.
 - The model lists for Gemini, OpenAI, OpenRouter, DeepSeek and Groq contain only models still offered on 21 December 2026. A saved model that was shut down, or shuts down by January 2027 (GPT-4o and GPT-4.1), is replaced by its successor when Studio opens, so check the model name in **API key** settings if you chose one yourself.
 - On its first start Studio uses the system's language: Vietnamese when Vietnamese is among the system's languages, English otherwise. Anyone who used Studio before keeps the language they had, and **Language** still changes it.

@@ -1,0 +1,73 @@
+<section class="studio-agent-panel" id="dock-agent-panel" role="tabpanel" aria-labelledby="dock-agent" hidden>
+  <label class="studio-agent-field"><span data-i18n="agent.provider">Nhà cung cấp</span>
+    <select id="agent-provider">
+      <option value="local" data-i18n="agent.local">Lệnh có sẵn</option>
+      <option value="codex" disabled>ChatGPT (Codex)</option>
+      <option value="ollama" disabled>Ollama</option>
+      <option value="lmstudio" disabled>LM Studio</option>
+      <option value="gemini" disabled data-i18n="agent.externalGemini">Gemini (CLI riêng)</option>
+      <option value="claude" disabled data-i18n="agent.externalClaude">Claude (CLI riêng)</option>
+    </select>
+  </label>
+  <div class="studio-agent-tabs" role="tablist" aria-label="BYOM">
+    <button type="button" id="agent-tab-connect" role="tab" aria-controls="agent-view-connect" aria-selected="false" tabindex="-1">Connect</button>
+    <button type="button" id="agent-tab-models" role="tab" aria-controls="agent-view-models" aria-selected="false" tabindex="-1">Models</button>
+    <button type="button" id="agent-tab-chat" role="tab" aria-controls="agent-view-chat" aria-selected="true">Chat</button>
+    <button type="button" id="agent-tab-usage" role="tab" aria-controls="agent-view-usage" aria-selected="false" tabindex="-1">Usage</button>
+  </div>
+  <div id="agent-view-connect" class="studio-agent-section" role="tabpanel" aria-labelledby="agent-tab-connect" hidden>
+    <p id="agent-connect-info"></p>
+    <p id="agent-connection-state" role="status"></p>
+    <p id="agent-install-info" hidden data-i18n="agent.installInfo">Tải thành phần chính thức từ OpenAI (172 MB, khoảng 420 MB sau khi cài). Chỉ dùng trong Lilyzono, không cài CLI toàn hệ thống.</p>
+    <div class="studio-agent-actions">
+      <button type="button" class="btn btn-primary btn-sm" id="agent-connect-primary"></button>
+      <button type="button" class="btn btn-secondary btn-sm" id="agent-connect-install" data-i18n="agent.install" hidden>Tải thành phần Codex</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="agent-connect-cancel" data-i18n="agent.cancel" hidden>Hủy</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="agent-connect-check" data-i18n="agent.check" hidden>Kiểm tra kết nối</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="agent-connect-logout" data-i18n="agent.logout" hidden>Đăng xuất</button>
+    </div>
+  </div>
+  <div id="agent-view-models" class="studio-agent-section" role="tabpanel" aria-labelledby="agent-tab-models" hidden>
+    <label class="studio-agent-field" id="agent-model-field" hidden><span data-i18n="agent.model">Model Agent</span>
+      <select id="agent-model"></select>
+    </label>
+    <p id="agent-model-note"></p>
+    <div class="studio-agent-actions">
+      <button type="button" class="btn btn-secondary btn-sm" id="agent-model-refresh" data-i18n="agent.refreshModels" hidden>Làm mới model</button>
+      <button type="button" class="btn btn-primary btn-sm" id="agent-start-chat" data-i18n="agent.openChat">Mở chat</button>
+    </div>
+  </div>
+  <div id="agent-view-chat" class="studio-agent-section" role="tabpanel" aria-labelledby="agent-tab-chat">
+    <p id="agent-active-model" hidden></p>
+    <p id="agent-cli-notice" hidden></p>
+    <div id="agent-chat" class="studio-agent-chat" role="log" aria-label="Chat Agent" data-i18n-aria="agent.chat">
+      <p id="agent-examples"></p>
+    </div>
+    <label for="agent-command" data-i18n="agent.message">Tin nhắn</label>
+    <textarea id="agent-command" rows="3" maxlength="2000"></textarea>
+    <div class="studio-agent-actions">
+      <button type="button" class="btn btn-primary btn-sm" id="agent-run" data-i18n="agent.send">Gửi</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="agent-stop" disabled data-i18n="studio.stop">Dừng</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="agent-clear" disabled data-i18n="agent.clear">Xóa hội thoại</button>
+    </div>
+  </div>
+  <div id="agent-view-usage" class="studio-agent-section" role="tabpanel" aria-labelledby="agent-tab-usage" hidden>
+    <div class="studio-agent-usage-body" id="agent-usage-windows">
+      <div>
+        <label for="agent-usage-five-meter" data-i18n="agent.fiveHour">5 giờ</label>
+        <p id="agent-usage-five-value"></p>
+        <meter id="agent-usage-five-meter" min="0" max="100" hidden></meter>
+        <p id="agent-usage-five-reset" hidden></p>
+      </div>
+      <div>
+        <label for="agent-usage-week-meter" data-i18n="agent.weekly">Tuần</label>
+        <p id="agent-usage-week-value"></p>
+        <meter id="agent-usage-week-meter" min="0" max="100" hidden></meter>
+        <p id="agent-usage-week-reset" hidden></p>
+      </div>
+    </div>
+    <p id="agent-usage-note" role="status"></p>
+    <button type="button" class="btn btn-ghost btn-sm" id="agent-usage-refresh" data-i18n="agent.refresh" hidden>Làm mới hạn mức</button>
+  </div>
+  <p id="agent-status" role="status"></p>
+</section>

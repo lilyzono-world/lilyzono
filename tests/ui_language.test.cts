@@ -41,15 +41,28 @@ const NOT_TRANSLATED = [
 // These files keep both languages side by side in their own tables.
 const BILINGUAL = /^frontend\/(?:onboarding|editor\/(?:desk-menus|batch)|local-typeset\/quality)\.ts$/u;
 // `t('key', '…')`, `tf('key', '…')` and tables that pair a key with its Vietnamese.
-const KEYED = /"((?:[a-z]\w*)(?:\.\w+)+)",\s*(?:viLabel:\s*)?$/u;
+const KEYED = /"((?:[a-z]\w*)(?:\.\w+)+)",\s*(?:(?:viLabel|text):\s*)?$/u;
 // app-shell.ts: `offer: ['Offer', '…']` under `key: 'appShell.cuda'`.
 const PACK_KEYED = /key: "(appShell\.\w+)"(?:(?!key: ")[^])*\["([A-Z]\w*)",\s*$/u;
+// agent.ts: `report('working', '…')` and its table of errors by code.
+const AGENT_REPORT = /\breport\("(\w+)",\s*$/u;
+const AGENT_ERROR = /\bconst errors = \{(?:(?!\n\};)[^])*\b(\w+): $/u;
+
+function keyOf(file, before) {
+  if (file === 'frontend/editor/agent.ts') {
+    const report = AGENT_REPORT.exec(before)?.[1];
+    if (report) return `dyn.agent.${report}`;
+    const error = AGENT_ERROR.exec(before)?.[1];
+    if (error) return `dyn.agent.error.${error}`;
+  }
+  return KEYED.exec(before)?.[1] ?? PACK_KEYED.exec(before)?.slice(1).join('');
+}
 
 test('every Vietnamese text in Studio has an English version', () => {
   const app = english();
   const strings = studioStrings()
     .filter(({ file, text }) => !BILINGUAL.test(file) && !NOT_TRANSLATED.some(entry => entry.file === file && entry.text.test(text)))
-    .map(({ text, before, file }) => ({ text, file, key: KEYED.exec(before)?.[1] ?? PACK_KEYED.exec(before)?.slice(1).join('') }));
+    .map(({ text, before, file }) => ({ text, file, key: keyOf(file, before) }));
   const keyed = new Set(strings.filter(({ key }) => key).map(({ text, file }) => `${file} ${text}`));
   assert.ok(keyed.size > 200, `Expected the scan to find the keyed texts, found ${keyed.size}`);
   assert.deepEqual(strings

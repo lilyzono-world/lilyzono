@@ -271,6 +271,47 @@ const { createHash } = require('node:crypto');
     assert.equal(koharuChrome.displayBarVisible, true, '#canvas-display-bar must be visible once pages are loaded');
     assert.equal(koharuChrome.detectBtnPresent, true, '#detect-submit-btn must exist in Studio form');
 
+    // Agent is a keyboard-reachable inspector tab; the web fixture must not contact a native CLI.
+    const agentCheck = await cdp.evaluate(`(async () => {
+      const get = id => document.getElementById(id);
+      const settings = get('dock-settings'), tab = get('dock-agent'), panel = get('dock-agent-panel');
+      const settle = async () => {
+        for (let i = 0; i < 50 && get('agent-run').disabled; i++) await new Promise(resolve => setTimeout(resolve, 20));
+      };
+      settings.click();
+      settings.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      if (tab.getAttribute('aria-selected') !== 'true' || panel.hidden || document.activeElement !== tab) return 'keyboard tab';
+      const provider = get('agent-provider');
+      if (provider.value !== 'local' || [...provider.options].filter(option => option.disabled).length !== 5) return 'unexpected native provider';
+      if (get('agent-tab-chat').getAttribute('aria-selected') !== 'true' || get('agent-view-chat').hidden) return 'built-in chat not shown';
+      if (get('agent-source') || get('agent-source-allow') || get('agent-connect')) return 'obsolete agent gate';
+      const command = get('agent-command'), status = get('agent-status');
+      command.value = 'Hỏi về Studio';
+      get('agent-run').click();
+      await settle();
+      if (!status.textContent.includes('Không nhận ra lệnh') || !get('agent-chat').textContent.includes('Hỏi về Studio')) return 'built-in chat';
+      let previousTranslator;
+      try {
+        get('model-picker-toggle').click();
+        const choices = [...get('model-picker-list').querySelectorAll('button')];
+        previousTranslator = choices.find(button => button.getAttribute('aria-pressed') === 'true');
+        const google = choices.find(button => button.textContent.includes('Google Dịch'));
+        if (!google) return 'Google Dịch choice missing';
+        google.click();
+        command.value = 'Dịch tất cả';
+        get('agent-run').click();
+        await settle();
+        if (!status.textContent.includes('bộ dịch trên máy')) return 'keyless guard: ' + status.textContent;
+        get('agent-clear').click();
+        if (get('agent-chat').textContent.includes('Hỏi về Studio')) return 'conversation not cleared';
+      } finally {
+        previousTranslator?.click();
+        settings.click();
+      }
+      return true;
+    })()`);
+    assert.equal(agentCheck, true, 'Agent shows built-in chat on the web and blocks non-local translation');
+
     // Clicking #dock-edit auto-opens the editable Koharu Studio canvas
     await cdp.evaluate(`document.getElementById('dock-edit').click()`);
     const studioRendered = await waitFor(
