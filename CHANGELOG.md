@@ -10,6 +10,7 @@
 - The companion shows whether it is reading, translating, done or in trouble. Click it to pause or go on, drag it out of the way, and right-click it to see the original, change the area or the window, or go back to Studio.
 - **Remove text** can now join short gaps in a balloon outline where a white-edged note crosses it.
 - The companion uses the translator chosen in Studio: Google Translate, an API key or a model on this computer. Google and the API get the text read from the window, never its picture.
+- **Scan** picks up more small handwritten marks and white lettering on coloured labels. **Remove text** can now follow a sound effect through its last long stroke and dots.
 - With **All** selected, Studio skips pages already finished for the chosen step: translate, scan, remove text or typeset. Leave **All** off to run the step again on the current page.
 - When Google Translate cannot be reached or refuses requests because it got too many, the message now says so instead of "Failed to fetch".
 - **Remove text** no longer erases four kinds of drawn marks it took for text: the circles that trail from a thought balloon, strain lines beside a word, a broken line running along a tall sound effect, and a small piece of a drawing on clean paper. The rules added for this in v0.9.7 did not recognise them on real pages.

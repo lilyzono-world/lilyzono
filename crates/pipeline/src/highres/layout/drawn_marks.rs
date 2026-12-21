@@ -45,6 +45,7 @@ fn layout(page: &RgbImage, proposals: &[(u8, [i64; 4])]) -> Layout {
         detections,
         support: HashMap::new(),
         recovered: HashSet::new(),
+        probes: Vec::new(),
         queries: masks.keys().copied().collect(),
     }
     .finish(&masks, page, true)
