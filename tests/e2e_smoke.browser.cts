@@ -523,10 +523,14 @@ const { createHash } = require('node:crypto');
     await waitFor(async () => (await measureResize()).size === 40, 'one undo restores the original font size');
     assert.deepEqual((await measureResize()).box, beforeResize.box, 'one undo restores the original box');
     const locked = await resizeFrom(await measureResize(), 8);
-    assert.ok(Math.abs(ratio(locked) - ratio(beforeResize)) < 1e-6, 'Shift preserves the original aspect ratio');
+    const scaleX = locked.box[2] / beforeResize.box[2];
+    const scaleY = locked.box[3] / beforeResize.box[3];
+    // CSSOM rounds each of the four percentages before we compare scales.
+    assert.ok(Math.abs(scaleX - scaleY) < 2.5e-5 * Math.max(scaleX, scaleY),
+      `Shift preserves the original aspect ratio: ${beforeResize.box} → ${locked.box}; scales ${scaleX}, ${scaleY}`);
     assert.deepEqual(locked.box.slice(0, 2), beforeResize.box.slice(0, 2), 'opposite corner remains anchored');
     await undoResize();
-    console.log('✓ Studio corner resize scales text; Shift preserves ratio; one undo restores both.');
+    console.log(`✓ Studio corner resize scales text; Shift preserves ratio (scales ${scaleX}, ${scaleY}); one undo restores both.`);
 
     // 5b. Verify Koharu-style Mask Layer, Cleanup Strategy selector, Style Presets & Auto size reset
     const koharuStudio = await cdp.evaluate(`(async () => {
