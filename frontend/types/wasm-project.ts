@@ -7,6 +7,7 @@ import type {
   PageState,
   ReadingOrder,
   SfxMode,
+  SourceLanguage,
   TargetLanguage,
 } from './domain.js';
 
@@ -70,6 +71,7 @@ interface ValidatedV2PagePlan {
   language: TargetLanguage;
   readingOrder: ReadingOrder;
   sfxMode: SfxMode;
+  sourceLang: SourceLanguage;
   keepScreentone: boolean;
   cleanKey: string | null;
   unplaced: string[];

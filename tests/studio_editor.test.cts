@@ -803,6 +803,38 @@ test('resuming another step preserves completed output, including pages restored
   assert.deepEqual(seen, [files[0], files[0], files[1]], 'a fresh single-page scan invalidates the old translation');
 });
 
+for (const [stage, method] of [['full', 'append'], ['detect', 'appendDetect'], ['typeset', 'appendLettering']]) {
+  test('All only reruns stale ' + stage + ' pages after layout settings change', async () => {
+    const { app, fields } = loadFrontend({ Worker: mockTranslationWorker(() => []), URL });
+    const files = ['fresh.png', 'stale.png'].map(name => new File(['image'], name, { type: 'image/png' }));
+    Object.assign(app.editorState, { files, translationMode: 'local' });
+    await app.runEditorProcess({ stage: 'cleanup' });
+    await app.runEditorProcess({ stage });
+    const append = app.uploadTypeset[method];
+    const touched = [];
+    app.uploadTypeset[method] = (file, settings, ...rest) => {
+      touched.push([file, settings.sfxMode, settings.cleaned]);
+      return append(file, settings, ...rest);
+    };
+
+    fields.get('sfx-mode').value = 'remove';
+    fields.get('sfx-mode').value = 'keep';
+    await app.runEditorProcess({ stage });
+    assert.deepEqual(touched, [], 'toggling back without processing preserves completed work');
+    fields.get('sfx-mode').value = 'remove';
+    await app.runEditorProcess({ stage, pageIndices: [0] });
+    await app.runEditorProcess({ stage });
+    assert.deepEqual(touched, files.map(file => [file, 'remove', undefined]));
+    await app.runEditorProcess({ stage });
+    assert.equal(touched.length, 2, 'unchanged All does not repeat work');
+
+    fields.get('sfx-mode').value = 'keep';
+    await app.runEditorProcess({ stage: 'cleanup', pageIndices: [1] });
+    const [page] = (await app.uploadTypeset.exportPages()).filter(page => page.index === 1);
+    assert.deepEqual([...page.completedStages], ['cleanup'], 'a fresh cleanup does not inherit stale completion');
+  });
+}
+
 test('skipped pages keep their place in numbered and flat scripts', async () => {
   const { app } = loadFrontend();
   const image = new File(['image'], 'middle.png');
@@ -822,7 +854,7 @@ test('single-page lettering uses the original page number for numbered scripts',
   assert.equal(result.entries[0].translation,'Third');
 });
 
-test('Remove text runs over every page in both sound effect modes and leaves after a failure', async () => {
+test('Remove text reruns All after layout settings change and resumes after a failure', async () => {
   let fail = true;
   const cleanupLayouts = [];
   const { app, fields } = loadFrontend({
@@ -845,13 +877,25 @@ test('Remove text runs over every page in both sound effect modes and leaves aft
   assert.match(fields.get('status-banner').textContent, /OCR failed/);
 
   fail = false;
-  for (const mode of ['keep', 'remove']) {
+  const append = app.uploadTypeset.appendCleanup;
+  const touched = [];
+  app.uploadTypeset.appendCleanup = (image, settings, ...rest) => {
+    touched.push([image, settings.sfxMode, settings.sourceLang, settings.cleaned]);
+    return append(image, settings, ...rest);
+  };
+  for (const [mode, language] of [['keep', 'ja'], ['remove', 'ja'], ['remove', 'ko']]) {
     fields.get('sfx-mode').value = mode;
+    fields.get('source-lang').value = language;
+    touched.length = 0;
     await app.handleProcessSubmit(submit);
-    assert.match(fields.get('status-banner').textContent, mode === 'keep' ? /Đã xử lý xóa chữ/ : /Không cần xử lý lại/);
+    assert.deepEqual(touched, app.editorState.files.map(file => [file, mode, language, undefined]));
+    assert.match(fields.get('status-banner').textContent, /Đã xử lý xóa chữ/);
     assert.equal(fields.get('local-typeset-results').childElementCount, 2);
+    await app.handleProcessSubmit(submit);
+    assert.match(fields.get('status-banner').textContent, /Không cần xử lý lại/);
+    assert.equal(touched.length, 2);
   }
-  assert.ok(cleanupLayouts.length >= 2 && cleanupLayouts.every(Boolean));
+  assert.ok(cleanupLayouts.length >= 6 && cleanupLayouts.every(Boolean));
 });
 
 test('Alt and the wheel zoom the page and keep the browser from scrolling', () => {
@@ -1016,6 +1060,15 @@ for (const manualFirst of [true, false]) {
     assert.equal(await openManual(), true);
     assert.equal(getManual(), manual, 'keep the original editor and its undo history');
     assert.equal(results.children.length, 2, get('status-banner').textContent);
+    app.setupSharedTranslationSettings();
+    get('sfx-mode').value = 'remove';
+    get('sfx-mode').change();
+    get('source-lang').value = 'ko';
+    get('reading-order').value = 'ltr';
+    get('source-lang').change();
+    assert.equal(getManual(), manual, 'setting changes leave the manually edited page open');
+    await auto();
+    assert.equal((await app.uploadTypeset.exportPages())[0].sourceLang, 'ko');
     assert.equal(manual.action('undo'), true);
     assert.equal(manual.action('redo'), true);
     await click('png');
@@ -1031,6 +1084,7 @@ for (const manualFirst of [true, false]) {
     const restored = await app.uploadTypeset.exportPages();
     assert.deepEqual(Array.from(restored, page => [page.index, page.image.name]), [[0, 'one.png'], [1, 'two.png']]);
     assert.ok(restored.every(page => !originalFiles.includes(page.image)));
+    assert.equal(restored[0].sourceLang, 'ko', 'the source language survives saving and reopening');
     assert.equal(restored[1].entries[0].translation, 'My manual edit');
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     await click('png');
@@ -1042,6 +1096,31 @@ for (const manualFirst of [true, false]) {
     assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-next.png']);
   });
 }
+
+test('All protects hand edits on stale automatic pages', async () => {
+  const { app, get, accept } = studioExportHarness();
+  accept(['edited.png', 'untouched.png'].map(name => new File(['image'], name, { type: 'image/png' })));
+  app.editorState.translationMode = 'local';
+  await app.runEditorProcess({ stage: 'full' });
+  const editorAt = index => get('local-typeset-results').children.map(app.getPageEditor).find(editor => editor.index === index);
+  const edited = editorAt(0);
+  typeManualLine(edited, 'Keep my edit');
+
+  get('sfx-mode').value = 'remove';
+  for (const stage of ['full', 'detect', 'cleanup', 'typeset']) {
+    const before = editorAt(1);
+    await app.runEditorProcess({ stage });
+    assert.equal(editorAt(0), edited);
+    assert.match(get('status-banner').textContent, /Đã giữ chỉnh sửa trên 1 trang/);
+    assert.notEqual(editorAt(1), before, `${stage} still processes the untouched page`);
+    get('source-lang').value = get('source-lang').value === 'ko' ? 'zh' : 'ko';
+  }
+  assert.equal(edited.dialogueEntries[0].translation, 'Keep my edit');
+  assert.equal(edited.action('undo'), true);
+  assert.equal(edited.action('redo'), true);
+  await app.runEditorProcess({ stage: 'full', pageIndices: [0] });
+  assert.notEqual(editorAt(0), edited, 'an explicit page action can replace the old result');
+});
 
 test('Studio reports an empty export and ignores whitespace-only dialogue', async () => {
   const { app, get, accept, click, downloads } = studioExportHarness();

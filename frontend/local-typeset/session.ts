@@ -1,4 +1,3 @@
-import { completedStages } from './quality-check.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { createRawChapterArchive } from './archive.js';
@@ -38,7 +37,7 @@ import { readPageMask, restorePageMask, setupMaskEditor } from './mask-editor.js
 import { readPagePaint, restorePagePaint, setupPagePaint } from './page-paint.js';
 import { writeProject } from './project.js';
 import { writePsd } from './psd.js';
-import { editorIssuePositions, hasVisibleTranslation, type PageQualitySnapshot } from './quality-check.js';
+import { completedStages, editorIssuePositions, hasVisibleTranslation, matchesLayoutSettings, type LayoutSettings, type PageQualitySnapshot } from './quality-check.js';
 import { captureSeriesStyle, type SeriesStylePreset } from './quality-presets.js';
 import { setupRoomEditor } from './room-editor.js';
 import { hasBlockGeometry, blockGeometry, commitScene, composeScene, emptyScene, identifyBlocks, replaceScene, sceneBlock, sceneRenderKey, travelScene, writableEntries } from './image-scene.js';
@@ -124,10 +123,13 @@ export interface PageEditorHandle {
 
 const pageEditors = new WeakMap<HTMLElement, PageEditorHandle>();
 const pageInspectors = new WeakMap<PageState, DialogueInspectorHandle>();
-const cleanedPages = new WeakMap<
-  Blob,
-  { entries: DialogueEntry[]; clean: Blob | null; cleanupSkipped: number[]; scene?: PageState['scene'] }
->();
+const cleanedPages = new WeakMap<Blob, LayoutSettings & Pick<PageState, 'entries' | 'clean' | 'cleanupSkipped' | 'scene'>>();
+
+function rememberCleanedPage(page: PageState): void {
+  if (page.cleanupMode !== 'all') return;
+  const { entries, clean, cleanupSkipped, scene, readingOrder, sfxMode, sourceLang } = page;
+  cleanedPages.set(page.image, { entries, clean, cleanupSkipped, scene, readingOrder, sfxMode, sourceLang });
+}
 export const getPageEditor = (entry?: HTMLElement | null): PageEditorHandle | undefined =>
   entry ? pageEditors.get(entry) : undefined;
 
@@ -282,7 +284,7 @@ async function updatePage(
     let output: Blob;
     try { output = await png(preview); } finally { releaseCanvas(preview); }
     Object.assign(page, { entries, scene, font, clean, cleanKey, cleanupSkipped, output, overflow, expandedRooms });
-    if (page.cleanupMode === 'all') cleanedPages.set(page.image, { entries, clean, cleanupSkipped, scene });
+    rememberCleanedPage(page);
     return;
   }
   // Automatic translation must also clean verified effects whose stylized
@@ -369,7 +371,7 @@ async function updatePage(
     overflow,
     expandedRooms,
   });
-  if (page.cleanupMode === 'all') cleanedPages.set(page.image, { entries, clean, cleanupSkipped });
+  rememberCleanedPage(page);
 }
 
 function button(text: string, action: string): HTMLButtonElement {
@@ -421,10 +423,8 @@ export interface TypesetSession {
   reset(): void;
   clearPending(): void;
   exportPages(): Promise<PageState[]>;
-  prepareLettering(): Promise<Map<File, TranslationOutput>>;
-  prepareCleanup(
-    settings: Pick<TypesetSettings, 'readingOrder' | 'sfxMode' | 'sourceLang'>,
-  ): Promise<Map<File, TranslationOutput>>;
+  prepareLettering(settings?: LayoutSettings): Promise<Map<File, TranslationOutput>>;
+  prepareCleanup(settings: LayoutSettings): Promise<Map<File, TranslationOutput>>;
   appendCleanup(
     image: File,
     settings: TypesetSettings,
@@ -1508,7 +1508,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     // does not prove the full pipeline ran (e.g. a hand-lettered scan).
     // A fresh scan replaces the old text. Only carry over a background
     // actually reused by the new scan, not a stale translation marker.
-    const prior = previous ? completedStages(previous).filter(step => {
+    const prior = previous ? completedStages(previous, page).filter(step => {
       if (stage === 'detect') return step === 'cleanup' && !!page.scene?.base;
       return step !== 'full' || previous.completedStages?.includes('full');
     }) : [];
@@ -1673,22 +1673,25 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     },
     reset,
     clearPending() { pending = undefined; },
-    async prepareLettering() {
+    async prepareLettering(settings) {
       const drafts = new Map<File, TranslationOutput>();
       for (const page of pages) {
         await page.flush?.();
         if (page.entries.some(entry => entry.ja.trim() || entry.translation.trim())) {
+          const reuse = !settings || page.manual || matchesLayoutSettings(page, settings);
           drafts.set(page.image, {
             entries: page.entries,
             unplaced: page.unplaced,
             font: page.font,
             language: page.language,
-            ...(page.sourceLang && page.sourceLang !== 'ja' ? { sourceLang: page.sourceLang } : {}),
-            clean: page.clean,
-            scene: page.scene,
-            cleanupSkipped: page.cleanupSkipped,
-            script: page.script,
-            ocr: page.ocr,
+            ...(reuse ? {
+              sourceLang: page.sourceLang,
+              clean: page.clean,
+              scene: page.scene,
+              cleanupSkipped: page.cleanupSkipped,
+              script: page.script,
+              ocr: page.ocr,
+            } : {}),
           });
         }
       }
@@ -1697,15 +1700,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     // Text removal after a scan works on the scanned regions, so the text that
     // was read, translated or corrected stays with the page. Pages scanned with
     // other settings, or without HighRes masks, are detected again.
-    async prepareCleanup({ readingOrder = 'rtl', sfxMode = 'remove', sourceLang = 'ja' }) {
+    async prepareCleanup(settings) {
       const drafts = new Map<File, TranslationOutput>();
       for (const page of pages) {
         await page.flush?.();
         if (
           page.scene && !page.scene.base &&
-          (page.readingOrder ?? 'rtl') === readingOrder &&
-          (page.sfxMode ?? 'remove') === sfxMode &&
-          (page.sourceLang ?? 'ja') === sourceLang &&
+          matchesLayoutSettings(page, settings) &&
           page.entries.some(entry => entry.layoutModel === 'koharu-highres') &&
           page.entries.some(entry => entry.ja.trim() || entry.translation.trim())
         ) {
@@ -1789,13 +1790,14 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     },
     async appendLettering(
       image,
-      { language, keepScreentone = true, provider, draft, pageIndex },
+      { language, keepScreentone = true, provider, draft, pageIndex, readingOrder = 'rtl', sfxMode = 'remove', sourceLang = 'ja' },
       results,
       progress,
     ) {
       const gen = sessionGeneration;
       await editorCore();
-      const cached = cleanedPages.get(image);
+      const remembered = cleanedPages.get(image);
+      const cached = remembered && matchesLayoutSettings(remembered, { readingOrder, sfxMode, sourceLang }) ? remembered : undefined;
       const known = cached?.entries;
       const result = provider ? await provider(image, progress, known) : draft;
       if (gen !== sessionGeneration) return;
@@ -1808,6 +1810,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         index: pageIndex ?? pages.length,
         language: result?.language ?? language,
         keepScreentone,
+        readingOrder,
+        sfxMode,
+        ...(sourceLang !== 'ja' ? { sourceLang } : {}),
         cleanupMode: 'typeset',
         scene: background?.scene,
         baseClean: background?.clean ?? null,

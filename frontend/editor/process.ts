@@ -1,4 +1,4 @@
-import { completedStages } from '../local-typeset/quality-check.js';
+import { completedStages, matchesLayoutSettings } from '../local-typeset/quality-check.js';
 import { editorCore } from '../local-typeset/wasm.js';
 import { t, tf } from '../i18n.js';
 import { cleanupLayoutDetector } from '../local-typeset/cleanup-version.js';
@@ -210,11 +210,20 @@ export function readStudioTranslationSettings(): StudioTranslationSettings | und
   return mode === 'file' ? undefined : processSettings(mode, 'full', 1);
 }
 
+function layoutSettings() {
+  return {
+    readingOrder: (byId<HTMLSelectElement>('reading-order').value || 'rtl') as ReadingOrder,
+    sfxMode: readSfxModeFromDom(),
+    sourceLang: readSourceLangFromDom(),
+  };
+}
+
 /** Read the same Studio settings for an interactive job or a detached batch chapter. */
 function processSettings(
   mode: TranslationMode,
   stage: ProcessStage,
   pageCount: number,
+  layout = layoutSettings(),
 ): DeviceJob['settings'] {
   // Standalone image and lettering jobs must not consult the selected translator.
   const localModel = stage !== 'full' ? undefined : mode === 'jvr' ? readSelectedJvrModel() : mode === 'local'
@@ -225,11 +234,9 @@ function processSettings(
   return {
     translationModel: localModel,
     apiKeyConfig: stage === 'full' && mode === 'api' ? readApiKeyConfigFromDom() : undefined,
-    readingOrder: (byId<HTMLSelectElement>('reading-order').value || 'rtl') as ReadingOrder,
+    ...layout,
     keepScreentone: byId<HTMLInputElement>('keep-screentone').checked,
     cleanupStrategy: readCleanupStrategyFromDom(),
-    sfxMode: readSfxModeFromDom(),
-    sourceLang: readSourceLangFromDom(),
     target,
     pageCount,
   };
@@ -355,6 +362,8 @@ export async function runEditorProcess({
   if (!targets.length) return;
   let completed = 0;
   let skipped = 0;
+  const keptEdits = new Set<number>();
+  const editsKeptStatus = () => tf('dyn.process.keptEdits', 'Đã giữ chỉnh sửa trên {count} trang có cài đặt khác. Chạy riêng từng trang nếu muốn thay thế chỉnh sửa.', { count: keptEdits.size });
   let currentIndex = targets[0];
   const session = uploadTypeset;
   const results = field('local-typeset-results');
@@ -381,22 +390,36 @@ export async function runEditorProcess({
         if (page.index !== undefined && files[page.index] === page.image) active.set(page.index, page);
       }
       if (active.size) await editorCore();
-      const stages = new Map([...active].map(([index, page]) => [index, completedStages(page)]));
+      const layout = layoutSettings();
+      const stages = new Map([...active].map(([index, page]) => [index, completedStages(page, layout)]));
       // Only All is incremental. Selecting a page explicitly requests a fresh run.
       const done = new Set(pageIndices ? [] : targets.filter(i => stages.get(i)?.includes(stage)));
+      if (!pageIndices) {
+        for (const i of targets) {
+          const page = active.get(i);
+          if (!page || matchesLayoutSettings(page, layout)) continue;
+          // Older projects may have hand-entered translations without history.
+          if ((page.manual && page.entries.length) || page.entries.some(entry => entry.manual) ||
+            page.history?.past?.length || page.history?.future?.length ||
+            (!page.completedStages?.includes('full') && completedStages(page, page).includes('full'))) {
+            keptEdits.add(i);
+            done.add(i);
+          }
+        }
+      }
       skipped = done.size;
       if (skipped === targets.length) {
-        if (stage === 'cleanup') await session.showClean(targets.map(i => files[i]));
-        setStatus(tf('dyn.process.alreadyDone', 'Đã hoàn tất {count} trang đã chọn. Không cần xử lý lại.', { count: skipped }));
+        if (stage === 'cleanup') await session.showClean(targets.filter(i => !keptEdits.has(i)).map(i => files[i]));
+        setStatus(keptEdits.size ? editsKeptStatus() : tf('dyn.process.alreadyDone', 'Đã hoàn tất {count} trang đã chọn. Không cần xử lý lại.', { count: skipped }));
         return;
       }
       const usesScript = stage === 'typeset' || (stage === 'full' && mode === 'file');
       const scriptFile = usesScript ? field<HTMLInputElement>('translation-file').files?.[0] : undefined;
       const scriptText = usesScript ? field<HTMLTextAreaElement>('translation-text').value : '';
-      const settings = processSettings(mode, stage, targets.length);
+      const settings = processSettings(mode, stage, targets.length, layout);
       const resultMode = stage === 'full' ? mode : stage;
       const signature = processSignature(settings, mode, stage, targets, scriptFile ? null : scriptText);
-      const drafts = stage === 'typeset' ? await session.prepareLettering()
+      const drafts = stage === 'typeset' ? await session.prepareLettering(layout)
         : stage === 'cleanup' ? await session.prepareCleanup(settings) : undefined;
       let provider: TranslationProvider | undefined;
       if (usesScript && (scriptFile || scriptText.trim())) {
@@ -425,7 +448,8 @@ export async function runEditorProcess({
         setStatusProgress(completed, targets.length, true);
         const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, provider);
         options.draft = drafts?.get(files[i]);
-        if (!pageIndices && stages.get(i)?.includes('cleanup')) options.cleaned = active.get(i)?.clean;
+        const previous = active.get(i);
+        if (!pageIndices && previous && !previous.manual && stages.get(i)?.includes('cleanup')) options.cleaned = previous.clean;
         const progress = thinkingProgress(setStatus, completed, targets.length);
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);
         else if (stage === 'detect') await session.appendDetect(files[i], options, results, progress);
@@ -437,7 +461,7 @@ export async function runEditorProcess({
         if (stopRequested) break;
       }
       // Lines may already have a translation; this step is about the page without any text.
-      if (stage === 'cleanup') await session.showClean(targets.filter(i => done.has(i)).map(i => files[i]));
+      if (stage === 'cleanup') await session.showClean(targets.filter(i => done.has(i) && !keptEdits.has(i)).map(i => files[i]));
       if (stopRequested && completed < targets.length) {
         toolbar.hidden = !session.completed;
         setStatus(
@@ -452,6 +476,10 @@ export async function runEditorProcess({
       state.translationJob = null;
     }
     toolbar.hidden = false;
+    if (keptEdits.size) {
+      setStatus(editsKeptStatus());
+      return;
+    }
     if (skipped) {
       setStatus(tf('dyn.process.remainingDone', 'Đã hoàn tất {total} trang: xử lý thêm {done}, bỏ qua {skipped} trang đã xong.', {
         total: targets.length, done: completed - skipped, skipped,

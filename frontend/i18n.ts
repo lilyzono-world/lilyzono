@@ -377,6 +377,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.process.needScript': 'Choose a translation file or paste dialogue in the “Choose image processing model” tab.',
   'dyn.process.paused': 'Paused after {done}/{total} pages. Export ready pages or resume this step.',
   'dyn.process.alreadyDone': 'All {count} selected page(s) are already done. Nothing to repeat.',
+  'dyn.process.keptEdits': 'Kept edits on {count} page(s) with different settings. Run those pages individually to replace the edits.',
   'dyn.process.remainingDone': 'Finished {total} page(s): processed {done}, skipped {skipped} already complete.',
   'dyn.process.doneCleanup': 'Removed text and inpainted background for {count} page(s).',
   'dyn.process.doneTypeset': 'Opened {count} page(s) in typeset Studio.',
