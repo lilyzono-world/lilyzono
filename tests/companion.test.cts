@@ -16,7 +16,7 @@ async function harness({ settingsError } = {}) {
     Error, AbortController,
     setTimeout: (go, ms) => { waits.push(ms); go(); },
     require: name => ({
-      '../i18n.js': { t: key => key, getUiLanguage: () => 'vi' },
+      '../i18n.js': { t: key => key, localize: text => text, getUiLanguage: () => 'vi' },
       './window-follow.js': {
         showCompanion: async lang => { calls.push(['show', lang]); },
         nextStep: session => {

@@ -44,7 +44,8 @@ const bundle = bundleFrontend(`
   export { detectedGlyphBlocks } from './local-typeset/automatic-mask.js';
   export { whiteInkView, whiteLetterMask } from './local-typeset/white-ink.js';
   export { createRawChapterArchive } from './local-typeset/archive.js';
-  export { EN_UI_STRINGS, getUiLanguage, onUiLanguageChange, setUiLanguage, t, tf, toggleUiLanguage } from './i18n.js';
+  export { EN_UI_STRINGS, getUiLanguage, localize, onUiLanguageChange, setUiLanguage, setupUiLanguageToggle, t, tf, toggleUiLanguage } from './i18n.js';
+  export { EN_MESSAGES } from './messages-en.js';
   export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
   export { createTypesetSession, download, getPageEditor } from './local-typeset/session.js';
   export {

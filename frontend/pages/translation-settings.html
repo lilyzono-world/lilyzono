@@ -8,13 +8,13 @@
       <label class="field"><span class="field-label" data-i18n="local.localModel">Model dịch trong trình duyệt</span>
         <select id="local-model">
           <option value="index-translate-9b">Index-Translate 9B</option>
-          <option value="hy-mt3-vi">Hy-MT3 1.8B · Nhật → Việt (nhẹ ~1,4 GB)</option>
-          <option value="hy-mt3">Hy-MT3 · Nhật → English</option>
+          <option value="hy-mt3-vi" data-i18n>Hy-MT3 1.8B · Nhật → Việt (nhẹ ~1,4 GB)</option>
+          <option value="hy-mt3" data-i18n>Hy-MT3 · Nhật → English</option>
         </select>
       </label>
-      <p id="hy-mt3-vi-note" class="field-note" hidden>Hy-MT3 1.8B → Bergamot EN→VI · ~1,4 GB, chạy ổn trên laptop 8 GB RAM.</p>
-      <p id="hy-mt3-note" class="field-note" hidden>Hy-MT3 1.8B · Nhật → English · ~1,35 GB, chạy từ 8 GB RAM.</p>
-      <p id="index-model-note" class="field-note">Index-Translate 9B · ~5,8 GB, nên dùng máy có ≥ 16 GB RAM.</p>
+      <p id="hy-mt3-vi-note" class="field-note" hidden data-i18n>Hy-MT3 1.8B → Bergamot EN→VI · ~1,4 GB, chạy ổn trên laptop 8 GB RAM.</p>
+      <p id="hy-mt3-note" class="field-note" hidden data-i18n>Hy-MT3 1.8B · Nhật → English · ~1,35 GB, chạy từ 8 GB RAM.</p>
+      <p id="index-model-note" class="field-note" data-i18n>Index-Translate 9B · ~5,8 GB, nên dùng máy có ≥ 16 GB RAM.</p>
       <p id="local-model-storage" class="field-note" role="status"></p>
       <div class="workspace-actions">
         <button type="button" id="cancel-browser-model" class="btn btn-secondary" hidden data-i18n="studio.cancelModel">Hủy tải model</button>
@@ -37,7 +37,7 @@
       </div>
       <details class="inline-details">
         <summary data-i18n="studio.scriptFormat">Định dạng bản dịch</summary>
-        <p>TXT UTF-8, DOCX hoặc XLSX, tối đa 2 MB. Xếp mỗi câu một dòng theo thứ tự đọc. Lilyzono nhận tên ảnh từ VisionBox, tiêu đề “Trang 1”, “Trang 2”… và cột Page cùng Translation trong XLSX. Câu dư hiện ở Câu chưa gán.</p>
+        <p data-i18n>TXT UTF-8, DOCX hoặc XLSX, tối đa 2 MB. Xếp mỗi câu một dòng theo thứ tự đọc. Lilyzono nhận tên ảnh từ VisionBox, tiêu đề “Trang 1”, “Trang 2”… và cột Page cùng Translation trong XLSX. Câu dư hiện ở Câu chưa gán.</p>
       </details>
     </div>
     <div id="script-jvr-panel" class="script-panel" hidden>
@@ -48,7 +48,7 @@
           <option value="jvr">JVR 7 · ~15,8 GB (≥ 24 GB RAM)</option>
         </select>
       </label>
-      <p id="jvr-model-note" class="field-note">JVR 7 Lite · Manga Nhật → Việt (~4,2 GB · ≥ 8 GB RAM)</p>
+      <p id="jvr-model-note" class="field-note" data-i18n="dyn.jvr.litePanelNote">JVR 7 Lite · Manga Nhật → Việt (~4,2 GB · ≥ 8 GB RAM)</p>
       <p id="jvr-model-storage" class="field-note" role="status"></p>
       <div class="workspace-actions">
         <button type="button" id="jvr-install-model" class="btn btn-secondary" data-i18n="studio.jvrInstall">Cài đặt JVR</button>
@@ -73,7 +73,7 @@
           <option value="deepseek">DeepSeek</option>
           <option value="groq">Groq</option>
           <option value="claude">Anthropic Claude</option>
-          <option value="custom">VPS / Tùy chỉnh (OpenAI-compatible)</option>
+          <option value="custom" data-i18n>VPS / Tùy chỉnh (OpenAI-compatible)</option>
         </select>
       </label>
       <div class="field">
@@ -95,8 +95,8 @@
       <p id="api-connection-status" class="api-status-note" role="status" hidden></p>
       <label class="field"><span class="field-label" data-i18n="local.apiModel">Model</span>
         <select id="api-model">
-          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (khuyên dùng)</option>
-          <option value="__custom__">Nhập tên model khác…</option>
+          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite</option>
+          <option value="__custom__" data-i18n="dyn.api.customOption">Nhập tên model khác…</option>
         </select>
       </label>
       <label id="api-model-custom-field" class="field" hidden><span class="field-label" data-i18n="studio.apiModelCustom">Tên model tùy chỉnh</span>

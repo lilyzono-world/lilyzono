@@ -1,4 +1,4 @@
-import { t, tf } from './i18n.js';
+import { localize, t, tf } from './i18n.js';
 import {
   ENGINE_ORIGIN, engineInstallCuda, engineInstallOpenVino, engineStatus,
   type EnginePack, type EngineStatus,
@@ -53,10 +53,10 @@ function mirrorDocumentTitle(): void {
 function describeCleanupModes(): void {
   const note = maybeById('cleanup-note');
   if (!note) return;
-  const vi = 'Không có NVIDIA, app vẫn chạy bình thường. Card chỉ góp phần tăng tốc độ xử lý, không thay đổi chất lượng. Quét và xóa chữ một trang mất khoảng 10 giây khi có NVIDIA (đo trên RTX 4060) và khoảng 35 giây khi không có. Trang đầu sau khi mở app lâu hơn.';
-  note.dataset.i18n = 'appShell.cleanupNote';
+  const [key, vi] = ['appShell.cleanupNote', 'Không có NVIDIA, app vẫn chạy bình thường. Card chỉ góp phần tăng tốc độ xử lý, không thay đổi chất lượng. Quét và xóa chữ một trang mất khoảng 10 giây khi có NVIDIA (đo trên RTX 4060) và khoảng 35 giây khi không có. Trang đầu sau khi mở app lâu hơn.'] as const;
+  note.dataset.i18n = key;
   note.dataset.i18nVi = vi;
-  note.textContent = t('appShell.cleanupNote', vi);
+  note.textContent = t(key, vi);
 }
 
 /** Replaces the "Tất cả" toggle with an explicit "Trang này | Tất cả trang" choice. */
@@ -211,7 +211,7 @@ function packControl(
     button.hidden = state !== 'absent' && state !== 'failed';
     button.disabled = false;
     button.textContent = say(state === 'failed' ? copy.retry : copy.download);
-    text.title = state === 'failed' ? pack.error ?? '' : '';
+    text.title = state === 'failed' ? localize(pack.error ?? '') : '';
     text.textContent = state === 'downloading'
       ? tf(copy.key + copy.progress[0], copy.progress[1], { percent: Math.floor(fraction * 100) })
       : state === 'restart'

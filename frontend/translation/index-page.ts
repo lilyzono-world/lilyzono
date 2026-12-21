@@ -236,7 +236,7 @@ export async function translateIndexPage(
   let finalLines: Lines | undefined;
 
   for (const { withHistory, retryLevel } of passes) {
-    options.progress(label + (retryLevel === 0 ? ' đang dịch…' : ' đang dịch lại trang này…'));
+    options.progress(retryLevel === 0 ? `${label} đang dịch…` : `${label} đang dịch lại trang này…`);
     const system = jvrOptions && correction
       ? buildJvrSystemPrompt({ ...jvrOptions, correction })
       : baseSystem;

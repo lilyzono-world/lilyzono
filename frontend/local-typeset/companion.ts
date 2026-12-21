@@ -1,4 +1,4 @@
-import { getUiLanguage, t } from '../i18n.js';
+import { getUiLanguage, localize, t } from '../i18n.js';
 import { failFrame, finishFrame, framePicture, nextStep, reportStep, showCompanion } from './window-follow.js';
 import { translateWindowFrame, windowTranslator, type FrameStep } from './window-translation.js';
 
@@ -32,7 +32,7 @@ async function translate(session: number, job: number, signal: AbortSignal): Pro
   } catch (error) {
     // Following goes on: the next page may work.
     const reason = error instanceof Error && error.message
-      ? error.message
+      ? localize(error.message)
       : t('window.error', 'Không xử lý được vùng này. Thử lại hoặc đổi cách dịch trong Studio.');
     if (!signal.aborted) return void await failFrame(session, job, reason).catch(() => {});
   }

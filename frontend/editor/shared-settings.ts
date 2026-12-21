@@ -1,4 +1,4 @@
-import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { localize, onUiLanguageChange, t, tf } from '../i18n.js';
 import { defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
 import {
   API_PROVIDERS,
@@ -229,7 +229,7 @@ export function setupSharedTranslationSettings(): void {
     if (jvrClearBtn) jvrClearBtn.hidden = !installed || downloadingModel;
     if (jvrStorageNote) {
       if (jvrStatusOverride) {
-        jvrStorageNote.textContent = jvrStatusOverride;
+        jvrStorageNote.textContent = localize(jvrStatusOverride);
       } else if (latestInfo) {
         const prefix = installed
           ? t('dyn.jvr.installed', 'Đã cài sẵn')
@@ -307,7 +307,7 @@ export function setupSharedTranslationSettings(): void {
     connectionStatus = status;
     if (apiConnStatusEl) {
       apiConnStatusEl.hidden = status === 'idle';
-      apiConnStatusEl.textContent = text;
+      apiConnStatusEl.textContent = localize(text);
       if (apiConnStatusEl.dataset) apiConnStatusEl.dataset.status = status;
       else (apiConnStatusEl as HTMLElement).setAttribute?.('data-status', status);
     }
@@ -769,7 +769,7 @@ export function setupSharedTranslationSettings(): void {
     try {
       const progress = (message: string): void => {
         jvrStatusOverride = message;
-        if (jvrStorageNote) jvrStorageNote.textContent = message;
+        if (jvrStorageNote) jvrStorageNote.textContent = localize(message);
       };
       if (files) await importJvr9Model(files, progress);
       else await installBrowserModel(chosenJvr, progress);

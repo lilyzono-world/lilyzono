@@ -795,9 +795,9 @@ export async function translateWithApiKey(
   let finalExtracted: ReturnType<typeof extractStructuredApiLines> = null;
 
   for (let attempt = 0; !finalTranslations && attempt < 2; attempt++) {
-    options.progress(
-      `API ${providerLabel} (${config.model})${attempt === 0 ? ' đang dịch…' : ' đang chỉnh lại xưng hô / câu thoại…'}`,
-    );
+    options.progress(attempt === 0
+      ? `API ${providerLabel} (${config.model}) đang dịch…`
+      : `API ${providerLabel} (${config.model}) đang chỉnh lại xưng hô / câu thoại…`);
     const system = correction
       ? pageJson(requireEditorCore(), TranslationJsonOp.API_BUILD_TRANSLATE_PROMPT, {
           ...promptReq,

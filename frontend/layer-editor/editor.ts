@@ -1,4 +1,4 @@
-import { t, tf } from '../i18n.js';
+import { localize, t, tf } from '../i18n.js';
 import { writePsd } from '../local-typeset/psd.js';
 import { editorCore } from '../local-typeset/wasm.js';
 import { cleanJapanesePage } from '../translation/japanese-page.js';
@@ -129,7 +129,7 @@ function mount(
   let saving = false;
   const notice = (message = '', error = false): void => {
     const label = control('status');
-    label.textContent = message;
+    label.textContent = localize(message);
     label.dataset.error = String(error);
     label.hidden = !message;
   };

@@ -1,3 +1,4 @@
+import { EN_MESSAGES } from './messages-en.js';
 import { maybeById } from './types/dom.js';
 
 export type UiLanguage = 'vi' | 'en';
@@ -241,6 +242,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.inspector.effect': 'Sound effect',
   'dyn.inspector.tools': 'Tools',
   'dyn.inspector.styleBar': 'Text style',
+  'dyn.copied': 'Copied',
   'dyn.inspector.presetPrompt': 'Text style',
   'dyn.inspector.alignLeft': 'Align left',
   'dyn.inspector.alignCenter': 'Align center',
@@ -527,12 +529,26 @@ export const EN_UI_STRINGS: Record<string, string> = {
 let currentLang: UiLanguage = 'vi';
 const langListeners = new Set<(lang: UiLanguage) => void>();
 
-function readStoredLanguage(): UiLanguage {
+/**
+ * The saved choice; without one, the system's language. Anything Lilyzono has
+ * already stored means someone who used it before it followed the system, and
+ * they keep the Vietnamese interface they had.
+ */
+function readLanguage(): UiLanguage {
+  const system: UiLanguage = (() => {
+    const languages = globalThis.navigator?.languages ?? [];
+    return !languages.length || languages.some(language => /^vi\b/i.test(language)) ? 'vi' : 'en';
+  })();
   try {
-    const raw = globalThis.localStorage?.getItem?.(UI_LANGUAGE_STORAGE_KEY);
-    return raw === 'en' ? 'en' : 'vi';
+    const storage = globalThis.localStorage;
+    const saved = storage?.getItem?.(UI_LANGUAGE_STORAGE_KEY);
+    if (saved === 'en' || saved === 'vi') return saved;
+    const usedBefore = Object.keys(storage ?? {}).some(key => /^lilyzono[._]/.test(key));
+    const language = usedBefore ? 'vi' : system;
+    storage?.setItem?.(UI_LANGUAGE_STORAGE_KEY, language);
+    return language;
   } catch {
-    return 'vi';
+    return system;
   }
 }
 
@@ -560,6 +576,47 @@ export function tf(
   );
 }
 
+interface MessagePattern { matches: RegExp; english: string }
+let messagePatterns: MessagePattern[] | undefined;
+
+/** EN_MESSAGES templates as patterns, the one with the most fixed text first. */
+function compiledMessages(): MessagePattern[] {
+  const fixedLength = (template: string) => template.replace(/\{\d\}/g, '').length;
+  return messagePatterns ??= Object.entries(EN_MESSAGES)
+    .filter(([vi]) => /\{\d\}/.test(vi))
+    .sort(([a], [b]) => fixedLength(b) - fixedLength(a))
+    .map(([vi, english]) => ({
+      matches: new RegExp(`^${vi.split(/\{\d\}/).map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([^]*?)')}$`),
+      english,
+    }));
+}
+
+/**
+ * The English for a message that reaches the interface as finished Vietnamese
+ * text: errors from the Rust core and the workers, which do not know the
+ * interface language, and progress lines, which other code reads before they
+ * are shown. Called where a message is put on screen. Text without an entry in
+ * EN_MESSAGES, such as a page name or a server's reply, stays as it is.
+ */
+export function localize(message: string): string {
+  // Every Vietnamese message has at least one letter outside ASCII.
+  if (currentLang !== 'en' || !/[^\x00-\x7f]/.test(message)) return message;
+  if (Object.hasOwn(EN_MESSAGES, message)) return EN_MESSAGES[message];
+  for (const { matches, english } of compiledMessages()) {
+    const values = matches.exec(message)?.slice(1);
+    if (values) return english.replace(/\{(\d)\}/g, (_, index) => localize(values[Number(index)] ?? ''));
+  }
+  return message;
+}
+
+/** Shows a fixed Vietnamese label in the interface language, and again whenever applyUiLanguage runs. */
+export function setLabel<T extends HTMLElement>(el: T, vi: string): T {
+  el.dataset.i18n = '';
+  el.dataset.i18nVi = vi;
+  el.textContent = localize(vi);
+  return el;
+}
+
 /** Subscribe to UI language changes (`vi` ↔ `en`). */
 export function onUiLanguageChange(listener: (lang: UiLanguage) => void): () => void {
   langListeners.add(listener);
@@ -582,6 +639,40 @@ function updateToggleButton(root: Document | HTMLElement): void {
   btn.title = isEn ? 'Chuyển giao diện sang Tiếng Việt' : 'Switch UI to English';
 }
 
+/**
+ * What markup can have translated, and where its Vietnamese original is kept.
+ * An attribute with a value names a key of EN_UI_STRINGS; an empty one looks
+ * the Vietnamese text itself up in EN_MESSAGES.
+ */
+const TRANSLATED_PARTS: ReadonlyArray<{
+  attribute: string;
+  key: string;
+  original: string;
+  read: (el: HTMLElement) => string;
+  write: (el: HTMLElement, text: string) => void;
+}> = [
+  {
+    attribute: 'data-i18n', key: 'i18n', original: 'i18nVi',
+    read: el => el.textContent ?? '',
+    write: (el, text) => { el.textContent = text; },
+  },
+  {
+    attribute: 'data-i18n-placeholder', key: 'i18nPlaceholder', original: 'i18nPlaceholderVi',
+    read: el => (el as HTMLInputElement).placeholder ?? '',
+    write: (el, text) => { (el as HTMLInputElement).placeholder = text; },
+  },
+  {
+    attribute: 'data-i18n-title', key: 'i18nTitle', original: 'i18nTitleVi',
+    read: el => el.title ?? '',
+    write: (el, text) => { el.title = text; },
+  },
+  {
+    attribute: 'data-i18n-aria', key: 'i18nAria', original: 'i18nAriaVi',
+    read: el => el.getAttribute('aria-label') ?? '',
+    write: (el, text) => el.setAttribute('aria-label', text),
+  },
+];
+
 /** Applies current UI language (`vi` or `en`) cleanly across annotated DOM elements without losing original text. */
 export function applyUiLanguage(root: Document | HTMLElement = document): void {
   const doc = root.ownerDocument || (root as Document);
@@ -596,50 +687,13 @@ export function applyUiLanguage(root: Document | HTMLElement = document): void {
     doc.title = currentLang === 'en' ? EN_UI_STRINGS['page.title'] : viTitle;
   }
 
-  for (const el of Array.from(root.querySelectorAll?.<HTMLElement>('[data-i18n]') ?? [])) {
-    const key = el.dataset.i18n;
-    if (!key) continue;
-    if (el.dataset.i18nVi === undefined) el.dataset.i18nVi = el.textContent ?? '';
-    el.textContent =
-      currentLang === 'en' && Object.hasOwn(EN_UI_STRINGS, key)
-        ? EN_UI_STRINGS[key]
-        : el.dataset.i18nVi;
-  }
-
-  for (const el of Array.from(root.querySelectorAll?.<HTMLInputElement | HTMLTextAreaElement>('[data-i18n-placeholder]') ?? [])) {
-    const key = el.dataset.i18nPlaceholder;
-    if (!key) continue;
-    if (el.dataset.i18nPlaceholderVi === undefined) {
-      el.dataset.i18nPlaceholderVi = el.placeholder ?? '';
+  for (const { attribute, key, original, read, write } of TRANSLATED_PARTS) {
+    for (const el of Array.from(root.querySelectorAll?.<HTMLElement>(`[${attribute}]`) ?? [])) {
+      const id = el.dataset[key];
+      if (id === undefined) continue;
+      const vi = el.dataset[original] ??= read(el);
+      write(el, id ? t(id, vi) : localize(vi));
     }
-    el.placeholder =
-      currentLang === 'en' && Object.hasOwn(EN_UI_STRINGS, key)
-        ? EN_UI_STRINGS[key]
-        : el.dataset.i18nPlaceholderVi;
-  }
-
-  for (const el of Array.from(root.querySelectorAll?.<HTMLElement>('[data-i18n-title]') ?? [])) {
-    const key = el.dataset.i18nTitle;
-    if (!key) continue;
-    if (el.dataset.i18nTitleVi === undefined) el.dataset.i18nTitleVi = el.title ?? '';
-    el.title =
-      currentLang === 'en' && Object.hasOwn(EN_UI_STRINGS, key)
-        ? EN_UI_STRINGS[key]
-        : el.dataset.i18nTitleVi;
-  }
-
-  for (const el of Array.from(root.querySelectorAll?.<HTMLElement>('[data-i18n-aria]') ?? [])) {
-    const key = el.dataset.i18nAria;
-    if (!key) continue;
-    if (el.dataset.i18nAriaVi === undefined) {
-      el.dataset.i18nAriaVi = el.getAttribute('aria-label') ?? '';
-    }
-    el.setAttribute(
-      'aria-label',
-      currentLang === 'en' && Object.hasOwn(EN_UI_STRINGS, key)
-        ? EN_UI_STRINGS[key]
-        : el.dataset.i18nAriaVi,
-    );
   }
 
   updateToggleButton(root);
@@ -672,7 +726,7 @@ export function toggleUiLanguage(root: Document | HTMLElement = document): UiLan
 }
 
 export function setupUiLanguageToggle(root: Document | HTMLElement = document): void {
-  currentLang = readStoredLanguage();
+  currentLang = readLanguage();
   applyUiLanguage(root);
   const picker = root.querySelector?.<HTMLSelectElement>('#ui-language');
   picker?.addEventListener('change', () => {

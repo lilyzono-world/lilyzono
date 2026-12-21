@@ -1,4 +1,4 @@
-import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { localize, onUiLanguageChange, t, tf } from '../i18n.js';
 import { asNormalizedBox, type DialogueEntry, type NormalizedBox, type Point } from '../types/domain.js';
 import { type EditorCoreExports, wasmF64 } from '../types/wasm.js';
 import { editorCore } from './wasm.js';
@@ -138,7 +138,7 @@ export function setupRoomEditor(
   const inlineAutoSize = makeInlineBtn('Auto', 'inline_size_auto');
   const inlinePresetSelect = document.createElement('select');
   inlinePresetSelect.className = 'inline-preset-select';
-  inlinePresetSelect.setAttribute('aria-label', 'Mẫu kiểu chữ');
+  inlinePresetSelect.setAttribute('aria-label', localize('Mẫu kiểu chữ'));
   const inlineVisBtn = makeInlineBtn('👁', 'inline_visibility');
   const inlineRetranslateBtn = onRetranslate ? makeInlineBtn('↻', 'inline_retranslate') : null;
   const inlineDeleteBtn = makeInlineBtn('✕', 'inline_delete');

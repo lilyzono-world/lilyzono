@@ -1,5 +1,5 @@
 import { thinkingProgress } from '../thinking-progress.js';
-import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { localize, onUiLanguageChange, setLabel, t, tf } from '../i18n.js';
 import { createRawChapterArchive } from './archive.js';
 import {
   cleanJapanesePage,
@@ -134,7 +134,7 @@ export const getPageEditor = (entry?: HTMLElement | null): PageEditorHandle | un
   entry ? pageEditors.get(entry) : undefined;
 
 function status(element: HTMLElement, message: string, error = false): void {
-  element.textContent = message;
+  element.textContent = localize(message);
   element.dataset.error = String(error);
   element.hidden = !message;
 }
@@ -720,17 +720,17 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     if (page.scene) {
       const sceneTools = document.createElement('details');
       sceneTools.className = 'page-output-menu';
-      const label = document.createElement('summary');
-      label.textContent = 'Xử lý từng khối';
+      const label = setLabel(document.createElement('summary'), 'Xử lý từng khối');
       const scope = document.createElement('select');
-      scope.setAttribute('aria-label', 'Phạm vi xử lý ảnh');
+      scope.dataset.i18nAria = '';
+      scope.dataset.i18nAriaVi = 'Phạm vi xử lý ảnh';
+      scope.setAttribute('aria-label', localize(scope.dataset.i18nAriaVi));
       for (const [value, text] of [['selected', 'Vùng đang chọn'], ['page', 'Cả trang']]) {
-        const option = document.createElement('option'); option.value = value; option.textContent = text; scope.append(option);
+        const option = setLabel(document.createElement('option'), text); option.value = value; scope.append(option);
       }
       const controls = document.createElement('div');
       controls.className = 'workspace-actions';
-      const info = document.createElement('p');
-      info.textContent = 'Tách mask → kiểm tra / chỉnh mask → xóa chữ. Đọc lại và dịch lại dùng cùng khối. Khóa vùng để giữ kết quả khi chạy lại.';
+      const info = setLabel(document.createElement('p'), 'Tách mask → kiểm tra / chỉnh mask → xóa chữ. Đọc lại và dịch lại dùng cùng khối. Khóa vùng để giữ kết quả khi chạy lại.');
       sceneTools.append(label, info, scope, controls); actions.append(sceneTools);
       const stateLine = document.createElement('p');
       stateLine.setAttribute('role', 'status'); sceneTools.append(stateLine);
@@ -738,12 +738,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         const selected = panel.entries[panel.selected], block = selected && sceneBlock(page.scene, selected);
         const state = !block ? 'Chưa có mask' : !hasBlockGeometry(block, selected) ? 'Khung nguồn đã đổi · cần tách lại mask'
           : block.status === 'needs-mask' ? 'Cần kiểm tra / chỉnh mask' : block.cleanup ? 'Đã xóa chữ' : block.mask ? 'Có mask · chưa xóa chữ' : 'Cần chỉnh mask';
-        stateLine.textContent = selected ? `Vùng ${panel.selected + 1} · ${state}${block?.locked ? ' · Đã khóa' : ''}` : 'Chọn vùng chữ trên ảnh.';
+        stateLine.textContent = localize(!selected ? 'Chọn vùng chữ trên ảnh.'
+          : block?.locked ? `Vùng ${panel.selected + 1} · ${state} · Đã khóa` : `Vùng ${panel.selected + 1} · ${state}`);
       };
       updateSceneTools();
       let busy = false;
       const invoke = (text: string, name: string, run: (ids: string[], scene: NonNullable<PageState['scene']>) => Promise<void>) => {
-        const control = button(text, name); controls.append(control);
+        const control = setLabel(button(text, name), text); controls.append(control);
         control.addEventListener('click', () => {
           if (busy) return;
           busy = true;
@@ -767,7 +768,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         previewFonts = -1;
         await page.flush?.();
         updateSceneTools();
-        notify(next.label + ' · đã lưu theo từng khối.');
+        notify(`${next.label} · đã lưu theo từng khối.`);
       };
       for (const [stage, text] of [['detect', 'Tách lại mask'], ['inpaint', 'Xóa chữ']] as const) {
         invoke(text, `scene_${stage}`, async (ids, scene) => {
@@ -838,11 +839,12 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     });
     function note(): void {
       const warnings: string[] = [];
-      if (page.overflow?.length) warnings.push('Chữ chưa vừa khung ở vùng ' + page.overflow.join(', ') + '.');
+      if (page.overflow?.length) warnings.push(`Chữ chưa vừa khung ở vùng ${page.overflow.join(', ')}.`);
       if (page.cleanupSkipped.length) {
-        warnings.push((page.scene ? 'Vùng chưa có nền sạch để dàn bản dịch: ' : 'Chưa tách được nét chữ ở vùng ') + page.cleanupSkipped.join(', ') + '.');
+        const regions = page.cleanupSkipped.join(', ');
+        warnings.push(page.scene ? `Vùng chưa có nền sạch để dàn bản dịch: ${regions}.` : `Chưa tách được nét chữ ở vùng ${regions}.`);
       }
-      notify(warnings.join(' '), warnings.length > 0);
+      notify(warnings.map(localize).join(' '), warnings.length > 0);
     }
     function useTool(next: PageTool): void {
       tool = next;
@@ -1365,6 +1367,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     }
     onUiLanguageChange(() => {
       if (!entry.isConnected) return;
+      updateSceneTools();
       title.textContent = tf('dyn.session.pageTitle', 'Trang {num} · {name}', {
         num: index + 1,
         name: page.image.name,

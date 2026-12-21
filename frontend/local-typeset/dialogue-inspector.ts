@@ -1,4 +1,4 @@
-import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { localize, onUiLanguageChange, t, tf } from '../i18n.js';
 import { QUICK_PRONOUN_PAIRS } from '../translation/pronoun-memory.js';
 import { hasBlockGeometry, identifyBlocks, sceneBlock } from './image-scene.js';
 import { freeTextOcrFlags } from './quality-check.js';
@@ -405,7 +405,7 @@ export function createDialogueInspector(
     : null;
   if (pronounSelect && retranslatePronounBtn) {
     pronounSelect.className = 'pronoun-quick-select';
-    pronounSelect.setAttribute('aria-label', 'Chọn cặp xưng hô dịch lại');
+    pronounSelect.setAttribute('aria-label', localize('Chọn cặp xưng hô dịch lại'));
     pronounSelect.append(...QUICK_PRONOUN_PAIRS.map(pair => new Option(pair, pair)));
     retranslatePronounBtn.className = 'btn btn-ghost btn-sm';
   }
@@ -426,7 +426,7 @@ export function createDialogueInspector(
   const styleInputs = {} as Record<StyleKey, HTMLInputElement | HTMLSelectElement>;
   const fontQuickSelect = element('select');
   fontQuickSelect.className = 'font-quick-select';
-  fontQuickSelect.setAttribute('aria-label', 'Chọn nhanh font');
+  fontQuickSelect.setAttribute('aria-label', localize('Chọn nhanh font'));
   const syncFontChoices = (): void => {
     const categoryLabels = {
       custom: t('dyn.fonts.custom', 'Đã nạp'),
@@ -662,9 +662,9 @@ export function createDialogueInspector(
     const control = key === 'align' ? element('select') : element('input');
     if (key === 'align') {
       (control as HTMLSelectElement).append(
-        new Option('Trái', 'left'),
-        new Option('Giữa', 'center'),
-        new Option('Phải', 'right'),
+        new Option(localize('Trái'), 'left'),
+        new Option(localize('Giữa'), 'center'),
+        new Option(localize('Phải'), 'right'),
       );
     } else {
       const input = control as HTMLInputElement;
@@ -693,7 +693,7 @@ export function createDialogueInspector(
         input.min = String(limits[0]);
         input.max = String(limits[1]);
         input.step = String(limits[2]);
-        input.placeholder = key === 'leading' ? '1.19' : key === 'letterSpacing' || key === 'curve' ? '0' : key === 'size' || key === 'stroke' ? '–' : 'Tự động';
+        input.placeholder = key === 'leading' ? '1.19' : key === 'letterSpacing' || key === 'curve' ? '0' : key === 'size' || key === 'stroke' ? '–' : localize('Tự động');
       }
     }
     styleInputs[key] = control;
@@ -1029,10 +1029,10 @@ export function createDialogueInspector(
       ...timeline.map(({ label }, step) => {
         const row = element('li');
         if (step === past.length) {
-          row.textContent = label;
+          row.textContent = localize(label);
           row.setAttribute('aria-current', 'step');
         } else {
-          const restore = button(label, 'dialogue_restore');
+          const restore = button(localize(label), 'dialogue_restore');
           restore.addEventListener('click', () => {
             past.splice(0, past.length, ...timeline.slice(0, step));
             future.splice(0, future.length, ...timeline.slice(step + 1).reverse());

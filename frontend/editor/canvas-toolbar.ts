@@ -1,3 +1,4 @@
+import { localize } from '../i18n.js';
 import { isStudioReading } from '../app-mode.js';
 import { type PageTool } from '../local-typeset/session.js';
 import { setStatus } from '../status.js';
@@ -114,7 +115,7 @@ export function setupCanvasToolbar(
     surface.style.removeProperty('--zoomed-page-width');
     surface.classList.remove('natural-zoom');
     fit.setAttribute('aria-pressed', 'true');
-    fit.textContent = 'Vừa khung';
+    fit.textContent = localize('Vừa khung');
     fitImage();
   }
 
@@ -139,7 +140,7 @@ export function setupCanvasToolbar(
         surface.dataset.pageZoom = 'true';
         surface.style.setProperty('--zoomed-page-width', `${Math.round(width * zoom)}px`);
         fit.setAttribute('aria-pressed', 'false');
-        fit.textContent = 'Về vừa khung';
+        fit.textContent = localize('Về vừa khung');
       },
     );
     updateZoom();
@@ -207,7 +208,7 @@ export function setupCanvasToolbar(
     }
     const natural = surface.classList.toggle('natural-zoom');
     fit.setAttribute('aria-pressed', String(!natural));
-    fit.textContent = natural ? 'Vừa chiều ngang' : 'Vừa khung';
+    fit.textContent = localize(natural ? 'Vừa chiều ngang' : 'Vừa khung');
     fitImage();
   });
   const observer = new ResizeObserver(updateZoom);

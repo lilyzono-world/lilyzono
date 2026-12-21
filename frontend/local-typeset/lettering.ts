@@ -1,3 +1,4 @@
+import { localize } from '../i18n.js';
 import { fitLayout } from '../core/layout.js';
 import {
   alignCode,
@@ -464,14 +465,14 @@ export async function renderPage(
   const background = canvas(preview.width, preview.height);
   await draw(require2d(background), image);
   const children: PsdExportLayer[] = [
-    { name: 'Ảnh gốc', canvas: background },
+    { name: localize('Ảnh gốc'), canvas: background },
   ];
   if (scene) {
     const patches: PsdExportLayer[] = [];
     if (scene.base) {
       const base = canvas(preview.width, preview.height);
       await draw(require2d(base), scene.base);
-      patches.push({ name: 'Nền nhập / chỉnh tay', canvas: base });
+      patches.push({ name: localize('Nền nhập / chỉnh tay'), canvas: base });
     }
     for (const block of scene.blocks) {
       const index = entries.findIndex(entry => entry.id === block.id && blockGeometry(entry) === block.geometry);
@@ -479,19 +480,20 @@ export async function renderPage(
       const { box, blob } = block.cleanup;
       const patch = canvas(box.right - box.left, box.bottom - box.top);
       await draw(require2d(patch), blob);
-      patches.push({ name: `Nền vùng ${index + 1}`, canvas: patch, offsetX: box.left, offsetY: box.top });
+      patches.push({ name: localize(`Nền vùng ${index + 1}`), canvas: patch, offsetX: box.left, offsetY: box.top });
     }
-    children.push({ name: 'Xóa chữ theo khối', children: patches });
+    children.push({ name: localize('Xóa chữ theo khối'), children: patches });
     if (scene.retouch) {
       const retouch = canvas(preview.width, preview.height);
       await draw(require2d(retouch), scene.retouch);
-      children.push({ name: 'Sửa nền bằng cọ', canvas: retouch });
+      children.push({ name: localize('Sửa nền bằng cọ'), canvas: retouch });
     }
-  } else children.push({ name: 'Xóa chữ', canvas: cleanup });
+  } else children.push({ name: localize('Xóa chữ'), canvas: cleanup });
   if (layers.length) {
     for (const [index, layer] of (layers as LayoutLayerSpec[]).entries()) {
       const position = positions[index];
       const planned = planLayerBounds(core, context, position, layer, family, preview.width, preview.height);
+      layer.name = localize(layer.name);
       layer.canvas = canvas(planned.width, planned.height);
       layer.offsetX = planned.left;
       layer.offsetY = planned.top;
@@ -522,13 +524,13 @@ export async function renderPage(
       ink.translate(-planned.left, -planned.top);
       paint(ink, position, family);
     }
-    children.push({ name: 'Thoại Lilyzono', children: layers });
+    children.push({ name: localize('Thoại Lilyzono'), children: layers });
   }
   if (paintLayer) {
     const ink = canvas(preview.width, preview.height);
     await draw(require2d(ink), paintLayer);
     context.drawImage(ink, 0, 0);
-    children.push({ name: 'Nét vẽ', canvas: ink });
+    children.push({ name: localize('Nét vẽ'), canvas: ink });
   }
   return { preview, children, overflow };
 }
