@@ -341,6 +341,7 @@ export function setupSharedTranslationSettings(): void {
         apiKey,
         model: requestedModel,
         baseUrl,
+        timeoutSeconds: readApiTimeout(apiTimeoutEl),
       });
       if (seq !== connectionCheckSeq) return;
 

@@ -66,7 +66,7 @@ test('the WASM build references a real crate manifest', () => {
 test('developer navigation has no broken local documentation links', () => {
   for (const document of [
     'README.md',
-    'README.en.md',
+    'README.vi.md',
     'CONTRIBUTING.md',
     'NOTICE.md',
     'docs/README.md',

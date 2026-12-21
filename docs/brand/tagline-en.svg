@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150" role="img" aria-labelledby="title">
+  <title id="title">Read translated comics from any platform right on your computer</title>
+  <style>
+    text { fill: #1f2328; font: 700 37px 'Segoe UI', Arial, sans-serif; }
+    @media (prefers-color-scheme: dark) { text { fill: #f0f6fc; } }
+  </style>
+  <g text-anchor="middle">
+    <text x="320" y="63" textLength="568" lengthAdjust="spacingAndGlyphs">Read translated comics from</text>
+    <text x="320" y="114" textLength="606" lengthAdjust="spacingAndGlyphs">any platform right on your computer</text>
+  </g>
+</svg>

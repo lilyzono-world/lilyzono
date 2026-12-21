@@ -45,7 +45,7 @@ function settings(localStorage = storage(), sessionStorage = storage()) {
 
 test('blank timeouts track the provider and custom endpoint; overrides survive reload and can be cleared', () => {
   const ui = settings();
-  assert.equal(ui.timeout.placeholder, '90');
+  assert.equal(ui.timeout.placeholder, '180');
   ui.input('api-key', 'test');
   assert.equal(ui.read().timeoutSeconds, undefined);
   ui.input('api-timeout', '30');

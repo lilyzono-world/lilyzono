@@ -39,7 +39,7 @@ import {
   type StructuredMemoryUpdate,
 } from './pronoun-memory.js';
 import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
-import { tf } from '../i18n.js';
+import { t, tf } from '../i18n.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
 
 export function extractJsonObject(raw: string): unknown {
@@ -185,29 +185,46 @@ async function postGemini(endpoint: GeminiEndpoint, model: string, { apiKey, sig
   }, timeoutMs);
 }
 
-async function parseGeminiResponse(response: Response): Promise<{ text: string; json: unknown }> {
-  const data = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
-  };
-  const parts = data.candidates?.[0]?.content?.parts ?? [];
-  const visible = parts.filter(part => !part.thought).map(part => part.text ?? '').join('');
-  const text = visible || parts.map(part => part.text ?? '').join('');
-  return { text, json: text ? extractJsonObject(text) : null };
+async function parseGeminiResponse(response: Response, probe: boolean): Promise<unknown> {
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch (error) {
+    if ((error as Error)?.name !== 'SyntaxError') throw error;
+    throw invalidGeminiReply();
+  }
+  const reply = pageJson(requireEditorCore(), TranslationJsonOp.API_GEMINI_REPLY, { response: data, probe });
+  if ('value' in reply) return reply.value;
+  if (reply.error === 'empty') {
+    throw new Error(t('dyn.api.geminiEmpty', 'Gemini không trả về câu trả lời. Hãy thử lại hoặc chọn model khác.'));
+  }
+  if (reply.error === 'stopped') {
+    if (reply.reason === 'MAX_TOKENS') {
+      throw new Error(t('dyn.api.geminiLimit', 'Gemini đã đạt giới hạn đầu ra (MAX_TOKENS). Hãy dịch ít chữ hơn mỗi lần hoặc chọn model khác.'));
+    }
+    throw new Error(tf('dyn.api.geminiStopped', 'Gemini đã dừng tạo câu trả lời ({reason}). Hãy kiểm tra nội dung hoặc chọn model khác.', { reason: reply.reason }));
+  }
+  throw invalidGeminiReply();
+}
+
+function invalidGeminiReply(): Error {
+  return new Error(t('dyn.api.geminiInvalid', 'Gemini không trả về bản dịch đúng định dạng JSON. Hãy thử lại hoặc chọn model khác.'));
 }
 
 /** Execute a Gemini generateContent call with AQ endpoint routing and deprecated-model fallback. */
 async function sendGeminiPayload(
   config: ApiRequest,
   payload: string,
-  timeoutMs = translationTimeout(config),
-): Promise<{ model: string; text: string; json: unknown }> {
+  probe = false,
+): Promise<{ model: string; json: unknown }> {
+  const timeoutMs = translationTimeout(config);
   const modelCacheKey = `${config.apiKey}\0${config.model}`;
   const { model: activeModel, endpoint } = geminiRoute(config);
 
   const response = await postGemini(endpoint, activeModel, config, payload, timeoutMs);
   if (response.ok) {
     geminiEndpointCache.set(config.apiKey, endpoint);
-    return { model: activeModel, ...(await parseGeminiResponse(response)) };
+    return { model: activeModel, json: await parseGeminiResponse(response, probe) };
   }
 
   const bodyText = await response.text().catch(() => '');
@@ -218,7 +235,7 @@ async function sendGeminiPayload(
       if (retryRes.ok) {
         geminiModelCache.set(modelCacheKey, replacement);
         geminiEndpointCache.set(config.apiKey, endpoint);
-        return { model: replacement, ...(await parseGeminiResponse(retryRes)) };
+        return { model: replacement, json: await parseGeminiResponse(retryRes, probe) };
       }
       const retryText = await retryRes.text().catch(() => '');
       throw formatApiError(retryRes.status, retryText, replacement);
@@ -234,7 +251,7 @@ async function sendGeminiPayload(
     const vertexRes = await postGemini('vertex', activeModel, config, payload, timeoutMs);
     if (vertexRes.ok) {
       geminiEndpointCache.set(config.apiKey, 'vertex');
-      return { model: activeModel, ...(await parseGeminiResponse(vertexRes)) };
+      return { model: activeModel, json: await parseGeminiResponse(vertexRes, probe) };
     }
     const vertexText = await vertexRes.text().catch(() => '');
     if (/SERVICE_DISABLED/i.test(vertexText)) {
@@ -655,14 +672,11 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
   try {
     await editorCore();
     if (provider === 'gemini') {
-      const result = await sendGeminiPayload(
-        targetConfig,
-        JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: 'Reply OK' }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 8 },
-        }),
-        45_000,
-      );
+      const config = validateApiKeyConfig({ ...targetConfig, timeoutSeconds: rawConfig.timeoutSeconds });
+      const result = await sendGeminiPayload(config, JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: 'Translate こんにちは into English. Return only a JSON object with the translation as the string value of B001.' }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+      }), true);
       return { ok: true, model: result.model, models };
     }
     if (provider === 'claude') {
@@ -672,6 +686,11 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
     }
     return { ok: true, model: targetModel, models };
   } catch (error) {
+    if (provider === 'gemini' && (error as Error)?.name === 'TimeoutError') {
+      const seconds = rawConfig.timeoutSeconds ?? defaultApiTimeoutSeconds(provider);
+      return { ok: false, models, error: tf('dyn.api.geminiCheckTimeout',
+        'Gemini chưa trả lời kiểm tra sau {seconds} giây. Hãy tăng thời gian chờ dịch hoặc chọn model khác.', { seconds }) };
+    }
     return {
       ok: false,
       error: error instanceof Error ? error.message : String(error),

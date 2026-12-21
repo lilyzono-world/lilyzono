@@ -2,14 +2,19 @@
 
 ## Unreleased
 
-- With **All** selected, Studio skips pages already finished for the chosen step: translate, scan, remove text or typeset. Leave **All** off to run the step again on the current page.
+- Gemini now has 180 seconds by default to translate a page or a sample line during the connection check. Your own timeout still takes precedence. The check no longer reports success for an empty or incomplete answer, and Studio explains when Gemini blocks or cuts off a reply.
+
+## [v0.9.8](https://github.com/lilyzono-world/lilyzono/tree/v0.9.8) — A companion on the screen that translates as you scroll
 
 - **Translate window** is now called **Companion** and is done by the app itself, without a browser sharing dialog. The button in Studio calls a small character onto the screen, in front of all windows. Choose the comic's window from its list, mark part of it if you like, and press **Start translating**; Studio can stay minimized from then on. The translation is laid right over the comic's window. It goes away when you scroll, and the new place is translated about a third of a second after you stop. Scrolling and clicking still reach the comic.
 - The companion shows whether it is reading, translating, done or in trouble. Click it to pause or go on, drag it out of the way, and right-click it to see the original, change the area or the window, or go back to Studio.
+- **Remove text** can now join short gaps in a balloon outline where a white-edged note crosses it.
 - The companion uses the translator chosen in Studio: Google Translate, an API key or a model on this computer. Google and the API get the text read from the window, never its picture.
 - **Scan** picks up more small handwritten marks and white lettering on coloured labels. **Remove text** can now follow a sound effect through its last long stroke and dots.
+- With **All** selected, Studio skips pages already finished for the chosen step: translate, scan, remove text or typeset. Leave **All** off to run the step again on the current page.
 - When Google Translate cannot be reached or refuses requests because it got too many, the message now says so instead of "Failed to fetch".
 - **Remove text** no longer erases four kinds of drawn marks it took for text: the circles that trail from a thought balloon, strain lines beside a word, a broken line running along a tall sound effect, and a small piece of a drawing on clean paper. The rules added for this in v0.9.7 did not recognise them on real pages.
+- **Remove text** leaves miniature dialogue alone when the repair margin could cover its entire balloon, even if the detector missed the balloon. Its text box stays editable.
 - **Remove text** now repairs only the letters and their white edge where a drawing touches them, instead of a wider patch. Stairs, hatching and frame lines beside a caption stay as drawn, and so does the outline of most small balloons that are hardly larger than their words.
 
 ## [v0.9.7](https://github.com/lilyzono-world/lilyzono/tree/v0.9.7) — Translate another window, cleaner coloured titles
