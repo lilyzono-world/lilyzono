@@ -10,13 +10,14 @@
 
 [![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
-Lilyzono is a Windows app for translating manga. Use **Studio** to clean, translate and letter a page or a whole chapter. Just want to read? Turn on [**Companion**](#companion) to see translations right over the comic in its own window.
+Lilyzono is a Windows app for translating manga, manhwa and manhua. Use **Studio** to clean, translate and letter a page or a whole chapter. Just want to read? Turn on [**Companion**](#companion) to see translations right over the comic in its own window.
 
 ![The Studio with its sample page: page list on the left, the page in the middle, dialogue on the right](docs/images/studio-en.webp)
 
 - **Runs on your computer.** Finding, removing and lettering text sends no picture anywhere, and works offline once the models are downloaded.
 - **No NVIDIA card needed.** A slower computer only takes longer to scan and clean; the quality is the same because the app uses the same models. See the [measured times](#example-and-speed).
 - **Translate your way.** Google Translate, your own API key, a model on your computer, or lines you wrote yourself.
+- **From Japanese, Korean or Chinese** into Vietnamese, English, Spanish, Portuguese, Indonesian, French, German or Italian. [Which translator does what](#translators).
 
 ## Companion
 
@@ -59,7 +60,7 @@ Right-click `Lilyzono.exe` and choose **Send to → Desktop (create shortcut)**.
 - **Update**: when a new version is out, the app shows a notice. Press **Update** and the app downloads, checks and installs it, then offers to restart. If the button says **Download** (the app folder is not writable), download the new ZIP and extract it over the old folder.
 - **Remove**: close the app and delete the extracted folder. Drafts, settings and downloaded models are in `%LOCALAPPDATA%\Lilyzono`; delete that folder too to remove everything. Save your projects or export your pages first.
 
-How to use it, step by step: [user guide (Vietnamese)](docs/guides/huong-dan-su-dung.md). Changes in each version: [CHANGELOG.md](CHANGELOG.md).
+How to use it, step by step: [user guide](docs/guides/user-guide.md). Changes in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Example and speed
 
@@ -85,7 +86,7 @@ Measured in the Windows app 0.9.3 on a laptop with an RTX 4060 8 GB, a Core i7-1
 
 ## What it does
 
-1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP).
+1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP). Long webtoon strips are split into pages in the gaps between panels.
 2. **Detect & OCR**: finds balloons, free text and sound effects, and reads the source text.
 3. **Clean text**: removes the original text and restores the artwork behind it.
 4. **Translate**, or type and paste your own lines (TXT, DOCX, XLSX).
@@ -104,15 +105,15 @@ Adjusting by hand in the Studio:
 
 ## Translators
 
-| Translator | Runs | Needs |
-| --- | --- | --- |
-| Google Translate | Online | Nothing, no key |
-| Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude or any OpenAI-compatible server | Online | Your own API key |
-| JVR 7 Lite, JVR 9 Quality, JVR 7 (Japanese → Vietnamese) | On your device | 4.2, 6.7 or 15.8 GB download; 8, 12 or 24 GB RAM |
-| Hy-MT3 1.8B (Japanese → Vietnamese or English) | On your device | About 1.4 GB download, 8 GB RAM |
-| Index-Translate 9B | On your device | 5.8 GB download, 16 GB RAM |
+| Translator | Languages | Runs | Needs |
+| --- | --- | --- | --- |
+| Google Translate | Japanese, Korean, Chinese → all eight languages | Online | Nothing, no key |
+| Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude or any OpenAI-compatible server | Japanese, Korean, Chinese → all eight languages | Online | Your own API key |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 | Japanese → Vietnamese | On your device | 4.2, 6.7 or 15.8 GB download; 8, 12 or 24 GB RAM |
+| Hy-MT3 1.8B | Japanese → Vietnamese or English | On your device | About 1.4 GB download, 8 GB RAM |
+| Index-Translate 9B | Japanese, Korean, Chinese → Vietnamese or English | On your device | 5.8 GB download, 16 GB RAM |
 
-Choose the translator at the top of the window. Models download once, on first use; with less RAM, choose a lighter model or translate online.
+The eight languages are Vietnamese, English, Spanish, Portuguese (Brazil), Indonesian, French, German and Italian. Choose the translator at the top of the window. Models download once, on first use; with less RAM, choose a lighter model or translate online.
 
 When you translate pages online in Studio, the service you choose receives the dialogue. With an API key for a model that can read pictures, the page picture is sent too.
 

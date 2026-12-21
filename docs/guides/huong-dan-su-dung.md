@@ -1,5 +1,7 @@
 # Hướng dẫn sử dụng Lilyzono
 
+**Tiếng Việt** · [English](user-guide.md)
+
 **Lilyzono** giúp bạn dịch, xóa chữ và dàn chữ trên tệp truyện cá nhân ngay trên máy Windows. App không có tủ truyện hay danh mục truyện công khai.
 
 [Tải app Windows](https://github.com/lilyzono-world/lilyzono/releases/latest) · [Trang dự án](../../README.md) · [Góp ý và báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose)
@@ -14,6 +16,10 @@ Chưa có tệp? Mở **Hướng dẫn** để thực hành trên một trang t�
 2. Bấm tên model trên thanh đầu trang để chọn cách dịch: **Google Dịch**, **API Key riêng** (Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc tùy chỉnh, có tùy chọn chỉ nhớ trong phiên), **JVR** (chuyên Nhật → Việt), **AI trên máy** (**Index-Translate 9B** / **Hy-MT3 1.8B**) hoặc bản dịch có sẵn (`.txt`, `.docx`, `.xlsx`).
 3. **Xóa chữ** tìm vùng chữ và phục hồi nền; **Dàn chữ** dịch rồi đặt lời thoại vào khung. Chạy thử một trang trước khi xử lý mọi trang.
 4. Bấm **Đọc** để xem các trang toàn màn hình trên nền đen.
+
+**Dải webtoon dài:** ảnh cao hơn 3.000 px và cao hơn 2,5 lần chiều rộng được tách thành trang ngay khi thêm vào. Chỗ cắt nằm ở khoảng trống giữa các khung tranh. Nếu có đoạn không có khoảng trống, Studio báo số chỗ cắt đi qua tranh để bạn xem lại. Không điểm ảnh nào bị đổi nên các trang xuất ra ghép lại được. Dải cần hơn 50 trang thì thêm vào **Theo lô**, mỗi chương tối đa 120 trang.
+
+**Ngôn ngữ đích:** Google Dịch, API Key và bản dịch có sẵn dùng được tiếng Việt, Anh, Tây Ban Nha, Bồ Đào Nha (Brazil), Indonesia, Pháp, Đức và Ý. Model trên máy chỉ dịch sang tiếng Việt hoặc tiếng Anh.
 
 ### Chỉnh sửa và xuất tệp
 

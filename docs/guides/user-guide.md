@@ -1,0 +1,68 @@
+# Lilyzono user guide
+
+**English** · [Tiếng Việt](huong-dan-su-dung.md)
+
+Lilyzono translates, cleans and letters your own comic files on a Windows computer. It has no comic library or catalogue.
+
+[Download for Windows](https://github.com/lilyzono-world/lilyzono/releases/latest) · [Installing the app](../../README.md#install) · [Report a problem](https://github.com/lilyzono-world/lilyzono/issues/new/choose)
+
+New here? The **Quick guide** opens on the first start and walks through a practice page: detect the dialogue, clean the text, type a translation, letter it, move a box, save and read. Open it again with **Help → Quick guide**.
+
+## Translate a chapter
+
+1. **Open the pages.** Choose **Pick images / CBZ**, drop files on the window or paste a picture with `Ctrl+V`. Studio opens images, PDF, CBZ and ZIP, up to 50 pages at a time.
+2. **Choose the translator** by clicking the model name at the top of the window. In the settings next to it, set the language the comic is in (**From**), **Translate to** and the reading order.
+3. **Try one page.** With **All pages** off, choose **Translate & Typeset**. Studio finds and reads the text, removes it, translates it and letters the page.
+4. **Do the rest.** Turn on **All pages** and choose **Translate & Typeset** again. Finished pages are skipped.
+5. **Read** shows the pages full screen on black. `Esc` returns to the Studio.
+
+To work in steps, use **Detect & OCR**, **Clean text** and **Typeset** instead, and type or correct lines in between.
+
+### Long webtoon strips
+
+An image taller than 3,000 px and more than 2.5 times as tall as it is wide is split into pages when you add it. The cuts go through the gaps between panels. If a strip has a stretch without any gap, Studio tells you how many cuts cross artwork; check those pages first. No pixel is changed, so the exported pages can be stacked again. A strip that needs more than 50 pages does not fit in the Studio; add it in **Batch**, which takes 120 pages per chapter.
+
+## Languages and translators
+
+| Translator | Reads | Translates to |
+| --- | --- | --- |
+| Google Translate, API key | Japanese, Korean, Chinese | Vietnamese, English, Spanish, Portuguese (Brazil), Indonesian, French, German, Italian |
+| Index-Translate 9B | Japanese, Korean, Chinese | Vietnamese, English |
+| Hy-MT3 1.8B | Japanese | Vietnamese or English |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 | Japanese | Vietnamese |
+| Your own translation | Japanese, Korean, Chinese | The same eight languages as Google Translate |
+
+- **Google Translate** needs no key. It receives the text.
+- **API key** works with Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude and any OpenAI-compatible server. Choose the provider, press **Get API Key**, paste the key and press **Test connection**. A model that can read pictures also receives the page picture; DeepSeek receives only text. Tick **Session only** if the app should forget the key when it closes. Check the provider's prices before you translate many pages.
+- **On this computer**: Index-Translate 9B, Hy-MT3 and JVR download once and then run offline. The [README](../../README.md#translators) lists their size and the memory they need. If the graphics driver stops during a translation, Studio tries the page again on the processor, which is slower.
+- **Your own translation**: load a TXT, DOCX or XLSX file, or paste one line per balloon.
+
+## Adjust a page
+
+- **Dialogue** lists the source text and the translation of every balloon. The numbers match the boxes on the page. Double-click a balloon to edit it in place.
+- **The style bar** under the selected box changes font, size, colours, outline, alignment and spacing. Drag a box to move it, or its corner to resize it together with its text.
+- **Edit text boxes** changes the area the letters may fill. **Brush** paints on a layer of its own, and **Eraser** removes only that paint.
+- **Mask** (key `5`) shows what **Clean text** removes. Paint or erase the mask, then clean the page again.
+- **Compare** (key `4`) puts the original next to the result.
+- **Edit layers** opens the layer editor, which also reads PSD and PSB files. It works in 8-bit RGB; some effects and clipping layers may look different from Photoshop.
+
+Press `?` for all keyboard shortcuts.
+
+## Save and export
+
+- **File → Save LZP project** keeps the pictures, text boxes, masks and translation, so you can continue later. Studio also saves a draft while you work and offers it at the next start.
+- **File → Export** writes PNG (ZIP), PSD (ZIP) or PDF. The PSD files keep the cleaned picture and the lettering on separate layers. Export commands wait while a page is being processed.
+
+## Several chapters
+
+**Batch** takes CBZ, ZIP and PDF files or chapter folders, works through them one at a time and can pause after a page. It uses the translator and languages set in the Studio, and does not touch the project you have open. Export the results as CBZ, PDF, PNG or PSD before you close the app: the queue is not saved. A single ZIP can hold 512 MiB; export chapters one by one if they are larger.
+
+## Read without importing
+
+**Companion** translates the comic in another window as you scroll. See [Companion](../../README.md#companion) in the README.
+
+## What leaves the computer
+
+Finding, removing and lettering text happen on your computer. Only the translator you choose may send something: Google Translate and API providers receive the text, and an API model that reads pictures receives the page picture in the Studio. With a model on this computer nothing is sent. The models themselves are downloaded once from Hugging Face; [NOTICE.md](../../NOTICE.md#models) lists them with their licenses.
+
+Only process works you have the right to use.

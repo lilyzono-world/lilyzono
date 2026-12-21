@@ -6,7 +6,7 @@ Repo này chỉ phát triển ứng dụng Windows. [Hướng dẫn build app](.
 
 - [Hướng dẫn phát triển và kiểm tra](../CONTRIBUTING.md)
 - [Bản đồ repository](architecture/repository-layout.md)
-- [Hướng dẫn sử dụng](guides/huong-dan-su-dung.md)
+- [Hướng dẫn sử dụng](guides/huong-dan-su-dung.md) · [User guide](guides/user-guide.md)
 
 ## Hướng dẫn kỹ thuật
 
