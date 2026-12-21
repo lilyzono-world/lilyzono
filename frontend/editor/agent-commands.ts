@@ -23,7 +23,7 @@ export function isAgentProvider(value: string): value is AgentProvider {
 }
 
 function validModelId(id: unknown): id is string {
-  return typeof id === 'string' && /^[a-z0-9][a-z0-9._/:+\-]{0,127}$/i.test(id) && !id.includes('..');
+  return typeof id === 'string' && /^[a-z0-9][a-z0-9._/:+@\-]{0,127}$/i.test(id) && !id.includes('..');
 }
 
 function validModel(provider: AgentProvider, id: string): boolean {
@@ -85,9 +85,9 @@ function validateLimits(value: unknown): AgentLimits {
   return { fiveHour: limitWindow(limits.fiveHour), weekly: limitWindow(limits.weekly) };
 }
 
-const nativeErrors = ['missing', 'login', 'busy', 'timeout', 'failed', 'invalid'] as const;
+const nativeErrors = ['missing', 'login', 'busy', 'timeout', 'failed', 'invalid', 'cancelled'] as const;
 
-async function postAgent(route: 'chat' | 'limits' | 'connect', signal: AbortSignal, body: object, timeout = 100_000): Promise<unknown> {
+async function postAgent(route: 'chat' | 'limits' | 'connect' | 'cancel' | 'progress', signal: AbortSignal, body: object, timeout: number): Promise<unknown> {
   const combined = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
   let response: Response;
   let result: unknown;
@@ -118,7 +118,9 @@ export async function requestAgentChat(provider: AgentProvider, model: string, i
     if (!exact(message, 'role', 'text') || (message.role !== 'user' && message.role !== 'assistant')) throw new Error('invalid');
     return { role: message.role, text: textValue(message.text, 4000) };
   });
-  const result = record(await postAgent('chat', signal, { provider, model, command: agentCommand(input), history: messages }));
+  // A little longer than the app's own limits, so its answer arrives first.
+  const timeout = provider === 'ollama' || provider === 'lmstudio' ? 310_000 : 100_000;
+  const result = record(await postAgent('chat', signal, { provider, model, command: agentCommand(input), history: messages }, timeout));
   if (!exact(result, 'plan', 'limits')) throw new Error('invalid');
   const plan = validateAgentPlan(result.plan);
   let limits: AgentLimits | null = null;
@@ -132,8 +134,21 @@ export async function requestAgentLimits(signal: AbortSignal): Promise<AgentLimi
   return validateLimits(await postAgent('limits', signal, { provider: 'codex' }, 25_000));
 }
 
+/** Ends the request the app is working on. Resolves once the app takes the next one. */
+export async function requestAgentCancel(): Promise<void> {
+  await postAgent('cancel', new AbortController().signal, {}, 10_000);
+}
+
+/** Percent of the component downloaded, or null when nothing is running. */
+export async function requestAgentProgress(signal: AbortSignal): Promise<number | null> {
+  const value = record(await postAgent('progress', signal, {}, 10_000));
+  const { percent } = value;
+  if (!exact(value, 'percent') || (percent !== null && (typeof percent !== 'number' || !(percent >= 0 && percent <= 100)))) throw new Error('invalid');
+  return percent;
+}
+
 export async function requestAgentConnection(provider: ConnectedProvider, operation: ConnectOperation, signal: AbortSignal): Promise<Connection> {
-  const timeouts = { status: 25_000, install: 310_000, login: 190_000, logout: 25_000, models: 25_000 };
+  const timeouts = { status: 25_000, install: 1_810_000, login: 310_000, logout: 25_000, models: 25_000 };
   if (!isConnectedProvider(provider) || !Object.hasOwn(timeouts, operation) || (provider !== 'codex' && operation !== 'models')) throw new Error('invalid');
   const value = record(await postAgent('connect', signal, { provider, operation }, timeouts[operation]));
   const { state, models } = value;
@@ -148,4 +163,23 @@ export async function requestAgentConnection(provider: ConnectedProvider, operat
     return { id: model.id, name: textValue(model.name, 160) };
   });
   return { state, models: catalog };
+}
+
+const CHOICE_KEY = 'lilyzono.agent.choice';
+/** What the Agent opens with next time. It holds no account data. */
+export type AgentChoice = { provider: AgentProvider; model: string; connected: boolean };
+
+export function readAgentChoice(): AgentChoice | null {
+  try {
+    const { provider, model, connected } = record(JSON.parse(globalThis.localStorage?.getItem(CHOICE_KEY) ?? 'null'));
+    if (typeof provider !== 'string' || !isAgentProvider(provider) || typeof model !== 'string') return null;
+    return { provider, model: model && validModel(provider, model) ? model : '', connected: connected === true && isConnectedProvider(provider) };
+  } catch { return null; }
+}
+
+export function saveAgentChoice(choice: AgentChoice | null): void {
+  try {
+    if (choice) globalThis.localStorage?.setItem(CHOICE_KEY, JSON.stringify(choice));
+    else globalThis.localStorage?.removeItem(CHOICE_KEY);
+  } catch { /* The choice then lasts until the app closes. */ }
 }

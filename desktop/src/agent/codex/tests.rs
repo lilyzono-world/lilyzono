@@ -218,6 +218,7 @@ fn turns_require_matching_final_action_and_reject_requests_and_tools() {
         )
     });
     assert_eq!(plan, Ok(Plan::Export {}));
+    assert_eq!(sent[1]["params"]["outputSchema"], plan_schema());
     assert_eq!(sent[0]["params"]["sandbox"], "read-only");
     assert_eq!(sent[0]["params"]["approvalPolicy"], "never");
     assert_eq!(sent[0]["params"]["ephemeral"], true);
@@ -248,6 +249,49 @@ fn turns_require_matching_final_action_and_reject_requests_and_tools() {
             .is_err()
         );
     }
+}
+
+/// The events are those Codex 0.179.0 sends, shortened.
+#[test]
+fn announcements_and_reconnects_do_not_end_a_turn() {
+    let item = |phase: &str, text: &str| {
+        event(
+            "item/completed",
+            json!({"threadId":"t","turnId":"u","item":{"type":"agentMessage","phase":phase,"text":text}}),
+        )
+    };
+    let error = |retry: bool| {
+        event(
+            "error",
+            json!({"threadId":"t","turnId":"u","willRetry":retry,"error":{"message":"Reconnecting... 2/5"}}),
+        )
+    };
+    let run = |rows: Vec<Value>| {
+        let mut fixture = vec![
+            reply(1, json!({"thread":{"id":"t"}})),
+            reply(2, json!({"turn":{"id":"u"}})),
+        ];
+        fixture.extend(rows);
+        fixture.push(event(
+            "turn/completed",
+            json!({"threadId":"t","turn":{"id":"u","status":"completed","error":null}}),
+        ));
+        run_fixture(&fixture, |rpc| rpc.chat("gpt", Path::new("unused"), "{}")).0
+    };
+    let answer = item("final_answer", r#"{"action":"detect","text":null}"#);
+    assert_eq!(
+        run(vec![
+            error(true),
+            item("commentary", "Let me look."),
+            answer.clone()
+        ]),
+        Ok(Plan::Detect {})
+    );
+    assert_eq!(run(vec![error(false), answer]), Err(Error::Failed));
+    assert_eq!(
+        run(vec![item("commentary", r#"{"action":"export"}"#)]),
+        Err(Error::Failed)
+    );
 }
 
 #[test]

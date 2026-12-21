@@ -100,7 +100,7 @@ function mockElement() {
   };
 }
 
-function fixture() {
+function fixture(stored = new Map()) {
   const elements = new Map();
   const get = id => { if (!elements.has(id)) elements.set(id, mockElement()); return elements.get(id); };
   get('agent-provider').options = ['local', 'codex', 'ollama', 'lmstudio', 'gemini', 'claude'].map(value => ({ value }));
@@ -122,7 +122,13 @@ function fixture() {
     __lilyzonoAgent: true, document: { documentElement: { dataset: { shell: 'desktop' } }, createElement: mockElement },
     window: { setTimeout(fn) { timers.set(++clock, fn); return clock; }, clearTimeout(id) { timers.delete(id); } },
     require: key => (assert.ok(mocks[key], key), mocks[key]),
-    fetch(url, options) { calls.push([url.split('/').at(-1), JSON.parse(options.body)]); return handler(url, options); },
+    fetch(url, options) {
+      const route = url.split('/').at(-1);
+      if (route === 'progress') return Promise.resolve(Response.json({ percent: 40 }));
+      calls.push([route, JSON.parse(options.body)]);
+      return route === 'cancel' ? Promise.resolve(Response.json({})) : handler(url, options);
+    },
+    localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
   }).setupStudioAgent();
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return { get, state, calls, stages, settle, use(fn) { handler = fn; },
@@ -206,6 +212,9 @@ test('pending actions are not run after cancellation or an open-page change', as
     await sending;
     assert.match(f.get('agent-status').textContent, cause === 'files' ? /trang đang mở đã thay đổi/ : /Đã dừng/);
     assert.deepEqual(f.stages, []);
+    // The app must drop the request too, or it refuses the next one as busy.
+    assert.equal(f.calls.at(-1)[0], cause === 'stop' ? 'cancel' : 'chat');
+    assert.equal(f.get('agent-run').disabled, false);
   }
 });
 
@@ -234,6 +243,56 @@ test('ChatGPT runtime install and isolated login need separate explicit actions'
   assert.equal(f.calls.at(-1)[1].operation, 'logout');
   assert.equal(f.get('agent-model').children.length, 0);
   assert.equal(f.get('agent-run').disabled, true);
+});
+
+test('a download shows its progress and can be cancelled', async () => {
+  const f = fixture();
+  f.use(async () => Response.json({ state: 'missing', models: [] }));
+  await f.click('agent-connect-primary');
+  let finish;
+  f.use(() => new Promise(resolve => { finish = resolve; }));
+  await f.click('agent-connect-install');
+  await f.settle();
+  assert.match(f.get('agent-connection-state').textContent, /40%/);
+  assert.equal(f.get('agent-connect-cancel').hidden, false);
+  await f.click('agent-connect-cancel');
+  finish(Response.json({ error: 'cancelled' }, { status: 409 }));
+  await f.settle();
+  assert.equal(f.calls.at(-1)[0], 'cancel');
+  assert.match(f.get('agent-status').textContent, /Đã hủy/);
+  assert.equal(f.get('agent-connect-cancel').hidden, true);
+  assert.equal(f.get('agent-connect-install').disabled, false);
+});
+
+test('the last provider and model return, and only a past connection is checked again', async () => {
+  const stored = new Map();
+  let f = fixture(stored);
+  await f.click('dock-agent');
+  assert.equal(f.calls.length, 0);
+  await f.click('agent-connect-check');
+  f.choice('agent-model', 'another:model');
+  f = fixture(stored);
+  assert.equal(f.calls.length, 0);
+  await f.click('dock-agent');
+  await f.click('dock-agent');
+  assert.deepEqual(f.calls, [['connect', { provider: 'codex', operation: 'status' }]]);
+  assert.equal(f.get('agent-model').value, 'another:model');
+  assert.equal(f.get('agent-tab-chat')['aria-selected'], 'true');
+  f.use(async () => Response.json({ state: 'ready', models: [] }));
+  await f.click('agent-connect-logout');
+  f = fixture(stored);
+  await f.click('dock-agent');
+  assert.equal(f.calls.length, 0);
+  f = fixture(new Map([['lilyzono.agent.choice', '{"provider":"--x","model":"../a","connected":true}']]));
+  assert.equal(f.get('agent-provider').value, 'codex');
+});
+
+test('a local service that does not answer is named, not called a missing install', async () => {
+  const f = fixture();
+  f.choice('agent-provider', 'lmstudio');
+  f.use(async () => Response.json({ error: 'missing' }, { status: 503 }));
+  await f.click('agent-connect-primary');
+  assert.match(f.get('agent-status').textContent, /Không kết nối được LM Studio/);
 });
 
 test('Ollama connects only on user action and chats with a model from its catalog', async () => {
@@ -266,6 +325,6 @@ test('only valid exact provider catalog metadata can populate model choices', as
     result = { state: 'connected', models };
     await assert.rejects(connect('codex', 'models', signal()), /invalid/);
   }
-  result = { state: 'connected', models: [{ id: 'org/model:latest', name: 'New Model' }] };
+  result = { state: 'connected', models: [{ id: 'org/model@q4_k_m', name: 'New Model' }] };
   assert.deepEqual(plain(await connect('lmstudio', 'models', signal())), result);
 });

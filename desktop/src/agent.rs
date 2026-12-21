@@ -10,9 +10,9 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
-        mpsc::{self, Receiver, TryRecvError},
+        mpsc::{self, Receiver},
     },
     thread,
     time::{Duration, Instant},
@@ -34,6 +34,13 @@ const MAX_STDOUT: usize = 512 * 1024;
 const STATUS_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_MODELS: usize = 200;
 const PLAN_TIMEOUT: Duration = Duration::from_secs(90);
+/// Ollama and LM Studio may first load the model from disk, or run it on the CPU.
+const LOCAL_PLAN_TIMEOUT: Duration = Duration::from_secs(300);
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
+/// The component is a 172 MB download. The user can cancel it at any time.
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// How long a cancel request waits for the cancelled work to end.
+const CANCEL_WAIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
 const AUTH_ARGS: &[&str] = &["auth", "status", "--json"];
 const PLAN_ARGS: &[&str] = &[
@@ -72,7 +79,17 @@ enum Error {
     Timeout,
     Failed,
     Invalid,
+    Cancelled,
 }
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.status_and_code().1)
+    }
+}
+
+/// Lets a reader stop inside `tar` and `flate2`, which only pass on I/O errors.
+impl std::error::Error for Error {}
 
 impl Error {
     fn status_and_code(self) -> (StatusCode, &'static str) {
@@ -83,6 +100,49 @@ impl Error {
             Self::Timeout => (StatusCode::GATEWAY_TIMEOUT, "timeout"),
             Self::Failed => (StatusCode::BAD_GATEWAY, "failed"),
             Self::Invalid => (StatusCode::BAD_REQUEST, "invalid"),
+            Self::Cancelled => (StatusCode::CONFLICT, "cancelled"),
+        }
+    }
+}
+
+/// The limits and shared state of the one request being worked on.
+#[derive(Clone)]
+struct Job {
+    deadline: Instant,
+    cancelled: Arc<AtomicBool>,
+    /// Percent of the component downloaded so far.
+    progress: Arc<AtomicU64>,
+}
+
+impl Job {
+    fn new(timeout: Duration) -> Self {
+        Self {
+            deadline: Instant::now() + timeout,
+            cancelled: Arc::default(),
+            progress: Arc::default(),
+        }
+    }
+
+    /// The time left, or why the work has to stop.
+    fn time_left(&self) -> Result<Duration, Error> {
+        if self.cancelled.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        self.deadline
+            .checked_duration_since(Instant::now())
+            .filter(|left| !left.is_zero())
+            .ok_or(Error::Timeout)
+    }
+
+    /// Wait for a worker thread, but no longer than the deadline or a cancel.
+    fn wait<T>(&self, receiver: &Receiver<Result<T, Error>>) -> Result<T, Error> {
+        loop {
+            let left = self.time_left()?;
+            match receiver.recv_timeout(POLL.min(left)) {
+                Ok(result) => return result,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(Error::Failed),
+            }
         }
     }
 }
@@ -148,6 +208,8 @@ enum Call {
     Limits,
     Connect(ConnectBody),
     Chat(ChatBody),
+    Cancel,
+    Progress,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -189,7 +251,7 @@ fn valid_model_id(id: &str) -> bool {
         && !id.contains("..")
         && bytes
             .iter()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-/:+".contains(b))
+            .all(|b| b.is_ascii_alphanumeric() || b"._-/:+@".contains(b))
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -231,6 +293,10 @@ impl Connection {
         }
     }
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EmptyBody {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -285,7 +351,10 @@ fn parse_request(request: &Request<Vec<u8>>) -> Result<Call, Error> {
         || uri.scheme_str() != Some(SCHEME)
         || uri.authority().map(|a| a.as_str()) != Some("localhost")
         || uri.query().is_some()
-        || !matches!(uri.path(), "/chat" | "/limits" | "/connect")
+        || !matches!(
+            uri.path(),
+            "/chat" | "/limits" | "/connect" | "/cancel" | "/progress"
+        )
         || body.len() > MAX_BODY
         || fields.contains_key(header::AUTHORIZATION)
         || fields.contains_key(header::COOKIE)
@@ -325,7 +394,14 @@ fn parse_request(request: &Request<Vec<u8>>) -> Result<Call, Error> {
             if !is_object(body) {
                 return Err(Error::Invalid);
             }
-            if uri.path() == "/limits" {
+            if matches!(uri.path(), "/cancel" | "/progress") {
+                let _: EmptyBody = serde_json::from_slice(body).map_err(|_| Error::Invalid)?;
+                Ok(if uri.path() == "/cancel" {
+                    Call::Cancel
+                } else {
+                    Call::Progress
+                })
+            } else if uri.path() == "/limits" {
                 let body: LimitsBody = serde_json::from_slice(body).map_err(|_| Error::Invalid)?;
                 if body.provider != Provider::Codex {
                     return Err(Error::Invalid);
@@ -402,6 +478,32 @@ fn parse_plan(output: &[u8]) -> Result<Plan, Error> {
         return Err(Error::Invalid);
     }
     Ok(plan)
+}
+
+/// Asks the provider for the shape of [`Plan`]. OpenAI's strict schemas allow no
+/// alternatives at the top level and require every field, so an action carries a
+/// `text` too, which [`parse_schema_plan`] leaves out.
+fn plan_schema() -> serde_json::Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["reply", "detect", "cleanup", "translate", "export"]},
+            "text": {"type": ["string", "null"], "description": "The answer for reply, null for any other action."},
+        },
+        "required": ["action", "text"],
+        "additionalProperties": false,
+    })
+}
+
+/// A plan from a provider that was given [`plan_schema`].
+fn parse_schema_plan(output: &str) -> Result<Plan, Error> {
+    let mut plan: serde_json::Value = serde_json::from_str(output).map_err(|_| Error::Invalid)?;
+    if plan["action"] != "reply"
+        && let Some(fields) = plan.as_object_mut()
+    {
+        fields.remove("text");
+    }
+    parse_plan(plan.to_string().as_bytes())
 }
 
 #[derive(Debug, Default, Serialize, PartialEq)]
@@ -555,22 +657,12 @@ fn read_output(reader: impl Read) -> Result<Vec<u8>, Error> {
     }
 }
 
-fn received<T>(receiver: &Receiver<Result<T, Error>>) -> Result<Option<T>, Error> {
-    match receiver.try_recv() {
-        Ok(result) => result.map(Some),
-        Err(TryRecvError::Empty) => Ok(None),
-        Err(TryRecvError::Disconnected) => Err(Error::Failed),
-    }
-}
-
 fn run_cli(
     mut command: Command,
     prompt: Option<String>,
-    deadline: Instant,
+    job: &Job,
 ) -> Result<(Option<i32>, Vec<u8>), Error> {
-    if Instant::now() >= deadline {
-        return Err(Error::Timeout);
-    }
+    job.time_left()?;
     let mut child = Running(command.spawn().map_err(|e| {
         if e.kind() == io::ErrorKind::NotFound {
             Error::Missing
@@ -601,38 +693,33 @@ fn run_cli(
     } else {
         None
     };
-    let mut written = write.is_none();
-    let mut captured = None;
+    // Returning early drops `child`, which kills and reaps the CLI.
+    if let Some(write) = write {
+        job.wait(&write)?;
+    }
+    let captured = job.wait(&output)?;
     loop {
-        if Instant::now() >= deadline {
-            return Err(Error::Timeout);
+        let left = job.time_left()?;
+        if let Some(status) = child.0.try_wait().map_err(|_| Error::Failed)? {
+            return Ok((status.code(), captured));
         }
-        if !written && let Some(write) = &write {
-            written = received(write)?.is_some();
-        }
-        if captured.is_none() {
-            captured = received(&output)?;
-        }
-        if written
-            && captured.is_some()
-            && let Some(status) = child.0.try_wait().map_err(|_| Error::Failed)?
-        {
-            return Ok((status.code(), captured.take().expect("stdout arrived")));
-        }
-        thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
+        thread::sleep(POLL.min(left));
     }
 }
 
 pub struct Agent {
     root: PathBuf,
-    active: AtomicBool,
+    active: Mutex<Option<Job>>,
 }
 
-struct Active(Arc<Agent>);
+struct Active {
+    agent: Arc<Agent>,
+    job: Job,
+}
 
 impl Drop for Active {
     fn drop(&mut self) {
-        self.0.active.store(false, Ordering::Release);
+        *self.agent.current() = None;
     }
 }
 
@@ -640,71 +727,115 @@ impl Agent {
     pub fn new(home: &Path) -> Arc<Self> {
         Arc::new(Self {
             root: home.join("agent"),
-            active: AtomicBool::new(false),
+            active: Mutex::new(None),
         })
     }
 
-    fn acquire(self: &Arc<Self>) -> Option<Active> {
-        self.active
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .ok()?;
-        Some(Active(Arc::clone(self)))
+    fn current(&self) -> std::sync::MutexGuard<'_, Option<Job>> {
+        self.active.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn handle(&self, call: Call, deadline: Instant) -> Result<Vec<u8>, Error> {
+    fn acquire(self: &Arc<Self>, timeout: Duration) -> Option<Active> {
+        let mut current = self.current();
+        if current.is_some() {
+            return None;
+        }
+        let job = Job::new(timeout);
+        *current = Some(job.clone());
+        Some(Active {
+            agent: Arc::clone(self),
+            job,
+        })
+    }
+
+    /// Stop the current work and wait for it to end, so that the next request
+    /// is not refused as busy. Later work is never cancelled.
+    fn cancel(&self) {
+        let Some(job) = self.current().clone() else {
+            return;
+        };
+        job.cancelled.store(true, Ordering::Relaxed);
+        let give_up = Instant::now() + CANCEL_WAIT;
+        while Instant::now() < give_up
+            && self
+                .current()
+                .as_ref()
+                .is_some_and(|now| Arc::ptr_eq(&now.cancelled, &job.cancelled))
+        {
+            thread::sleep(POLL);
+        }
+    }
+
+    fn progress(&self) -> Option<u64> {
+        self.current()
+            .as_ref()
+            .map(|job| job.progress.load(Ordering::Relaxed))
+    }
+
+    fn handle(&self, call: Call, job: &Job) -> Result<Vec<u8>, Error> {
         match call {
             Call::Chat(chat) => {
                 let reply = match chat.provider {
-                    Provider::Claude => claude_chat(&self.root, &chat, deadline)?,
-                    Provider::Codex => codex::chat(&self.root, &chat, deadline)?,
-                    Provider::Gemini => gemini::chat(&self.root, &chat, deadline)?,
-                    Provider::Ollama | Provider::Lmstudio => local::chat(&chat, deadline)?,
+                    Provider::Claude => claude_chat(&self.root, &chat, job)?,
+                    Provider::Codex => codex::chat(&self.root, &chat, job)?,
+                    Provider::Gemini => gemini::chat(&self.root, &chat, job)?,
+                    Provider::Ollama | Provider::Lmstudio => local::chat(&chat, job)?,
                 };
                 serde_json::to_vec(&reply).map_err(|_| Error::Failed)
             }
-            Call::Limits => serde_json::to_vec(&codex::read_limits(&self.root, deadline)?)
-                .map_err(|_| Error::Failed),
+            Call::Limits => {
+                serde_json::to_vec(&codex::read_limits(&self.root, job)?).map_err(|_| Error::Failed)
+            }
             Call::Connect(connect) => {
                 let connection = match connect.provider {
-                    Provider::Codex => codex::connect(&self.root, connect.operation, deadline)?,
+                    Provider::Codex => codex::connect(&self.root, connect.operation, job)?,
                     Provider::Ollama | Provider::Lmstudio => Connection {
                         state: ConnectionState::Connected,
-                        models: local::models(connect.provider, deadline)?,
+                        models: local::models(connect.provider, job)?,
                     },
                     _ => return Err(Error::Invalid),
                 };
                 serde_json::to_vec(&connection).map_err(|_| Error::Failed)
             }
-            Call::Preflight => Err(Error::Invalid),
+            Call::Preflight | Call::Cancel | Call::Progress => Err(Error::Invalid),
         }
     }
 
     pub fn serve(self: &Arc<Self>, request: Request<Vec<u8>>, responder: RequestAsyncResponder) {
         let call = match parse_request(&request) {
             Ok(Call::Preflight) => return responder.respond(preflight()),
+            // These two are about the request that holds the active slot.
+            Ok(Call::Progress) => {
+                let body = json!({"percent": self.progress()}).to_string();
+                return responder.respond(success(body.into_bytes()));
+            }
+            Ok(Call::Cancel) => {
+                let agent = Arc::clone(self);
+                thread::spawn(move || {
+                    agent.cancel();
+                    responder.respond(success(b"{}".to_vec()));
+                });
+                return;
+            }
             Ok(call) => call,
             Err(error) => return responder.respond(failure(error, studio_origin(&request))),
         };
-        let Some(active) = self.acquire() else {
+        let timeout = match &call {
+            Call::Chat(chat) if matches!(chat.provider, Provider::Ollama | Provider::Lmstudio) => {
+                LOCAL_PLAN_TIMEOUT
+            }
+            Call::Chat(_) => PLAN_TIMEOUT,
+            Call::Connect(connect) if connect.operation == Operation::Login => LOGIN_TIMEOUT,
+            Call::Connect(connect) if connect.operation == Operation::Install => INSTALL_TIMEOUT,
+            _ => STATUS_TIMEOUT,
+        };
+        let Some(active) = self.acquire(timeout) else {
             return responder.respond(failure(Error::Busy, true));
         };
-        let deadline = Instant::now()
-            + match &call {
-                Call::Chat(_) => PLAN_TIMEOUT,
-                Call::Connect(ConnectBody {
-                    operation: Operation::Login,
-                    ..
-                }) => Duration::from_secs(180),
-                Call::Connect(ConnectBody {
-                    operation: Operation::Install,
-                    ..
-                }) => Duration::from_secs(300),
-                _ => STATUS_TIMEOUT,
-            };
         // CLI work stays off the WebView thread. The active slot is released
         // after the child is reaped and before sending the response.
         thread::spawn(move || {
-            let reply = active.0.handle(call, deadline);
+            let reply = active.agent.handle(call, &active.job);
             drop(active);
             responder.respond(match reply {
                 Ok(body) => success(body),

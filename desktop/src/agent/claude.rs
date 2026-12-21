@@ -1,14 +1,17 @@
 use super::*;
 use serde_json::Value;
 
-pub(super) fn chat(root: &Path, request: &ChatBody, deadline: Instant) -> Result<ChatReply, Error> {
+pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
     let executable = claude_executable()?;
     {
         let cwd = WorkingDir::create(root)?;
         let (exit, output) = run_cli(
             command(&executable, &cwd.0, AUTH_ARGS, false),
             None,
-            deadline.min(Instant::now() + STATUS_TIMEOUT),
+            &Job {
+                deadline: job.deadline.min(Instant::now() + STATUS_TIMEOUT),
+                ..job.clone()
+            },
         )?;
         check_auth(exit, &output)?;
     }
@@ -17,7 +20,7 @@ pub(super) fn chat(root: &Path, request: &ChatBody, deadline: Instant) -> Result
     if let Some(model) = request.provider.model(&request.model)? {
         child.args(["--model", model]);
     }
-    let (exit, output) = run_cli(child, Some(chat_input(request)), deadline)?;
+    let (exit, output) = run_cli(child, Some(chat_input(request)), job)?;
     if exit != Some(0) {
         return Err(Error::Failed);
     }

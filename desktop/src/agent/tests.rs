@@ -327,14 +327,84 @@ fn limits_buffers_deadlines_and_one_active_request_without_launching() {
         Err(Error::Failed)
     );
     assert_eq!(
-        run_cli(Command::new("unused-test-executable"), None, Instant::now()),
+        run_cli(
+            Command::new("unused-test-executable"),
+            None,
+            &Job::new(Duration::ZERO)
+        ),
         Err(Error::Timeout)
     );
     let agent = Agent::new(Path::new("unused-test-path"));
-    let active = agent.acquire().unwrap();
-    assert!(agent.acquire().is_none());
+    let active = agent.acquire(STATUS_TIMEOUT).unwrap();
+    assert!(agent.acquire(STATUS_TIMEOUT).is_none());
     drop(active);
-    assert!(agent.acquire().is_some());
+    assert!(agent.acquire(STATUS_TIMEOUT).is_some());
+}
+
+#[test]
+fn cancel_ends_the_running_cli_and_frees_the_slot() {
+    let agent = Agent::new(Path::new("unused-test-path"));
+    agent.cancel(); // nothing to do
+    let active = agent.acquire(PLAN_TIMEOUT).unwrap();
+    active.job.progress.store(42, Ordering::Relaxed);
+    assert_eq!(agent.progress(), Some(42));
+    let (started, wait) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let mut child = Command::new("cmd.exe");
+        // Waits for input that never comes.
+        child
+            .args(["/d", "/c", "pause"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        started.send(()).unwrap();
+        let result = run_cli(child, None, &active.job);
+        drop(active);
+        result
+    });
+    wait.recv().unwrap();
+    let begin = Instant::now();
+    agent.cancel();
+    assert!(begin.elapsed() < CANCEL_WAIT);
+    assert_eq!(agent.progress(), None);
+    assert_eq!(worker.join().unwrap(), Err(Error::Cancelled));
+    let next = agent.acquire(STATUS_TIMEOUT).unwrap();
+    assert!(next.job.time_left().is_ok());
+}
+
+#[test]
+fn schema_plans_drop_the_unused_text_of_an_action() {
+    for text in ["null", r#""ignored""#] {
+        assert_eq!(
+            parse_schema_plan(&format!(r#"{{"action":"detect","text":{text}}}"#)),
+            Ok(Plan::Detect {})
+        );
+    }
+    assert_eq!(
+        parse_schema_plan(r#"{"action":"reply","text":"Chào"}"#),
+        Ok(Plan::Reply {
+            text: "Chào".to_owned()
+        })
+    );
+    for invalid in [
+        r#"{"action":"reply","text":null}"#,
+        r#"{"action":"exec","text":null}"#,
+        r#"{"action":"detect","path":"x"}"#,
+        r#"["detect"]"#,
+        "Chào",
+    ] {
+        assert_eq!(parse_schema_plan(invalid), Err(Error::Invalid), "{invalid}");
+    }
+}
+
+#[test]
+fn cancel_and_progress_take_no_fields() {
+    for (route, call) in [("/cancel", Call::Cancel), ("/progress", Call::Progress)] {
+        assert_eq!(parse_request(&request(route, "{}")), Ok(call));
+        assert_eq!(
+            parse_request(&request(route, r#"{"provider":"codex"}"#)),
+            Err(Error::Invalid)
+        );
+    }
 }
 
 #[test]
@@ -374,7 +444,12 @@ fn accepts_only_approved_connect_operations_and_dynamic_model_ids() {
     for provider in ["codex", "ollama", "lmstudio"] {
         let mut body = chat_body();
         body["provider"] = json!(provider);
-        for model in ["llama3.1:8b", "gpt-5.4", "user/token-1_2+4"] {
+        for model in [
+            "llama3.1:8b",
+            "gpt-5.4",
+            "user/token-1_2+4",
+            "qwen3-8b@q4_k_m",
+        ] {
             body["model"] = json!(model);
             assert!(chat(body.clone()).is_ok());
         }

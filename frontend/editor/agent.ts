@@ -1,8 +1,9 @@
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
-  agentCommand, externalModels, isAgentProvider, isConnectedProvider, parseAgentCommand, requestAgentChat,
-  requestAgentConnection, requestAgentLimits, requireAgentLocalTranslator, type AgentLimits, type AgentMessage,
+  agentCommand, externalModels, isAgentProvider, isConnectedProvider, parseAgentCommand, readAgentChoice,
+  requestAgentCancel, requestAgentChat, requestAgentConnection, requestAgentLimits, requestAgentProgress,
+  requireAgentLocalTranslator, saveAgentChoice, type AgentLimits, type AgentMessage,
   type AgentPlan, type AgentProvider, type AgentWindow, type Connection, type ConnectOperation,
 } from './agent-commands.js';
 import { onStudioProcessingChange, setProcessing, uploadTypeset } from './form.js';
@@ -17,6 +18,7 @@ const errors: Record<string, string> = {
   invalid: 'Tin nhắn hoặc phản hồi Agent không hợp lệ.',
   command: 'Không nhận ra lệnh. Hãy dùng một trong các mẫu trong hội thoại.',
   missing: 'Không tìm thấy {agent} tại vị trí cài đặt được hỗ trợ.',
+  offline: 'Không kết nối được {agent}. Hãy mở {agent}, bật máy chủ trên máy rồi thử lại.',
   login: 'Hãy kiểm tra đăng nhập trong Connect.',
   busy: 'Studio hoặc CLI đang bận.',
   timeout: 'Đã hết thời gian chờ.',
@@ -26,6 +28,7 @@ const errors: Record<string, string> = {
   changed: 'Các trang đang mở đã thay đổi. Hãy gửi lại yêu cầu.',
 };
 
+type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect'; operation?: ConnectOperation; percent?: number };
 type Note = { key: string; text: string; error?: boolean };
 
 export function setupStudioAgent(): void {
@@ -47,6 +50,7 @@ export function setupStudioAgent(): void {
   const install = byId<HTMLButtonElement>('agent-connect-install');
   const check = byId<HTMLButtonElement>('agent-connect-check');
   const logout = byId<HTMLButtonElement>('agent-connect-logout');
+  const cancel = byId<HTMLButtonElement>('agent-connect-cancel');
   const modelRefresh = byId<HTMLButtonElement>('agent-model-refresh');
   const openChat = byId<HTMLButtonElement>('agent-start-chat');
   const connectState = byId('agent-connection-state');
@@ -64,14 +68,17 @@ export function setupStudioAgent(): void {
   const desktop = document.documentElement.dataset.shell === 'desktop' &&
     (globalThis as { __lilyzonoAgent?: boolean }).__lilyzonoAgent === true;
   for (const option of provider.options) if (isAgentProvider(option.value)) option.disabled = !desktop;
-  provider.value = desktop ? 'codex' : 'local';
+  const remembered = desktop ? readAgentChoice() : null;
+  provider.value = desktop ? remembered?.provider ?? 'codex' : 'local';
   const choices: Partial<Record<AgentProvider, string>> = {};
+  if (remembered?.model) choices[remembered.provider] = remembered.model;
+  let reconnect = remembered?.connected === true;
   let currentView: View = desktop ? 'connect' : 'chat';
   let connection = emptyConnection();
   let checked = false;
   const entries: AgentMessage[] = [];
   const history: AgentMessage[] = [];
-  let job: { controller: AbortController; kind: 'chat' | 'usage' | 'connect'; operation?: ConnectOperation } | undefined;
+  let job: Job | undefined;
   let processingPages = false;
   let note: Note | undefined;
   let limits: AgentLimits | null = null;
@@ -102,10 +109,16 @@ export function setupStudioAgent(): void {
       option.textContent = item.name;
       return option;
     }));
-    if (!current) return;
+    // Without a connection there is no list yet; keep the remembered model for it.
+    if (!current || !available.length) return;
     const old = choices[current];
     choices[current] = old && available.some(item => item.id === old) ? old : available[0]?.id;
     model.value = choices[current] ?? '';
+  }
+
+  function remember() {
+    const current = selected();
+    saveAgentChoice(current && { provider: current, model: choices[current] ?? '', connected: connection.state === 'connected' });
   }
 
   function renderUsage() {
@@ -169,8 +182,11 @@ export function setupStudioAgent(): void {
     check.hidden = !codex;
     logout.hidden = !codex || !linked;
     install.hidden = installInfo.hidden = !codex || connection.state !== 'missing';
+    const waiting = job?.kind === 'connect' && (job.operation === 'login' || job.operation === 'install');
+    cancel.hidden = !waiting;
+    cancel.disabled = !waiting || job?.controller.signal.aborted === true;
     modelRefresh.hidden = !dynamic || !linked;
-    connectInfo.textContent = codex ? t('agent.chatgptInfo', 'Đăng nhập trên trình duyệt chính thức. Phiên Lilyzono lưu riêng, không dùng tài khoản của agy-byom hay CLI.')
+    connectInfo.textContent = codex ? t('agent.chatgptInfo', 'Đăng nhập trên trình duyệt. Phiên của Lilyzono lưu riêng, tách khỏi Codex CLI trên máy.')
       : current === 'ollama' ? t('agent.ollamaInfo', 'Mở Ollama trên máy và tải ít nhất một model, rồi bấm Kết nối.')
         : current === 'lmstudio' ? t('agent.lmstudioInfo', 'Mở Local Server trong LM Studio và tải một model, rồi bấm Kết nối.')
           : current === 'gemini' ? t('agent.geminiNotice', 'Gemini dùng đăng nhập và thanh toán của CLI. Để không dùng API key, chọn Login with Google trong /auth.')
@@ -178,7 +194,8 @@ export function setupStudioAgent(): void {
               : t('agent.builtInInfo', 'Lệnh có sẵn chạy trong Studio, không cần tài khoản.');
     connectState.textContent = job?.kind === 'connect'
       ? job.operation === 'login' ? t('agent.signInWait', 'Hoàn tất đăng nhập trong trình duyệt…')
-        : job.operation === 'install' ? t('agent.installWait', 'Đang tải và xác minh thành phần Codex…') : t('agent.connectWait', 'Đang kiểm tra kết nối…')
+        : job.operation === 'install' ? job.percent === 100 ? t('agent.installUnpack', 'Đang giải nén thành phần Codex…')
+          : tf('agent.installWait', 'Đang tải thành phần Codex… {percent}%', { percent: job.percent ?? 0 }) : t('agent.connectWait', 'Đang kiểm tra kết nối…')
       : !dynamic ? '' : linked ? t('agent.connected', 'Đã kết nối')
         : codex && connection.state === 'missing' ? t('agent.runtimeMissing', 'Chưa có thành phần Codex.')
           : checked && codex ? t('agent.signInReady', 'Có thể đăng nhập ChatGPT.') : t('agent.notConnected', 'Chưa kết nối');
@@ -208,7 +225,9 @@ export function setupStudioAgent(): void {
     render();
   }
   function fail(error: unknown) {
-    const code = error instanceof Error && Object.hasOwn(errors, error.message) ? error.message : 'failed';
+    const known = error instanceof Error && Object.hasOwn(errors, error.message) ? error.message : 'failed';
+    // Ollama and LM Studio are services: missing means that nothing answers.
+    const code = known === 'missing' && ['ollama', 'lmstudio'].includes(provider.value) ? 'offline' : known;
     if (code === 'login' || code === 'missing') limits = null;
     note = { key: `dyn.agent.error.${code}`, text: errors[code], error: true };
     render();
@@ -308,7 +327,10 @@ export function setupStudioAgent(): void {
         fail(error);
       }
     } finally {
-      if (signal.aborted) report('stopped', 'Đã dừng Agent.');
+      if (signal.aborted) {
+        if (current) await requestAgentCancel().catch(() => undefined);
+        report('stopped', 'Đã dừng Agent.');
+      }
       job = undefined;
       render();
       if (panel && !panel.hidden) command.focus();
@@ -338,22 +360,33 @@ export function setupStudioAgent(): void {
       void send();
     }
   });
-  async function connect(operation: ConnectOperation, signIn = false) {
+  /** Show how far the download is until the install ends. */
+  async function followInstall(active: Job) {
+    while (job === active && active.operation === 'install' && !active.controller.signal.aborted) {
+      const percent = await requestAgentProgress(active.controller.signal).catch(() => null);
+      if (percent !== null && percent !== active.percent) { active.percent = percent; render(); }
+      await new Promise<void>(resolve => { window.setTimeout(resolve, 1000); });
+    }
+  }
+
+  async function connect(operation: ConnectOperation, signIn = false, next: View = 'models') {
     const current = selected();
     if (job || editorState.processing || !current || !isConnectedProvider(current)) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const active = { controller, kind: 'connect' as const, operation };
+    const active: Job = { controller, kind: 'connect', operation };
     job = active;
+    reconnect = false;
     note = undefined;
     limits = null;
     usageError = false;
     render();
+    if (operation === 'install') void followInstall(active);
     try {
-      const invoke = (next: ConnectOperation) => {
-        active.operation = next;
+      const invoke = (step: ConnectOperation) => {
+        active.operation = step;
         render();
-        return requestAgentConnection(current, next, signal);
+        return requestAgentConnection(current, step, signal);
       };
       const oldModel = selectedModel()?.id;
       let result = await invoke(operation);
@@ -365,7 +398,8 @@ export function setupStudioAgent(): void {
       connection = result;
       renderModels();
       if (operation === 'logout' || oldModel !== selectedModel()?.id) resetChat();
-      if (operation !== 'logout' && connection.state === 'connected') currentView = 'models';
+      if (operation !== 'logout' && connection.state === 'connected') currentView = selectedModel() ? next : 'models';
+      remember();
     } catch (error) {
       if (!signal.aborted) {
         if (operation !== 'logout') {
@@ -376,7 +410,20 @@ export function setupStudioAgent(): void {
         }
         fail(error);
       }
-    } finally { if (job === active) job = undefined; render(); }
+    } finally {
+      if (signal.aborted) {
+        await requestAgentCancel().catch(() => undefined);
+        report('cancelled', 'Đã hủy.');
+      }
+      if (job === active) job = undefined;
+      render();
+    }
+  }
+
+  /** Pick up last time's connection when the Agent is first opened. Never starts a sign-in. */
+  function resume() {
+    const current = selected();
+    if (reconnect && current && isConnectedProvider(current)) void connect(current === 'codex' ? 'status' : 'models', false, 'chat');
   }
 
   function show(view: View) {
@@ -401,7 +448,8 @@ export function setupStudioAgent(): void {
     connection = emptyConnection(); checked = false;
     limits = null; usageError = false;
     currentView = selected() ? 'connect' : 'chat';
-    renderModels(); resetChat();
+    reconnect = false;
+    renderModels(); resetChat(); remember();
   });
   model.addEventListener('change', () => {
     const current = selected();
@@ -409,12 +457,21 @@ export function setupStudioAgent(): void {
     job?.controller.abort();
     choices[current] = model.value;
     if (current === 'claude') limits = null;
-    resetChat();
+    resetChat(); remember();
   });
   primary.addEventListener('click', () => void (selected() === 'codex' ? connect('status', true) : connect('models')));
   install.addEventListener('click', () => { if (selected() === 'codex' && connection.state === 'missing') void connect('install'); });
   check.addEventListener('click', () => void connect('status'));
   logout.addEventListener('click', () => { if (selected() === 'codex' && connection.state === 'connected') void connect('logout'); });
+  cancel.addEventListener('click', () => {
+    if (job?.kind !== 'connect') return;
+    job.controller.abort();
+    render();
+  });
+  // The arrow keys of the tab bar focus a tab without clicking it.
+  const dockTab = byId('dock-agent');
+  dockTab.addEventListener('click', resume);
+  dockTab.addEventListener('focus', resume);
   modelRefresh.addEventListener('click', () => void connect('models'));
   openChat.addEventListener('click', () => { show('chat'); command.focus(); });
   refresh.addEventListener('click', () => void refreshUsage());

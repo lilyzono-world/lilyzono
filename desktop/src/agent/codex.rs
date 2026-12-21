@@ -24,6 +24,22 @@ const ARGS: &[&str] = &[
     "--listen",
     "stdio://",
 ];
+/// Codex features the planner has no use for. Any tool call ends the turn, and
+/// plugins would load the account's own. They are set in the profile because
+/// Codex ignores an unknown name there, but refuses to start with one in [`ARGS`].
+const CONFIG: &str = "\
+[features]
+goals = false
+hooks = false
+image_generation = false
+plugins = false
+sleep_tool = false
+tool_suggest = false
+view_image = false
+
+[skills.bundled]
+enabled = false
+";
 const OVERRIDES: &[&str] = &[
     "OPENAI_API_KEY",
     "CODEX_API_KEY",
@@ -83,12 +99,11 @@ type Session = Rpc<std::process::ChildStdin, BufReader<io::Take<std::process::Ch
 fn run<T: Send + 'static>(
     root: &Path,
     exe: &Path,
-    deadline: Instant,
+    job: &Job,
     work: impl FnOnce(&mut Session, &Path) -> Result<T, Error> + Send + 'static,
 ) -> Result<T, Error> {
-    if Instant::now() >= deadline {
-        return Err(Error::Timeout);
-    }
+    job.time_left()?;
+    let deadline = job.deadline;
     let cwd = WorkingDir::create(root)?;
     let profile = root.join("chatgpt-profile");
     fs::create_dir_all(&profile).map_err(|_| Error::Failed)?;
@@ -98,6 +113,7 @@ fn run<T: Send + 'static>(
     if !metadata.is_dir() || metadata.file_attributes() & 0x400 != 0 {
         return Err(Error::Failed);
     }
+    fs::write(profile.join("config.toml"), CONFIG).map_err(|_| Error::Failed)?;
     let mut child = Running(process(exe, &cwd.0, &profile).spawn().map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             Error::Missing
@@ -119,22 +135,13 @@ fn run<T: Send + 'static>(
             let _ = send.send(answer);
         })
         .map_err(|_| Error::Failed)?;
-    // Running's drop kills and reaps the sidecar, also on timeout or malformed data.
-    receive
-        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|error| match error {
-            mpsc::RecvTimeoutError::Timeout => Error::Timeout,
-            mpsc::RecvTimeoutError::Disconnected => Error::Failed,
-        })?
+    // Running's drop kills and reaps the sidecar, also on a cancel, a timeout or malformed data.
+    job.wait(&receive)
 }
 
-pub(super) fn connect(
-    root: &Path,
-    operation: Operation,
-    deadline: Instant,
-) -> Result<Connection, Error> {
+pub(super) fn connect(root: &Path, operation: Operation, job: &Job) -> Result<Connection, Error> {
     if operation == Operation::Install {
-        runtime::install(root, deadline)?;
+        runtime::install(root, job)?;
         return Ok(Connection::new(ConnectionState::Ready));
     }
     let exe = match executable(root) {
@@ -144,7 +151,7 @@ pub(super) fn connect(
         }
         Err(error) => return Err(error),
     };
-    run(root, &exe, deadline, move |rpc, _| {
+    run(root, &exe, job, move |rpc, _| {
         let state = match operation {
             Operation::Status | Operation::Models => rpc.account_state()?,
             Operation::Login => {
@@ -166,11 +173,11 @@ pub(super) fn connect(
     })
 }
 
-pub(super) fn chat(root: &Path, request: &ChatBody, deadline: Instant) -> Result<ChatReply, Error> {
+pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
     let exe = executable(root)?;
     let model = request.model.clone();
     let text = json!({"command":request.command,"history":request.history}).to_string();
-    run(root, &exe, deadline, move |rpc, cwd| {
+    run(root, &exe, job, move |rpc, cwd| {
         if rpc.account_state()? != ConnectionState::Connected {
             return Err(Error::Login);
         }
@@ -184,9 +191,9 @@ pub(super) fn chat(root: &Path, request: &ChatBody, deadline: Instant) -> Result
     })
 }
 
-pub(super) fn read_limits(root: &Path, deadline: Instant) -> Result<Limits, Error> {
+pub(super) fn read_limits(root: &Path, job: &Job) -> Result<Limits, Error> {
     let exe = executable(root)?;
-    run(root, &exe, deadline, |rpc, _| {
+    run(root, &exe, job, |rpc, _| {
         if rpc.account_state()? != ConnectionState::Connected {
             return Err(Error::Login);
         }
@@ -408,7 +415,7 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
         let start = self.call(
             "turn/start",
             Some(
-                json!({"threadId":thread,"input":[{"type":"text","text":text,"text_elements":[]}]}),
+                json!({"threadId":thread,"input":[{"type":"text","text":text,"text_elements":[]}],"outputSchema":plan_schema()}),
             ),
         )?;
         let turn = event_id(&start["turn"]["id"])?;
@@ -425,12 +432,14 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
                 {
                     let item = &params["item"];
                     match item["type"].as_str() {
+                        // Codex asks its models to announce what they do before they answer.
+                        Some("agentMessage") if item["phase"] == "commentary" => {}
                         Some("agentMessage") if event["method"] == "item/completed" => {
                             if plan.is_some() {
                                 return Err(Error::Invalid);
                             }
-                            plan = Some(parse_plan(
-                                item["text"].as_str().ok_or(Error::Failed)?.as_bytes(),
+                            plan = Some(parse_schema_plan(
+                                item["text"].as_str().ok_or(Error::Failed)?,
                             )?);
                         }
                         Some("agentMessage" | "reasoning" | "userMessage" | "plan") => {}
@@ -446,7 +455,10 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
                         Err(Error::Failed)
                     };
                 }
-                Some("error") if params["turnId"].as_str() == Some(turn) => {
+                // Codex reconnects by itself and says so; only the last error counts.
+                Some("error")
+                    if params["turnId"].as_str() == Some(turn) && params["willRetry"] != true =>
+                {
                     return Err(Error::Failed);
                 }
                 _ => {}

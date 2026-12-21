@@ -21,7 +21,7 @@ const OVERRIDES: &[&str] = &[
     "NODE_PATH",
 ];
 
-pub(super) fn chat(root: &Path, request: &ChatBody, deadline: Instant) -> Result<ChatReply, Error> {
+pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
     let node = env_path("ProgramFiles")
         .ok_or(Error::Missing)?
         .join(r"nodejs\node.exe");
@@ -51,7 +51,7 @@ pub(super) fn chat(root: &Path, request: &ChatBody, deadline: Instant) -> Result
         }
         let json =
             json!({"command": request.command, "history": request.history}).to_string() + "\n";
-        let (exit, output) = run_cli(process, Some(json), deadline)?;
+        let (exit, output) = run_cli(process, Some(json), job)?;
         parse(exit, &output)
     })();
     let _ = fs::remove_file(policy);
