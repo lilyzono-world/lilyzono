@@ -348,7 +348,7 @@ function batchUiFixture() {
     'add-pages', 'submit-btn', 'clean-submit-btn', 'dropzone', 'clear-files',
     'file-input', 'local-target', 'keep-screentone',
     'sfx-mode', 'source-lang', 'open-project', 'translate-submit-btn', 'export-ocr-project', 'local-download-text',
-    'local-typeset-results', 'manual-typeset-results', 'dock-edit-panel',
+    'local-typeset-results', 'local-typeset-exports', 'dock-edit-panel',
   ]) add(id);
   add('local-model', 'index-translate-9b');
   add('reading-order', 'rtl');
@@ -387,7 +387,7 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   wasm(app);
   const studioFiles = [image('my-existing-project.png')];
   const pausedJob = { provider: 'local' };
-  Object.assign(app.editorState, { files: studioFiles, translationMode: 'local', translationJob: pausedJob, resultMode: 'local' });
+  Object.assign(app.editorState, { files: studioFiles, translationMode: 'local', translationJob: pausedJob });
   app.setupStudioBatch();
   app.setupStudioBatch();
   assert.equal(all(body).filter(el => el.id === 'studio-batch-open').length, 1);
@@ -399,16 +399,16 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   const folder = get('studio-batch-folder');
   folder.files = [image('1.png', 'Stone/Chapter 2/1.png'), image('1.png', 'Stone/Chapter 1/1.png')];
   folder.emit('change');
-  assert.equal(sessions.length, 2); // Only the existing Studio sessions; picking files does not process them.
+  assert.equal(sessions.length, 1); // Picking files does not start a detached session.
   assert.deepEqual(Array.from(get('studio-batch-queue').children, li => li.dataset.batchState), ['pending', 'pending']);
   await get('studio-batch-start').click();
   assert.deepEqual(Array.from(get('studio-batch-queue').children, li => li.dataset.batchState), ['completed', 'completed']);
-  assert.equal(sessions.length, 3);
-  assert.equal(sessions[2].options, undefined); // No workspace autosave callback.
-  assert.equal(sessions[0].calls.length + sessions[1].calls.length, 0);
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions[1].options, undefined); // No workspace autosave callback.
+  assert.ok(sessions[1].calls.length > 0);
+  assert.equal(sessions[0].calls.length, 0);
   assert.equal(app.editorState.files, studioFiles);
   assert.equal(app.editorState.translationJob, pausedJob);
-  assert.equal(app.editorState.resultMode, 'local');
   assert.equal(app.editorState.processing, false);
   get('studio-batch-target').value = '2';
   await get('studio-batch-export').click();

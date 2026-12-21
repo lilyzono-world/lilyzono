@@ -32,7 +32,7 @@ import {
   type TypesetSettings,
 } from '../types/domain.js';
 import type { BatchPlan, BatchStage } from './batch-queue.js';
-import { manualTypeset, setProcessing, updateTranslateButton, uploadTypeset } from './form.js';
+import { saveStudioDraft, setProcessing, updateTranslateButton, uploadTypeset } from './form.js';
 import {
   lockedTargetForModel,
   parseLocalModel,
@@ -43,7 +43,7 @@ import {
   readSourceLangFromDom,
 } from './shared-settings.js';
 import { editorState as state, type TranslationMode } from './state.js';
-import { getWorkbenchSelection, setWorkbenchActivePage, showWorkbenchResults } from './workbench.js';
+import { getWorkbenchSelection, setWorkbenchActivePage } from './workbench.js';
 
 export function handleProcessSubmit(e: SubmitEvent | Event): Promise<void> {
   e.preventDefault();
@@ -52,7 +52,6 @@ export function handleProcessSubmit(e: SubmitEvent | Event): Promise<void> {
   const allPages = maybeById('process-all-pages')?.getAttribute('aria-pressed') === 'true';
   return runEditorProcess({
     pageIndices: allPages ? undefined : [selection?.index ?? 0],
-    chapterFiles: selection?.files.length && selection.files !== state.files ? selection.files : undefined,
     manual: action === 'manual-submit-btn',
     stage:
       action === 'clean-submit-btn'
@@ -66,7 +65,6 @@ export function handleProcessSubmit(e: SubmitEvent | Event): Promise<void> {
 }
 
 interface DeviceJob {
-  source: unknown;
   files: File[];
   signature: string;
   scriptFile?: File;
@@ -85,7 +83,6 @@ interface DeviceJob {
 }
 
 let deviceJob: DeviceJob | undefined;
-let manualSource: unknown;
 let stopRequested = false;
 
 /** Pause batch processing cleanly after the current page finishes and abort active downloads. */
@@ -102,24 +99,18 @@ export function requestStopProcessing(): void {
 }
 
 export function closeEditorPage(files: File[], index: number): boolean {
-  if (state.processing || !files[index]) return false;
+  if (state.processing || files !== state.files || !files[index]) return false;
   const filename = files[index].name;
-  for (const [session, id] of [
-    [manualTypeset, 'manual-typeset'],
-    [uploadTypeset, 'local-typeset'],
-  ] as const) {
-    session.removePage(files, index);
-    const results = byId(`${id}-results`);
-    if (!results.children.length) {
-      results.hidden = true;
-      byId(`${id}-exports`).hidden = true;
-    }
+  uploadTypeset.removePage(files, index);
+  if (!uploadTypeset.completed) {
+    byId('local-typeset-results').hidden = true;
+    byId('local-typeset-exports').hidden = true;
   }
   if (deviceJob?.files === files) deviceJob.settings.pageCount = files.length - 1;
   files.splice(index, 1);
+  saveStudioDraft();
   if (files === state.files && !files.length) {
     state.translationJob = null;
-    state.resultMode = null;
   }
   setStatus(tf('dyn.process.closedPage', 'Đã đóng {name}.', { name: filename }));
   updateTranslateButton();
@@ -131,7 +122,6 @@ export function moveEditorPage(files: File[], from: number, to: number): boolean
   if (
     state.processing ||
     uploadTypeset.completed > 0 ||
-    manualTypeset.completed > 0 ||
     from === to ||
     from < 0 ||
     to < 0 ||
@@ -149,27 +139,16 @@ export function moveEditorPage(files: File[], from: number, to: number): boolean
   return true;
 }
 
-function prepareManual(source: unknown, results: HTMLElement): void {
-  if (manualSource !== source) {
-    manualTypeset.reset();
-    results.replaceChildren();
-    results.hidden = true;
-    manualSource = source;
-  }
-}
-
 export async function openManualPage(files: File[], index: number): Promise<boolean> {
-  if (state.processing || !files[index]) return false;
-  if (files.length > (files === state.files ? 50 : 120)) {
+  if (state.processing || files !== state.files || !files[index]) return false;
+  if (files.length > 50) {
     throw new Error(t('dyn.process.tooManyPages', 'Bộ ảnh vượt giới hạn số trang của Lilyzono.'));
   }
-  const results = byId('manual-typeset-results');
+  const results = byId('local-typeset-results');
   setProcessing(true);
   try {
-    prepareManual(files, results);
-    await manualTypeset.appendManual(files[index], results, index);
-    showWorkbenchResults(results, files);
-    byId('manual-typeset-exports').hidden = false;
+    await uploadTypeset.appendManual(files[index], results, index);
+    byId('local-typeset-exports').hidden = false;
     return true;
   } finally {
     setProcessing(false);
@@ -355,28 +334,20 @@ export async function prepareStudioBatch(files: File[], stage: BatchStage): Prom
 export async function runEditorProcess({
   manual = false,
   stage = 'full',
-  chapterFiles,
-  chapterKey,
   pageIndices,
 }: {
   manual?: boolean;
   stage?: ProcessStage;
-  chapterFiles?: File[];
-  chapterKey?: string;
   pageIndices?: number[];
 } = {}): Promise<void> {
   if (state.processing) return;
   const field = <T extends HTMLElement = HTMLElement>(id: string): T => byId<T>(id);
-  const source = chapterKey ?? chapterFiles ?? state.files;
-  const files =
-    chapterFiles && state.translationJob && deviceJob?.source === source
-      ? deviceJob.files
-      : chapterFiles ?? state.files;
+  const files = state.files;
   if (!files.length) {
     setStatus(t('dyn.process.needOneImage', 'Chọn, kéo thả hoặc dán ít nhất 1 ảnh.'), true);
     return;
   }
-  if (files.length > (chapterFiles ? 120 : 50)) {
+  if (files.length > 50) {
     setStatus(t('dyn.process.tooManyPages', 'Bộ ảnh vượt giới hạn số trang của Lilyzono.'), true);
     return;
   }
@@ -385,9 +356,9 @@ export async function runEditorProcess({
   let completed = 0;
   let skipped = 0;
   let currentIndex = targets[0];
-  let session: TypesetSession | undefined;
-  let results: HTMLElement;
-  let toolbar: HTMLElement | undefined;
+  const session = uploadTypeset;
+  const results = field('local-typeset-results');
+  const toolbar = field('local-typeset-exports');
   const mode = state.translationMode;
   stopRequested = false;
   const stopBtn = maybeById<HTMLButtonElement>('stop-process-btn');
@@ -399,24 +370,14 @@ export async function runEditorProcess({
   }
   try {
     if (manual) {
-      session = manualTypeset;
-      results = field('manual-typeset-results');
-      toolbar = field('manual-typeset-exports');
-      prepareManual(source, results);
-      showWorkbenchResults(results, files);
       for (const index of targets) {
         await session.appendManual(files[index], results, index);
       }
     } else {
       setStatus('Thinking 0%');
       setStatusProgress(0, targets.length, true);
-      session = uploadTypeset;
-      results = field('local-typeset-results');
-      toolbar = field('local-typeset-exports');
-      const existing = await session.exportPages();
-      const manualPages = await manualTypeset.exportPages();
       const active = new Map<number, PageState>();
-      for (const page of [...manualPages, ...existing]) {
+      for (const page of await session.exportPages()) {
         if (page.index !== undefined && files[page.index] === page.image) active.set(page.index, page);
       }
       if (active.size) await editorCore();
@@ -435,11 +396,8 @@ export async function runEditorProcess({
       const settings = processSettings(mode, stage, targets.length);
       const resultMode = stage === 'full' ? mode : stage;
       const signature = processSignature(settings, mode, stage, targets, scriptFile ? null : scriptText);
-      const drafts = stage === 'typeset' ? new Map([
-        ...await manualTypeset.prepareLettering(), ...await session.prepareLettering(),
-      ]) : stage === 'cleanup' ? new Map([
-        ...await manualTypeset.prepareCleanup(settings), ...await session.prepareCleanup(settings),
-      ]) : undefined;
+      const drafts = stage === 'typeset' ? await session.prepareLettering()
+        : stage === 'cleanup' ? await session.prepareCleanup(settings) : undefined;
       let provider: TranslationProvider | undefined;
       if (usesScript && (scriptFile || scriptText.trim())) {
         provider = scriptProvider(await readScript(scriptFile, scriptText), {
@@ -452,18 +410,11 @@ export async function runEditorProcess({
       } else if (stage === 'full' && mode === 'free') {
         provider = googleProvider(settings);
       }
-      if (!state.translationJob || deviceJob?.source !== source || deviceJob.signature !== signature || deviceJob.scriptFile !== scriptFile) {
+      if (!state.translationJob || deviceJob?.files !== files || deviceJob.signature !== signature || deviceJob.scriptFile !== scriptFile) {
         session.clearPending();
       }
-      // Switching sources may import manual editors, but changing the command
-      // or its scope must never clear an existing page or reset its history.
-      if (existing.length !== active.size || existing.some(page => active.get(page.index!) !== page)) {
-        await session.restore([...active.values()].sort((a, b) => a.index! - b.index!), results, setStatus);
-      }
-      deviceJob = { source, files, signature, scriptFile, settings };
-      state.resultMode = resultMode;
+      deviceJob = { files, signature, scriptFile, settings };
       state.translationJob = { provider: resultMode };
-      showWorkbenchResults(results, files);
       completed = done.size;
       setStatusProgress(completed, targets.length, true);
       for (const i of targets) {
@@ -519,7 +470,7 @@ export async function runEditorProcess({
           : tf('dyn.process.doneTypeset', 'Đã mở {count} trang trong trình dàn chữ.', { count: targets.length }),
     );
   } catch (error) {
-    if (toolbar) toolbar.hidden = !session?.completed;
+    toolbar.hidden = !session.completed;
     const message = error instanceof Error ? error.message : String(error);
     setStatus(
       tf('dyn.reader.pageProgress', 'Trang {current}/{total} · {message}', {

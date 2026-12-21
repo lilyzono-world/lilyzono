@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Studio exports and autosaves all edited pages in order, including projects that mix automatic processing and manual edits. Export commands are disabled while Studio is busy, empty text exports show a message, and the progress bar no longer reaches 100% while the file is still being prepared.
 - Exporting or saving from **File** (PNG ZIP, PSD ZIP, PDF, LZP project, text) or the layer editor in the Windows desktop app now opens WebView2's download dialog with progress and **Open file** / **Show in folder** actions instead of saving silently in the background. Studio also shows export progress in the status bar while packing pages.
 - Gemini now has 180 seconds by default to translate a page or a sample line during the connection check. Your own timeout still takes precedence. The check no longer reports success for an empty or incomplete answer, and Studio explains when Gemini blocks or cuts off a reply.
 

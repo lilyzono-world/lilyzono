@@ -7,8 +7,7 @@ import { renderStudioLayers } from './studio-layers.js';
 
 interface WorkbenchHandle {
   selection(): { files: File[]; index: number };
-  showFiles(next: File[], reset?: boolean): void;
-  showResults(container: HTMLElement, next: File[]): void;
+  showFiles(next: File[]): void;
   setBusy(value: boolean): void;
   setActivePage(index: number | null): void;
 }
@@ -21,10 +20,6 @@ export function getWorkbenchSelection(): { files: File[]; index: number } | unde
 
 export function updateWorkbenchFiles(files: File[]): void {
   workbench?.showFiles(files);
-}
-
-export function showWorkbenchResults(container: HTMLElement, files: File[]): void {
-  workbench?.showResults(container, files);
 }
 
 export function setWorkbenchBusy(active: boolean): void {
@@ -85,17 +80,11 @@ export function setupWorkbench(
   const tabs = [layersTab, dialogueTab, settingsTab];
   const layersPanel = get('dock-layers-panel');
   const defaultTab = () => globalThis.matchMedia?.('(min-width: 761px)').matches ? layersTab : settingsTab;
-  const results = (['manual-typeset-results', 'local-typeset-results'] as const).map(id => get(id));
-  const exports = [
-    ['manual-typeset-exports', results[0]],
-    ['local-typeset-exports', results[1]],
-    ['local-download-text', results[1]],
-  ] as const;
+  const results = get('local-typeset-results');
   let files: File[] = [];
   let urls: string[] = [];
   let selected = 0;
   let visiblePanel = defaultTab();
-  let resultSource: HTMLElement | undefined;
   let editedArticle: HTMLElement | undefined;
   let docked: { layout: Element; edits: Element } | undefined;
   const board = surface.parentElement;
@@ -531,19 +520,14 @@ export function setupWorkbench(
 
   function hasPageResult(index: number): boolean {
     const file = files[index];
-    return Boolean(
-      file &&
-        results.some(group =>
-          Array.from(group.children).some(article => {
-            const editor = getPageEditor(article as HTMLElement);
-            return editor?.index === index && editor.file === file;
-          }),
-        ),
-    );
+    return Boolean(file && Array.from(results.children).some(article => {
+      const editor = getPageEditor(article as HTMLElement);
+      return editor?.index === index && editor.file === file;
+    }));
   }
 
   function hasAnyResult(): boolean {
-    return results.some(group => group.children.length > 0);
+    return results.children.length > 0;
   }
 
   function syncBadges(): void {
@@ -575,13 +559,10 @@ export function setupWorkbench(
 
   function draw(): void {
     let article: HTMLElement | undefined;
-    for (const group of results) {
-      const active = group === resultSource && !group.hidden;
-      for (const [index, child] of Array.from(group.children).entries()) {
-        const item = child as HTMLElement;
-        item.hidden = !(active && (getPageEditor(item)?.index ?? index) === selected);
-        if (!item.hidden) article = item;
-      }
+    for (const child of Array.from(results.children) as HTMLElement[]) {
+      const editor = getPageEditor(child);
+      child.hidden = results.hidden || !editor || editor.index !== selected || editor.file !== files[selected];
+      if (!child.hidden) article = child;
     }
     updateEdits(article);
     for (const [index, button] of Array.from(list.querySelectorAll('.page-select')).entries()) {
@@ -617,9 +598,6 @@ export function setupWorkbench(
       image.removeAttribute('src');
       dimensions.hidden = true;
     }
-    exports.forEach(([id, group]) => {
-      get(id).classList.toggle('inactive-export', resultSource !== group);
-    });
     syncToolbar();
   }
 
@@ -637,7 +615,6 @@ export function setupWorkbench(
     URL.revokeObjectURL(urls.splice(index, 1)[0]);
     if (index === selected) surface.scrollTo(0, 0);
     selected = Math.max(0, Math.min(selected - Number(index < selected), files.length - 1));
-    if (!files.length) resultSource = undefined;
     if (!files.length) setStudioReading(false);
     renderList();
     draw();
@@ -650,13 +627,7 @@ export function setupWorkbench(
   function requestClose(index: number): void {
     if (busy) return;
     const file = files[index];
-    const hasResult = results.some(group =>
-      Array.from(group.children).some(article => {
-        const editor = getPageEditor(article as HTMLElement);
-        return editor?.index === index && editor.file === file;
-      }),
-    );
-    if (!hasResult) {
+    if (!hasPageResult(index)) {
       remove(index);
       return;
     }
@@ -678,13 +649,12 @@ export function setupWorkbench(
     requestedClose = undefined;
   });
 
-  function showFiles(next: File[], reset = true): void {
+  function showFiles(next: File[]): void {
     const append = next === files && next.length > urls.length;
     if (next === files && !append) return;
     if (append) {
       urls.push(...next.slice(urls.length).map(file => URL.createObjectURL(file)));
     } else {
-      if (reset) resultSource = undefined;
       for (const url of urls) URL.revokeObjectURL(url);
       files = next;
       selected = 0;
@@ -803,9 +773,7 @@ export function setupWorkbench(
   }
 
   const observer = new MutationObserver(draw);
-  for (const result of results) {
-    observer.observe(result, { childList: true, attributes: true, attributeFilter: ['hidden'] });
-  }
+  observer.observe(results, { childList: true, attributes: true, attributeFilter: ['hidden'] });
   onUiLanguageChange(() => {
     const count = getPageEditor(editedArticle)?.entryCount ?? 0;
     dialogueTab.textContent = count
@@ -836,11 +804,6 @@ export function setupWorkbench(
       if (index !== null && index >= 0 && index < files.length) {
         select(index, true);
       }
-    },
-    showResults(container, next) {
-      resultSource = container;
-      showFiles(next, false);
-      draw();
     },
   };
 

@@ -417,7 +417,7 @@ export interface TypesetSession {
   downloadProject(progress: ProgressCallback): Promise<void>;
   snapshotProject(): Promise<{ blob: Blob; pageCount: number; firstPageName: string; size: number } | null>;
   restore(imported: PageState[], results: HTMLElement, progress: ProgressCallback): Promise<void>;
-  downloadText(): Promise<void>;
+  downloadText(): Promise<boolean>;
   reset(): void;
   clearPending(): void;
   exportPages(): Promise<PageState[]>;
@@ -1500,7 +1500,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
 
   // Publish a stage only after rendering succeeds. Until then the previous
   // editor, including any manual edits, remains available for another try.
-  function commitStage(page: PageState, stage: NonNullable<PageState['completedStages']>[number], results: HTMLElement | null): void {
+  function commitStage(page: PageState, stage: NonNullable<PageState['completedStages']>[number] | undefined, results: HTMLElement | null): void {
     const index = page.index ?? pages.length;
     const old = pages.findIndex((other, i) => other.image === page.image && (other.index ?? i) === index);
     const previous = pages[old];
@@ -1512,7 +1512,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       if (stage === 'detect') return step === 'cleanup' && !!page.scene?.base;
       return step !== 'full' || previous.completedStages?.includes('full');
     }) : [];
-    page.completedStages = [...new Set([...prior, stage])];
+    if (stage) page.completedStages = [...new Set([...prior, stage])];
     if (results) showPage(page, index, results);
     if (previous) {
       previous.close?.();
@@ -1529,10 +1529,15 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
 
   function reset(): void {
     sessionGeneration++;
+    for (const page of pages) page.close?.();
     for (const url of objectUrls) releaseUrl(url);
     pending = undefined;
     pages.length = 0;
     chapterMemory = createChapterMemory?.() ?? { characters: [], relations: [], recentTurns: [] };
+  }
+
+  function requireExportPages(): void {
+    if (!pages.length) throw new Error(t('dyn.form.noExportPages', 'Chưa có trang nào sẵn sàng để xuất.'));
   }
 
   return {
@@ -1556,9 +1561,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
     },
     async downloadPages(format, progress) {
+      requireExportPages();
       const files: Array<{ filename: string; image: Blob }> = [];
       for (const [index, page] of pages.entries()) {
-        progress(`Đang đóng gói ${index + 1}/${pages.length}…`);
+        progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
         if (format === 'png') await page.flush?.();
         const name = page.image.name.replace(/\.[^.]+$/, '').replace(/[\\/]/g, '_');
         files.push({
@@ -1566,18 +1572,18 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           image: format === 'psd' ? await psdFor(page) : await pngFor(page),
         });
       }
-      if (files.length) {
-        download(await createRawChapterArchive(files), `lilyzono-${format}.zip`);
-      }
+      progress(t('dyn.export.packZip', 'Đang đóng gói ZIP…'));
+      download(await createRawChapterArchive(files), `lilyzono-${format}.zip`);
     },
     async downloadPdf(filename, progress) {
+      requireExportPages();
       const pdfPages = [];
       for (const [index, page] of pages.entries()) {
-        progress(`Đang chuyển trang sang PDF ${index + 1}/${pages.length}…`);
+        progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
         await page.flush?.();
         pdfPages.push(await blobToJpegPage(await pngFor(page)));
       }
-      if (!pdfPages.length) return 0;
+      progress(t('dyn.export.packPdf', 'Đang tạo PDF…'));
       const cleanBase = filename
         .trim()
         .replace(/[\\/:*?"<>|]+/g, '_')
@@ -1587,13 +1593,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       return pdfPages.length;
     },
     async downloadProject(progress) {
+      requireExportPages();
       for (const [index, page] of pages.entries()) {
-        progress(`Đang lưu dự án ${index + 1}/${pages.length}…`);
+        progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
         await page.flush?.();
       }
-      if (pages.length) {
-        download(await writeProject(pages), 'lilyzono.lzp');
-      }
+      progress(t('dyn.export.packLzp', 'Đang đóng gói dự án LZP…'));
+      download(await writeProject(pages), 'lilyzono.lzp');
     },
     async snapshotProject() {
       if (!pages.length) return null;
@@ -1611,9 +1617,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       reset();
       results.replaceChildren();
       for (const page of imported) {
+        page.index ??= pages.length;
         restorePagePaint(page.image, page.paint);
         restorePageMask?.(page.image, page.mask);
-        showPage(page, page.index ?? pages.length, results);
+        showPage(page, page.index, results);
         pages.push(page);
       }
     },
@@ -1652,19 +1659,17 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     },
     async downloadText() {
       for (const page of pages) await page.flush?.();
-      const text = pages
-        .filter(page => page.entries.length)
-        .map(page =>
-          [page.image.name, ...page.entries.map(item => `${item.ja}\n${item.translation}`)].join('\n\n'),
-        )
-        .join('\n\n');
-      if (text) {
-        const srcCode = pages[0].sourceLang && pages[0].sourceLang !== 'ja' ? pages[0].sourceLang : 'ja';
-        download(
-          new Blob([text], { type: 'text/plain;charset=utf-8' }),
-          `lilyzono-${srcCode}-${pages[0].language}.txt`,
-        );
-      }
+      const sections = pages.flatMap(page => {
+        const lines = page.entries.filter(item => item.ja.trim() || item.translation.trim());
+        return lines.length ? [{ page, text: [page.image.name, ...lines.map(item => `${item.ja}\n${item.translation}`)].join('\n\n') }] : [];
+      });
+      if (!sections.length) return false;
+      const { sourceLang = 'ja', language } = sections[0].page;
+      download(
+        new Blob([sections.map(section => section.text).join('\n\n')], { type: 'text/plain;charset=utf-8' }),
+        `lilyzono-${sourceLang}-${language}.txt`,
+      );
+      return true;
     },
     reset,
     clearPending() { pending = undefined; },
@@ -1837,10 +1842,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       };
       await updatePage(page, [], page.font, () => {});
       if (gen !== sessionGeneration) return;
-      showPage(page, index, results);
-      pages.push(page);
-      pages.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-      sessionOptions?.onMutate?.();
+      commitStage(page, undefined, results);
     },
     async appendDetect(image, { language, cleaned, sourceLang, keepScreentone = true, cleanupStrategy = defaultCleanupStrategy(), readingOrder = 'rtl', sfxMode = 'remove', pageIndex }, results, progress) {
       const gen = sessionGeneration;

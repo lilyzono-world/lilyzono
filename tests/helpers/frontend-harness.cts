@@ -12,9 +12,9 @@ const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
   export { altWheelZoom } from './editor/page-zoom.js';
   export { setupAppMode, connectStudioReading, isStudioReading } from './app-mode.js';
-  export { setTranslationMode, setupTranslationSettings, uploadTypeset } from './editor/form.js';
-  export { runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing } from './editor/process.js';
-  export { readImageArchive } from './local-typeset/project.js';
+  export { setTranslationMode, setupTranslationSettings, uploadTypeset, openProjectFile, setupDropzone, setProcessing } from './editor/form.js';
+  export { runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing, openManualPage, closeEditorPage } from './editor/process.js';
+  export { readImageArchive, readProject } from './local-typeset/project.js';
   export {
     importUserFonts,
     listAvailableFonts,
@@ -46,7 +46,7 @@ const bundle = bundleFrontend(`
   export { createRawChapterArchive } from './local-typeset/archive.js';
   export { EN_UI_STRINGS, getUiLanguage, onUiLanguageChange, setUiLanguage, t, tf, toggleUiLanguage } from './i18n.js';
   export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
-  export { createTypesetSession, download } from './local-typeset/session.js';
+  export { createTypesetSession, download, getPageEditor } from './local-typeset/session.js';
   export {
     cleanJapanesePage,
     readJapaneseLayout,
@@ -159,6 +159,7 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
       async convertToBlob() { return new Blob(['scene-overlay'], { type: 'image/png' }); }
     },
     TextEncoder,
+    File,
     TextDecoder,
     require(name) {
       if (name === '@wllama/wllama') return {

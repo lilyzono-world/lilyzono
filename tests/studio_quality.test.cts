@@ -126,11 +126,8 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
   const edit = append(dockBody, 'dock-edit', 'button');
   const fileList = append(dom, 'file-list');
   const local = append(dom, 'local-typeset-results');
-  const manual = append(dom, 'manual-typeset-results');
   const localExport = append(dom, 'local-typeset-exports');
-  const manualExport = append(dom, 'manual-typeset-exports');
   const guide = { value: '' };
-  manualExport.className = 'inactive-export';
   const doc = Object.assign(dom, {
     getElementById: id => dom.flat().find(node => node.id === id) ?? null,
     createElement: tag => new Node(tag),
@@ -148,7 +145,7 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
   edit.addEventListener('click', () => calls.push('dialogue'));
   const addHandle = (root, index, snapshot) => {
     const article = append(root, '', 'article');
-    article.hidden = index !== selection.index || root === manual;
+    article.hidden = index !== selection.index;
     const handle = {
       index, file: selection.files[index],
       getQualitySnapshot: () => snapshot,
@@ -164,7 +161,6 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
   const modules = {
     '../editor/workbench.js': {
       getWorkbenchSelection: () => selection,
-      showWorkbenchResults: root => calls.push(`group:${root.id}`),
     },
     './session.js': { getPageEditor: article => handles.get(article) },
     '../editor/glossary-presets.js': { findGlossaryPresetByName: () => ({ content: guide.value }) },
@@ -179,14 +175,13 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
   if (preloadCore) {
     ui.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   }
-  return { dom, doc, ui, ids, local, manual, localExport, manualExport, guide, addHandle, append, selection, calls, storage, focused: () => focused };
+  return { dom, doc, ui, ids, local, localExport, guide, addHandle, append, selection, calls, storage, focused: () => focused };
 }
 
-test('quality panel mounts once, scans both Studio result trees, localizes, and navigates directly to rows', () => {
+test('quality panel mounts once, scans the Studio result list, localizes, and navigates directly to rows', () => {
   const h = harness();
   h.addHandle(h.local, 0, edited([entry('凪に会った', 'I met Nagi.')], { overflow: [0] }));
-  h.addHandle(h.manual, 0, edited([entry('짜증', '짜증')])); // Ignore the inactive copy of page one.
-  h.addHandle(h.manual, 1, edited([entry('行こう', '   '), entry('凪に会った', 'I met Nagee.')], { unplaced: ['One more line'] }));
+  h.addHandle(h.local, 1, edited([entry('行こう', '   '), entry('凪に会った', 'I met Nagee.')], { unplaced: ['One more line'] }));
   h.guide.value = '凪 → Nagi';
   h.ui.editorState.translationMode = 'api';
   h.ui.setupQualityTools();
@@ -209,7 +204,7 @@ test('quality panel mounts once, scans both Studio result trees, localizes, and 
   assert.match(rows[2].children[0].children[1].textContent, /the glossary uses.*Nagi/i);
 
   rows[2].children[0].click();
-  assert.deepEqual(h.calls, ['group:manual-typeset-results', 'page:1', 'dialogue', 'line:1:1']);
+  assert.deepEqual(h.calls, ['page:1', 'dialogue', 'line:1:1']);
   rows[3].children[0].click();
   assert.equal(h.calls.at(-1), 'unplaced:1:0');
   rows[4].children[0].click();

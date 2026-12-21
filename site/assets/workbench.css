@@ -250,7 +250,6 @@
 .canvas-footer .status-badge { padding: 0; }
 .canvas-footer .status-badge.online::before { background: var(--accent); }
 .canvas-export { display: flex; gap: 5px; flex-wrap: wrap; }
-.canvas-export .inactive-export { display: none; }
 .canvas-dimensions { color: var(--muted); margin-left: auto; white-space: nowrap; font: 500 .68rem var(--mono); }
 .studio .inspector-shortcut { display: none; }
 .studio .status-bar { flex: 0 0 auto; border-bottom: 1px solid var(--line); background: var(--info-bg); color: var(--info); }

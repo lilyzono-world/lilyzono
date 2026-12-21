@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { join } = require('node:path');
 const { test } = require('node:test');
-const { mockElement, mockTranslationWorker, loadFrontend } = require('./helpers/frontend-harness.cts');
+const { mockElement, mockTranslationWorker, mockCanvas, loadFrontend } = require('./helpers/frontend-harness.cts');
 
 test('scan flags doubtful free text in both languages without changing the source or dialogue', () => {
   const created = [];
@@ -911,23 +911,195 @@ test('download attaches the anchor to document.body before clicking and keeps th
   assert.deepEqual(revoked, ['blob:https://lilyzono.pages.dev/export-1']);
 });
 
-test('Studio export shows status progress while packing and clears it afterwards', async () => {
-  const seen = [];
-  const { app, fields } = loadFrontend();
-  fields.set('status-progress', Object.assign(mockElement(), { hidden: true }));
-  fields.set('status-progress-bar', Object.assign(mockElement(), { style: { width: '0%' } }));
+function studioExportHarness() {
+  const blobs = new Map();
+  const downloads = [];
+  let id = 0;
+  const model = loadFrontend({
+    Worker: mockTranslationWorker(() => []),
+    setTimeout: (fn, delay) => setTimeout(fn, delay).unref(),
+    URL: {
+      createObjectURL(blob) { const url = `blob:export-test-${++id}`; blobs.set(url, blob); return url; },
+      revokeObjectURL(url) { blobs.delete(url); },
+    },
+    document: {
+      createElement(tag) {
+        if (tag === 'canvas') {
+          const canvas = mockCanvas();
+          const ctx = {
+            canvas, fillRect() {}, clearRect() {}, drawImage() {}, save() {}, restore() {},
+            fillText() {}, strokeText() {}, beginPath() {}, rect() {}, clip() {}, translate() {}, rotate() {},
+            measureText(text) {
+              const width = text.length * 4;
+              return { width, actualBoundingBoxAscent: 6, actualBoundingBoxDescent: 2, actualBoundingBoxLeft: 0, actualBoundingBoxRight: width };
+            },
+            getImageData(_x, _y, w, h) { return { data: new Uint8ClampedArray(w * h * 4).fill(255) }; },
+          };
+          canvas.getContext = () => ctx;
+          return canvas;
+        }
+        return Object.assign(mockElement(), { dataset: {}, click() {
+          if (this.download) downloads.push({ filename: this.download, blob: blobs.get(this.href) });
+        } });
+      },
+    },
+  });
+  const { app, fields } = model;
+  const element = name => Object.assign(mockElement(), { id: name });
+  const progress = element('status-progress');
+  const progressBar = { ...element('status-progress-bar'), style: { width: '0%' } };
+  progress.hidden = true;
+  const controls = ['png', 'psd', 'pdf', 'lzp'].map(format => ({ dataset: { format } }));
+  fields.set('status-progress', progress);
+  fields.set('status-progress-bar', progressBar);
+  fields.set('local-typeset-exports', { ...element('local-typeset-exports'), querySelectorAll: () => controls });
   app.setupTranslationSettings();
-  app.uploadTypeset.downloadPages = async (format, progress) => {
-    seen.push(['start', format, fields.get('status-progress').hidden]);
-    progress('Đang đóng gói 1/2…');
-    seen.push(['step', fields.get('status-banner').textContent, fields.get('status-progress').hidden]);
-  };
-  const toolbar = fields.get('local-typeset-exports');
-  await toolbar.click({ target: { dataset: { format: 'png' } } });
-  assert.deepEqual(seen, [
-    ['start', 'png', false],
-    ['step', 'Đang đóng gói 1/2…', false],
-  ]);
-  assert.equal(fields.get('status-progress').hidden, true);
-  assert.match(fields.get('status-banner').textContent, /PNG/);
+  const accept = app.setupDropzone();
+  const get = name => fields.get(name);
+  const click = format => get('local-typeset-exports').click({ target: { dataset: { format } } });
+  return { ...model, get, accept, click, progress, progressBar, controls, downloads };
+}
+
+async function zipMemberNames(blob) {
+  const bytes = Buffer.from(await blob.arrayBuffer());
+  const eocd = bytes.length - 22;
+  assert.equal(bytes.readUInt32LE(eocd), 0x06054b50);
+  let offset = bytes.readUInt32LE(eocd + 16);
+  return Array.from({ length: bytes.readUInt16LE(eocd + 10) }, () => {
+    assert.equal(bytes.readUInt32LE(offset), 0x02014b50);
+    const nameLength = bytes.readUInt16LE(offset + 28);
+    const extra = bytes.readUInt16LE(offset + 30);
+    const comment = bytes.readUInt16LE(offset + 32);
+    const name = bytes.toString('utf8', offset + 46, offset + 46 + nameLength);
+    offset += 46 + nameLength + extra + comment;
+    return name;
+  });
+}
+
+function firstIn(node, predicate) {
+  if (predicate(node)) return node;
+  for (const child of node.children ?? []) {
+    const found = firstIn(child, predicate);
+    if (found) return found;
+  }
+}
+
+function typeManualLine(editor, text) {
+  firstIn(editor.inspector, el => el.dataset?.action === 'dialogue_add').click();
+  const input = firstIn(editor.inspector, el => el.className === 'dialogue-translation');
+  input.value = text;
+  input.input();
+}
+
+for (const manualFirst of [true, false]) {
+  test(`ZIP and LZP include both Studio pages (manual ${manualFirst ? 'first' : 'last'})`, async () => {
+    const { app, get, accept, click, downloads } = studioExportHarness();
+    const files = ['one.png', 'two.png', 'unopened.png'].map(name => new File(['image'], name, { type: 'image/png' }));
+    accept(files);
+    app.editorState.translationMode = 'local';
+    const openManual = () => app.openManualPage(app.editorState.files, 1);
+    const auto = () => app.runEditorProcess({ stage: 'full', pageIndices: [0] });
+    const results = get('local-typeset-results');
+    const getManual = () => results.children.map(app.getPageEditor).find(editor => editor.index === 1);
+    let manual;
+    if (manualFirst) {
+      assert.equal(await openManual(), true);
+      manual = getManual();
+      typeManualLine(manual, 'My manual edit');
+      await auto();
+    } else {
+      await auto();
+      assert.equal(await openManual(), true);
+      manual = getManual();
+      typeManualLine(manual, 'My manual edit');
+    }
+    assert.equal(await openManual(), true);
+    assert.equal(getManual(), manual, 'keep the original editor and its undo history');
+    assert.equal(results.children.length, 2, get('status-banner').textContent);
+    assert.equal(manual.action('undo'), true);
+    assert.equal(manual.action('redo'), true);
+    await click('png');
+    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-one.png', '002-two.png']);
+    await get('local-download-text').click();
+    assert.match(await downloads.at(-1).blob.text(), /two\.png[\s\S]*My manual edit/);
+    await click('lzp');
+    const project = downloads.at(-1);
+    assert.equal(project.filename, 'lilyzono.lzp');
+    const originalFiles = app.editorState.files.slice();
+    await app.openProjectFile(new File([project.blob], project.filename));
+    assert.match(get('status-banner').textContent, /Đã mở 2 trang/);
+    const restored = await app.uploadTypeset.exportPages();
+    assert.deepEqual(Array.from(restored, page => [page.index, page.image.name]), [[0, 'one.png'], [1, 'two.png']]);
+    assert.ok(restored.every(page => !originalFiles.includes(page.image)));
+    assert.equal(restored[1].entries[0].translation, 'My manual edit');
+    assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
+    await click('png');
+    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-two.png']);
+    assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
+    accept([new File(['image'], 'next.png', { type: 'image/png' })]);
+    await app.openManualPage(app.editorState.files, 0);
+    await click('png');
+    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-next.png']);
+  });
+}
+
+test('Studio reports an empty export and ignores whitespace-only dialogue', async () => {
+  const { app, get, accept, click, downloads } = studioExportHarness();
+  await click('lzp');
+  assert.match(get('status-banner').textContent, /Chưa có trang/);
+  accept([new File(['image'], 'blank.png', { type: 'image/png' })]);
+  await app.openManualPage(app.editorState.files, 0);
+  const editor = app.getPageEditor(get('local-typeset-results').children[0]);
+  typeManualLine(editor, '   ');
+  app.setUiLanguage('en');
+  await get('local-download-text').click();
+  assert.equal(get('status-banner').textContent, 'There is no text to export.');
+  assert.equal(downloads.length, 0);
+  assert.equal(get('local-download-text').disabled, false);
+});
+
+test('Studio disables exports during jobs and never shows completion before packing finishes', async () => {
+  const { app, get, accept, click, progress, progressBar, controls, downloads } = studioExportHarness();
+  accept([new File(['image'], 'one.png', { type: 'image/png' })]);
+  await app.openManualPage(app.editorState.files, 0);
+  app.setUiLanguage('en');
+  const text = get('local-download-text');
+  const banner = get('status-banner');
+  app.setProcessing(true);
+  banner.textContent = 'Other job in progress';
+  await click('png');
+  await text.click();
+  assert.equal(banner.textContent, 'Other job in progress');
+  assert.ok(text.disabled && controls.every(button => button.disabled));
+  assert.equal(downloads.length, 0);
+  app.setProcessing(false);
+
+  const original = app.uploadTypeset.downloadPages;
+  let waiting;
+  const gate = new Promise((_, reject) => { waiting = reject; });
+  app.uploadTypeset.downloadPages = (_format, report) => { report('Packing ZIP…'); return gate; };
+  const job = click('png');
+  assert.equal(progress.hidden, false);
+  assert.notEqual(progressBar.style.width, '100%');
+  assert.equal(banner.textContent, 'Packing ZIP…');
+  assert.ok(text.disabled && controls.every(button => button.disabled));
+  await click('lzp');
+  await text.click();
+  assert.equal(banner.textContent, 'Packing ZIP…');
+  waiting(new Error('Test export failure'));
+  await job;
+  assert.match(banner.textContent, /Test export failure/);
+  assert.equal(progress.hidden, true);
+  assert.ok(!text.disabled && controls.every(button => !button.disabled));
+
+  const messages = [];
+  app.uploadTypeset.downloadPages = (format, report) => original(format, message => {
+    messages.push(message);
+    report(message);
+    assert.notEqual(progressBar.style.width, '100%');
+  });
+  await click('png');
+  assert.deepEqual(messages, ['Preparing page 1/1…', 'Packing ZIP…']);
+  assert.equal(banner.textContent, 'Download requested.');
+  assert.equal(downloads.length, 1);
 });
