@@ -1,0 +1,271 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
+
+const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
+const panel = bundleFrontend('export { setupStudioAgent } from "./editor/agent.js";', [
+  '../i18n.js', '../types/dom.js', './form.js', './process.js', './state.js',
+]);
+const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, ...globals });
+const plain = value => JSON.parse(JSON.stringify(value));
+const signal = () => new AbortController().signal;
+const reply = text => ({ plan: { action: 'reply', text }, limits: null });
+const snapshot = () => ({ fiveHour: { usedPercent: 25, resetsAt: Math.floor(Date.now() / 1000) + 3600 }, weekly: { usedPercent: 62.5, resetsAt: null } });
+
+test('built-in commands only emit supported open-page actions in both languages', () => {
+  const { parseAgentCommand: parse, requireAgentLocalTranslator: local } = load(commands);
+  assert.deepEqual(['Dịch tất cả', 'Detect dialogue', 'Xóa chữ', 'Export PNG ZIP'].map(text => parse(text).action),
+    ['translate', 'detect', 'cleanup', 'export']);
+  for (const text of ['Tìm Truyện Mẫu', 'Dịch Sample chương 1-5', 'Translate all; powershell']) assert.throws(() => parse(text), /command/);
+  for (const mode of ['local', 'jvr']) assert.doesNotThrow(() => local(mode));
+  for (const mode of ['google', 'api']) assert.throws(() => local(mode), /translator/);
+});
+
+test('native chat sends only validated provider, model, message and bounded context', async () => {
+  const calls = [];
+  const { requestAgentChat: request } = load(commands, { fetch: async (url, options) => {
+    calls.push([url, JSON.parse(options.body)]);
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.credentials, 'omit');
+    return Response.json(reply('Có.\nDùng nút Xuất.'));
+  } });
+  const history = [{ role: 'assistant', text: 'Tôi có thể giúp gì?' }];
+  const prompt = 'Xuất ảnh\nnhư thế nào?';
+  assert.deepEqual(plain(await request('codex', 'gpt-5.4', prompt, history, signal())), reply('Có.\nDùng nút Xuất.'));
+  for (const [provider, model] of [['codex', '--flash'], ['ollama', 'a/../b'], ['gemini', '--config=x'], ['__proto__', 'default']]) {
+    await assert.rejects(request(provider, model, prompt, history, signal()), /invalid/);
+  }
+  for (const bad of [[{ role: 'system', text: 'x' }], [{ role: 'assistant', text: 'x', tools: [] }], Array(7).fill(history[0])]) {
+    await assert.rejects(request('codex', 'default', prompt, bad, signal()), /invalid/);
+  }
+  for (const text of [' ', 'x\u0000y', 'x'.repeat(2001)]) await assert.rejects(request('codex', 'default', text, [], signal()), /invalid/);
+  assert.deepEqual(calls, [['https://lilyzono-agent.localhost/chat', { provider: 'codex', model: 'gpt-5.4', command: prompt, history }]]);
+});
+
+test('native chat rejects untyped actions and permits only stable errors', async () => {
+  let answer;
+  const { requestAgentChat: request } = load(commands, { fetch: async () => Response.json(answer) });
+  const read = () => request('claude', 'sonnet', 'Quét thoại', [], signal());
+  for (const plan of [{ action: 'exec', args: ['cmd'] }, { action: 'detect', path: 'x' }, { action: 'reply', text: ' ' },
+    { action: 'reply', text: 'x'.repeat(4001) }, { action: 'search', title: 'Sample' }, { action: 'translate', limits: snapshot() }]) {
+    answer = { plan, limits: null };
+    await assert.rejects(read(), /invalid/);
+  }
+  answer = { plan: { action: 'detect' }, limits: snapshot(), account: 'private' };
+  await assert.rejects(read(), /invalid/);
+  answer = { error: 'login' };
+  await assert.rejects(read(), /login/);
+  answer = { error: 'opaque provider output' };
+  await assert.rejects(read(), { message: 'failed' });
+  answer = { plan: { action: 'detect' }, limits: { fiveHour: null, weekly: 'invalid' } };
+  assert.deepEqual(plain(await read()), { plan: { action: 'detect' }, limits: null });
+  answer = { plan: { action: 'detect' }, limits: snapshot() };
+  assert.deepEqual(plain(await read()), answer);
+  assert.equal((await request('gemini', 'flash', 'Chào', [], signal())).limits, null);
+});
+
+test('Codex Usage validates percent and epoch seconds, retaining real zero, full and missing windows', async () => {
+  let answer;
+  const { requestAgentLimits: request } = load(commands, { fetch: async (url, options) => {
+    assert.equal(url, 'https://lilyzono-agent.localhost/limits');
+    assert.deepEqual(JSON.parse(options.body), { provider: 'codex' });
+    return Response.json(answer);
+  } });
+  for (const usedPercent of [0, 100, 25.5]) {
+    answer = { fiveHour: { usedPercent, resetsAt: null }, weekly: null };
+    assert.deepEqual(plain(await request(signal())), answer);
+  }
+  for (const window of [{ usedPercent: -1, resetsAt: null }, { usedPercent: 101, resetsAt: null },
+    { usedPercent: 10, resetsAt: 0 }, { usedPercent: 10, resetsAt: 1.5 }, { usedPercent: 10, resetsAt: 1_770_000_000_000 },
+    { usedPercent: 10, resetsAt: null, token: 'not expected' }]) {
+    answer = { fiveHour: window, weekly: null };
+    await assert.rejects(request(signal()), /invalid/);
+  }
+});
+
+function mockElement() {
+  const handlers = new Map();
+  return {
+    value: '', dataset: {}, hidden: false, children: [], classList: { toggle() {}, contains() { return false; } },
+    setAttribute(name, value) { this[name] = value; },
+    addEventListener(event, fn) { handlers.set(event, fn); },
+    fire(event, data = {}) { handlers.get(event)?.({ target: this, ...data }); },
+    replaceChildren(...children) { this.children = []; this.append(...children); },
+    append(...children) {
+      for (const child of children) child.remove = () => { this.children.splice(this.children.indexOf(child), 1); };
+      this.children.push(...children);
+    },
+    focus() {},
+  };
+}
+
+function fixture() {
+  const elements = new Map();
+  const get = id => { if (!elements.has(id)) elements.set(id, mockElement()); return elements.get(id); };
+  get('agent-provider').options = ['local', 'codex', 'ollama', 'lmstudio', 'gemini', 'claude'].map(value => ({ value }));
+  get('agent-chat').append(get('agent-examples'));
+  const state = { files: [{}], processing: false, translationMode: 'local' };
+  const calls = [], stages = [], timers = new Map();
+  let clock = 0;
+  const catalog = [{ id: 'provider-new-model', name: 'Dynamic model' }, { id: 'another:model', name: 'Another model' }];
+  let handler = async url => url.endsWith('/limits') ? Response.json(snapshot())
+    : url.endsWith('/connect') ? Response.json({ state: 'connected', models: catalog }) : Response.json(reply('<b>Không phải HTML</b>'));
+  const mocks = {
+    '../i18n.js': { t: (_, text) => text, tf: (_, text, vars) => text.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m), getUiLanguage: () => 'vi', onUiLanguageChange() {} },
+    '../types/dom.js': { byId: get, maybeById: get },
+    './form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
+    './process.js': { requestStopProcessing() {}, async runEditorProcess({ stage }) { stages.push(stage); } },
+    './state.js': { editorState: state },
+  };
+  load(panel, {
+    __lilyzonoAgent: true, document: { documentElement: { dataset: { shell: 'desktop' } }, createElement: mockElement },
+    window: { setTimeout(fn) { timers.set(++clock, fn); return clock; }, clearTimeout(id) { timers.delete(id); } },
+    require: key => (assert.ok(mocks[key], key), mocks[key]),
+    fetch(url, options) { calls.push([url.split('/').at(-1), JSON.parse(options.body)]); return handler(url, options); },
+  }).setupStudioAgent();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  return { get, state, calls, stages, settle, use(fn) { handler = fn; },
+    choice(id, value) { get(id).value = value; get(id).fire('change'); },
+    async send(text) { get('agent-command').value = text; get('agent-run').fire('click'); await settle(); },
+    async click(id) { if (!get(id).disabled) get(id).fire('click'); await settle(); },
+  };
+}
+
+test('desktop panel chats in plain text, uses chosen models, routes actions and isolates conversations', async () => {
+  const f = fixture();
+  assert.equal(f.get('agent-provider').value, 'codex');
+  assert.equal(f.get('agent-model').children.length, 0);
+  assert.equal(f.get('agent-tab-connect')['aria-selected'], 'true');
+  assert.equal(f.calls.length, 0);
+  await f.click('agent-connect-check');
+  assert.equal(f.get('agent-model').children[0].value, 'provider-new-model');
+  f.choice('agent-model', 'another:model');
+  await f.click('agent-start-chat');
+  assert.equal(f.calls.length, 1);
+  await f.send('Cách xuất ảnh?');
+  assert.equal(f.get('agent-chat').children.at(-1).children[1].textContent, '<b>Không phải HTML</b>');
+  assert.deepEqual(f.stages, []);
+  f.use(async () => Response.json({ plan: { action: 'detect' }, limits: null }));
+  await f.send('Quét thoại');
+  assert.deepEqual(f.stages, ['detect']);
+  assert.equal(f.calls[2][1].model, 'another:model');
+  assert.deepEqual(f.calls[2][1].history, [{ role: 'user', text: 'Cách xuất ảnh?' }, { role: 'assistant', text: '<b>Không phải HTML</b>' }]);
+  f.choice('agent-provider', 'gemini');
+  assert.equal(f.calls.length, 3);
+  assert.equal(f.get('agent-chat').children.length, 1);
+  assert.match(f.get('agent-connect-info').textContent, /Login with Google/);
+  await f.click('agent-tab-chat');
+  await f.send('Quét thoại');
+  assert.deepEqual(f.calls[3][1], { provider: 'gemini', model: 'default', command: 'Quét thoại', history: [] });
+  f.get('agent-clear').fire('click');
+  assert.equal(f.get('agent-chat').children.length, 1);
+});
+
+test('desktop Usage reads only when opened or refreshed, clearing failed and switched data', async () => {
+  const f = fixture();
+  await f.click('agent-tab-usage');
+  assert.deepEqual(f.calls, []);
+  await f.click('agent-connect-check');
+  await f.click('agent-tab-usage');
+  assert.deepEqual(f.calls, [['connect', { provider: 'codex', operation: 'status' }], ['limits', { provider: 'codex' }]]);
+  assert.match(f.get('agent-usage-five-value').textContent, /75%/);
+  assert.match(f.get('agent-usage-week-value').textContent, /37[,.]5%/);
+  assert.match(f.get('agent-usage-five-reset').textContent, /Đặt lại/);
+  assert.equal(f.get('agent-usage-week-reset').hidden, true);
+  f.use(async () => Response.json({ error: 'login' }, { status: 401 }));
+  f.get('agent-usage-refresh').fire('click');
+  await f.settle();
+  assert.equal(f.get('agent-usage-five-meter').hidden, true);
+  assert.match(f.get('agent-usage-week-value').textContent, /Không có dữ liệu/);
+  assert.match(f.get('agent-usage-note').textContent, /Không đọc được/);
+  assert.equal(f.get('agent-run').disabled, false);
+  f.choice('agent-provider', 'claude');
+  assert.equal(f.get('agent-view-usage').hidden, true);
+  await f.click('agent-tab-usage');
+  assert.equal(f.calls.length, 3);
+  f.use(async () => Response.json({ ...reply('Xin chào'), limits: snapshot() }));
+  await f.send('Chào');
+  assert.equal(f.calls.length, 4);
+  assert.match(f.get('agent-usage-five-value').textContent, /75%/);
+  f.choice('agent-model', 'opus');
+  assert.equal(f.get('agent-usage-five-meter').hidden, true);
+});
+
+test('pending actions are not run after cancellation or an open-page change', async () => {
+  const f = fixture();
+  await f.click('agent-connect-check');
+  await f.click('agent-start-chat');
+  for (const cause of ['files', 'stop']) {
+    let resolve;
+    f.use(() => new Promise(done => { resolve = done; }));
+    const sending = f.send('Quét thoại');
+    if (cause === 'files') f.state.files = [{}];
+    else f.get('agent-stop').fire('click');
+    resolve(Response.json({ plan: { action: 'detect' }, limits: null }));
+    await sending;
+    assert.match(f.get('agent-status').textContent, cause === 'files' ? /trang đang mở đã thay đổi/ : /Đã dừng/);
+    assert.deepEqual(f.stages, []);
+  }
+});
+
+test('ChatGPT runtime install and isolated login need separate explicit actions', async () => {
+  const f = fixture();
+  let ready = false;
+  f.use(async (_url, options) => {
+    const { operation } = JSON.parse(options.body);
+    if (operation === 'install') ready = true;
+    if (operation === 'login') return Response.json({ state: 'connected', models: [] });
+    if (operation === 'models') return Response.json({ state: 'connected', models: [{ id: 'runtime/listed', name: 'Listed model' }] });
+    return Response.json({ state: ready ? 'ready' : 'missing', models: [] });
+  });
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.get('agent-connect-install').hidden, true);
+  assert.equal(f.get('agent-run').disabled, true);
+  await f.click('agent-connect-primary');
+  assert.deepEqual(f.calls.map(([, body]) => body.operation), ['status']);
+  assert.equal(f.get('agent-connect-install').hidden, false);
+  await f.click('agent-connect-install');
+  assert.deepEqual(f.calls.map(([, body]) => body.operation), ['status', 'install']);
+  await f.click('agent-connect-primary');
+  assert.deepEqual(f.calls.map(([, body]) => body.operation), ['status', 'install', 'status', 'login', 'models']);
+  assert.equal(f.get('agent-model').value, 'runtime/listed');
+  await f.click('agent-connect-logout');
+  assert.equal(f.calls.at(-1)[1].operation, 'logout');
+  assert.equal(f.get('agent-model').children.length, 0);
+  assert.equal(f.get('agent-run').disabled, true);
+});
+
+test('Ollama connects only on user action and chats with a model from its catalog', async () => {
+  const f = fixture();
+  f.choice('agent-provider', 'ollama');
+  await f.click('agent-tab-usage');
+  assert.equal(f.calls.length, 0);
+  await f.click('agent-tab-connect');
+  await f.click('agent-connect-primary');
+  await f.click('agent-start-chat');
+  await f.send('Chào');
+  assert.deepEqual(f.calls, [['connect', { provider: 'ollama', operation: 'models' }],
+    ['chat', { provider: 'ollama', model: 'provider-new-model', command: 'Chào', history: [] }]]);
+  f.use(async () => Response.json({ state: 'connected', models: [] }));
+  await f.click('agent-tab-models');
+  await f.click('agent-model-refresh');
+  assert.equal(f.get('agent-model').children.length, 0);
+  assert.equal(f.get('agent-run').disabled, true);
+});
+
+test('only valid exact provider catalog metadata can populate model choices', async () => {
+  let result;
+  let calls = 0;
+  const { requestAgentConnection: connect } = load(commands, { fetch: async () => { calls++; return Response.json(result); } });
+  await assert.rejects(connect('ollama', 'install', signal()), /invalid/);
+  await assert.rejects(connect('claude', 'status', signal()), /invalid/);
+  assert.equal(calls, 0);
+  for (const models of [[{ id: 'catalog/../bad', name: 'Bad' }], [{ id: 'good', name: 'test', token: 'x' }],
+    [{ id: 'good', name: 'test' }, { id: 'good', name: 'duplicate' }], [{ id: 'good', name: 'test\u0000' }]]) {
+    result = { state: 'connected', models };
+    await assert.rejects(connect('codex', 'models', signal()), /invalid/);
+  }
+  result = { state: 'connected', models: [{ id: 'org/model:latest', name: 'New Model' }] };
+  assert.deepEqual(plain(await connect('lmstudio', 'models', signal())), result);
+});

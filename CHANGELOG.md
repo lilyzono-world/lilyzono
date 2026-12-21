@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added independent BYOM for Studio Agent: connect ChatGPT, Ollama, or LM Studio, choose a model from the provider catalog, and chat or request supported open-page actions. ChatGPT Usage shows 5-hour and weekly limits when reported.
+
 ## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports
 
 - Dragging a dialogue box corner resizes its text with the box. Hold Shift to keep the box's original aspect ratio.

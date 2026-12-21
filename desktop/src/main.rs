@@ -3,6 +3,8 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 #[cfg(windows)]
+mod agent;
+#[cfg(windows)]
 mod companion;
 #[cfg(windows)]
 mod engine;
@@ -241,7 +243,7 @@ mod desktop {
         }
     }
 
-    fn open_link(link: &str) {
+    pub(crate) fn open_link(link: &str) {
         let Some(url) = secure_link(link) else { return };
         let target = wide(url.as_str());
         // SAFETY: the URL is parsed HTTPS, not a command. All optional pointers
@@ -424,12 +426,10 @@ mod desktop {
         let mut splash = Some((splash, splash_view));
 
         let mut profile = WebContext::new(Some(data));
-        // Studio gets no filesystem bridge, IPC handlers, injected scripts or
-        // localhost server. WebView2 handles file pickers, exports and
-        // downloads through its normal UI. The app answers two kinds of
-        // request itself: Studio's own files (see studio.rs) and the inference
-        // engine (see engine.rs), which only exchanges tensors. The
-        // companion adds pictures of the window the reader chose (follow.rs).
+        // WebView2 handles file pickers, exports and downloads through its
+        // normal UI; there is no filesystem bridge or localhost server.
+        // Only this WebView uses the app's custom routes: bundled Studio files,
+        // native inference, companion capture and the opt-in command planner.
         let pack = install_dir()
             .ok_or_else(|| io::Error::other("Missing install folder"))?
             .join(studio::PACK);
@@ -441,6 +441,7 @@ mod desktop {
         })?);
         let ready = proxy.clone();
         let native = engine::create(&home);
+        let planner = agent::Agent::new(&home);
         let follower = Follower::new({
             let proxy = proxy.clone();
             move |news| {
@@ -457,7 +458,12 @@ mod desktop {
         }
         let view = builder
             .with_initialization_script(system_fonts::initialization_script())
+            .with_initialization_script(agent::initialization_script())
             .with_https_scheme(true)
+            .with_asynchronous_custom_protocol(
+                agent::SCHEME.into(),
+                move |_, request, responder| planner.serve(request, responder),
+            )
             .with_asynchronous_custom_protocol(
                 engine::SCHEME.into(),
                 move |_, request, responder| engine::serve(&native, request, responder),

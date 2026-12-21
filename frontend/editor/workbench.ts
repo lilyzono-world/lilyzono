@@ -77,7 +77,8 @@ export function setupWorkbench(
   const workbenchEl = surface.closest?.('.workbench') as HTMLElement | null | undefined;
   const editPanel = get('dock-edit-panel');
   const [layersTab, dialogueTab, settingsTab] = (['layers', 'edit', 'settings'] as const).map(name => get(`dock-${name}`));
-  const tabs = [layersTab, dialogueTab, settingsTab];
+  const agentTab = maybeById('dock-agent');
+  const tabs = agentTab ? [layersTab, dialogueTab, settingsTab, agentTab] : [layersTab, dialogueTab, settingsTab];
   const layersPanel = get('dock-layers-panel');
   const defaultTab = () => globalThis.matchMedia?.('(min-width: 761px)').matches ? layersTab : settingsTab;
   const results = get('local-typeset-results');
