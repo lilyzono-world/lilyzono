@@ -14,13 +14,13 @@ import {
   type ApiConnectionResult,
   type ApiModelOption,
   defaultApiTimeoutSeconds,
-  DEPRECATED_GEMINI_DEFAULT_MODELS,
   isLocalApiBaseUrl,
+  isOpenAiReasoningModel,
   isVisionCapableApiConfig,
   mergeApiModelOptions,
-  migrateDeprecatedApiModel,
+  migrateRetiredApiModel,
+  modelRequestFields,
   parseApiKeyProvider,
-  reasoningField,
   validateApiBaseUrl,
   validateApiKeyConfig,
 } from './api-providers.js';
@@ -105,8 +105,7 @@ function geminiUrl(endpoint: GeminiEndpoint, model: string): string {
 function deprecatedGeminiReplacement(bodyText: string, currentModel: string): string | null {
   if (!/no longer available/i.test(bodyText)) return null;
   const rawSuggested = /use\s+models\/([a-z0-9._-]+)/i.exec(bodyText)?.[1]?.replace(/[._-]+$/u, '') ?? '';
-  const suggested = rawSuggested
-    || (DEPRECATED_GEMINI_DEFAULT_MODELS.has(currentModel) ? API_PROVIDERS.gemini.defaultModel : '');
+  const suggested = rawSuggested || migrateRetiredApiModel('gemini', currentModel);
   return suggested && suggested !== currentModel ? suggested : null;
 }
 
@@ -333,6 +332,29 @@ async function fetchOpenAiChat(config: ApiRequest, body: string, ping = false): 
   }
 }
 
+/** Claude Sonnet 5, Opus 4.7, Haiku 5.5 and later reject a temperature, and their thinking counts in `max_tokens`. */
+async function postClaude(config: ApiRequest, system: string, messages: unknown[]): Promise<unknown> {
+  const response = await fetchApiWithRetry('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: claudeHeaders(config.apiKey),
+    body: JSON.stringify({
+      model: config.model,
+      max_tokens: 16_000,
+      ...modelRequestFields('claude', config.model),
+      system,
+      messages,
+    }),
+    signal: config.signal,
+  }, translationTimeout(config));
+  if (!response.ok) throw await readApiError(response, config.model);
+  const reply = pageJson(requireEditorCore(), TranslationJsonOp.API_CLAUDE_REPLY, { response: await response.json() });
+  if ('value' in reply) return reply.value;
+  if (reply.reason === 'refusal') {
+    throw new Error(t('dyn.api.claudeRefused', 'Claude từ chối dịch trang này. Hãy chọn model khác hoặc nhà cung cấp khác cho trang này.'));
+  }
+  throw new Error(tf('dyn.api.claudeStopped', 'Claude dừng trước khi dịch xong ({reason}). Hãy dịch ít chữ hơn mỗi lần hoặc chọn model khác.', { reason: reply.reason }));
+}
+
 async function callClaude(
   config: ApiRequest,
   system: string,
@@ -356,22 +378,7 @@ async function callClaude(
     ]),
     { role: 'user', content: userContent },
   ];
-  const response = await fetchApiWithRetry('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: claudeHeaders(config.apiKey),
-    body: JSON.stringify({
-      model: config.model,
-      max_tokens: 4096,
-      temperature: 0.2,
-      system,
-      messages,
-    }),
-    signal: config.signal,
-  }, translationTimeout(config));
-  if (!response.ok) throw await readApiError(response, config.model);
-  const data = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
-  const text = data.content?.filter(part => part.type === 'text').map(part => part.text ?? '').join('') ?? '';
-  return text ? extractJsonObject(text) : null;
+  return postClaude(config, system, messages);
 }
 
 async function callOpenAiCompatible(
@@ -409,13 +416,13 @@ async function callOpenAiCompatible(
         { useResponseFormat: false, withImg: false },
       ];
 
-  let omitTemperature = false;
+  let omitTemperature = isOpenAiReasoningModel(config.model);
   for (let i = 0; i < attemptModes.length; i++) {
     const { useResponseFormat, withImg } = attemptModes[i];
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(omitTemperature ? {} : { temperature: 0.2 }),
-      ...reasoningField(config.provider, config.model),
+      ...modelRequestFields(config.provider, config.model),
       ...(useResponseFormat ? { response_format: { type: 'json_object' } } : {}),
       messages: buildMessages(withImg),
     }));
@@ -471,7 +478,7 @@ async function fetchGeminiModels(apiKey: string): Promise<{ models: ApiModelOpti
     for (const entry of data.models ?? []) {
       if (!entry.supportedGenerationMethods?.includes('generateContent')) continue;
       const id = (entry.name ?? '').replace(/^models\//u, '').trim();
-      if (!id || DEPRECATED_GEMINI_DEFAULT_MODELS.has(id) || EXCLUDED_GEMINI_MODEL_RE.test(id)) continue;
+      if (!id || EXCLUDED_GEMINI_MODEL_RE.test(id)) continue;
       models.push({ id, label: entry.displayName?.trim() || id });
     }
     return { models };
@@ -580,8 +587,8 @@ async function pingClaude(config: ApiKeyConfig): Promise<void> {
     headers: claudeHeaders(config.apiKey),
     body: JSON.stringify({
       model: config.model,
-      max_tokens: 8,
-      temperature: 0,
+      max_tokens: 64,
+      ...modelRequestFields('claude', config.model),
       messages: [{ role: 'user', content: 'Reply OK' }],
     }),
   });
@@ -589,7 +596,7 @@ async function pingClaude(config: ApiKeyConfig): Promise<void> {
 }
 
 async function pingOpenAiCompatible(config: ApiKeyConfig): Promise<void> {
-  const reasoning = /(?:^|\/)(?:o[1-9](?:$|[-._])|gpt-5(?:$|[-._]))/iu.test(config.model.trim());
+  const reasoning = isOpenAiReasoningModel(config.model);
   let tokenField: 'max_tokens' | 'max_completion_tokens' = reasoning ? 'max_completion_tokens' : 'max_tokens';
   let withTemp = !reasoning;
   for (let step = 0; step < 4; step++) {
@@ -597,6 +604,7 @@ async function pingOpenAiCompatible(config: ApiKeyConfig): Promise<void> {
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(withTemp ? { temperature: 0 } : {}),
+      ...modelRequestFields(config.provider, config.model),
       [tokenField]: tokens,
       messages: [{ role: 'user', content: 'Reply OK' }],
     }), true);
@@ -628,7 +636,7 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
     if (!apiKey && !(provider === 'custom' && isLocalApiBaseUrl(baseUrl))) {
       throw new Error('Chưa nhập API Key. Hãy dán API Key vào mục Bản dịch → API Key.');
     }
-    requestedModel = migrateDeprecatedApiModel(provider, rawConfig.model.trim());
+    requestedModel = migrateRetiredApiModel(provider, rawConfig.model.trim());
   } catch (error) {
     return {
       ok: false,
@@ -959,32 +967,13 @@ async function callVisionApi(
   }
 
   if (config.provider === 'claude') {
-    const response = await fetchApiWithRetry('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: claudeHeaders(config.apiKey),
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: 4096,
-        temperature: 0.2,
-        system,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: { type: 'base64', media_type: encoded.mimeType, data: encoded.base64 },
-              },
-              { type: 'text', text: userPrompt },
-            ],
-          },
-        ],
-      }),
-    }, translationTimeout(config));
-    if (!response.ok) throw await readApiError(response, config.model);
-    const data = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
-    const text = data.content?.filter(p => p.type === 'text').map(p => p.text ?? '').join('') ?? '';
-    return text ? extractJsonObject(text) : null;
+    return postClaude(config, system, [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: encoded.mimeType, data: encoded.base64 } },
+        { type: 'text', text: userPrompt },
+      ],
+    }]);
   }
 
   const imageUrl = `data:${encoded.mimeType};base64,${encoded.base64}`;
@@ -999,14 +988,14 @@ async function callVisionApi(
     },
   ];
 
-  let omitTemperature = false;
+  let omitTemperature = isOpenAiReasoningModel(config.model);
   const responseFormats = [true, false];
   for (let i = 0; i < responseFormats.length; i++) {
     const useResponseFormat = responseFormats[i];
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(omitTemperature ? {} : { temperature: 0.2 }),
-      ...reasoningField(config.provider, config.model),
+      ...modelRequestFields(config.provider, config.model),
       ...(useResponseFormat ? { response_format: { type: 'json_object' } } : {}),
       messages,
     }));

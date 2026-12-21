@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **API key** translation works with Claude again. All three Claude models Studio offered had been shut down, and newer ones refused the request because of a setting it always sent. Studio now offers Claude Sonnet 5.6, Haiku 5.5 and Opus 5.6, and says so when Claude declines a page or stops early.
+- The model lists for Gemini, OpenAI, OpenRouter, DeepSeek and Groq contain only models still offered on 21 December 2026. A saved model that was shut down, or shuts down by January 2027 (GPT-4o and GPT-4.1), is replaced by its successor when Studio opens, so check the model name in **API key** settings if you chose one yourself.
+
 ## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports
 
 - Dragging a dialogue box corner resizes its text with the box. Hold Shift to keep the box's original aspect ratio.

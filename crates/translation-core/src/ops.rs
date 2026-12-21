@@ -1,8 +1,8 @@
 use crate::{
     api_key::{
         TranslateApiPromptRequest, VisionPromptRequest, VisionRegionInput,
-        build_translate_api_prompts, build_vision_api_prompts, extract_json_object, gemini_reply,
-        normalize_vision_discovery, normalize_vision_regions,
+        build_translate_api_prompts, build_vision_api_prompts, claude_reply, extract_json_object,
+        gemini_reply, normalize_vision_discovery, normalize_vision_regions,
     },
     jvr_manga::{
         JvrPromptOptions, PageSummary, build_jvr_system_prompt, detect_jvr_ja_pronoun_cues,
@@ -305,6 +305,7 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
             }
         }
         44 => Some(gemini_reply(&value["response"], value["probe"].as_bool()?)),
+        45 => Some(claude_reply(&value["response"])),
         _ => None,
     }
 }

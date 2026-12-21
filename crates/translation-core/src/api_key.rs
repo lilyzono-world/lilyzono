@@ -207,6 +207,24 @@ pub(crate) fn gemini_reply(data: &Value, probe: bool) -> Value {
     json!({"value": reply})
 }
 
+/// Claude answers HTTP 200 even when it declined or ran out of room, so only a finished turn is a translation.
+/// Text without JSON gives a null value, and the caller asks again.
+pub(crate) fn claude_reply(data: &Value) -> Value {
+    use serde_json::json;
+    match data["stop_reason"].as_str() {
+        Some("end_turn" | "stop_sequence") | None => {}
+        Some(reason) => return json!({"error": "stopped", "reason": reason}),
+    }
+    let text: String = data["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|part| part["type"] == "text")
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    json!({"value": extract_json_object(&text)})
+}
+
 pub fn source_language_label(source_lang: &str) -> &'static str {
     match source_lang {
         "ko" => "Korean manhwa/webtoon",
@@ -914,6 +932,31 @@ mod tests {
         let blocked = json!({"promptFeedback":{"blockReason":"SAFETY"}});
         assert_eq!(gemini_reply(&blocked, true)["reason"], "SAFETY");
         assert_eq!(gemini_reply(&json!({}), true)["error"], "empty");
+    }
+
+    #[test]
+    fn claude_reads_text_after_its_thinking_and_reports_unfinished_turns() {
+        let reply = |stop: &str, text: &str| {
+            json!({"stop_reason": stop, "content": [
+                {"type": "thinking", "thinking": "{\"B001\":\"hidden\"}", "signature": "s"},
+                {"type": "text", "text": text},
+            ]})
+        };
+        assert_eq!(
+            claude_reply(&reply("end_turn", "```json\n{\"B001\":\"Hello\"}\n```")),
+            json!({"value": {"B001": "Hello"}})
+        );
+        assert_eq!(
+            claude_reply(&reply("end_turn", "I cannot")),
+            json!({"value": null})
+        );
+        assert_eq!(claude_reply(&json!({})), json!({"value": null}));
+        for reason in ["refusal", "max_tokens", "model_context_window_exceeded"] {
+            assert_eq!(
+                claude_reply(&reply(reason, "{\"B001\":\"Hel")),
+                json!({"error": "stopped", "reason": reason})
+            );
+        }
     }
 
     #[test]

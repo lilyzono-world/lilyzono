@@ -232,7 +232,7 @@ test('translateWithApiKey sends the text alone to a text-only provider and after
       language: 'vi',
       pages: [],
       image: new Blob(['page'], { type: 'image/png' }),
-      config: { provider: 'deepseek', apiKey: 'sk-test-text', model: 'deepseek-chat' },
+      config: { provider: 'deepseek', apiKey: 'sk-test-text', model: 'deepseek-flash' },
       progress() {},
     },
   );
@@ -244,7 +244,7 @@ test('translateWithApiKey sends the text alone to a text-only provider and after
       language: 'vi',
       pages: [],
       image: new Blob(['page'], { type: 'image/png' }),
-      config: { provider: 'openai', apiKey: 'sk-test-oai', model: 'gpt-4o-mini' },
+      config: { provider: 'openai', apiKey: 'sk-test-oai', model: 'gpt-6-luna' },
       progress() {},
     },
   );

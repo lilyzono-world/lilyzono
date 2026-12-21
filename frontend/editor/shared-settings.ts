@@ -6,7 +6,7 @@ import {
   isLocalApiBaseUrl,
   isValidApiTimeoutSeconds,
   mergeApiModelOptions,
-  migrateDeprecatedApiModel,
+  migrateRetiredApiModel,
   parseApiKeyProvider,
   validateApiKeyConfig,
   type ApiModelOption,
@@ -259,6 +259,12 @@ export function setupSharedTranslationSettings(): void {
     return readSelectedApiModelFromDom().trim();
   }
 
+  function apiModelLabel(providerKey: ApiKeyProvider, item: ApiModelOption): string {
+    return item.id === API_PROVIDERS[providerKey].defaultModel
+      ? `${item.label} (${t('dyn.api.recommended', 'khuyên dùng')})`
+      : item.label;
+  }
+
   function populateApiModelSelect(
     providerKey: ReturnType<typeof parseApiKeyProvider>,
     preferredModel: string,
@@ -266,9 +272,9 @@ export function setupSharedTranslationSettings(): void {
   ): void {
     if (!apiModelEl) return;
     const merged = mergeApiModelOptions(providerKey, liveModels);
-    const desired = migrateDeprecatedApiModel(providerKey, preferredModel.trim()) || API_PROVIDERS[providerKey].defaultModel;
+    const desired = migrateRetiredApiModel(providerKey, preferredModel.trim()) || API_PROVIDERS[providerKey].defaultModel;
     const optionEls = [
-      ...merged.map(item => new Option(item.label, item.id)),
+      ...merged.map(item => new Option(apiModelLabel(providerKey, item), item.id)),
       new Option(t('dyn.api.customOption', 'Nhập tên model khác…'), CUSTOM_MODEL_VALUE),
     ];
     apiModelEl.replaceChildren(...optionEls);
@@ -450,7 +456,7 @@ export function setupSharedTranslationSettings(): void {
           const pKey = k as ApiKeyProvider;
           providerProfiles[pKey] = {
             ...(typeof v.apiKey === 'string' && !sessionOnly ? { apiKey: v.apiKey } : {}),
-            ...(typeof v.model === 'string' ? { model: migrateDeprecatedApiModel(pKey, v.model) } : {}),
+            ...(typeof v.model === 'string' ? { model: migrateRetiredApiModel(pKey, v.model) } : {}),
             ...(typeof v.baseUrl === 'string' ? { baseUrl: v.baseUrl } : {}),
             timeoutSeconds: isValidApiTimeoutSeconds(v.timeoutSeconds) ? v.timeoutSeconds : undefined,
           };
@@ -473,7 +479,7 @@ export function setupSharedTranslationSettings(): void {
       providerProfiles[savedProvider] = {
         apiKey: resolvedKey,
         timeoutSeconds,
-        model: migrateDeprecatedApiModel(savedProvider, resolvedModel),
+        model: migrateRetiredApiModel(savedProvider, resolvedModel),
         ...(savedProvider === 'custom' ? { baseUrl: resolvedBase } : {}),
       };
       if (apiKeyEl) apiKeyEl.value = resolvedKey;
@@ -481,7 +487,7 @@ export function setupSharedTranslationSettings(): void {
       savedModel = resolvedModel;
       if (apiBaseUrlEl) apiBaseUrlEl.value = resolvedBase;
     } catch {}
-    const upgraded = migrateDeprecatedApiModel(savedProvider, savedModel);
+    const upgraded = migrateRetiredApiModel(savedProvider, savedModel);
     if (upgraded !== savedModel) migrated = true;
     populateApiModelSelect(savedProvider, upgraded, []);
     if (migrated) saveApiConfig();
@@ -557,7 +563,7 @@ export function setupSharedTranslationSettings(): void {
     const providerKey = parseApiKeyProvider(apiProviderEl.value);
     const spec = API_PROVIDERS[providerKey];
     if (apiModelCustomEl) {
-      apiModelCustomEl.placeholder = spec.defaultModel || 'gpt-4o-mini / deepseek-chat / qwen...';
+      apiModelCustomEl.placeholder = spec.defaultModel || 'gpt-6-luna / deepseek-flash / qwen...';
     }
     if (apiModelCustomField) {
       apiModelCustomField.hidden = apiModelEl?.value !== CUSTOM_MODEL_VALUE;
@@ -839,6 +845,9 @@ export function setupSharedTranslationSettings(): void {
     if (customOpt) {
       customOpt.textContent = t('dyn.api.customOption', 'Nhập tên model khác…');
     }
+    const recommended = API_PROVIDERS[activeApiProvider].models[0];
+    const recommendedOpt = recommended && apiModelEl?.querySelector?.(`option[value="${recommended.id}"]`);
+    if (recommendedOpt) recommendedOpt.textContent = apiModelLabel(activeApiProvider, recommended);
     synchronizeMode();
     updateTranslateButton();
   });
