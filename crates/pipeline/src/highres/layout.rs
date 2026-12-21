@@ -1367,8 +1367,10 @@ impl Plan {
                 balloon,
                 panel,
                 // Keep the detection editable, but leave it out of automatic cleanup.
-                mask: (grown.pixels.iter().any(|&v| v != 0) && !tiny_on_artwork(page, d.rect))
-                    .then_some(grown),
+                mask: (grown.pixels.iter().any(|&v| v != 0)
+                    && !tiny_on_artwork(page, d.rect)
+                    && !(d.label == DIALOGUE && artwork::miniature_balloon(page, d.rect)))
+                .then_some(grown),
                 assisted,
             });
         }

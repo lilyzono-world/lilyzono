@@ -13,6 +13,7 @@
 - With **All** selected, Studio skips pages already finished for the chosen step: translate, scan, remove text or typeset. Leave **All** off to run the step again on the current page.
 - When Google Translate cannot be reached or refuses requests because it got too many, the message now says so instead of "Failed to fetch".
 - **Remove text** no longer erases four kinds of drawn marks it took for text: the circles that trail from a thought balloon, strain lines beside a word, a broken line running along a tall sound effect, and a small piece of a drawing on clean paper. The rules added for this in v0.9.7 did not recognise them on real pages.
+- **Remove text** leaves miniature dialogue alone when the repair margin could cover its entire balloon, even if the detector missed the balloon. Its text box stays editable.
 - **Remove text** now repairs only the letters and their white edge where a drawing touches them, instead of a wider patch. Stairs, hatching and frame lines beside a caption stay as drawn, and so does the outline of most small balloons that are hardly larger than their words.
 
 ## [v0.9.7](https://github.com/lilyzono-world/lilyzono/tree/v0.9.7) — Translate another window, cleaner coloured titles
