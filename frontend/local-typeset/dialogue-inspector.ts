@@ -427,12 +427,13 @@ export function createDialogueInspector(
   const fontQuickSelect = element('select');
   fontQuickSelect.className = 'font-quick-select';
   fontQuickSelect.setAttribute('aria-label', 'Chọn nhanh font');
-  const categoryLabels: Record<'custom' | 'preset' | 'builtin', string> = {
-    custom: 'Đã nạp',
-    preset: 'Gái Băng',
-    builtin: 'Có sẵn',
-  };
   const syncFontChoices = (): void => {
+    const categoryLabels = {
+      custom: t('dyn.fonts.custom', 'Đã nạp'),
+      preset: 'Gái Băng',
+      builtin: t('dyn.fonts.builtin', 'Có sẵn'),
+      system: t('dyn.fonts.system', 'Font trên máy'),
+    };
     const fonts = listAvailableFonts();
     const datalistId = 'lilyzono-font-datalist';
     let datalist = maybeById<HTMLDataListElement>(datalistId);
@@ -455,7 +456,7 @@ export function createDialogueInspector(
       new Option(t('dyn.inspector.fontAutoPage', 'Theo trang (tự động)'), ''),
       ...fonts.map(({ family, category }) => {
         const opt = new Option(`${family} · ${categoryLabels[category]}`, family);
-        if (opt.style) opt.style.fontFamily = `"${family}", sans-serif`;
+        if (opt.style) opt.style.fontFamily = `"${family.replace(/["\\\r\n]/g, '')}", sans-serif`;
         return opt;
       }),
     );
@@ -825,7 +826,7 @@ export function createDialogueInspector(
   function syncStyleBar(): void {
     const entry = state.entries[index];
     presetSelect.value = matchPreset(entry);
-    if (fontQuickSelect.style) fontQuickSelect.style.fontFamily = fontQuickSelect.value ? `"${fontQuickSelect.value}", sans-serif` : '';
+    if (fontQuickSelect.style) fontQuickSelect.style.fontFamily = fontQuickSelect.value ? `"${fontQuickSelect.value.replace(/["\\\r\n]/g, '')}", sans-serif` : '';
     const align = entry?.style?.align ?? 'center';
     for (const btn of alignButtons) btn.setAttribute('aria-pressed', String(btn.dataset.align === align));
     sizeAutoBtn.setAttribute('aria-pressed', String(Boolean(entry) && entry.style?.size === undefined));
@@ -998,6 +999,7 @@ export function createDialogueInspector(
     }
   }
   onUiLanguageChange(() => {
+    syncFontChoices();
     syncInspectorUiLabels();
     renderList();
     renderFields();

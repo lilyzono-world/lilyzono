@@ -13,6 +13,8 @@ mod install;
 mod overlay;
 mod state;
 mod studio;
+#[cfg(windows)]
+mod system_fonts;
 mod ui;
 mod update;
 
@@ -454,6 +456,7 @@ mod desktop {
             );
         }
         let view = builder
+            .with_initialization_script(system_fonts::initialization_script())
             .with_https_scheme(true)
             .with_asynchronous_custom_protocol(
                 engine::SCHEME.into(),

@@ -331,6 +331,7 @@ test('custom font upload registers any TTF/WOFF2, lists built-in Vietnamese font
     async load() { return this; }
   }
   const { app } = loadFrontend({
+    __lilyzonoSystemFonts: ['arial', 'MY COMIC FONT', 'Consolas', 'consolas', '  Việt Nhật 日本  ', '@Vertical', 'bad"name', '', 2],
     indexedDB: fakeIndexedDb,
     FontFace: FakeFontFace,
     Event: class Event { constructor(t) { this.type = t; } },
@@ -351,6 +352,9 @@ test('custom font upload registers any TTF/WOFF2, lists built-in Vietnamese font
   assert.deepEqual(available[0], ['My Comic Font', 'custom']);
   assert.ok(available.some(([f, c]) => f === 'Shantell Sans' && c === 'builtin'));
   assert.ok(available.some(([f, c]) => f === 'Patrick Hand' && c === 'builtin'));
+  assert.deepEqual(available.filter(([, c]) => c === 'system'), [['Consolas', 'system'], ['Việt Nhật 日本', 'system']]);
+  assert.equal(available.filter(([f]) => f.toLowerCase() === 'arial').length, 1);
+  assert.equal(available.filter(([f]) => f.toLowerCase() === 'my comic font').length, 1);
   assert.equal(app.vietnameseFallbackFont('sfx'), 'Bangers');
   assert.equal(app.vietnameseFallbackFont('square'), 'Be Vietnam Pro');
   assert.equal(app.vietnameseFallbackFont('normal'), 'Shantell Sans');
@@ -955,11 +959,12 @@ test('download attaches the anchor to document.body before clicking and keeps th
   assert.deepEqual(revoked, ['blob:https://lilyzono.pages.dev/export-1']);
 });
 
-function studioExportHarness() {
+function studioExportHarness(systemFonts) {
   const blobs = new Map();
   const downloads = [];
   let id = 0;
   const model = loadFrontend({
+    __lilyzonoSystemFonts: systemFonts,
     Worker: mockTranslationWorker(() => []),
     setTimeout: (fn, delay) => setTimeout(fn, delay).unref(),
     URL: {
@@ -1034,6 +1039,32 @@ function typeManualLine(editor, text) {
   input.value = text;
   input.input();
 }
+
+test('Studio uses an installed font in the picker and saves only its family in LZP', async () => {
+  for (const absent of [undefined, [], 'not an array']) {
+    const { app } = loadFrontend({ __lilyzonoSystemFonts: absent });
+    assert.ok(app.listAvailableFonts().length > 0);
+    assert.ok(app.listAvailableFonts().every(font => font.category !== 'system'));
+  }
+  const { app, get, accept, click, downloads } = studioExportHarness(['Consolas']);
+  accept([new File(['image'], 'font-test.png', { type: 'image/png' })]);
+  assert.equal(await app.openManualPage(app.editorState.files, 0), true);
+  const editor = app.getPageEditor(get('local-typeset-results').children[0]);
+  typeManualLine(editor, 'Font test');
+  const picker = firstIn(editor.styleBar, el => el.className === 'font-quick-select');
+  assert.ok(picker.children.some(option => option.value === 'Consolas' && option.textContent === 'Consolas · Font trên máy'));
+  picker.value = 'Consolas';
+  picker.change();
+  assert.equal(editor.dialogueEntries[0].style.font, 'Consolas');
+  await click('lzp');
+  const saved = downloads.at(-1);
+  assert.equal(saved.filename, 'lilyzono.lzp');
+  const members = await zipMemberNames(saved.blob);
+  assert.ok(members.includes('project.json'));
+  assert.ok(members.every(name => !/\.(?:tt[fc]|otf|woff2?)$/i.test(name)));
+  await app.openProjectFile(new File([saved.blob], saved.filename));
+  assert.equal((await app.uploadTypeset.exportPages())[0].entries[0].style.font, 'Consolas');
+});
 
 for (const manualFirst of [true, false]) {
   test(`ZIP and LZP include both Studio pages (manual ${manualFirst ? 'first' : 'last'})`, async () => {
