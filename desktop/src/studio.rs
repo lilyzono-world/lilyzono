@@ -237,6 +237,43 @@ pub fn forget_service_workers(
     }
 }
 
+/// Restores WebView2's default download dialog so Studio exports show progress,
+/// the saved file name and Open / Show in folder actions.
+///
+/// `wry`'s default `download_started_handler` returns `true` and marks every
+/// download `Handled`, which suppresses WebView2's download UI. Registering a
+/// second `DownloadStarting` handler after `build()` runs after `wry`'s handler
+/// and clears `Handled` back to `false` unless the download was cancelled.
+#[cfg(windows)]
+pub fn show_download_dialog(view: &wry::WebView) -> windows_core::Result<()> {
+    use webview2_com::{
+        DownloadStartingEventHandler, Microsoft::Web::WebView2::Win32::ICoreWebView2_4,
+    };
+    use windows_core::{BOOL, Interface};
+    use wry::WebViewExtWindows;
+
+    let handler = DownloadStartingEventHandler::create(Box::new(|_, args| {
+        if let Some(args) = args {
+            let mut cancelled = BOOL(0);
+            // SAFETY: `args` is a valid WebView2 COM event object on the UI thread.
+            unsafe {
+                args.Cancel(&mut cancelled)?;
+                if !cancelled.as_bool() {
+                    args.SetHandled(false)?;
+                }
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    // SAFETY: called on the thread that created the WebView, as WebView2 requires.
+    unsafe {
+        view.webview()
+            .cast::<ICoreWebView2_4>()?
+            .add_DownloadStarting(&handler, &mut token)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

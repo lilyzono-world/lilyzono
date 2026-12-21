@@ -19,7 +19,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 [target.'cfg(windows)'.dependencies]
 tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
 wry = { version = "0.58.2", default-features = false }
-# The versions wry uses, for the one WebView2 call it does not offer.
+# The versions wry uses, for WebView2 calls it does not offer.
 webview2-com = "0.39"
 windows-core = "0.62"
 ureq = { version = "3.6", default-features = false, features = ["native-tls"] }
