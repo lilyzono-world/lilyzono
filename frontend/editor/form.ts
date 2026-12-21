@@ -2,7 +2,7 @@ import { setStudioReading } from '../app-mode.js';
 import { t, tf } from '../i18n.js';
 import { readImageArchive, readProject } from '../local-typeset/project.js';
 import { createTypesetSession } from '../local-typeset/session.js';
-import { setStatus } from '../status.js';
+import { setStatus, setStatusProgress } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
   cancelScheduledDraftSave,
@@ -345,20 +345,29 @@ export function setupTranslationSettings(): void {
       const format = (event.target as { dataset?: DOMStringMap } | null)?.dataset?.format;
       if (!format || state.processing) return;
       setProcessing(true);
+      const total = Math.max(1, session.completed);
+      let step = 0;
+      const onExportProgress = (message: string) => {
+        step = Math.min(total, step + 1);
+        setStatus(message);
+        setStatusProgress(step, total);
+      };
+      setStatusProgress(0, total, true);
       try {
         if (format === 'lzp') {
-          await session.downloadProject(setStatus);
+          await session.downloadProject(onExportProgress);
           setStatus(t('dyn.form.savedLzp', 'Đã lưu dự án LZP.'));
         } else if (format === 'pdf') {
-          await session.downloadPdf('lilyzono-manga', setStatus);
+          await session.downloadPdf('lilyzono-manga', onExportProgress);
           setStatus(t('dyn.form.createdPdf', 'Đã tạo tệp PDF.'));
         } else {
-          await session.downloadPages(format as 'png' | 'psd', setStatus);
+          await session.downloadPages(format as 'png' | 'psd', onExportProgress);
           setStatus(tf('dyn.form.createdZip', 'Đã tạo ZIP {fmt}.', { fmt: format.toUpperCase() }));
         }
       } catch (error) {
         setStatus(error instanceof Error ? error.message : String(error), true);
       } finally {
+        setStatusProgress();
         setProcessing(false);
       }
     });

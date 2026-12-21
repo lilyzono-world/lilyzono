@@ -611,8 +611,11 @@ function mount(
         const link = document.createElement('a');
         link.href = url;
         link.download = `${name.replace(/\.[^.]+$/, '')}-edited.${format}`;
+        link.hidden = true;
+        document.body?.append?.(link);
         link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        link.remove?.();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
         if (format === 'psd') modified = false;
         notice(tf('dyn.layer.createdFile', 'Đã tạo tệp {ext}.', { ext: format.toUpperCase() }));
       } catch (error) {

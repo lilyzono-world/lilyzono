@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Exporting or saving from **File** (PNG ZIP, PSD ZIP, PDF, LZP project, text) or the layer editor in the Windows desktop app now opens WebView2's download dialog with progress and **Open file** / **Show in folder** actions instead of saving silently in the background. Studio also shows export progress in the status bar while packing pages.
 - Gemini now has 180 seconds by default to translate a page or a sample line during the connection check. Your own timeout still takes precedence. The check no longer reports success for an empty or incomplete answer, and Studio explains when Gemini blocks or cuts off a reply.
 
 ## [v0.9.8](https://github.com/lilyzono-world/lilyzono/tree/v0.9.8) — A companion on the screen that translates as you scroll

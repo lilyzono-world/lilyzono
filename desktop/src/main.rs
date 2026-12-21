@@ -486,6 +486,9 @@ mod desktop {
                 });
             })
             .build(&window)?;
+        // wry's default download handler marks downloads Handled, which hides
+        // WebView2's download dialog; clear Handled so Studio exports are visible.
+        let _ = studio::show_download_dialog(&view);
         let cleared = proxy.clone();
         if studio::forget_service_workers(&view, move || {
             let _ = cleared.send_event(UserEvent::OpenStudio);

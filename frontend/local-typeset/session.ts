@@ -157,8 +157,11 @@ export function download(blob: Blob, filename: string): void {
   const anchor = document.createElement('a');
   anchor.download = filename;
   anchor.href = url;
+  anchor.hidden = true;
+  document.body?.append?.(anchor);
   anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  anchor.remove?.();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 function isNonJapanesePage(

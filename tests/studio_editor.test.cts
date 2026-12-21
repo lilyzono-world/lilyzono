@@ -865,3 +865,69 @@ test('Alt and the wheel zoom the page and keep the browser from scrolling', () =
   }
   assert.deepEqual([steps, prevented], [5, 4]);
 });
+
+test('download attaches the anchor to document.body before clicking and keeps the blob URL alive for 60s', () => {
+  const events = [];
+  const timers = [];
+  const revoked = [];
+  const body = {
+    append(node) {
+      events.push(['append', node.download, node.href, node.hidden]);
+    },
+  };
+  const { app } = loadFrontend({
+    URL: {
+      createObjectURL() { return 'blob:https://lilyzono.pages.dev/export-1'; },
+      revokeObjectURL(url) { revoked.push(url); },
+    },
+    setTimeout(fn, delay) {
+      timers.push({ fn, delay });
+      return timers.length;
+    },
+    document: {
+      body,
+      createElement(tag) {
+        assert.equal(tag, 'a');
+        return {
+          download: '',
+          href: '',
+          hidden: false,
+          click() { events.push(['click']); },
+          remove() { events.push(['remove']); },
+        };
+      },
+    },
+  });
+  app.download(new Blob(['zip']), 'lilyzono-png.zip');
+  assert.deepEqual(events, [
+    ['append', 'lilyzono-png.zip', 'blob:https://lilyzono.pages.dev/export-1', true],
+    ['click'],
+    ['remove'],
+  ]);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].delay, 60_000);
+  assert.deepEqual(revoked, []);
+  timers[0].fn();
+  assert.deepEqual(revoked, ['blob:https://lilyzono.pages.dev/export-1']);
+});
+
+test('Studio export shows status progress while packing and clears it afterwards', async () => {
+  const seen = [];
+  const { app, fields } = loadFrontend();
+  fields.set('status-progress', Object.assign(mockElement(), { hidden: true }));
+  fields.set('status-progress-bar', Object.assign(mockElement(), { style: { width: '0%' } }));
+  app.setupTranslationSettings();
+  app.uploadTypeset.downloadPages = async (format, progress) => {
+    seen.push(['start', format, fields.get('status-progress').hidden]);
+    progress('Đang đóng gói 1/2…');
+    seen.push(['step', fields.get('status-banner').textContent, fields.get('status-progress').hidden]);
+  };
+  const toolbar = fields.get('local-typeset-exports');
+  await toolbar.click({ target: { dataset: { format: 'png' } } });
+  assert.deepEqual(seen, [
+    ['start', 'png', false],
+    ['step', 'Đang đóng gói 1/2…', false],
+  ]);
+  assert.equal(fields.get('status-progress').hidden, true);
+  assert.match(fields.get('status-banner').textContent, /PNG/);
+});

@@ -46,7 +46,7 @@ const bundle = bundleFrontend(`
   export { createRawChapterArchive } from './local-typeset/archive.js';
   export { EN_UI_STRINGS, getUiLanguage, onUiLanguageChange, setUiLanguage, t, tf, toggleUiLanguage } from './i18n.js';
   export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
-  export { createTypesetSession } from './local-typeset/session.js';
+  export { createTypesetSession, download } from './local-typeset/session.js';
   export {
     cleanJapanesePage,
     readJapaneseLayout,
