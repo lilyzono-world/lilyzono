@@ -38,6 +38,7 @@ import { readPageMask, restorePageMask, setupMaskEditor } from './mask-editor.js
 import { readPagePaint, restorePagePaint, setupPagePaint } from './page-paint.js';
 import { writeProject } from './project.js';
 import { writePsd } from './psd.js';
+import { setupCompareView } from './compare-view.js';
 import { completedStages, editorIssuePositions, hasVisibleTranslation, matchesLayoutSettings, type LayoutSettings, type PageQualitySnapshot } from './quality-check.js';
 import { captureSeriesStyle, type SeriesStylePreset } from './quality-presets.js';
 import { setupRoomEditor } from './room-editor.js';
@@ -110,6 +111,12 @@ export interface PageEditorHandle {
   setBoxesVisible(visible: boolean): void;
   action(name: 'undo' | 'redo' | 'remove'): boolean;
   toggleCompare(): boolean;
+  /** Show the original for as long as a key is held, without leaving the current view or tool. */
+  peekOriginal(on: boolean): void;
+  /** Move the divider of the comparison. False when the page is not being compared. */
+  moveCompare(key: string, large: boolean): boolean;
+  /** Back to the result. False when the page is not being compared. */
+  endCompare(): boolean;
   autoDetectMask(): Promise<void>;
   fillMaskFromBoxes(): boolean;
   setMaskOpacity(opacity: number): void;
@@ -688,6 +695,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       notify,
       onChange() {
         entry.dispatchEvent?.(new Event('lilyzono:page-dialogue', { bubbles: true }));
+        if (viewMode === 'split') applySyncView('rendered');
         editor.draw();
         clearTimeout(previewTimer);
         previewTimer = setTimeout(() => {
@@ -918,6 +926,8 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       notify,
     });
     editor.setBoxesVisible(Boolean(page.manual) || Boolean(page.ocr) || page.entries.length > 0);
+    const compare = setupCompareView(editor.frame, rawUrl);
+    let peeking = false;
     const paint = setupPagePaint(image, editor.frame, page.image, notify, saveChanges, () => emitViewChange());
     const mask = setupMaskEditor(image, editor.frame, page.image, notify, () => emitViewChange(), saveChanges);
     const cleanHistory: Array<{ clean: Blob | null; baseClean?: Blob | null; scene?: PageState['scene'] }> = [];
@@ -1021,6 +1031,18 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         }
         applySyncView(nextRaw ? 'original' : 'rendered');
         return nextRaw;
+      },
+      peekOriginal(on) {
+        peeking = on;
+        // A page that changed to the original meanwhile stays covered until it can be drawn.
+        const drawn = !on && viewMode === 'original' ? image.decode?.() : undefined;
+        void Promise.resolve(drawn).catch(() => {}).then(() => compare.peek(peeking));
+      },
+      moveCompare: (key, large) => compare.move(key, large),
+      endCompare() {
+        if (viewMode !== 'split') return false;
+        applySyncView('rendered');
+        return true;
       },
       setViewMode,
       setBoxesVisible(visible: boolean) {
@@ -1230,82 +1252,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         savePng.disabled = savePsd.disabled = false;
       }
     });
-    const splitLayer = document.createElement('div');
-    splitLayer.className = 'split-compare-layer';
-    splitLayer.hidden = true;
-    const splitBeforeImg = document.createElement('img');
-    splitBeforeImg.className = 'split-compare-before';
-    splitBeforeImg.alt = '';
-    splitBeforeImg.src = rawUrl;
-    const splitBeforeBadge = document.createElement('span');
-    splitBeforeBadge.className = 'split-compare-badge is-before';
-    splitBeforeBadge.textContent = t('dyn.session.badgeBefore', 'Gốc');
-    const splitAfterBadge = document.createElement('span');
-    splitAfterBadge.className = 'split-compare-badge is-after';
-    splitAfterBadge.textContent = t('dyn.session.badgeAfter', 'Dịch');
-    const splitDivider = document.createElement('div');
-    splitDivider.className = 'split-compare-divider';
-    splitDivider.setAttribute?.('role', 'slider');
-    splitDivider.tabIndex = 0;
-    splitDivider.setAttribute?.('aria-label', t('dyn.session.compareAria', 'Thanh so sánh trước và sau'));
-    splitDivider.setAttribute?.('aria-valuemin', '0');
-    splitDivider.setAttribute?.('aria-valuemax', '100');
-    splitDivider.setAttribute?.('aria-valuenow', '50');
-    const splitKnob = document.createElement('span');
-    splitKnob.className = 'split-compare-knob';
-    splitKnob.textContent = '⇆';
-    splitDivider.appendChild?.(splitKnob);
-    splitLayer.append(splitBeforeImg, splitBeforeBadge, splitAfterBadge, splitDivider);
-    editor.frame.append(splitLayer);
-
-    let splitPct = 50;
-    function setSplitPercent(pct: number): void {
-      splitPct = Math.max(2, Math.min(98, Math.round(pct * 10) / 10));
-      splitLayer.style?.setProperty?.('--split-pct', `${splitPct}%`);
-      splitDivider.setAttribute?.('aria-valuenow', String(Math.round(splitPct)));
-    }
     function setSplitCompare(enabled: boolean): void {
       splitBtn.setAttribute('aria-pressed', String(enabled));
       splitBtn.textContent = enabled
         ? t('dyn.session.compareOff', 'Tắt so sánh')
         : t('dyn.session.compare', 'So sánh');
-      splitLayer.hidden = !enabled;
-      if (enabled) {
-        if (splitBeforeImg.src !== rawUrl) splitBeforeImg.src = rawUrl;
-        setSplitPercent(splitPct);
-      }
+      compare.show(enabled);
     }
-    let splitDragging = false;
-    const updateSplitFromClientX = (clientX: number): void => {
-      const rect = editor.frame.getBoundingClientRect?.();
-      if (!rect || rect.width <= 0) return;
-      setSplitPercent(((clientX - rect.left) / rect.width) * 100);
-    };
-    splitDivider.addEventListener('pointerdown', event => {
-      event.preventDefault();
-      event.stopPropagation();
-      splitDragging = true;
-      splitDivider.setPointerCapture?.(event.pointerId);
-      updateSplitFromClientX(event.clientX);
-    });
-    splitDivider.addEventListener('pointermove', event => {
-      if (!splitDragging) return;
-      updateSplitFromClientX(event.clientX);
-    });
-    const endSplitDrag = (): void => {
-      splitDragging = false;
-    };
-    splitDivider.addEventListener('pointerup', endSplitDrag);
-    splitDivider.addEventListener('pointercancel', endSplitDrag);
-    splitDivider.addEventListener('keydown', event => {
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        setSplitPercent(splitPct - 5);
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        setSplitPercent(splitPct + 5);
-      }
-    });
 
     splitBtn.addEventListener('click', () => {
       const next = viewMode !== 'split';
@@ -1398,9 +1351,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           ? t('dyn.session.compareOff', 'Tắt so sánh')
           : t('dyn.session.compare', 'So sánh');
       splitBtn.title = t('dyn.session.compareTitle', 'Kéo thanh trượt so sánh ảnh gốc và ảnh đã dịch');
-      splitBeforeBadge.textContent = t('dyn.session.badgeBefore', 'Gốc');
-      splitAfterBadge.textContent = t('dyn.session.badgeAfter', 'Dịch');
-      splitDivider.setAttribute?.('aria-label', t('dyn.session.compareAria', 'Thanh so sánh trước và sau'));
+      compare.relabel();
       exportLabel.textContent = t('dyn.session.exportMenu', 'Xuất và lớp ảnh');
       savePng.textContent = t('dyn.session.savePng', 'Tải PNG');
       savePsd.textContent = t('dyn.session.savePsd', 'Tải PSD');

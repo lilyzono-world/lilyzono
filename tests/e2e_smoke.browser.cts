@@ -502,6 +502,56 @@ const { createHash } = require('node:crypto');
     assert.ok(pngExport && pngExport.hex.startsWith('89504e47') && pngExport.size > 1000, `Invalid PNG export: ${JSON.stringify(pngExport)}`);
     assert.ok(lzpExport && lzpExport.hex.startsWith('504b0304') && lzpExport.size > 1000, `Invalid LZP export: ${JSON.stringify(lzpExport)}`);
 
+    // Compare the page with its original through real key and mouse input: the divider follows
+    // both, and Escape and an edit end it.
+    const press = async (key, code, held = 0) => {
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code });
+      if (held) await new Promise(resolve => setTimeout(resolve, held));
+      const during = held && await cdp.evaluate(compareState);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code });
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return during;
+    };
+    const compareState = `(() => {
+      const layer = document.querySelector('#local-typeset-results .split-compare-layer');
+      const page = document.querySelector('#local-typeset-results .lettering-frame > img').getBoundingClientRect();
+      const divider = layer?.querySelector('[role="slider"]');
+      return {
+        view: document.querySelector('#canvas-view-modes [aria-pressed="true"]').dataset.viewMode,
+        shown: Boolean(layer && !layer.hidden), divider: Boolean(divider?.getClientRects().length),
+        now: Number(divider?.getAttribute('aria-valuenow')), text: divider?.getAttribute('aria-valuetext'),
+        page: [page.left, page.top, page.width, page.height],
+      };
+    })()`;
+    await cdp.evaluate(`document.activeElement?.blur()`);
+    const beforeCompare = await cdp.evaluate(compareState);
+    await press('4', 'Digit4');
+    const opened = await cdp.evaluate(compareState);
+    assert.deepEqual(opened, { ...beforeCompare, view: 'split', shown: true, divider: true, now: 50, text: '50% bản gốc' });
+    const [left, top, width, height] = opened.page;
+    const mouse = (type, at) => cdp.send('Input.dispatchMouseEvent',
+      { type, x: left + width * at, y: top + Math.min(height / 2, 200), button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await mouse('mousePressed', 0.2);
+    await mouse('mouseMoved', 0.7);
+    await mouse('mouseReleased', 0.7);
+    assert.equal((await cdp.evaluate(compareState)).now, 70);
+    await press('ArrowLeft', 'ArrowLeft');
+    assert.equal((await cdp.evaluate(compareState)).now, 69);
+    await press('Escape', 'Escape');
+    assert.deepEqual(await cdp.evaluate(compareState), { ...opened, view: 'rendered', shown: false, divider: false, now: 69, text: '69% bản gốc' });
+    // Held, O covers the page with the original and gives it back; the view stays.
+    const held = await press('o', 'KeyO', 400);
+    assert.deepEqual([held.view, held.shown, held.divider], ['rendered', true, false]);
+    assert.equal((await cdp.evaluate(compareState)).shown, false);
+    await press('o', 'KeyO');
+    assert.equal((await cdp.evaluate(compareState)).view, 'original');
+    await press('4', 'Digit4');
+    await cdp.evaluate(`(() => {
+      const line = document.querySelector('.dialogue-list textarea[lang="vi"]');
+      line.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    assert.equal((await cdp.evaluate(compareState)).view, 'rendered');
+
     const studioEnBtn = await cdp.evaluate(`(() => {
       // Test Studio Duplicate Bubble + Chapter Find & Replace
       const dupBtn = document.querySelector('button[data-action="dialogue_duplicate"]');

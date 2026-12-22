@@ -49,7 +49,7 @@ The list is saved in the LZP project. To use it again for the next chapter, type
 - **The style bar** under the selected box changes font, size, colours, outline, alignment and spacing. Drag a box to move it, or its corner to resize it together with its text.
 - **Edit text boxes** changes the area the letters may fill. **Brush** paints on a layer of its own, and **Eraser** removes only that paint.
 - **Mask** (key `5`) shows what **Clean text** removes. Paint or erase the mask, then clean the page again.
-- **Compare** (key `4`) puts the original next to the result.
+- **Compare** (key `4`) shows the original left of a divider and the result right of it. Drag the divider, or move it with `←` and `→` (`Shift` for bigger steps). On a zoomed page it stays within the view while you scroll. `Escape`, an edit or another page ends it. Hold `O` to see the original for a moment in any view.
 - **Edit layers** opens the layer editor, which also reads PSD and PSB files. It works in 8-bit RGB; some effects and clipping layers may look different from Photoshop.
 
 Press `?` for all keyboard shortcuts.

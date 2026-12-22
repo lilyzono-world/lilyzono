@@ -66,6 +66,11 @@ html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"]
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar :is(.view-boxes-toggle, .view-fullscreen-btn):hover { color: var(--ink); }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar .view-boxes-toggle[aria-pressed="true"] { color: var(--desk-active); }
 
+  /* There is no room for a second Compare button here; without this it covers the tabs of the panel. */
+  @media (max-width: 900px) {
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #desk-compare-btn { display: none; }
+  }
+
   /* Progress floats over the bottom of the page instead of pushing it down. */
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-workspace { position: relative; }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .status-bar:is(.error, :has(#status-progress:not([hidden]), #stop-process-btn:not([hidden]))) {

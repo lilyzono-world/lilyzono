@@ -263,6 +263,7 @@ export function setupWorkbench(
 
   connectStudioReading({
     changed(reading) {
+      getPageEditor(editedArticle)?.endCompare();
       if (reading) void getPageEditor(editedArticle)?.selectTool(undefined).then(syncToolbar);
       if (canvasFullscreen) {
         canvasFullscreen = false;
@@ -322,7 +323,9 @@ export function setupWorkbench(
       else docked.edits.remove();
     }
     const hadArticle = Boolean(editedArticle);
+    const left = getPageEditor(editedArticle);
     editedArticle = article;
+    left?.endCompare();
     docked = undefined;
     styleBarSizes?.disconnect();
     styleBar?.remove();
@@ -828,10 +831,26 @@ export function setupWorkbench(
     surface.classList.toggle('panning', false);
     surface.classList.toggle('panning-active', false);
   };
+  // Held, O shows the original until it is let go; a tap switches to the original and back.
+  let peek: { editor: PageEditorHandle; code: string; since: number } | undefined;
+  const stopPeek = (at = Infinity): void => {
+    if (!peek) return;
+    const { editor, since } = peek;
+    peek = undefined;
+    if (at - since < 300) {
+      editor.toggleCompare();
+      syncToolbar();
+    }
+    editor.peekOriginal(false);
+  };
   document.addEventListener?.('keyup', (event: KeyboardEvent) => {
     if (event.code === 'Space') stopSpacePan();
+    if (event.code === peek?.code) stopPeek(event.timeStamp);
   });
-  globalThis.window?.addEventListener?.('blur', stopSpacePan);
+  globalThis.window?.addEventListener?.('blur', () => {
+    stopSpacePan();
+    stopPeek();
+  });
   surface.addEventListener?.(
     'pointerdown',
     (event: PointerEvent) => {
@@ -891,6 +910,11 @@ export function setupWorkbench(
     }
     if (event.key === 'Escape' && shortcutsDialog?.open) {
       shortcutsDialog.close?.();
+      event.preventDefault();
+      return;
+    }
+    // Before the text fields are left out: the zoom slider is one of them.
+    if (event.key === 'Escape' && !event.defaultPrevented && getPageEditor(editedArticle)?.endCompare()) {
       event.preventDefault();
       return;
     }
@@ -1031,10 +1055,16 @@ export function setupWorkbench(
     if (key === 'o') {
       const editor = getPageEditor(editedArticle);
       if (editor) {
-        editor.toggleCompare();
-        syncToolbar();
         event.preventDefault();
+        if (event.repeat || peek) return;
+        peek = { editor, code: event.code, since: event.timeStamp };
+        editor.peekOriginal(true);
       }
+      return;
+    }
+    // Tabs and other controls that use these keys have already prevented the default.
+    if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.defaultPrevented) {
+      if (getPageEditor(editedArticle)?.moveCompare(event.key, event.shiftKey)) event.preventDefault();
       return;
     }
     if (event.key === '1' || event.key === '2' || event.key === '3' || event.key === '4' || event.key === '5') {
