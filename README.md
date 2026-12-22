@@ -12,7 +12,7 @@
 
 Lilyzono is a Windows app for translating manga, manhwa and manhua. Use **Studio** to clean, translate and letter a page or a whole chapter. Just want to read? Turn on [**Companion**](#companion) to see translations right over the comic in its own window.
 
-![The Studio with its sample page: page list on the left, the page in the middle, dialogue on the right](docs/images/studio-en.webp)
+![A page in the Studio: the Japanese text is found, removed and replaced with English](docs/images/example-demo-en.webp)
 
 - **Runs on your computer.** Finding, removing and lettering text sends no picture anywhere, and works offline once the models are downloaded.
 - **No NVIDIA card needed.** A slower computer only takes longer to scan and clean; the quality is the same because the app uses the same models. See the [measured times](#example-and-speed).
@@ -66,9 +66,9 @@ How to use it, step by step: [user guide](docs/guides/user-guide.md). Changes in
 
 | Original | Text removed | Lettered |
 | --- | --- | --- |
-| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with Vietnamese dialogue](docs/images/example-lettered.webp) |
+| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with English dialogue](docs/images/example-lettered-en.webp) |
 
-The three images come from app 0.9.4 with **Remove SFX** selected, so the sound effects are erased too; the Vietnamese lines were typed in. The page is shown with permission and is not covered by this repository's license.
+**Remove SFX** is selected, so the sound effects are erased too. The first two images come from app 0.9.4. The third, and the recording at the top of this page, were made with the current Studio in a browser: the English lines were typed in, and the two captions on the drawing were given wider boxes by hand. The recording leaves out the waiting, about 4 minutes to detect and read and about 1 minute to clean on 4 CPU cores without the app's native engine. The page is shown with permission and is not covered by this repository's license.
 
 Time for this page (1411 × 2000, 7 lines of dialogue, sound effects kept):
 

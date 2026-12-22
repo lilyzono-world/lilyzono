@@ -12,7 +12,7 @@
 
 Lilyzono là ứng dụng Windows để dịch manga, manhwa và manhua. Dùng **Studio** để xóa chữ, dịch và dàn chữ cho từng trang hoặc cả chương. Nếu chỉ muốn đọc, bật [**Đồng hành**](#đồng-hành) để xem bản dịch ngay trên cửa sổ đang mở truyện.
 
-![Studio với trang mẫu: danh sách trang bên trái, trang truyện ở giữa, lời thoại bên phải](docs/images/studio-vi.webp)
+![Một trang truyện trong Studio: tìm chữ Nhật, xóa chữ rồi dàn lời Việt](docs/images/example-demo-vi.webp)
 
 - **Chạy trên máy bạn.** Tìm chữ, xóa chữ và dàn chữ không gửi ảnh đi đâu, và dùng được khi không có mạng sau lần tải model đầu tiên.
 - **Không cần card NVIDIA.** Máy yếu chỉ quét và xóa chậm hơn; chất lượng không đổi vì app dùng cùng mô hình. Xem [thời gian đo](#ví-dụ-và-tốc-độ).
@@ -68,7 +68,7 @@ Cách dùng từng bước: [hướng dẫn sử dụng](docs/guides/huong-dan-s
 | --- | --- | --- |
 | ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
 
-Ba ảnh lấy từ app 0.9.4, chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa; lời Việt nhập tay. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
+Ba ảnh lấy từ app 0.9.4, chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa; lời Việt nhập tay. Đoạn hình động ở đầu trang quay bằng Studio hiện tại chạy trong trình duyệt: lời Việt cũng nhập tay, hai khung chữ trên tranh được nới rộng bằng tay. Đoạn quay đã cắt thời gian chờ, khoảng 4 phút để quét thoại và khoảng 1 phút để xóa chữ, trên 4 nhân CPU, không có bộ xử lý riêng của app. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
 
 Thời gian xử lý chính trang này (1411 × 2000, 7 câu thoại, giữ chữ hiệu ứng):
 
