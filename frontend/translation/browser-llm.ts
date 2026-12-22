@@ -20,10 +20,10 @@ export const BROWSER_MODELS = {
   },
   'jvr': {
     label: 'JVR 7',
-    sizeLabel: '~15,8 GB',
-    minBytes: 17.5e9,
+    sizeLabel: '~12,7 GB',
+    minBytes: 13.3e9,
     nCtx: 4096,
-    url: 'https://huggingface.co/surinatheworld/JVR/resolve/e5167e5aec341e13883a89b2c84c8891be22680c/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf',
+    url: 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q3_K_M.gguf',
   },
   'jvr-lite': {
     label: 'JVR 7 Lite',
@@ -47,6 +47,12 @@ export const BROWSER_MODELS = {
     url: 'https://huggingface.co/IndexTeam/Index-Translate-9B-GGUF/resolve/645939fbab839a656f1bc39975a872bc8ad749f8/Index-Translate-9B.Q4_K_M.gguf',
   },
 } as const;
+// The same model in the larger file JVR 7 came with before. Whoever has it saved goes on
+// with it instead of downloading the smaller one.
+const LARGER_JVR7 = {
+  url: 'https://huggingface.co/surinatheworld/JVR/resolve/e5167e5aec341e13883a89b2c84c8891be22680c/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf',
+  size: 16_947_541_728,
+};
 
 export interface BrowserModelStorageInfo {
   deviceMemoryGb: number | null;
@@ -55,6 +61,8 @@ export interface BrowserModelStorageInfo {
   freeBytes: number | null;
   totalBytes: number;
   cachedModels: BrowserTranslationModel[];
+  /** Set when JVR 7 is saved in its larger file. */
+  jvr7Url?: string;
   jvr9Url?: string;
   jvr9SavedBytes: number;
   recommended: LocalTranslationMode;
@@ -114,6 +122,7 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
 
   const entries = await listWllamaCacheEntries();
   const { url: jvr9Url, savedBytes: jvr9SavedBytes } = jvr9Cache(entries);
+  let jvr7Url: string | undefined;
   let totalBytes = 0;
   const cachedModels: BrowserTranslationModel[] = [];
   for (const entry of entries) {
@@ -130,6 +139,12 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
       entry => entry.metadata?.originalURL === spec.url || (fileName && entry.name.includes(fileName)),
     );
     if (hit) cachedModels.push(model);
+    else if (model === 'jvr' && entries.some(
+      entry => entry.metadata?.originalURL === LARGER_JVR7.url && entry.size === LARGER_JVR7.size,
+    )) {
+      cachedModels.push(model);
+      jvr7Url = LARGER_JVR7.url;
+    }
   }
 
   const recommended: LocalTranslationMode =
@@ -144,6 +159,7 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
     freeBytes,
     totalBytes,
     cachedModels,
+    jvr7Url,
     jvr9Url,
     jvr9SavedBytes,
     recommended,
@@ -178,6 +194,7 @@ async function ensureBrowserStorageReady(model: BrowserTranslationModel, require
   if (typeof CacheManager === 'function' && navigator.storage) {
     const info = await inspectBrowserModels();
     if (model === 'jvr-9-quality' && info.jvr9Url) return { ...spec, url: info.jvr9Url };
+    if (model === 'jvr' && info.jvr7Url) return { ...spec, url: info.jvr7Url };
     const required = spec.minBytes - (model === 'jvr-9-quality' ? info.jvr9SavedBytes : 0);
     if (!info.cachedModels.includes(model) && info.freeBytes !== null && info.freeBytes < required) {
       throw new Error(

@@ -238,7 +238,7 @@ test('JVR 7 loads the verified Gemma 4 26B A4B GGUF revision and translates dire
   const result = await app.translateIndexPage(entries, options);
   assert.equal(result.entries[0].translation, 'Cảm ơn chị!');
   assert.deepEqual(loads, [{
-    url: 'https://huggingface.co/surinatheworld/JVR/resolve/e5167e5aec341e13883a89b2c84c8891be22680c/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf',
+    url: 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q3_K_M.gguf',
     context: 4096,
   }]);
   assert.equal(requests[0].chat_template_kwargs?.enable_thinking, true);
@@ -472,7 +472,7 @@ test('JVR asks again when a reply hands back the lines of the page before', asyn
   }
 });
 
-test('installBrowserModel downloads pinned JVR 7 weights (~15.8 GB) to OPFS without WASM load, and browserChat loads with n_ctx 4096', async () => {
+test('installBrowserModel downloads pinned JVR 7 weights (~12.7 GB) to OPFS without WASM load, and browserChat loads with n_ctx 4096', async () => {
   const downloadedUrls = [];
   const loadedUrls = [];
   const loadOptions = [];
@@ -481,7 +481,7 @@ test('installBrowserModel downloads pinned JVR 7 weights (~15.8 GB) to OPFS with
   class FakeModelManager {
     async getModelOrDownload(source, options) {
       downloadedUrls.push(source.url);
-      options.progressCallback?.({ loaded: 8_500_000_000, total: 16_947_541_728 });
+      options.progressCallback?.({ loaded: 8_500_000_000, total: 12_728_497_888 });
       return { url: source.url };
     }
   }
@@ -500,7 +500,7 @@ test('installBrowserModel downloads pinned JVR 7 weights (~15.8 GB) to OPFS with
   await app.installBrowserModel('jvr', msg => messages.push(msg));
   assert.equal(downloadedUrls.length, 1);
   assert.equal(loadedUrls.length, 0);
-  assert.equal(downloadedUrls[0], 'https://huggingface.co/surinatheworld/JVR/resolve/e5167e5aec341e13883a89b2c84c8891be22680c/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf');
+  assert.equal(downloadedUrls[0], 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q3_K_M.gguf');
   assert.ok(messages.some(m => m.includes('JVR')));
 
   await app.browserChat('jvr', { messages: [] }, () => {});
@@ -518,7 +518,7 @@ test('setupSharedTranslationSettings toggles the JVR Install/Clear buttons by ca
   }
   class FakeModelManager {
     async getModelOrDownload(source) {
-      cachedList = [{ name: 'abc_gemma-4-26B-A4B-it-UD-Q4_K_M.gguf', size: 16_947_541_728, metadata: { originalURL: source.url } }];
+      cachedList = [{ name: 'abc_gemma-4-26B-A4B-it-UD-Q3_K_M.gguf', size: 12_728_497_888, metadata: { originalURL: source.url } }];
       return { url: source.url };
     }
   }
@@ -690,8 +690,8 @@ test('JVR 7 Lite (~4.2 GB E4B QAT) loads pinned GGUF, translates, and syncs vers
 
   domFields.get('jvr-model').value = 'jvr';
   domFields.get('jvr-model').dispatchEvent({ type: 'change' });
-  assert.match(domFields.get('jvr-model-note').textContent, /15,8 GB/);
-  assert.match(domFields.get('jvr-model-storage').textContent, /15,8 GB/);
+  assert.match(domFields.get('jvr-model-note').textContent, /12,7 GB/);
+  assert.match(domFields.get('jvr-model-storage').textContent, /12,7 GB/);
 });
 
 test('JVR 9 Quality is the default, and an installed JVR 7 Lite nobody chose by hand stays selected', async () => {
@@ -801,6 +801,31 @@ test('JVR 9 requires four complete pinned shards or the previous single-file cac
   assert.equal(await cached(), true);
   await app.installBrowserModel(model, () => {});
   assert.equal(installs.pop(), legacy);
+});
+
+test('JVR 7 goes on with the larger file saved by an earlier version, if it is complete', async () => {
+  const larger = 'https://huggingface.co/surinatheworld/JVR/resolve/e5167e5aec341e13883a89b2c84c8891be22680c/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf';
+  const smaller = 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q3_K_M.gguf';
+  const file = (originalURL, size) => ({ name: originalURL.split('/').pop(), size, metadata: { originalURL, originalSize: size } });
+  const used = async (entries, free = 100e9) => {
+    const urls = [];
+    const { app } = loadFrontend({
+      CacheManager: class { async list() { return entries; } },
+      ModelManager: class { async getModelOrDownload(source) { urls.push(source.url); } },
+      navigator: { storage: { getDirectory() {}, async estimate() { return { quota: free, usage: 0 }; } } },
+      browserLoad(url) { urls.push(url); },
+      async browserCompletion() { return { choices: [] }; },
+    });
+    const saved = (await app.inspectBrowserModels()).cachedModels.includes('jvr');
+    await app.installBrowserModel('jvr', () => {});
+    await app.browserChat('jvr', { messages: [] }, () => {});
+    return { saved, urls };
+  };
+  assert.deepEqual(await used([]), { saved: false, urls: [smaller, smaller] });
+  assert.deepEqual(await used([file(larger, 16_947_541_728)], 1e9), { saved: true, urls: [larger, larger] });
+  assert.deepEqual(await used([file(larger, 9_000_000_000)]), { saved: false, urls: [smaller, smaller] });
+  assert.deepEqual(await used([file(larger, 16_947_541_728), file(smaller, 12_728_497_888)]), { saved: true, urls: [smaller, smaller] });
+  await assert.rejects(used([], 13e9), /cần khoảng 13\.3 GB, còn 13\.0 GB/);
 });
 
 test('JVR 9 Quality (~6.7 GB 12B QAT) loads its shards, keeps the names of the guide and asks again when a reply is cut off', async () => {

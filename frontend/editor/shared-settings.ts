@@ -213,7 +213,7 @@ export function setupSharedTranslationSettings(): void {
         ? t('dyn.jvr.jvr9QualityPanelNote', 'JVR 9 Quality · Gemma 4 12B QAT (~6,7 GB · ≥ 12 GB RAM)')
         : isLite
           ? t('dyn.jvr.litePanelNote', 'JVR 7 Lite · Manga Nhật → Việt (~4,2 GB · ≥ 8 GB RAM)')
-          : t('dyn.jvr.fullPanelNote', 'JVR 7 · Manga Nhật → Việt (~15,8 GB · ≥ 24 GB RAM)');
+          : t('dyn.jvr.fullPanelNote', 'JVR 7 · Manga Nhật → Việt (~12,7 GB · ≥ 20 GB RAM)');
     }
     if (jvrInstallBtn) {
       jvrInstallBtn.hidden = installed || downloadingModel;
@@ -237,7 +237,7 @@ export function setupSharedTranslationSettings(): void {
             ? t('dyn.jvr.notInstalledJvr9Quality', 'Chưa cài (~6,7 GB)')
             : isLite
               ? t('dyn.jvr.notInstalledLite', 'Chưa cài (~4,2 GB)')
-              : t('dyn.jvr.notInstalled', 'Chưa cài (~15,8 GB)');
+              : t('dyn.jvr.notInstalled', 'Chưa cài (~12,7 GB)');
         jvrStorageNote.textContent = `${prefix} · ${formatStorageNote(latestInfo, activeJvr)}`;
       }
     }

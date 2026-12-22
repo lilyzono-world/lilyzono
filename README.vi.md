@@ -122,7 +122,7 @@ Chỉnh tay trong Studio:
 | --- | --- | --- | --- |
 | Google Dịch | Nhật, Hàn, Trung → cả tám ngôn ngữ | Trực tuyến | Không cần key |
 | Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc máy chủ tương thích OpenAI | Nhật, Hàn, Trung → cả tám ngôn ngữ | Trực tuyến | API Key của bạn |
-| JVR 7 Lite, JVR 9 Quality, JVR 7 | Nhật → Việt | Trên máy | Tải 4,2, 6,7 hoặc 15,8 GB; RAM 8, 12 hoặc 24 GB |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 | Nhật → Việt | Trên máy | Tải 4,2, 6,7 hoặc 12,7 GB; RAM 8, 12 hoặc 20 GB |
 | Hy-MT3 1.8B | Nhật → Việt hoặc Anh | Trên máy | Tải khoảng 1,4 GB, RAM 8 GB |
 | Index-Translate 9B | Nhật, Hàn, Trung → Việt hoặc Anh | Trên máy | Tải 5,8 GB, RAM 16 GB |
 
