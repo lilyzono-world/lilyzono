@@ -27,7 +27,7 @@ Depuis la v0.9.8, vous pouvez lire dans votre navigateur ou votre lecteur de ban
 2. Sélectionnez la fenêtre qui affiche la bande dessinée. Faites glisser sur l'aperçu pour marquer la page, ou gardez toute la fenêtre sélectionnée.
 3. Cliquez sur **Start translating**. Vous pouvez réduire Studio et continuer à lire comme d'habitude.
 
-**Cliquez sur le personnage** pour mettre la traduction en pause ou la reprendre. **Faites-le glisser** hors du chemin s'il couvre du texte. **Clic droit** pour afficher l'original, changer la zone ou la fenêtre, ou revenir à Studio.
+**Cliquez sur le personnage** pour mettre la traduction en pause ou la reprendre. **Faites-le glisser** ailleurs s'il couvre du texte. **Faites un clic droit** pour afficher l'original, changer la zone ou la fenêtre, ou revenir à Studio.
 
 Dans Companion, Google Translate et les fournisseurs API ne reçoivent que le texte que Lilyzono lit, jamais une image de la fenêtre.
 
@@ -37,17 +37,17 @@ Il vous faut un ordinateur Windows 10 ou 11 en 64 bits. Aucun Node.js, Rust ou a
 
 ### Première installation
 
-1. **Téléchargez l'application.** Cliquez sur [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Le fichier fait environ 46 Mo et arrive habituellement dans votre dossier **Downloads**.
-2. **Extrayez-le.** Faites un clic droit sur le fichier ZIP, choisissez **Extract All…**, puis cliquez sur **Extract**. Windows crée un dossier `Lilyzono-Windows-x64` à côté du ZIP.
+1. **Téléchargez l'application.** Cliquez sur [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Le fichier fait environ 46 Mo et arrive habituellement dans votre dossier **Downloads** (**Téléchargements**).
+2. **Extrayez-le.** Faites un clic droit sur le fichier ZIP, choisissez **Extract All…** (Windows en français : **Extraire tout…**), puis cliquez sur **Extract** (**Extraire**). Windows crée un dossier `Lilyzono-Windows-x64` à côté du ZIP.
    - Extrayez d'abord. Si vous double-cliquez sur `Lilyzono.exe` à l'intérieur du ZIP, il manque à l'application les fichiers qui l'accompagnent (`studio.pack`, `onnxruntime.dll`, `DirectML.dll`) et elle ne fonctionne pas.
-   - Gardez le dossier dans un endroit à vous, comme **Documents** ou **Desktop**, pas dans `C:\Program Files`. Sous `Program Files`, l'application ne peut pas installer ses propres mises à jour.
+   - Gardez le dossier dans un endroit à vous, comme **Documents** ou **Desktop** (**Bureau**), pas dans `C:\Program Files`. Sous `Program Files`, l'application ne peut pas installer ses propres mises à jour.
 3. **Ouvrez l'application.** Allez dans le dossier extrait et double-cliquez sur **`Lilyzono.exe`**.
-4. **Si Windows vous avertit.** Les versions ne sont pas signées numériquement, donc au premier démarrage Windows peut afficher une boîte bleue **« Windows protected your PC »**. Cliquez sur **More info**, puis sur **Run anyway**. Pour être sûr que le fichier n'a pas été modifié, vérifiez son SHA-256 par rapport à celui de la [page de la version](https://github.com/lilyzono-world/lilyzono/releases/latest) avant de l'ouvrir.
+4. **Si Windows vous avertit.** Les versions ne sont pas signées numériquement, donc au premier démarrage Windows peut afficher une fenêtre bleue **« Windows protected your PC »** (**« Windows a protégé votre ordinateur »**). Cliquez sur **More info** (**Informations complémentaires**), puis sur **Run anyway** (**Exécuter quand même**). Pour être sûr que le fichier n'a pas été modifié, vérifiez son SHA-256 par rapport à celui de la [page de la version](https://github.com/lilyzono-world/lilyzono/releases/latest) avant de l'ouvrir.
 5. **Première utilisation.** L'application ouvre son **Quick guide** avec une page d'entraînement. La première fois que vous scannez une page, l'application télécharge les modèles qui trouvent, lisent et retirent le texte ; ceux qui trouvent et retirent font environ 380 Mo, donc cette première fois nécessite une connexion. Ensuite, ces étapes fonctionnent hors ligne.
 
 ### Créer un raccourci
 
-Faites un clic droit sur `Lilyzono.exe` et choisissez **Send to → Desktop (create shortcut)**. Sous Windows 11, choisissez d'abord **Show more options** pour le voir. Ouvrez ensuite l'application depuis l'icône sur votre bureau. Ne déplacez pas `Lilyzono.exe` tout seul : il doit rester dans le même dossier que les fichiers qui l'accompagnaient.
+Faites un clic droit sur `Lilyzono.exe` et choisissez **Send to → Desktop (create shortcut)** (**Envoyer vers → Bureau (créer un raccourci)**). Sous Windows 11, choisissez d'abord **Show more options** (**Afficher plus d'options**) pour voir cette entrée. Ouvrez ensuite l'application depuis l'icône sur votre bureau. Ne déplacez pas `Lilyzono.exe` tout seul : il doit rester dans le même dossier que les fichiers qui l'accompagnaient.
 
 ### Si l'application ne s'ouvre pas
 
@@ -55,10 +55,10 @@ Faites un clic droit sur `Lilyzono.exe` et choisissez **Send to → Desktop (cre
 - **Rien ne se passe au double-clic** : vérifiez que vous avez extrait le ZIP (étape 2) et que `Lilyzono.exe` se trouve à côté de `studio.pack`.
 - Toujours bloqué ? [Signalez-le](https://github.com/lilyzono-world/lilyzono/issues/new/choose) avec votre version de Windows et le message que vous avez vu.
 
-### Mettre à jour et retirer
+### Mettre à jour et désinstaller
 
 - **Mettre à jour** : quand une nouvelle version sort, l'application affiche un avis. Appuyez sur **Update** et l'application la télécharge, la vérifie et l'installe, puis propose de redémarrer. Si le bouton dit **Download** (le dossier de l'application n'est pas inscriptible), téléchargez le nouveau ZIP et extrayez-le par-dessus l'ancien dossier.
-- **Retirer** : fermez l'application et supprimez le dossier extrait. Les brouillons, les réglages et les modèles téléchargés sont dans `%LOCALAPPDATA%\Lilyzono` ; supprimez aussi ce dossier pour tout retirer. Sauvegardez d'abord vos projets ou exportez vos pages.
+- **Désinstaller** : fermez l'application et supprimez le dossier extrait. Les brouillons, les réglages et les modèles téléchargés sont dans `%LOCALAPPDATA%\Lilyzono` ; supprimez aussi ce dossier pour tout effacer. Sauvegardez d'abord vos projets ou exportez vos pages.
 
 Comment l'utiliser, étape par étape : [guide d'utilisation](docs/guides/user-guide.md). Les changements de chaque version : [CHANGELOG.md](CHANGELOG.md).
 
@@ -68,7 +68,7 @@ Comment l'utiliser, étape par étape : [guide d'utilisation](docs/guides/user-g
 | --- | --- | --- |
 | ![Page originale avec des dialogues en japonais](docs/images/example-raw.webp) | ![La même page avec le texte retiré](docs/images/example-clean.webp) | ![La même page avec des dialogues en anglais](docs/images/example-lettered-en.webp) |
 
-**Remove SFX** est sélectionné, donc les effets sonores sont aussi effacés. Les deux premières images viennent de l'application 0.9.4. La troisième, et l'enregistrement en haut de cette page, ont été faits avec le Studio actuel dans un navigateur : les répliques anglaises ont été saisies au clavier, et les deux légendes sur le dessin ont reçu des boîtes plus larges à la main. L'enregistrement laisse de côté l'attente, environ 4 minutes pour détecter et lire et environ 1 minute pour nettoyer sur 4 cœurs CPU sans le moteur natif de l'application. La page est montrée avec permission et n'est pas couverte par la licence de ce dépôt.
+**Remove SFX** est sélectionné, donc les effets sonores sont aussi effacés. Les deux premières images viennent de l'application 0.9.4. La troisième image et l'enregistrement en haut de cette page ont été faits avec le Studio actuel dans un navigateur : les répliques anglaises ont été saisies au clavier, et les zones des deux légendes placées sur le dessin ont été élargies à la main. L'attente est coupée dans l'enregistrement : environ 4 minutes pour détecter et lire et environ 1 minute pour nettoyer sur 4 cœurs CPU sans le moteur natif de l'application. La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.
 
 Temps pour cette page (1411 × 2000, 7 répliques de dialogue, effets sonores gardés) :
 
@@ -82,7 +82,7 @@ Temps pour cette page (1411 × 2000, 7 répliques de dialogue, effets sonores ga
 
 La traduction avec une clé API n'est pas incluse : elle dépend du fournisseur, du modèle et de la connexion.
 
-Mesuré dans l'application Windows 0.9.3 sur un portable avec une RTX 4060 8 Go, un Core i7-13650HX et 24 Go de RAM. Le tableau contient la médiane des trois pages après la première. La colonne NVIDIA utilise DirectML, sans le pack CUDA. L'autre colonne est le même ordinateur avec **Without NVIDIA** sélectionné et le GPU éteint, sans le pack d'accélération CPU.
+Mesuré dans l'application Windows 0.9.3 sur un portable avec une RTX 4060 8 Go, un Core i7-13650HX et 24 Go de RAM. Le tableau donne la médiane des trois pages après la première. La colonne NVIDIA utilise DirectML, sans le pack CUDA. L'autre colonne est le même ordinateur avec **Without NVIDIA** sélectionné et le GPU désactivé, sans le pack d'accélération CPU.
 
 La quantité de texte que l'application trouve, lit et retire correctement est mesurée sur des [pages de test dessinées](tests/page-quality/README.md) : les 13 bulles qui s'y trouvent ont toutes été lues et nettoyées sans erreur, alors que les effets sonores dessinés sont souvent mal lus.
 
@@ -95,14 +95,14 @@ La quantité de texte que l'application trouve, lit et retire correctement est m
 5. **Typeset** la traduction dans la page et ajustez-la.
 6. **Export** en PNG, PSD avec des calques séparés, CBZ, PDF ou ZIP, ou enregistrez le projet en LZP et continuez plus tard.
 
-Lancez les étapes une à la fois, ou laissez **Translate** lancer toute la chaîne pour une page ou toutes. **Batch** met plusieurs chapitres en file.
+Lancez les étapes une par une, ou laissez **Translate** lancer toute la chaîne pour une page ou pour toutes. **Batch** met plusieurs chapitres en file d'attente.
 
 Ajustements à la main dans le Studio :
 
-- **Dialogue** : le texte source et la traduction de chaque réplique, avec des numéros qui correspondent aux boîtes sur la page.
+- **Dialogue** : le texte source et la traduction de chaque réplique, avec des numéros qui correspondent aux zones sur la page.
 - **Names and terms** : comment les noms s'écrivent dans cette série, un par ligne. Google Translate, une clé API et les modèles sur votre ordinateur suivent la liste, et elle est enregistrée avec le projet.
-- **Text style bar**, juste sous la boîte sélectionnée : police, taille, couleurs, contour, direction, alignement et espacement.
-- **Text boxes** sont déplacées et redimensionnées sur la page, et le texte suit sa boîte.
+- **Barre de style du texte**, juste sous la zone sélectionnée : police, taille, couleurs, contour, direction, alignement et espacement.
+- **Zones de texte** : elles se déplacent et se redimensionnent sur la page, et le texte suit sa zone.
 - **Layers** : les calques d'image, avec pinceau, gomme et tampon de duplication.
 - **Read** : les pages en plein écran sur fond noir.
 
@@ -151,7 +151,7 @@ La carte complète est dans [docs/architecture/repository-layout.md](docs/archit
 
 ## Contribuer
 
-Les questions et les pages terminées vont dans les [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) ou sur [Discord](https://discord.gg/H8TKBS5xdZ). Les rapports de bogues, les idées et les pull requests sont bienvenus, en anglais ou en vietnamien. Commencez par [CONTRIBUTING.md](CONTRIBUTING.md) et les [formulaires d'issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Signalez les vulnérabilités en privé comme décrit dans [SECURITY.md](SECURITY.md). Toutes les personnes qui participent suivent le [code de conduite](CODE_OF_CONDUCT.md).
+Les questions et les pages terminées vont dans les [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) ou sur [Discord](https://discord.gg/H8TKBS5xdZ). Les rapports de bogues, les idées et les pull requests sont les bienvenus, en anglais ou en vietnamien. Commencez par [CONTRIBUTING.md](CONTRIBUTING.md) et les [formulaires d'issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Signalez les vulnérabilités en privé comme décrit dans [SECURITY.md](SECURITY.md). Toutes les personnes qui participent respectent le [code de conduite](CODE_OF_CONDUCT.md).
 
 ## Licence
 
