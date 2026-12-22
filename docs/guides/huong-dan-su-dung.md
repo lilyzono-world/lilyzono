@@ -31,11 +31,22 @@ Chưa có tệp? Mở **Hướng dẫn** để thực hành trên một trang t�
 2. Dùng **Lưu dự án LZP** để lưu ảnh, vùng chữ và bản dịch. **Mở dự án LZP** đọc được cả định dạng mới và dự án Qt cũ. Khi mở dự án Qt cũ, các lớp ảnh nhìn thấy được ghép vào lớp nền đã sửa, còn thoại tiếp tục chỉnh được trong trình dàn chữ.
 3. Dùng **Mở PSD / PSB** hoặc **Chỉnh lớp ảnh** trên trang kết quả. Có thể đổi tên, ẩn, đổi thứ tự, di chuyển, xoay, chỉnh cỡ lớp, thêm chữ, dùng cọ, tẩy, sao chép vùng ảnh hoặc tô vùng chọn tự do. Trình chỉnh sửa đọc PSD/PSB RGB và xám, chuyển về 8 bit mỗi kênh khi chỉnh sửa và xuất PNG hoặc PSD. Mặt nạ ảnh được gộp vào lớp khi nhập. Một số hiệu ứng và lớp cắt có thể hiển thị khác. [Bộ mẫu PSD/PSB của Webtoon](https://github.com/webtoon/psd)
 
+### Gõ hoặc nói: LilyDive
+
+Bấm **LilyDive** ở thanh trên cùng, gõ yêu cầu rồi nhấn `Enter`, hoặc nói. LilyDive chờ yêu cầu tiếp theo cho đến khi bạn bấm **LilyDive** lần nữa.
+
+- **Không cần model** nếu yêu cầu chỉ gọi tên những thứ có trong Studio, một hoặc nhiều việc nối nhau: "mở trang 3 rồi mở lớp", "đổi sang Google Dịch rồi dịch trang 2 sang tiếng Anh". Gõ không dấu cũng được. Chỉ cần một từ mang ý khác, như "nếu" hay "trừ", thì cả yêu cầu phải nhờ model.
+- **Có model** thì làm được cả phần còn lại. Mở thẻ **Agent**, chọn ChatGPT, Ollama, LM Studio, Claude Code hoặc Gemini CLI, kết nối rồi chọn model; làm được cả khi LilyDive đang mở. Model nhận tên các nút và chữ trong các ô đang hiện, gồm cả lời thoại, nhưng không nhận ảnh và API Key.
+- **Muốn nói** thì bấm **Tải phần nghe** một lần. Từ đó micro bật cùng LilyDive, có chấm đỏ, đến khi bạn bấm **Tắt micro**. Mọi lời nghe được đều tính là yêu cầu, nên hãy tắt micro khi nói chuyện với người khác. "Dừng lại", "tạm dừng" và "làm tiếp" dùng được bất cứ lúc nào.
+- **Bấm bông hoa** để mở hoặc gấp ô nhắn, kéo để dời chỗ.
+- **Cho phép** được hỏi trước khi xuất tệp, dịch qua mạng và bấm nút chưa chắc vô hại. Phải bấm chuột hoặc phím; nói "đồng ý" không tính. **Auto** bỏ qua phần lớn câu hỏi này.
+- **Muốn tự làm** thì bấm chuột, cuộn hoặc gõ phím. Ngừng tay 5 giây thì LilyDive làm tiếp; bấm **Tạm dừng** thì nó chờ đến khi bạn cho làm tiếp. `Esc` dừng yêu cầu, thêm lần nữa thì tắt LilyDive.
+
 ### Quyền sử dụng và dữ liệu
 
 Chỉ mở, dịch hoặc chỉnh sửa nội dung bạn có quyền sử dụng cho mục đích đó và tuân thủ điều khoản của nguồn. Xem thêm mục **Miễn trừ trách nhiệm** trong app.
 
-Khi dùng **Google Dịch**, văn bản được gửi tới Google. Với **API Key** riêng, nhà cung cấp có thể nhận văn bản hoặc ảnh tùy thiết lập. Nếu không muốn gửi nội dung cho dịch vụ dịch trực tuyến, hãy chọn bộ dịch chạy trên máy. Lần đầu bạn vẫn cần mạng để tải mô hình.
+Khi dùng **Google Dịch**, văn bản được gửi tới Google. Với **API Key** riêng, nhà cung cấp có thể nhận văn bản hoặc ảnh tùy thiết lập. Nếu không muốn gửi nội dung cho dịch vụ dịch trực tuyến, hãy chọn bộ dịch chạy trên máy. Tin nhắn trong thẻ **Agent**, và yêu cầu LilyDive không tự làm được, được gửi tới model bạn đã nối. Giọng nói được nhận dạng ngay trên máy. Lần đầu bạn vẫn cần mạng để tải mô hình.
 
 ### Tính năng nâng cao
 
