@@ -15,6 +15,7 @@
 - **Remove text** takes out white words printed on black art as a whole. Open characters such as を or た used to stay on the page, because the black around them was taken for a drawing to keep. A page scanned before the update has to be scanned again.
 - Plain dialogue uses the 000 WildWords installed on Windows or added in Studio whatever its name is, for example **000 Wildword** or **000 WildWords TB**. Until now only a font named exactly **000 WildWords2 TB** counted, and with any other version the dialogue was drawn in Shantell Sans or Comic Neue. The font list under a selected box names the font that automatic lettering uses, and says so when this computer has no 000 WildWords.
 - **Scan**, **Typeset** and a page lettered by hand now follow the language in **Translate to**. They used to read the setting of **Use your own translation** instead, and a page lettered by hand was always Vietnamese, so Vietnamese lines could be lettered with the English font and line breaks, and the other way round.
+- **Remove text** no longer leaves a blank square on speed lines behind a large sound effect. The step that continues dot patterns took white paper with a few thin lines for a pattern. A page cleaned before the update has to be cleaned again.
 - The page list says what has been done to a page: text found, cleaned or typeset. Until now a page that had only been scanned already read **Typeset**.
 - Prompts for a translation into English no longer carry Vietnamese notes about the characters and the numbered boxes.
 

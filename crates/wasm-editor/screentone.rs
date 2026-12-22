@@ -181,6 +181,11 @@ fn inner_ring_mask(width: usize, height: usize, covered: &[bool], radius: usize)
     near
 }
 
+/// Share of the texture around the mask that the pattern found has to explain.
+/// Dots explain 0.89 and more of it on the pages tried. A few speed lines on
+/// white paper give a blank pattern (0.17 at most), which would cut them off.
+const EXPLAINED: f64 = 0.5;
+
 /// Darker than this is ink, with or without image compression.
 const INK: f64 = 60.0;
 
@@ -363,6 +368,21 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
         ]);
     }
 
+    // How far the pattern strays from its own mean, over the pixels it was read from.
+    let shades: Vec<(f64, f64)> = medians
+        .iter()
+        .zip(&buckets)
+        .map(|(m, bucket)| {
+            let shade = (2.0 * m[0] + 5.0 * m[1] + m[2]) / 8.0;
+            (shade, bucket[0].len() as f64)
+        })
+        .collect();
+    let level = shades.iter().map(|(shade, n)| shade * n).sum::<f64>() / unmasked_count as f64;
+    let pattern_sum: f64 = shades
+        .iter()
+        .map(|(shade, n)| (shade - level).abs() * n)
+        .sum();
+
     let outlier_limit = (baseline_mad * 1.5).max(24.0);
     let mut errors = Vec::with_capacity(unmasked_count);
     let mut err_sum = 0.0;
@@ -399,6 +419,7 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
         || inner_mean_err > max_mean
         || p95_err > max_p95
         || outlier_count * 100 > unmasked_count * 2
+        || pattern_sum < baseline_sum * EXPLAINED
     {
         return false;
     }
@@ -481,6 +502,27 @@ mod tests {
             }
         }
         (page, mask)
+    }
+
+    /// White paper crossed by two thin lines, with a square between their ends masked.
+    fn lines() -> (Vec<u8>, Vec<u8>) {
+        let (mut page, mut mask) = (Vec::new(), Vec::new());
+        for y in 0..88 {
+            for x in 0..88 {
+                let on = (20..68).contains(&x) && (20..68).contains(&y);
+                let line = y == 28 + x / 40 || y == 58 - x / 16;
+                let v = if line { 90 } else { 255 };
+                page.extend([v, v, v, 255]);
+                mask.extend([255, 255, 255, if on { 255 } else { 0 }]);
+            }
+        }
+        (page, mask)
+    }
+
+    #[test]
+    fn a_few_lines_on_white_paper_are_no_screen() {
+        let (mut page, mask) = lines();
+        assert!(!fill(88, 88, &mut page, &mask));
     }
 
     #[test]
