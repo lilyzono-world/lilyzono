@@ -5,3 +5,5 @@ c602a067a49b83b1926f302d7dd5d23d32601df0:tests/pronoun_memory.test.cjs:generic-a
 c602a067a49b83b1926f302d7dd5d23d32601df0:tests/pronoun_memory.test.cjs:generic-api-key:323
 c602a067a49b83b1926f302d7dd5d23d32601df0:tests/analytics.test.cjs:generic-api-key:2542
 3830671f1f665ee15b948b3fdbc02057d34c4553:tests/pronoun_memory.test.cts:generic-api-key:165
+# The name of a data attribute in the interface text table (key: 'i18nPlaceholder').
+9e9586d7fd6382e0207c183f5d3d696eae3b4a3c:frontend/i18n.ts:generic-api-key:660
