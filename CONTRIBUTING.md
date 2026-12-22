@@ -40,6 +40,8 @@ cargo run --locked -p xtask -- wasm-budget # after a build: size limits of the t
 cargo test --locked --workspace           # every crate in the root workspace, or -p <crate>
 ```
 
+`npm run test:page-quality` measures finding, reading and cleaning text on drawn pages with the real models. Run it before and after a change to that processing; it takes about 20 minutes on a CPU. See [its README](tests/page-quality/README.md).
+
 `cargo run --locked -p xtask -- lang-report` counts the lines of Rust and TypeScript.
 
 Clippy runs in CI with `-D warnings` for every crate in the root workspace.

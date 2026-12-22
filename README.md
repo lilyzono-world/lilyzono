@@ -84,6 +84,8 @@ Translation with an API key is not included: it depends on the provider, the mod
 
 Measured in the Windows app 0.9.3 on a laptop with an RTX 4060 8 GB, a Core i7-13650HX and 24 GB RAM. The table holds the median of the three pages after the first. The NVIDIA column uses DirectML, without the CUDA pack. The other column is the same computer with **Without NVIDIA** selected and the GPU turned off, without the CPU acceleration pack.
 
+How much text the app finds, reads and removes correctly is measured on [drawn test pages](tests/page-quality/README.md): all 13 balloons there were read and cleaned without a mistake, while drawn sound effects are often misread.
+
 ## What it does
 
 1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP). Long webtoon strips are split into pages in the gaps between panels.

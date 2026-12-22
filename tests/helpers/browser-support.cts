@@ -69,7 +69,7 @@ function matchHeaderPattern(pattern, pathname) {
   return pathname === pattern;
 }
 
-function startStaticDocsServer() {
+function startStaticDocsServer(port = 0) {
   const headerRules = parseCloudflareHeaders(readFileSync(path.join(DOCS_DIR, '_headers'), 'utf8'));
   const server = createServer((req, res) => {
     const cleanUrl = (req.url || '/').split('?')[0].split('#')[0];
@@ -95,7 +95,7 @@ function startStaticDocsServer() {
     res.writeHead(200);
     res.end(readFileSync(absPath));
   });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+  return new Promise(resolve => server.listen(port, '127.0.0.1', () => resolve(server)));
 }
 
 class CdpClient {

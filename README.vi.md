@@ -84,6 +84,8 @@ Dịch bằng API Key không tính trong bảng: thời gian đó tùy nhà cung
 
 Đo trên app Windows 0.9.3, laptop RTX 4060 8 GB, Core i7-13650HX, RAM 24 GB. Số trong bảng là trung vị của ba trang sau trang đầu. Cột NVIDIA chạy bằng DirectML, chưa cài gói CUDA. Cột không có NVIDIA đo trên cùng máy, chọn **Không có NVIDIA** và tắt GPU, chưa cài gói tăng tốc CPU.
 
+App tìm, đọc và xóa đúng bao nhiêu chữ được đo trên [các trang vẽ sẵn](tests/page-quality/README.md): cả 13 bóng thoại ở đó đều đọc đúng và xóa sạch, còn chữ hiệu ứng vẽ tay thường bị đọc sai.
+
 ## Làm được gì
 
 1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP). Dải webtoon dài được tách thành trang ở khoảng trống giữa các khung tranh.
