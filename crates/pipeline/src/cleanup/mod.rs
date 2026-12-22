@@ -23,6 +23,7 @@ pub mod probes;
 pub mod regions;
 pub mod review;
 pub mod speed_lines;
+pub mod spread;
 pub mod telea;
 pub mod tiles;
 pub mod tone;
