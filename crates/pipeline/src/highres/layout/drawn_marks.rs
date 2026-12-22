@@ -25,11 +25,18 @@ fn ring(page: &mut RgbImage, cx: i32, cy: i32, r: i32) {
 }
 
 fn layout(page: &RgbImage, proposals: &[(u8, [i64; 4])]) -> Layout {
+    let block = |&(label, [l, t, r, b]): &(u8, [i64; 4])| {
+        let pixels = vec![255; ((r - l) * (b - t)) as usize];
+        (label, InstanceMask::new(l, t, r, b, pixels))
+    };
+    layout_masks(page, proposals.iter().map(block))
+}
+
+fn layout_masks(page: &RgbImage, proposals: impl Iterator<Item = (u8, InstanceMask)>) -> Layout {
     let mut masks = HashMap::new();
     let mut detections = Vec::new();
-    for (query, &(label, [l, t, r, b])) in proposals.iter().enumerate() {
+    for (query, (label, mask)) in proposals.enumerate() {
         let query = query as u32;
-        let mask = InstanceMask::new(l, t, r, b, vec![255; ((r - l) * (b - t)) as usize]);
         detections.push(Detection {
             query,
             label,
@@ -588,4 +595,66 @@ fn highres_crossing_note_leaves_open_and_panel_cut_balloons_alone() {
         let layer = interrupted_balloon(gap, panel, EFFECT);
         assert!(layer.iter().all(|&byte| byte == 0));
     }
+}
+
+#[test]
+fn white_words_on_black_art_keep_their_whole_mask() {
+    let mut p = page();
+    let paint = |p: &mut RgbImage, [x, y, w, h]: [u32; 4], v: u8| {
+        for yy in y..y + h {
+            for xx in x..x + w {
+                p.put_pixel(xx, yy, Rgb([v; 3]));
+            }
+        }
+    };
+    paint(&mut p, [100, 100, 360, 400], 10);
+    // Characters with counters, which are dark ink inside the lettering, and
+    // open ones, which are not joined to any.
+    let mut strokes = Vec::new();
+    for x in [200, 250] {
+        for (i, y) in [200, 240, 280, 320].into_iter().enumerate() {
+            strokes.extend([[x, y, 4, 30], [x + 26, y, 4, 30]]);
+            if i % 2 == 0 {
+                strokes.extend([[x, y, 30, 4], [x, y + 13, 30, 4], [x, y + 26, 30, 4]]);
+            }
+        }
+    }
+    strokes
+        .iter()
+        .for_each(|&stroke| paint(&mut p, stroke, 255));
+    // Stars in line with the words.
+    for star in [
+        [214, 150, 4, 4],
+        [262, 160, 4, 4],
+        [230, 400, 4, 4],
+        [270, 410, 4, 4],
+    ] {
+        paint(&mut p, star, 255);
+    }
+    let pixels = || {
+        strokes.iter().flat_map(|&[x, y, w, h]| {
+            (y..y + h).flat_map(move |y| (x..x + w).map(move |x| (i64::from(x), i64::from(y))))
+        })
+    };
+    let mut words = InstanceMask::new(200, 200, 280, 350, vec![0; 80 * 150]);
+    pixels().for_each(|(x, y)| words.set(x, y, 255));
+    let found = layout_masks(&p, [(DIALOGUE, words)].into_iter());
+    let mask = found.texts[0].mask.as_ref().unwrap();
+    assert_eq!(pixels().filter(|&(x, y)| mask.at(x, y) == 0).count(), 0);
+}
+
+#[test]
+fn dark_words_with_a_white_edge_on_black_are_not_white_words() {
+    let mut p = page();
+    black(&mut p, 100, 100, 360, 400);
+    lettering(&mut p, 250, 200, 4);
+    let mut mask = InstanceMask::new(230, 180, 310, 330, vec![255; 80 * 150]);
+    assert!(!artwork::light_words(&mask, &p));
+    // Nor is lettering on paper, beside art or not.
+    let mut p = page();
+    lettering(&mut p, 250, 200, 4);
+    black(&mut p, 290, 100, 100, 400);
+    assert!(!artwork::light_words(&mask, &p));
+    mask.pixels.fill(0);
+    assert!(!artwork::light_words(&mask, &p));
 }

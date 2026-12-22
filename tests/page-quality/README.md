@@ -18,25 +18,27 @@ It runs Studio's own code and models in Chromium, with **Without NVIDIA** and **
 
 ## Results
 
-Studio at `a6b3853`, December 2026, in Chromium on Linux with 4 CPU cores. The Windows app runs the same models in its own engine; this check does not cover that engine.
+Studio with the change that takes out white words on black as a whole ([issue 86](https://github.com/lilyzono-world/lilyzono/issues/86)), December 2026, in Chromium on Linux with 4 CPU cores. The Windows app runs the same models in its own engine; this check does not cover that engine.
 
 | Text | Lines | Found | Characters read correctly | Removed |
 | --- | --- | --- | --- | --- |
 | Balloons | 13 | 13 | 100% | 13 |
 | Captions | 3 | 3 | 97% | 3 |
-| Text on art | 7 | 6 | 96% | 4 |
+| Text on art | 7 | 6 | 96% | 5 |
 | Sound effects | 4 | 4 | 33% | 0 |
 
 | Page | False regions | Pixels changed outside the text | Difference where text was |
 | --- | --- | --- | --- |
 | `balloons` | 0 | 0.004% | 0 |
-| `tones` | 0 | 0.114% | 9.2 |
+| `tones` | 0 | 0.115% | 4.3 |
 | `effects` | 0 | 0.296% | 16 |
 | `small` | 0 | 0.004% | 4.2 |
 
+Before that change (`a6b3853`) `夢を見ていたのか`, white on black, kept 58.4% of its pixels, 4 lines of text on art were removed and the difference on `tones` was 9.2. The other pages measured the same.
+
 What went wrong:
 
-- `tones`: `夢を見ていたのか` keeps 58.4% of its pixels and `あの日の約束` 4.5%. `三年後　東京駅` was read as `三年後、東京駅`.
+- `tones`: `あの日の約束` keeps 4.1% of its pixels. `三年後　東京駅` was read as `三年後、東京駅`.
 - `effects`: `ドドドド` was read as `ドキドキ`, `バキッ` as `バキキッ`, `ゴゴゴ` as `コンコ` and `ザッ` as `エァルソ`. Between 2.9% and 8.8% of their pixels stay.
 - `small`: `てへっ` on screentone is not found and stays. `ねむい` was read as `おむい`.
 
