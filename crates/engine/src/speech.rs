@@ -1,11 +1,10 @@
-//! Speech for LilyDive: what the user says as text, and answers read aloud.
+//! Speech for LilyDive: what the user says as text.
 //!
-//! Both are optional downloads. Sound stays in memory: it is never written to
-//! disk and never leaves the computer.
+//! The models are an optional download. Sound stays in memory: it is never
+//! written to disk and never leaves the computer.
 
 mod listen;
 mod mel;
-mod say;
 mod voice;
 
 use crate::{Install, cpu_threads, files, lock};
@@ -21,12 +20,10 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering::SeqCst},
+        atomic::{AtomicBool, Ordering::SeqCst},
     },
     thread,
 };
-
-const MAX_TEXT: usize = 8_000;
 
 const fn pinned(
     name: &'static str,
@@ -106,52 +103,6 @@ const SMALL: Whisper = Whisper {
     ],
 };
 
-/// Supertonic 3 with its voice F5.
-const VOICE: [files::Pinned; 6] = [
-    pinned(
-        "supertonic-duration.onnx",
-        "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323/onnx/duration_predictor.onnx",
-        "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db",
-        3_700_147,
-    ),
-    pinned(
-        "supertonic-text.onnx",
-        "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323/onnx/text_encoder.onnx",
-        "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff",
-        36_416_150,
-    ),
-    pinned(
-        "supertonic-estimator.onnx",
-        "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323/onnx/vector_estimator.onnx",
-        "883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c",
-        256_534_781,
-    ),
-    pinned(
-        "supertonic-vocoder.onnx",
-        "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323/onnx/vocoder.onnx",
-        "085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba",
-        101_424_195,
-    ),
-    pinned(
-        "supertonic-characters.json",
-        "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323/onnx/unicode_indexer.json",
-        "9bf7346e43883a81f8645c81224f786d43c5b57f3641f6e7671a7d6c493cb24f",
-        277_676,
-    ),
-    pinned(
-        "supertonic-voice.json",
-        "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323/voice_styles/F5.json",
-        "45966e73316415626cf41a7d1c6f3b4c70dbc1ba2bee5c1978ef0ce33244fc8d",
-        291_479,
-    ),
-];
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Part {
-    Listen,
-    Say,
-}
-
 struct Listener {
     shape: Shape,
     gpu: bool,
@@ -170,31 +121,25 @@ pub(crate) struct Runtime {
 
 pub(crate) struct Speech {
     dir: PathBuf,
-    installs: [Mutex<Install>; 2],
+    install: Mutex<Install>,
     /// Open only from the press of the button until the text is there: the
-    /// model takes 0.3 to 0.6 GB. The voice is opened for each answer.
+    /// model takes 0.3 to 0.6 GB.
     listener: Mutex<Option<Listener>>,
     /// 2 MB, so it stays.
     detector: Mutex<Option<Session>>,
     /// The graphics card could not run [`LARGE`]. Tried again after a restart:
     /// it may only have been short of memory.
     gpu_failed: AtomicBool,
-    /// Held while the voice is open, so that only one is.
-    saying: Mutex<()>,
-    /// Counts the texts to say; only the latest one is wanted.
-    said: AtomicU64,
 }
 
 impl Speech {
     pub fn new(models_dir: &Path) -> Speech {
         Speech {
             dir: models_dir.join("speech"),
-            installs: Default::default(),
+            install: Mutex::new(Install::Idle),
             listener: Mutex::new(None),
             detector: Mutex::new(None),
             gpu_failed: AtomicBool::new(false),
-            saying: Mutex::new(()),
-            said: AtomicU64::new(0),
         }
     }
 
@@ -206,13 +151,6 @@ impl Speech {
         if self.large(provider) { &LARGE } else { &SMALL }
     }
 
-    fn files(&self, part: Part, provider: &str) -> &'static [files::Pinned] {
-        match part {
-            Part::Listen => &self.whisper(provider).files,
-            Part::Say => &VOICE,
-        }
-    }
-
     /// Each file was checked against its hash when it was downloaded.
     fn installed(&self, files: &[files::Pinned]) -> bool {
         files.iter().all(|file| {
@@ -222,29 +160,24 @@ impl Speech {
 
     /// absent, downloading (done), ready or failed (error), and the size of the download.
     pub fn status(&self, provider: &str) -> Value {
-        let describe = |part: Part| {
-            let files = self.files(part, provider);
-            let bytes: u64 = files.iter().map(|file| file.bytes).sum();
-            match lock(&self.installs[part as usize]).clone() {
-                Install::Running { done, .. } => {
-                    json!({"state": "downloading", "bytes": bytes, "done": done})
-                }
-                _ if self.installed(files) => json!({"state": "ready", "bytes": bytes}),
-                Install::Failed(error) => {
-                    json!({"state": "failed", "bytes": bytes, "error": error})
-                }
-                Install::Idle | Install::Done => json!({"state": "absent", "bytes": bytes}),
+        let files = &self.whisper(provider).files;
+        let bytes: u64 = files.iter().map(|file| file.bytes).sum();
+        match lock(&self.install).clone() {
+            Install::Running { done, .. } => {
+                json!({"state": "downloading", "bytes": bytes, "done": done})
             }
-        };
-        json!({"listen": describe(Part::Listen), "say": describe(Part::Say)})
+            _ if self.installed(files) => json!({"state": "ready", "bytes": bytes}),
+            Install::Failed(error) => json!({"state": "failed", "bytes": bytes, "error": error}),
+            Install::Idle | Install::Done => json!({"state": "absent", "bytes": bytes}),
+        }
     }
 
-    /// Downloads what `part` needs in the background.
-    pub fn install(self: &Arc<Self>, part: Part, provider: &str) {
-        let files = self.files(part, provider);
+    /// Downloads the models in the background.
+    pub fn install(self: &Arc<Self>, provider: &str) {
+        let files = &self.whisper(provider).files;
         let total = files.iter().map(|file| file.bytes).sum();
         {
-            let mut install = lock(&self.installs[part as usize]);
+            let mut install = lock(&self.install);
             if matches!(*install, Install::Running { .. }) {
                 return;
             }
@@ -256,7 +189,7 @@ impl Speech {
             let mut result = Ok(());
             for file in files {
                 result = files::ensure(&speech.dir, file, |received, _| {
-                    *lock(&speech.installs[part as usize]) = Install::Running {
+                    *lock(&speech.install) = Install::Running {
                         done: before + received,
                         total,
                     };
@@ -267,7 +200,7 @@ impl Speech {
                 }
                 before += file.bytes;
             }
-            *lock(&speech.installs[part as usize]) = match result {
+            *lock(&speech.install) = match result {
                 Ok(()) => Install::Done,
                 Err(error) => Install::Failed(error),
             };
@@ -399,40 +332,6 @@ impl Speech {
         )?;
         Ok(text.chars().any(char::is_alphanumeric).then_some(text))
     }
-
-    /// Mono samples at [`say::RATE`]. A later text takes the place of this one,
-    /// which then ends without a sound; an empty text only stops it.
-    pub fn say(&self, runtime: &Runtime, text: &str, language: &str) -> Result<Vec<f32>, String> {
-        if text.len() > MAX_TEXT || !matches!(language, "vi" | "en") {
-            return Err("Expected up to 8000 bytes of Vietnamese or English".into());
-        }
-        if !self.installed(&VOICE) {
-            return Err("The voice is not downloaded".into());
-        }
-        let turn = self.said.fetch_add(1, SeqCst) + 1;
-        let wanted = || self.said.load(SeqCst) == turn;
-        let _one = lock(&self.saying);
-        if text.is_empty() || !wanted() {
-            return Ok(Vec::new());
-        }
-        let [
-            duration,
-            text_encoder,
-            estimator,
-            vocoder,
-            characters,
-            style,
-        ] = &VOICE;
-        let session = |file: &files::Pinned| self.session(&runtime.env, file.name, None);
-        let mut sessions = say::Sessions {
-            duration: session(duration)?,
-            text: session(text_encoder)?,
-            estimator: session(estimator)?,
-            vocoder: session(vocoder)?,
-        };
-        let voice = say::Voice::parse(&self.read(characters)?, &self.read(style)?)?;
-        say::say(&mut sessions, &voice, text, language, &wanted)
-    }
 }
 
 #[cfg(test)]
@@ -442,14 +341,10 @@ mod tests {
     #[test]
     fn every_file_is_pinned_and_the_size_is_told() {
         let speech = Speech::new(Path::new("/nonexistent"));
-        for provider in ["directml", "cpu"] {
-            let status = speech.status(provider);
-            assert_eq!(status["listen"]["state"], "absent");
-            assert_eq!(status["say"]["bytes"], 398_644_428);
-        }
-        assert_eq!(speech.status("cuda")["listen"]["bytes"], 566_758_675);
-        assert_eq!(speech.status("openvino")["listen"]["bytes"], 252_356_552);
-        for file in LARGE.files.iter().chain(&SMALL.files).chain(&VOICE) {
+        assert_eq!(speech.status("cpu")["state"], "absent");
+        assert_eq!(speech.status("cuda")["bytes"], 566_758_675);
+        assert_eq!(speech.status("openvino")["bytes"], 252_356_552);
+        for file in LARGE.files.iter().chain(&SMALL.files) {
             assert_eq!(file.sha256.len(), 64);
             assert!(file.url.starts_with("https://huggingface.co/"));
         }

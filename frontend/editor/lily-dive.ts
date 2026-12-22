@@ -5,7 +5,7 @@ import { runDive, spokenCommand, type DiveAction, type DiveControl, type DiveScr
 import { diveRule } from './lily-dive-rules.js';
 import { requestStopProcessing } from './process.js';
 import { editorState } from './state.js';
-import { listen, Microphone, readAloud, stopReading } from './voice.js';
+import { listen, Microphone } from './voice.js';
 
 const CONTROLS = 'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"]';
 const MAX_CONTROLS = 220;
@@ -115,8 +115,8 @@ function fill(element: HTMLElement, step: DiveAction): string | undefined {
 }
 
 type Mode = 'work' | 'paused' | 'confirm' | 'listening';
-/** Whether the user can speak to LilyDive, whether its questions are read aloud, and the microphone if it is on. */
-export type DiveVoice = { listens: boolean; reads: boolean; microphone?: Microphone };
+/** Whether the user can speak to LilyDive, and the microphone if it is on. */
+export type DiveVoice = { listens: boolean; microphone?: Microphone };
 
 /** The bar and pointer over the app while LilyDive works. They stay usable over an open dialog. */
 class DiveBar {
@@ -268,7 +268,6 @@ class DiveBar {
     this.#mode = 'work';
     this.#notice = undefined;
     this.#render();
-    stopReading();
     this.#answer?.(allowed);
     this.#answer = undefined;
   }
@@ -302,12 +301,10 @@ class DiveBar {
   said(): string | undefined { return this.#said.splice(0).join(' ') || undefined; }
 
   ask(message: () => string): Promise<boolean | 'spoke'> {
-    const speaking = this.#mode === 'listening';
     // The user may have taken over just before; the question then waits for them all the same.
     this.#release();
     this.#mode = 'confirm';
     this.say(message);
-    if (this.voice.reads && !speaking) void readAloud(message()).catch(error => { console.warn('LilyDive voice:', error); });
     return new Promise(resolve => { this.#answer = resolve; });
   }
 
@@ -323,7 +320,6 @@ class DiveBar {
   close() {
     this.#closed = true;
     this.#microphone?.abort();
-    stopReading();
     for (const type of ['pointerdown', 'wheel', 'keydown'] as const) window.removeEventListener(type, this.#input, { capture: true });
     this.#dialogs.disconnect();
     this.#offLanguage();

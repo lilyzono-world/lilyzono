@@ -12,9 +12,6 @@ serde_json = "1"
 # Shared with Studio's WASM core so both paths feed the model identical input.
 lilyzono-pipeline = { path = "../pipeline" }
 flate2 = "1"
-icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
-rand = { version = "0.10", default-features = false }
-rand_distr = { version = "0.6", default-features = false, features = ["std"] }
 rustfft = { version = "6.4", default-features = false, features = ["avx", "sse"] }
 sha2 = "0.10"
 ureq = { version = "3.6", default-features = false, features = ["native-tls"] }

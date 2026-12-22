@@ -11,7 +11,7 @@ import { lilyDive } from './lily-dive.js';
 import { onStudioProcessingChange, setProcessing, uploadTypeset } from './form.js';
 import { requestStopProcessing, runEditorProcess } from './process.js';
 import { editorState } from './state.js';
-import { listen, Microphone, readAloud, stopReading } from './voice.js';
+import { listen, Microphone } from './voice.js';
 
 const names = { codex: 'ChatGPT (Codex)', ollama: 'Ollama', lmstudio: 'LM Studio', gemini: 'Gemini CLI', claude: 'Claude Code' };
 const views = ['connect', 'models', 'chat', 'usage'] as const;
@@ -35,7 +35,6 @@ const errors: Record<string, string> = {
   speech: 'Phần giọng nói gặp lỗi. Hãy thử lại hoặc gõ yêu cầu.',
   download: 'Không tải được phần giọng nói. Kiểm tra mạng và dung lượng đĩa rồi thử lại.',
 };
-const READ_KEY = 'lilyzono.agent.read';
 
 type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect' | 'listen'; enough?: AbortController; operation?: ConnectOperation; percent?: number };
 type Note = { key: string; text: string; error?: boolean };
@@ -55,10 +54,6 @@ export function setupStudioAgent(): void {
   const clear = byId<HTMLButtonElement>('agent-clear');
   const voice = byId<HTMLButtonElement>('agent-voice');
   const voiceInfo = byId('agent-voice-info');
-  const read = byId<HTMLInputElement>('agent-read');
-  const readField = byId('agent-read-field');
-  const readLabel = byId('agent-read-label');
-  const readLicense = byId('agent-read-license');
   const status = byId('agent-status');
   const chat = byId('agent-chat');
   const examples = byId('agent-examples');
@@ -102,8 +97,6 @@ export function setupStudioAgent(): void {
   let usageError = false;
   let speech: EngineSpeech | undefined;
   let speechTimer: number | undefined;
-  read.checked = localStorage.getItem(READ_KEY) === '1';
-  let reading = false;
   let expiryTimer: number | undefined;
 
   const selected = (): AgentProvider | null => desktop && isAgentProvider(provider.value) ? provider.value : null;
@@ -185,22 +178,15 @@ export function setupStudioAgent(): void {
   }
 
   function renderVoice(current: AgentProvider | null, unavailable: boolean) {
-    voice.hidden = voiceInfo.hidden = readField.hidden = !current || !speech;
-    readLicense.hidden = voice.hidden || (speech?.say.state !== 'absent' && speech?.say.state !== 'failed');
+    voice.hidden = voiceInfo.hidden = !current || !speech;
     if (!speech) return;
-    const megabytes = (bytes: number) => Math.round(bytes / 1e6);
-    const percent = (part: EngineSpeech['listen']) => Math.floor((part.done ?? 0) / part.bytes * 100);
-    const { listen: ear, say } = speech;
+    const { state, bytes, done = 0 } = speech;
     const listening = job?.kind === 'listen';
-    voice.disabled = ear.state === 'downloading' || (listening ? !!job?.enough?.signal.aborted : ear.state === 'ready' && unavailable);
+    voice.disabled = state === 'downloading' || (listening ? !!job?.enough?.signal.aborted : state === 'ready' && unavailable);
     voice.textContent = listening ? t('voice.done', 'Nói xong')
-      : ear.state === 'ready' ? t('voice.start', 'Nói với LilyDive')
-        : ear.state === 'downloading' ? tf('voice.downloading', 'Đang tải phần nghe… {percent}%', { percent: percent(ear) })
-          : tf('voice.download', 'Tải phần nghe giọng nói ({size} MB)', { size: megabytes(ear.bytes) });
-    const reads = t('voice.read', 'Đọc to câu trả lời');
-    readLabel.textContent = say.state === 'ready' ? reads
-      : say.state === 'downloading' ? tf('voice.readDownloading', '{label} (đang tải… {percent}%)', { label: reads, percent: percent(say) })
-        : tf('voice.readDownload', '{label} (tải {size} MB)', { label: reads, size: megabytes(say.bytes) });
+      : state === 'ready' ? t('voice.start', 'Nói với LilyDive')
+        : state === 'downloading' ? tf('voice.downloading', 'Đang tải phần nghe… {percent}%', { percent: Math.floor(done / bytes * 100) })
+          : tf('voice.download', 'Tải phần nghe giọng nói ({size} MB)', { size: Math.round(bytes / 1e6) });
   }
 
   function render() {
@@ -253,7 +239,7 @@ export function setupStudioAgent(): void {
     renderVoice(current, busy || !canChat);
     openChat.disabled = busy || !canChat;
     command.disabled = job?.kind === 'chat' || job?.kind === 'listen' || !canChat;
-    stop.disabled = job || !reading ? !job || (job.kind !== 'chat' && job.kind !== 'listen') || job.controller.signal.aborted : false;
+    stop.disabled = !job || (job.kind !== 'chat' && job.kind !== 'listen') || job.controller.signal.aborted;
     clear.disabled = busy || (!entries.length && !command.value);
     examples.textContent = current ? t('agent.examples', 'Thử hỏi “Studio xuất ảnh thế nào?” hoặc nhắn “Quét thoại trên các trang đang mở.”')
       : t('agent.localExamples', 'Lệnh có sẵn: Dịch tất cả · Quét thoại · Xóa chữ · Xuất PNG ZIP');
@@ -329,36 +315,21 @@ export function setupStudioAgent(): void {
     if (!desktop || panel?.hidden) return;
     const before = speech;
     speech = await engineSpeech().catch(() => undefined) ?? speech;
-    for (const part of ['listen', 'say'] as const) {
-      if (before?.[part].state === 'downloading' && speech?.[part].state === 'failed') { if (part === 'say') setRead(false); fail(new Error('download')); }
-    }
+    if (before?.state === 'downloading' && speech?.state === 'failed') fail(new Error('download'));
     render();
-    const waiting = !speech || speech.listen.state === 'downloading' || speech.say.state === 'downloading';
-    if (waiting) speechTimer = window.setTimeout(() => void refreshSpeech(), 1000);
+    if (!speech || speech.state === 'downloading') speechTimer = window.setTimeout(() => void refreshSpeech(), 1000);
   }
-  function setRead(on: boolean) {
-    read.checked = on;
-    localStorage.setItem(READ_KEY, on ? '1' : '0');
-  }
-  async function installSpeech(part: keyof EngineSpeech) {
+  async function installSpeech() {
     note = undefined;
-    try { speech = await engineInstallSpeech(part); } catch { if (part === 'say') setRead(false); fail(new Error('download')); }
+    try { speech = await engineInstallSpeech(); } catch { fail(new Error('download')); }
     void refreshSpeech();
-  }
-
-  function answer(reply: AgentMessage) {
-    append(reply);
-    if (!read.checked || speech?.say.state !== 'ready') return;
-    reading = true;
-    readAloud(reply.text).catch(() => fail(new Error('speech'))).finally(() => { reading = false; render(); });
   }
 
   /** Listens to a request and gives it to LilyDive. Pressed again, it ends the recording. */
   async function talk() {
     if (job?.kind === 'listen') { job.enough?.abort(); render(); return; }
-    if (speech && speech.listen.state !== 'ready') { await installSpeech('listen'); return; }
+    if (speech && speech.state !== 'ready') { await installSpeech(); return; }
     if (!speech || job || editorState.processing || !selectedModel()) return;
-    stopReading();
     const controller = new AbortController();
     const enough = new AbortController();
     job = { controller, enough, kind: 'listen' };
@@ -403,7 +374,6 @@ export function setupStudioAgent(): void {
     const controller = new AbortController();
     const { signal } = controller;
     const files = [...editorState.files];
-    stopReading();
     const currentModel = chosen?.id ?? '';
     job = { controller, kind: 'chat' };
     if (!spoken) command.value = '';
@@ -412,9 +382,9 @@ export function setupStudioAgent(): void {
     try {
       if (current && byDive) {
         const reply: AgentMessage = { role: 'assistant', text: await lilyDive(current, currentModel, message.text, controller, {
-          listens: speech?.listen.state === 'ready', reads: read.checked && speech?.say.state === 'ready', microphone: spoken?.microphone,
+          listens: speech?.state === 'ready', microphone: spoken?.microphone,
         }) };
-        answer(reply);
+        append(reply);
         history.push(message, reply);
         if (history.length > 6) history.splice(0, history.length - 6);
         note = undefined;
@@ -434,7 +404,7 @@ export function setupStudioAgent(): void {
         text = t(outcome.key, outcome.text);
       }
       const reply: AgentMessage = { role: 'assistant', text };
-      answer(reply);
+      append(reply);
       if (current) {
         history.push(message, reply);
         if (history.length > 6) history.splice(0, history.length - 6);
@@ -478,10 +448,9 @@ export function setupStudioAgent(): void {
 
   // Wherever the user is, as the button they pressed may have lost the focus.
   window.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || (job?.kind !== 'listen' && !reading)) return;
+    if (event.key !== 'Escape' || job?.kind !== 'listen') return;
     event.stopPropagation();
-    stopReading();
-    if (job?.kind === 'listen') job.controller.abort();
+    job.controller.abort();
   }, { capture: true });
   panel.addEventListener('keydown', event => {
     if (event.target === command || event.target === provider || event.target === model) event.stopPropagation();
@@ -611,14 +580,8 @@ export function setupStudioAgent(): void {
   run.addEventListener('click', () => void send());
   dive.addEventListener('click', () => void send(true));
   voice.addEventListener('click', () => void talk());
-  read.addEventListener('change', () => {
-    setRead(read.checked);
-    if (!read.checked) stopReading();
-    else if (speech && speech.say.state !== 'ready') void installSpeech('say');
-  });
-  clear.addEventListener('click', () => { stopReading(); if (!job && !editorState.processing) resetChat(); });
+  clear.addEventListener('click', () => { if (!job && !editorState.processing) resetChat(); });
   stop.addEventListener('click', () => {
-    stopReading();
     if (!job || (job.kind !== 'chat' && job.kind !== 'listen') || job.controller.signal.aborted) return;
     job.controller.abort();
     if (processingPages) requestStopProcessing();

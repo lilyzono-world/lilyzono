@@ -27,14 +27,13 @@ export interface EngineStatus {
 }
 
 /** An optional speech model: `done` of `bytes` while it downloads. */
-export interface EngineSpeechPart {
+/** The optional download that turns speech into text. */
+export interface EngineSpeech {
   state: 'absent' | 'downloading' | 'ready' | 'failed';
   bytes: number;
   done?: number;
   error?: string;
 }
-/** listen: speech to text. say: reading text aloud. */
-export type EngineSpeech = Record<'listen' | 'say', EngineSpeechPart>;
 
 /**
  * absent: not downloaded. downloading: done/total bytes. restart: downloaded,
@@ -127,8 +126,8 @@ export async function engineSpeech(): Promise<EngineSpeech | undefined> {
   return response.ok ? response.json() as Promise<EngineSpeech> : undefined;
 }
 
-export async function engineInstallSpeech(part: keyof EngineSpeech): Promise<EngineSpeech> {
-  return (await post(`/speech/${part}/install`, '')).json() as Promise<EngineSpeech>;
+export async function engineInstallSpeech(): Promise<EngineSpeech> {
+  return (await post('/speech/install', '')).json() as Promise<EngineSpeech>;
 }
 
 /** Loads the speech model, so that it is ready when the user has finished speaking. */
@@ -144,11 +143,6 @@ export async function engineHeard(samples: Float32Array): Promise<{ speech: bool
 /** What was said in these samples, or null when nobody spoke. No samples free the model. */
 export async function engineListen(samples: Float32Array): Promise<string | null> {
   return ((await (await post('/speech/listen', owned(samples))).json()) as { text: string | null }).text;
-}
-
-/** The text read aloud, as mono samples at 46,305 Hz. It takes the place of an earlier text; an empty one only stops that. */
-export async function engineSay(text: string, language: 'vi' | 'en'): Promise<Float32Array<ArrayBuffer>> {
-  return new Float32Array(await (await post(`/speech/say?lang=${language}`, text)).arrayBuffer());
 }
 
 /** Stops using the engine in this context after an error; the browser path takes over. */

@@ -25,14 +25,12 @@
 //! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
 //! - `GET /speech` tells whether the optional speech models are downloaded, and
-//!   `POST /speech/listen/install` and `POST /speech/say/install` download them.
-//!   `/status` reports `"speech": true` in apps that have these.
+//!   `POST /speech/install` downloads them. `/status` reports
+//!   `"speech": true` in apps that have these.
 //! - `POST /speech/listen` takes mono 16 kHz f32 samples and returns
 //!   `{"text": ...}`, null when nobody spoke. `POST /speech/listen/open` loads
 //!   the model ahead of it; an empty body frees it again. `POST /speech/heard`
 //!   takes the samples so far and returns `{"speech": bool, "quiet": seconds}`.
-//! - `POST /speech/say?lang=vi|en` takes UTF-8 text and returns mono f32
-//!   samples at 46,305 Hz. A new text, or an empty one, stops the one before it.
 
 pub mod files;
 mod highres_ov;
@@ -639,13 +637,8 @@ impl Engine {
         let action = request.path.trim_start_matches("/speech");
         match (request.method.as_str(), action) {
             ("GET", "") => Ok(status()),
-            ("POST", "/listen/install" | "/say/install") => {
-                let part = if action.starts_with("/say") {
-                    speech::Part::Say
-                } else {
-                    speech::Part::Listen
-                };
-                self.speech.install(part, runtime.provider);
+            ("POST", "/install") => {
+                self.speech.install(runtime.provider);
                 Ok(status())
             }
             ("POST", "/listen/open") => {
@@ -661,12 +654,6 @@ impl Engine {
                 let text = self.speech.listen(&runtime, &f32s(&request.body)?)?;
                 let body = json!({"text": text}).to_string();
                 Ok((body.into_bytes(), "application/json"))
-            }
-            ("POST", "/say") => {
-                let text = std::str::from_utf8(&request.body).map_err(|e| e.to_string())?;
-                let language = param(&request.query, "lang").unwrap_or("en");
-                let sound = self.speech.say(&runtime, text, language)?;
-                Ok((bytes_of(&sound), "application/octet-stream"))
             }
             _ => Err("No such speech request".into()),
         }

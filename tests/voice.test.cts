@@ -8,29 +8,22 @@ const RATE = 16_000;
 
 /** Studio with a microphone that is always on, where every wait of the recorder is a quarter second of sound. */
 function studio({ heard = () => ({ speech: false, quiet: 0 }), text = 'Quét thoại', microphone = true, open = async () => undefined, recognize = async () => undefined, tick = () => undefined } = {}) {
-  const log = [], audio = { stopped: 0, contexts: [], sources: [] };
+  const log = [], audio = { stopped: 0, contexts: [] };
   let node, seconds = 0;
-  const reply = body => ({ ok: true, json: async () => body, arrayBuffer: async () => body.buffer });
+  const reply = body => ({ ok: true, json: async () => body });
   const fetch = async (url, { body }) => {
     const route = url.replace('https://lilyzono-engine.localhost/speech/', '');
     if (route === 'heard') return reply(heard(body.length / RATE));
     log.push(route === 'listen' ? `listen ${body.length / RATE}` : route);
     if (route === 'listen/open') { await open(); return reply({}); }
     if (route === 'listen') await recognize();
-    return reply(route === 'listen' ? { text } : new Float32Array(100));
+    return reply({ text });
   };
   class AudioContext {
     state = 'running';
-    destination = {};
     audioWorklet = { addModule: async () => undefined };
     constructor({ sampleRate }) { this.sampleRate = sampleRate; audio.contexts.push(this); }
     createMediaStreamSource() { return { connect() {} }; }
-    createBuffer() { return { copyToChannel() {} }; }
-    createBufferSource() {
-      const source = { connect() {}, start() { source.started = true; } };
-      audio.sources.push(source);
-      return source;
-    }
     async close() { this.state = 'closed'; }
   }
   const track = { readyState: 'live', stop() { audio.stopped++; } };
@@ -56,12 +49,6 @@ function studio({ heard = () => ({ speech: false, quiet: 0 }), text = 'Quét tho
 }
 const never = () => new AbortController().signal;
 const settled = () => new Promise(resolve => { setImmediate(() => setImmediate(resolve)); });
-
-test('answers are read in the language they are written in', () => {
-  const { spokenLanguage } = studio().api;
-  for (const text of ['Đã xong', 'Quét hội thoại', 'Đã dịch'.normalize('NFD')]) assert.equal(spokenLanguage(text), 'vi');
-  for (const text of ['Done. 3 pages.', 'The café page is done.', '']) assert.equal(spokenLanguage(text), 'en');
-});
 
 test('a recording ends when the user has been quiet for a while', async () => {
   // Someone speaks from 0.5 to 2 seconds.
@@ -97,17 +84,6 @@ test('while LilyDive works the microphone waits for as long as nobody speaks, an
   assert.equal(await listen({ patient: true }), 'Quét thoại');
   assert.ok(longest <= 7, `${longest} s sent at once`);
   assert.equal(log.length, 2);
-});
-
-test('what LilyDive reads aloud is not taken for the user', async () => {
-  let reading;
-  const { api, listen, log } = studio({ heard: seconds => ({ speech: true, quiet: seconds }), tick: seconds => {
-    if (seconds === 0.25) reading = api.readAloud('Cho phép việc này?');
-    if (seconds === 5) api.stopReading();
-  } });
-  await listen();
-  await reading;
-  assert.deepEqual(log, ['say?lang=vi', 'listen/open', 'listen 1.25']);
 });
 
 test('cancelling turns the microphone off and frees the model once it has loaded', async () => {
@@ -147,25 +123,4 @@ test('a refused or unplugged microphone and a model that does not load are told 
   const broken = studio({ heard: seconds => ({ speech: true, quiet: seconds }), open: async () => { throw new Error('no memory'); } });
   await assert.rejects(broken.listen(), /no memory/);
   assert.equal(broken.audio.stopped, 1);
-});
-
-test('reading stops when asked, and for the next answer', async () => {
-  const { api, log, audio } = studio();
-  const first = api.readAloud('Đã xong');
-  await settled();
-  assert.deepEqual([log[0], audio.sources[0].started, audio.contexts[0].sampleRate], ['say?lang=vi', true, 46_305]);
-  const second = api.readAloud('Done');
-  await first;
-  assert.equal(audio.contexts[0].state, 'closed');
-  await settled();
-  assert.deepEqual([log[1], audio.contexts[1].state], ['say?lang=en', 'running']);
-  api.stopReading();
-  await second;
-  assert.equal(audio.contexts[1].state, 'closed');
-  // Stopped before the sound is there, it is never played, and nobody waits for it.
-  const third = api.readAloud('Done');
-  api.stopReading();
-  await third;
-  assert.equal(audio.sources.length, 2);
-  assert.deepEqual(log.slice(2), ['say?lang=en', 'say?lang=en'], 'the engine is told to stop as well');
 });

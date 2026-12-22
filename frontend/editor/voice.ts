@@ -1,8 +1,6 @@
-import { engineHeard, engineListen, engineOpenListening, engineSay } from '../translation/native-engine.js';
+import { engineHeard, engineListen, engineOpenListening } from '../translation/native-engine.js';
 
 const LISTEN_RATE = 16_000;
-/** What the engine's sound is made for; see `RATE` in crates/engine/src/speech/say.rs. */
-const SAY_RATE = 46_305;
 /** The speech model takes 30 seconds at a time. */
 const MAX_SECONDS = 29;
 /** Quiet after which the user has finished, and how long to wait for the first word. */
@@ -112,8 +110,6 @@ export async function listen(microphone: Microphone, { signal, enough, patient, 
       dead = microphone.received === received ? dead + 1 : 0;
       received = microphone.received;
       if (microphone.lost || dead >= DEAD_CHECKS) throw new Error('microphone');
-      // LilyDive must not take its own voice for the user's.
-      if (playing) { microphone.forget(); continue; }
       const stop = enough?.aborted;
       const samples = microphone.samples();
       const seconds = samples.length / LISTEN_RATE;
@@ -140,49 +136,4 @@ export async function listen(microphone: Microphone, { signal, enough, patient, 
     void opened?.then(() => engineListen(new Float32Array())).catch(() => undefined);
     throw error;
   } finally { signal.removeEventListener('abort', off); }
-}
-
-/** By letters that English words taken from other languages do not have, unlike é or ô. */
-export const spokenLanguage = (text: string): 'vi' | 'en' =>
-  /[ăđơưạảãấầẩẫậắằẳẵặẹẻẽếềểễệỉĩịọỏốồổỗộớờởỡợụủũứừửữựỳỷỹỵ]/iu.test(text.normalize('NFC')) ? 'vi' : 'en';
-
-let reading: AbortController | undefined;
-let playing = false;
-
-export function stopReading(): void {
-  // Without a text the engine stops working on the last one.
-  if (reading && !playing) engineSay('', 'en').catch(() => undefined);
-  reading?.abort();
-  reading = undefined;
-}
-
-/** Reads the text aloud, in place of what was being read. Resolves when it is over or stopped. */
-export async function readAloud(text: string): Promise<void> {
-  reading?.abort();
-  const own = new AbortController();
-  reading = own;
-  const { signal } = own;
-  try {
-    const sound = await until(signal, engineSay(text, spokenLanguage(text))).catch((error: unknown) => {
-      if (!signal.aborted) throw error;
-    });
-    if (!sound?.length) return;
-    const context = new AudioContext({ sampleRate: SAY_RATE });
-    try {
-      const buffer = context.createBuffer(1, sound.length, SAY_RATE);
-      buffer.copyToChannel(sound, 0);
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(context.destination);
-      await new Promise<void>(resolve => {
-        source.onended = () => resolve();
-        signal.addEventListener('abort', () => resolve(), { once: true });
-        source.start();
-        playing = true;
-      });
-    } finally {
-      playing = false;
-      await context.close();
-    }
-  } finally { if (reading === own) reading = undefined; }
 }

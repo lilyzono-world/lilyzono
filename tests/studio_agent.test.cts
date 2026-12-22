@@ -109,7 +109,7 @@ function fixture(stored = new Map()) {
   const state = { files: [{}], processing: false, translationMode: 'local' };
   let dive = async () => 'Đã quét xong.';
   /** What the app has of the speech models, and what the voice code was asked to do. */
-  const voice = { speech: undefined, installs: [], read: [], hear: async () => null };
+  const voice = { speech: undefined, installs: 0, hear: async () => null };
   const calls = [], stages = [], timers = new Map();
   let clock = 0;
   const catalog = [{ id: 'provider-new-model', name: 'Dynamic model' }, { id: 'another:model', name: 'Another model' }];
@@ -121,12 +121,12 @@ function fixture(stored = new Map()) {
     './form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
     './process.js': { requestStopProcessing() {}, async runEditorProcess({ stage }) { stages.push(stage); } },
     './state.js': { editorState: state },
-    './voice.js': { listen: (_microphone, options) => voice.hear(options), Microphone: { async open() { voice.on = true; return { close() { voice.on = false; } }; } }, readAloud: async text => { voice.read.push(text); }, stopReading() {} },
+    './voice.js': { listen: (_microphone, options) => voice.hear(options), Microphone: { async open() { voice.on = true; return { close() { voice.on = false; } }; } } },
     '../translation/native-engine.js': {
       engineSpeech: async () => voice.speech,
-      async engineInstallSpeech(part) {
-        voice.installs.push(part);
-        return voice.speech = { ...voice.speech, [part]: { ...voice.speech[part], state: 'downloading', done: voice.speech[part].bytes / 4 } };
+      async engineInstallSpeech() {
+        voice.installs++;
+        return voice.speech = { ...voice.speech, state: 'downloading', done: voice.speech.bytes / 4 };
       },
     },
     './lily-dive.js': { lilyDive: (...args) => dive(...args) },
@@ -266,28 +266,22 @@ test('speaking downloads the model once asked, then gives what was heard to Lily
   await f.click('dock-agent');
   await poll();
   assert.equal(f.get('agent-voice').hidden, true, 'an app without speech shows no button');
-  f.voice.speech = { listen: { state: 'absent', bytes: 566_758_675 }, say: { state: 'absent', bytes: 398_644_428 } };
+  f.voice.speech = { state: 'absent', bytes: 566_758_675 };
   await poll();
   assert.equal(f.get('agent-voice').hidden, false);
   assert.match(f.get('agent-voice').textContent, /567 MB/);
-  assert.match(f.get('agent-read-label').textContent, /399 MB/);
-  assert.deepEqual(f.voice.installs, [], 'nothing is downloaded before it is asked for');
+  assert.equal(f.voice.installs, 0, 'nothing is downloaded before it is asked for');
   await f.click('agent-voice');
-  assert.deepEqual(f.voice.installs, ['listen']);
+  assert.equal(f.voice.installs, 1);
   assert.match(f.get('agent-voice').textContent, /25%/);
   assert.equal(f.get('agent-voice').disabled, true);
-  f.get('agent-read').checked = true;
-  f.get('agent-read').fire('change');
-  await f.settle();
-  assert.deepEqual(f.voice.installs, ['listen', 'say']);
-  assert.equal(stored.get('lilyzono.agent.read'), '1');
-  for (const part of Object.values(f.voice.speech)) part.state = 'ready';
+  f.voice.speech.state = 'ready';
   await poll();
   assert.equal(f.get('agent-voice').disabled, true, 'LilyDive needs a model');
   await f.click('agent-connect-check');
 
   const dives = [];
-  f.useDive(async (_provider, _model, goal, _controller, voice) => { dives.push([goal, voice.listens, voice.reads, !!voice.microphone, f.voice.on]); return 'Đã quét xong.'; });
+  f.useDive(async (_provider, _model, goal, _controller, voice) => { dives.push([goal, voice.listens, !!voice.microphone, f.voice.on]); return 'Đã quét xong.'; });
   // The second press ends the recording.
   f.voice.hear = ({ enough }) => new Promise(resolve => enough.addEventListener('abort', () => resolve('Quét thoại')));
   await f.click('agent-voice');
@@ -295,8 +289,7 @@ test('speaking downloads the model once asked, then gives what was heard to Lily
   assert.equal(f.get('agent-run').disabled, true);
   await f.click('agent-voice');
   await f.settle();
-  assert.deepEqual(dives, [['Quét thoại', true, true, true, true]]);
-  assert.deepEqual(f.voice.read, ['Đã quét xong.']);
+  assert.deepEqual(dives, [['Quét thoại', true, true, true]]);
   assert.equal(f.voice.on, false, 'the microphone is off once LilyDive is done');
 
   f.voice.hear = async () => null;
