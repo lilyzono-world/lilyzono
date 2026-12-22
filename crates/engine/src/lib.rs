@@ -595,13 +595,15 @@ impl Engine {
         })
     }
 
-    /// Runs HighRes: class logits then boxes, every query's mask logits,
-    /// and the provider that ran it.
-    fn run_highres(
+    /// Runs HighRes: class logits then boxes, what `keep` takes from those and
+    /// every query's mask logits, and the provider that ran it. The logits are
+    /// 276 MB, so `keep` reads them where the model left them.
+    fn run_highres<T>(
         &self,
         input: &[f32],
         device: Device,
-    ) -> Result<(Vec<f32>, Vec<f32>, &'static str), String> {
+        keep: impl FnOnce(&[f32], &[f32]) -> Result<T, String>,
+    ) -> Result<(Vec<f32>, T, &'static str), String> {
         if input.len() != 3 * HIGHRES_SIDE * HIGHRES_SIDE {
             return Err("HighRes input must be 1x3x1920x1920".into());
         }
@@ -613,22 +615,23 @@ impl Engine {
                 .session
                 .run_with_options(ort::inputs!["input" => tensor], &model.options)
                 .map_err(|e| e.to_string())?;
-            let take = |name: &str, len: usize| -> Result<Vec<f32>, String> {
+            let read = |name: &str, len: usize| -> Result<&[f32], String> {
                 let (_, data) = outputs[name]
                     .try_extract_tensor::<f32>()
                     .map_err(|e| e.to_string())?;
                 if data.len() != len {
                     return Err(format!("HighRes output {name} has {} values", data.len()));
                 }
-                Ok(data.to_vec())
+                Ok(data)
             };
-            let mut head = take("labels", HIGHRES_LABELS)?;
-            head.extend(take("dets", HIGHRES_BOXES)?);
-            let masks = take(
+            let mut head = read("labels", HIGHRES_LABELS)?.to_vec();
+            head.extend_from_slice(read("dets", HIGHRES_BOXES)?);
+            let masks = read(
                 "masks",
                 HIGHRES_QUERIES * HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE,
             )?;
-            Ok((head, masks, model.provider))
+            let kept = keep(&head, masks)?;
+            Ok((head, kept, model.provider))
         })
     }
 
@@ -638,7 +641,8 @@ impl Engine {
         input: &[f32],
         device: Device,
     ) -> Result<(u64, Vec<f32>, &'static str), String> {
-        let (head, masks, provider) = self.run_highres(input, device)?;
+        let (head, masks, provider) =
+            self.run_highres(input, device, |_, masks| Ok(masks.to_vec()))?;
         let id = {
             let mut next = lock(&self.next_id);
             *next += 1;
@@ -675,19 +679,22 @@ impl Engine {
     ) -> Result<(Vec<u8>, &'static str), String> {
         let input = highres::input::tensor(&rgb, width as usize, height as usize, HIGHRES_SIDE)
             .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
-        let (head, masks, provider) = self.run_highres(&input, device)?;
-        let (logits, boxes) = head.split_at(HIGHRES_LABELS);
-        let plan = layout::plan(logits, boxes, width, height)?;
-        let side = HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE;
-        let projected = plan
-            .mask_queries()
-            .iter()
-            .map(|&query| {
-                let logits = &masks[query as usize * side..(query as usize + 1) * side];
-                let mask = layout::project_mask(logits, width, height, HIGHRES_MASK_SIDE);
-                (query, mask)
-            })
-            .collect();
+        let (_, (plan, projected), provider) =
+            self.run_highres(&input, device, |head, masks| {
+                let (logits, boxes) = head.split_at(HIGHRES_LABELS);
+                let plan = layout::plan(logits, boxes, width, height)?;
+                let side = HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE;
+                let projected = plan
+                    .mask_queries()
+                    .iter()
+                    .map(|&query| {
+                        let logits = &masks[query as usize * side..(query as usize + 1) * side];
+                        let mask = layout::project_mask(logits, width, height, HIGHRES_MASK_SIDE);
+                        (query, mask)
+                    })
+                    .collect();
+                Ok((plan, projected))
+            })?;
         let page = image::RgbImage::from_raw(width, height, rgb)
             .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
         let (numbers, mask_bytes) = plan.finish(&projected, &page, rtl)?.encode();
