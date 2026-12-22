@@ -16,7 +16,7 @@ html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"]
 @media (min-width: 761px) {
   /* Keyboard shortcuts remain available through Help and the ? key. */
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, .desktop-language, #window-translate:not([hidden])) {
-    display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 7px; font-size: var(--desk-text);
+    display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 7px; font-size: var(--desk-text); white-space: nowrap;
   }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] #open-guide svg { width: 14px; height: 14px; }
 
@@ -66,9 +66,18 @@ html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"]
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar :is(.view-boxes-toggle, .view-fullscreen-btn):hover { color: var(--ink); }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar .view-boxes-toggle[aria-pressed="true"] { color: var(--desk-active); }
 
-  /* There is no room for a second Compare button here; without this it covers the tabs of the panel. */
+  /* Little room: both rows stay one line, and nothing covers the tabs of the panel. Compare is in the second row. */
   @media (max-width: 900px) {
     html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > #desk-compare-btn { display: none; }
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar #translate-submit-btn::after { content: none; }
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar { padding-inline: 5px; }
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-toolbar .btn { padding-inline: 5px; }
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .workspace-actions > :is(#detect-submit-btn, #translate-submit-btn) { margin-inline-start: 2px; }
+    html[data-shell="desktop"] .app-scope-switch button { padding-inline: 4px; }
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .workbench:not(.is-canvas-fullscreen) .canvas-display-bar:not(:has(.canvas-mask-bar:not([hidden]))) { gap: 0; padding-inline: 4px; }
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar .view-mode-btn { padding-inline: 5px; }
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar :is(.view-boxes-toggle, .view-fullscreen-btn) { padding-inline: 4px; }
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .canvas-display-bar .view-boxes-toggle { margin-inline-start: 2px; }
   }
 
   /* Progress floats over the bottom of the page instead of pushing it down. */

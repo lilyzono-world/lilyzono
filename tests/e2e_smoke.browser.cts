@@ -55,7 +55,8 @@ const { createHash } = require('node:crypto');
         const url = new URL(request.url);
         // The shell still loads web fonts, and may check the loopback native helper.
         const shell = /^(fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(url.hostname);
-        if (url.hostname !== '127.0.0.1' && !shell) {
+        const local = ['127.0.0.1', 'lilyzono-engine.localhost'].includes(url.hostname);
+        if (!local && !shell) {
           unexpectedRequests.push(url.origin + url.pathname);
         }
       }
@@ -1339,6 +1340,30 @@ const { createHash } = require('node:crypto');
     await cdp.evaluate(`location.hash = '#guide'`);
     await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.hidden === false && !location.hash`), 'Explicit guide link opens once without leaving a reload trigger');
     await cdp.evaluate(`document.querySelector('#quick-guide .guide-close').click()`);
+
+    // The narrowest window of the desktop app: each row of buttons is one line and stays clear of the panel.
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 780, height: 560, deviceScaleFactor: 1, mobile: false });
+    await cdp.send('Page.navigate', { url: `${baseUrl}/?shell=desktop#studio-demo` });
+    await waitFor(() => cdp.evaluate(`document.documentElement.dataset.shell === 'desktop' &&
+      Boolean(document.querySelector('.app-scope-switch')?.getClientRects().length) &&
+      document.querySelectorAll('#file-list .page-select').length === 4`), 'the demo in the desktop layout');
+    for (const lang of ['en', 'vi']) {
+      const rows = await cdp.evaluate(`(() => {
+        const language = document.querySelector('#ui-language');
+        language.value = '${lang}';
+        language.dispatchEvent(new Event('change', { bubbles: true }));
+        const board = document.querySelector('.canvas-toolbar').getBoundingClientRect();
+        return ['.canvas-toolbar button', '.canvas-display-bar button'].map(row => {
+          const boxes = [...document.querySelectorAll(row)].map(button => button.getBoundingClientRect()).filter(box => box.width);
+          return { buttons: boxes.length, inside: boxes.every(box => box.left >= board.left && box.right <= board.right),
+            oneLine: boxes.every(box => box.top < boxes[0].bottom && box.bottom > boxes[0].top) };
+        });
+      })()`);
+      for (const row of rows) assert.ok(row.buttons >= 5 && row.inside && row.oneLine, `${lang}: ${JSON.stringify(rows)}`);
+    }
+    // Without open pages the browser has nothing to ask before the next page loads.
+    await cdp.evaluate(`sessionStorage.clear(); document.getElementById('confirm-clear-pages').click()`);
+    await waitFor(() => cdp.evaluate(`!document.querySelector('#file-list .page-select')`), 'the pages closed');
 
     // The explicit Studio demo is an editable local project, not a screenshot.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 588, deviceScaleFactor: 1, mobile: false });
