@@ -820,6 +820,8 @@ export interface FontDefinition {
   role: FontRole;
   family: string;
   postscript: string;
+  /** Plain dialogue only: the font of `families` that is this one, under the name it has there. */
+  installed?: string;
 }
 
 export interface NativeOcrDetectedBox {
@@ -877,7 +879,7 @@ export interface PageJsonContract
     res: DialogueEntry[];
   };
   9: {
-    req: Record<string, never>;
+    req: { families: string[] };
     res: FontDefinition[];
   };
   10: {

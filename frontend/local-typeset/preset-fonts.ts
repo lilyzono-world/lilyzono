@@ -2,7 +2,7 @@ import { maybeById } from '../types/dom.js';
 import { type DialogueEntry, type FontRole } from '../types/domain.js';
 import { tf } from '../i18n.js';
 import { setStatus } from '../status.js';
-import { PageJsonOp, type FontDefinition } from '../types/wasm.js';
+import { PageJsonOp, type EditorCoreExports, type FontDefinition } from '../types/wasm.js';
 import { fontNames } from '../types/wasm-rules.js';
 import { editorCore, pageJson } from './wasm.js';
 
@@ -11,6 +11,7 @@ const MAX_FONT_BYTES = 8 * 1024 * 1024;
 export const MANGA_DIALOGUE_FONT = '000 WildWords2 TB';
 export const MANGA_DIALOGUE_LEADING = 1.28;
 export const VIETNAMESE_HANDWRITING_FONT = 'Shantell Sans';
+export const ENGLISH_DIALOGUE_FONT = 'Comic Neue';
 export const BUILTIN_VI_FONTS = [
   VIETNAMESE_HANDWRITING_FONT,
   'Patrick Hand',
@@ -18,7 +19,7 @@ export const BUILTIN_VI_FONTS = [
   'Be Vietnam Pro',
   'Lora',
   'Bangers',
-  'Comic Neue',
+  ENGLISH_DIALOGUE_FONT,
   'Arial',
 ] as const;
 
@@ -71,6 +72,17 @@ if (Array.isArray(nativeFonts)) {
 }
 
 export const hasPresetFont = (family: string): boolean => faces.has(family) || systemFamilies.has(family.toLowerCase());
+
+let wildWords: string | undefined;
+/** The WildWords of this computer, under the name it has here. Undefined when there is none. */
+export const installedDialogueFont = (): string | undefined =>
+  hasPresetFont(MANGA_DIALOGUE_FONT) ? MANGA_DIALOGUE_FONT : wildWords;
+
+function fontDefinitions(core: EditorCoreExports): FontDefinition[] {
+  const definitions = pageJson(core, PageJsonOp.FONT_PROFILE_DEFS, { families: [...customFonts, ...systemFamilies.values()] });
+  wildWords = definitions.find(({ role }) => role === 'normal')?.installed;
+  return definitions;
+}
 
 // Resolve unstyled entries (including older saved chapters) from the same
 // profile as the inspector. Temporary rendering fallbacks must not be saved.
@@ -134,7 +146,7 @@ export async function prepareDisplayFont(): Promise<string | null> {
 }
 
 export function prepareEnglishDialogueFont(): Promise<string | null> {
-  const family = 'Comic Neue';
+  const family = ENGLISH_DIALOGUE_FONT;
   englishDialogueFont ??= new FontFace(family, 'url(/assets/ComicNeue-Bold.ttf)')
     .load()
     .then(face => {
@@ -226,7 +238,7 @@ export function preparePresetFonts(): Promise<FontDefinition[]> {
   ensureExtraFontsLoaded();
   prepared ??= editorCore()
     .then(async core => {
-      const definitions = pageJson(core, PageJsonOp.FONT_PROFILE_DEFS, {});
+      const definitions = fontDefinitions(core);
       const saved = await savedFonts().catch(() => [] as StoredFont[]);
       const presetSet = new Set(definitions.map(item => item.family));
       presetFamilies.clear();
@@ -256,6 +268,7 @@ export function preparePresetFonts(): Promise<FontDefinition[]> {
             } catch {}
           }),
       );
+      fontDefinitions(core);
       document.dispatchEvent?.(new Event('lilyzono:preset-fonts'));
       return definitions;
     })
@@ -305,6 +318,7 @@ export async function importUserFonts(
     attach(family, face);
     if (custom) customFonts.add(family);
   }
+  fontDefinitions(core);
   document.dispatchEvent?.(new Event('lilyzono:preset-fonts'));
   return { imported: Array.from(found.keys()), definitions };
 }

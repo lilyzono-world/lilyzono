@@ -352,6 +352,8 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.inspector.roleSquare': 'Narration box',
   'dyn.inspector.roleSfx': 'SFX',
   'dyn.inspector.fontAutoPage': 'Follow page (auto)',
+  'dyn.inspector.fontAuto': 'Automatic: {font}',
+  'dyn.inspector.fontAutoMissing': 'Automatic: {font} (000 WildWords is not on this computer)',
   'dyn.inspector.styleFont': 'Box font',
   'dyn.inspector.styleSize': 'Font size (px)',
   'dyn.inspector.styleLeading': 'Line height',

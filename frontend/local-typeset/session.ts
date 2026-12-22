@@ -281,11 +281,11 @@ async function updatePage(
       const block = sceneBlock(scene, entry);
       return !scene.base && (!block?.cleanup || block.status === 'needs-mask' || !hasBlockGeometry(block, entry)) && !entry.manual ? [index + 1] : [];
     });
-    const { preview, overflow, expandedRooms } = await renderPage({ image: page.image, clean, entries, language: page.language,
+    const { preview, overflow, expandedRooms, fonts } = await renderPage({ image: page.image, clean, entries, language: page.language,
       uniform: page.keepScreentone, cleanupSkipped, cleanupMode: page.cleanupMode, cleanupStrategy: page.cleanupStrategy, scene }, font);
     let output: Blob;
     try { output = await png(preview); } finally { releaseCanvas(preview); }
-    Object.assign(page, { entries, scene, font, clean, cleanKey, cleanupSkipped, output, overflow, expandedRooms });
+    Object.assign(page, { entries, scene, font, clean, cleanKey, cleanupSkipped, output, overflow, expandedRooms, drawnFonts: fonts });
     rememberCleanedPage(page);
     return;
   }
@@ -345,7 +345,7 @@ async function updatePage(
       cleanupSkipped = [...new Set([...(page.baseSkipped ?? []), ...cleanupSkipped])];
     }
   }
-  const { preview, overflow, expandedRooms } = await renderPage(
+  const { preview, overflow, expandedRooms, fonts } = await renderPage(
     {
       image: page.image,
       clean,
@@ -372,6 +372,7 @@ async function updatePage(
     output,
     overflow,
     expandedRooms,
+    drawnFonts: fonts,
   });
   rememberCleanedPage(page);
 }
@@ -1431,6 +1432,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     async function renderInspectorPage(entries: DialogueEntry[], font: string): Promise<void> {
       const revision = fontRevision;
       await updatePage(page, entries, font, notify);
+      panel.showAutomaticFont();
       previewEntries = entries;
       previewFont = font;
       previewFonts = revision;

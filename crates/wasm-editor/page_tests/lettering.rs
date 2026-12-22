@@ -357,6 +357,42 @@ fn the_font_profile_tells_dialogue_narration_thought_and_effects_apart() {
 }
 
 #[test]
+fn plain_dialogue_takes_the_wild_words_of_this_computer_under_any_name() {
+    let installed = |families: &[&str]| {
+        let fonts = super::json(9, &json!({ "families": families }));
+        assert_eq!(fonts[0]["role"], "normal");
+        assert_eq!(fonts[0]["family"], "000 WildWords2 TB");
+        assert!(list(&fonts)[1..].iter().all(|f| f["installed"].is_null()));
+        fonts[0]["installed"].as_str().map(str::to_owned)
+    };
+    for name in [
+        "000 Wildword",
+        "000 WildWords TB",
+        "000 Wild Words",
+        "000WILDWORDS2TB",
+    ] {
+        assert_eq!(installed(&["Arial", name]).as_deref(), Some(name));
+    }
+    // The profile's own font, then an upright face, then version 2.
+    let all = [
+        "000 WildWordsLower TB",
+        "000 WildWords Bold TB",
+        "000 Wildword",
+        "000 WildWords2",
+        "000 WildWords2 TB",
+    ];
+    assert_eq!(installed(&all).as_deref(), Some("000 WildWords2 TB"));
+    assert_eq!(installed(&all[..4]).as_deref(), Some("000 WildWords2"));
+    assert_eq!(installed(&all[..3]).as_deref(), Some("000 Wildword"));
+    // Without the 000 a font may lack the Vietnamese letters.
+    assert_eq!(
+        installed(&["CC Wild Words", "Wildlife", "000 AnimeAce"]),
+        None
+    );
+    assert_eq!(installed(&[]), None);
+}
+
+#[test]
 fn text_on_dark_balloons_and_dark_art_is_white_with_a_black_outline() {
     let side = 220;
     let mut page = Page::new(side, side, 255);

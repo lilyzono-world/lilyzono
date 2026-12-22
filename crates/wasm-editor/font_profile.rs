@@ -16,8 +16,48 @@ const FONTS: [(&str, &str, &str); 4] = [
     ("sfx", "MTO augie", "MTOaugie-Regular"),
 ];
 
-pub fn definitions() -> Value {
-    json!(FONTS.iter().map(|&(role, family, postscript)| json!({ "role": role, "family": family, "postscript": postscript })).collect::<Vec<_>>())
+/// The WildWords among the fonts of this computer, for plain dialogue.
+///
+/// It goes by several names, such as "000 Wildword" or "000 WildWords TB". Names
+/// without the 000 are left out: those fonts may lack the Vietnamese letters. The
+/// one that the profile names comes first, then upright faces, then version 2.
+fn wild_words<'a>(families: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    families
+        .map(|family| {
+            let name: String = family.chars().filter(|c| c.is_alphanumeric()).collect();
+            (name.to_lowercase(), family)
+        })
+        .filter(|(name, _)| name.starts_with("000wildword"))
+        .min_by_key(|(name, family)| {
+            let styled = ["bold", "ital", "lower"].iter().any(|s| name.contains(s));
+            (
+                !family.eq_ignore_ascii_case(FONTS[0].1),
+                styled,
+                !name.contains('2'),
+                name.len(),
+                name.clone(),
+            )
+        })
+        .map(|(_, family)| family)
+}
+
+/// The font of each role. `families` names the fonts of this computer; the
+/// role of plain dialogue tells which of them is its `installed` font.
+pub fn definitions(value: &Value) -> Value {
+    let families = value["families"].as_array().into_iter().flatten();
+    let installed = wild_words(families.filter_map(Value::as_str));
+    json!(
+        FONTS
+            .iter()
+            .map(|&(role, family, postscript)| {
+                let mut font = json!({ "role": role, "family": family, "postscript": postscript });
+                if let ("normal", Some(installed)) = (role, installed) {
+                    font["installed"] = json!(installed);
+                }
+                font
+            })
+            .collect::<Vec<_>>()
+    )
 }
 
 pub fn postscript(family: &str) -> &str {

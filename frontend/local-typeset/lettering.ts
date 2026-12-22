@@ -34,6 +34,7 @@ import { pixelBox } from './geometry.js';
 import { letteringContours } from './lettering-contour.js';
 import {
   hasPresetFont,
+  installedDialogueFont,
   MANGA_DIALOGUE_FONT,
   withRoleFonts,
   prepareDisplayFont,
@@ -296,6 +297,8 @@ export async function renderPage(
   children?: PsdExportLayer[];
   overflow: number[];
   expandedRooms?: Map<DialogueEntry, NormalizedBox>;
+  /** The font each entry is drawn with, after fallbacks. */
+  fonts: string[];
 }> {
   const family = font || DEFAULT_FONT;
   const needsProfile = entries.some(entry => entry.fontRole || entry.style?.font === MANGA_DIALOGUE_FONT ||
@@ -355,6 +358,11 @@ export async function renderPage(
   let printable = needsProfile ? withRoleFonts(styled, family, presets) : styled;
   if (family === VIETNAMESE_HANDWRITING_FONT || printable.some(entry => entry.style?.font === VIETNAMESE_HANDWRITING_FONT)) {
     await prepareVietnameseHandwriting();
+  }
+  const wildWords = installedDialogueFont();
+  if (wildWords && wildWords !== MANGA_DIALOGUE_FONT) {
+    printable = printable.map(entry => entry.style?.font === MANGA_DIALOGUE_FONT
+      ? { ...entry, style: { ...entry.style, font: wildWords } } : entry);
   }
   if (presets.length) {
     if (language !== 'vi') {
@@ -417,6 +425,7 @@ export async function renderPage(
         : entry,
     );
   }
+  const fonts = printable.map(entry => entry.style?.font?.trim() || family);
   const { positions, layers, overflow, expandedRooms } = await layOutPage(
     core,
     context,
@@ -460,7 +469,7 @@ export async function renderPage(
       paint(require2d(lifted), position, family);
     }
   }
-  if (!layered) return { preview, lifted, overflow, expandedRooms };
+  if (!layered) return { preview, lifted, overflow, expandedRooms, fonts };
 
   const background = canvas(preview.width, preview.height);
   await draw(require2d(background), image);
@@ -532,5 +541,5 @@ export async function renderPage(
     context.drawImage(ink, 0, 0);
     children.push({ name: localize('Nét vẽ'), canvas: ink });
   }
-  return { preview, children, overflow };
+  return { preview, children, overflow, fonts };
 }

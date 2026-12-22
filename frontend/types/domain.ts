@@ -149,6 +149,8 @@ export interface PageState {
   output?: Blob;
   overflow?: number[];
   expandedRooms?: Map<DialogueEntry, NormalizedBox>;
+  /** The font each entry was last drawn with, for the style bar. Not saved. */
+  drawnFonts?: string[];
   index?: number;
   manual?: boolean;
   script?: boolean;
