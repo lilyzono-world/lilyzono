@@ -3,12 +3,11 @@ import { engineHeard, engineListen, engineOpenListening } from '../translation/n
 const LISTEN_RATE = 16_000;
 /** The speech model takes 30 seconds at a time. */
 const MAX_SECONDS = 29;
-/** Quiet after which the user has finished, and how long to wait for the first word. */
+/** Quiet after which the user has finished. */
 const DONE_SECONDS = 1.2;
-const PATIENCE_SECONDS = 8;
 /** Without any sound from the microphone for this long, not even silence, it does not work. */
 const DEAD_CHECKS = 12;
-/** While waiting without end, only the last second is kept, for the start of the first word. */
+/** Until someone speaks, only the last second is kept, for the start of the first word. */
 const WAIT_SECONDS = 4;
 const KEEP_SECONDS = 1;
 const CHECK_MS = 250;
@@ -86,17 +85,13 @@ export class Microphone {
 
 export interface Listening {
   signal: AbortSignal;
-  /** Ends the recording now, with what was said so far. */
-  enough?: AbortSignal;
-  /** Wait for as long as nobody speaks. */
-  patient?: boolean;
   /** The user has begun to speak, and has finished. */
   begun?: () => void;
   ended?: () => void;
 }
 
-/** What the user says next, or null when nothing was heard. Aborted, it turns the microphone off at once. */
-export async function listen(microphone: Microphone, { signal, enough, patient, begun, ended }: Listening): Promise<string | null> {
+/** What the user says next, however long that takes, or null when no words were heard. Aborted, it turns the microphone off at once. */
+export async function listen(microphone: Microphone, { signal, begun, ended }: Listening): Promise<string | null> {
   signal.throwIfAborted();
   const off = () => microphone.close();
   signal.addEventListener('abort', off);
@@ -110,7 +105,6 @@ export async function listen(microphone: Microphone, { signal, enough, patient, 
       dead = microphone.received === received ? dead + 1 : 0;
       received = microphone.received;
       if (microphone.lost || dead >= DEAD_CHECKS) throw new Error('microphone');
-      const stop = enough?.aborted;
       const samples = microphone.samples();
       const seconds = samples.length / LISTEN_RATE;
       const { speech, quiet } = await until(signal, engineHeard(samples));
@@ -121,15 +115,14 @@ export async function listen(microphone: Microphone, { signal, enough, patient, 
         begun?.();
       }
       if (opened) {
-        if (!stop && quiet < DONE_SECONDS && seconds < MAX_SECONDS) continue;
+        if (quiet < DONE_SECONDS && seconds < MAX_SECONDS) continue;
         ended?.();
         // What is said from now on belongs to the next request.
         microphone.forget(samples.length);
         await until(signal, opened);
         return await until(signal, engineListen(samples));
       }
-      if (stop || (!patient && seconds >= PATIENCE_SECONDS)) return null;
-      if (seconds >= WAIT_SECONDS && patient) microphone.forget(samples.length - KEEP_SECONDS * LISTEN_RATE);
+      if (seconds >= WAIT_SECONDS) microphone.forget(samples.length - KEEP_SECONDS * LISTEN_RATE);
     }
   } catch (error) {
     // The model may still be loading; it is freed once it has.

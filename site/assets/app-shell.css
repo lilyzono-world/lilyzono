@@ -15,9 +15,10 @@ html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"]
 }
 @media (min-width: 761px) {
   /* Keyboard shortcuts remain available through Help and the ? key. */
-  html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, .desktop-language, #window-translate:not([hidden])) {
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, .desktop-language, #window-translate:not([hidden]), #lily-dive-toggle:not([hidden])) {
     display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 7px; font-size: var(--desk-text); white-space: nowrap;
   }
+  #lily-dive-toggle[aria-pressed="true"] { background: var(--studio-selected); color: var(--accent); }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] #open-guide svg { width: 14px; height: 14px; }
 
   /* Toolbar: one pipeline, read left to right. */

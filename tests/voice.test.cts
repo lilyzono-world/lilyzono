@@ -39,7 +39,7 @@ function studio({ heard = () => ({ speech: false, quiet: 0 }), text = 'Quét tho
   } } };
   const api = runInNewContext(code, { fetch, window, navigator, AudioContext, AbortController, AbortSignal, Error, Float32Array, ArrayBuffer,
     AudioWorkletNode: class { port = {}; constructor() { node = this; } } });
-  /** Opens the microphone, listens once and closes it, as the Agent panel does. */
+  /** Opens the microphone, listens once and closes it, as LilyDive does. */
   const listen = async ({ signal = never(), ...options } = {}) => {
     const mic = await api.Microphone.open(signal);
     try { return await api.listen(mic, { signal, ...options }); } finally { mic.close(); }
@@ -60,28 +60,19 @@ test('a recording ends when the user has been quiet for a while', async () => {
   assert.deepEqual([audio.stopped, audio.contexts[0].state, audio.contexts[0].sampleRate], [1, 'closed', RATE]);
 });
 
-test('a recording ends at the button, at the limit of the model, and when nobody speaks', async () => {
-  const enough = new AbortController();
-  const pressed = studio({ heard: () => ({ speech: true, quiet: 0 }), tick: seconds => { if (seconds === 1) enough.abort(); } });
-  await pressed.listen({ enough: enough.signal });
-  assert.equal(pressed.log[1], 'listen 1');
+test('a recording ends at the limit of the model', async () => {
   const long = studio({ heard: () => ({ speech: true, quiet: 0 }) });
   await long.listen();
   assert.equal(long.log[1], 'listen 29');
-  let last = 0;
-  const silent = studio({ heard: () => ({ speech: false, quiet: 0 }), tick: seconds => { last = seconds; } });
-  assert.equal(await silent.listen(), null);
-  assert.equal(last, 8);
-  assert.deepEqual(silent.log, [], 'the model is not loaded for silence');
 });
 
-test('while LilyDive works the microphone waits for as long as nobody speaks, and keeps little of it', async () => {
+test('the microphone waits for as long as nobody speaks, and keeps little of it', async () => {
   let now = 0, longest = 0;
   const { listen, log } = studio({ tick: seconds => { now = seconds; }, heard: seconds => {
     longest = Math.max(longest, seconds);
     return { speech: now > 60, quiet: Math.max(0, now - 62) };
   } });
-  assert.equal(await listen({ patient: true }), 'Quét thoại');
+  assert.equal(await listen(), 'Quét thoại');
   assert.ok(longest <= 7, `${longest} s sent at once`);
   assert.equal(log.length, 2);
 });
@@ -119,7 +110,7 @@ test('a refused or unplugged microphone and a model that does not load are told 
   await assert.rejects(refused.listen(), /^Error: microphone$/);
   assert.deepEqual(refused.log, []);
   const unplugged = studio({ tick: seconds => { if (seconds === 1) unplugged.track.readyState = 'ended'; } });
-  await assert.rejects(unplugged.listen({ patient: true }), /^Error: microphone$/);
+  await assert.rejects(unplugged.listen(), /^Error: microphone$/);
   const broken = studio({ heard: seconds => ({ speech: true, quiet: seconds }), open: async () => { throw new Error('no memory'); } });
   await assert.rejects(broken.listen(), /no memory/);
   assert.equal(broken.audio.stopped, 1);

@@ -7,7 +7,7 @@ export type DiveRule = 'free' | 'confirm' | 'never';
 
 /** Never shown to the model: secrets, accounts, other programs, and LilyDive itself. */
 const NEVER = [
-  '#dock-agent-panel, #dock-agent-panel *, #dock-agent, .lily-dive, .lily-dive *',
+  '#dock-agent-panel, #dock-agent-panel *, #dock-agent, #lily-dive-toggle, .lily-dive, .lily-dive *',
   // The key field is a plain text field while the user has it shown.
   '#api-key, input[type="password"], input[type="file"], #api-key-toggle, #api-key-clear, #api-key-session-only, #api-base-url',
   'a[href], [data-cors-server], #brand-home, #window-translate, #app-update-reload, #app-update-dismiss',

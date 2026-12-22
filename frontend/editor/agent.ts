@@ -6,12 +6,10 @@ import {
   requireAgentLocalTranslator, saveAgentChoice, type AgentLimits, type AgentMessage,
   type AgentPlan, type AgentProvider, type AgentWindow, type Connection, type ConnectOperation,
 } from './agent-commands.js';
-import { engineInstallSpeech, engineSpeech, type EngineSpeech } from '../translation/native-engine.js';
 import { lilyDive } from './lily-dive.js';
 import { onStudioProcessingChange, setProcessing, uploadTypeset } from './form.js';
 import { requestStopProcessing, runEditorProcess } from './process.js';
 import { editorState } from './state.js';
-import { listen, Microphone } from './voice.js';
 
 const names = { codex: 'ChatGPT (Codex)', ollama: 'Ollama', lmstudio: 'LM Studio', gemini: 'Gemini CLI', claude: 'Claude Code' };
 const views = ['connect', 'models', 'chat', 'usage'] as const;
@@ -31,12 +29,10 @@ const errors: Record<string, string> = {
   changed: 'Các trang đang mở đã thay đổi. Hãy gửi lại yêu cầu.',
   stuck: 'LilyDive lặp lại một bước mà không có gì thay đổi nên đã dừng.',
   steps: 'LilyDive đã làm 40 bước mà chưa xong nên đã dừng. Hãy chia nhỏ yêu cầu.',
-  microphone: 'Không dùng được micro. Kiểm tra micro và quyền dùng micro trong Windows, rồi thử lại.',
-  speech: 'Phần giọng nói gặp lỗi. Hãy thử lại hoặc gõ yêu cầu.',
-  download: 'Không tải được phần giọng nói. Kiểm tra mạng và dung lượng đĩa rồi thử lại.',
+  model: 'LilyDive cần một model đã kết nối. Hãy kết nối nhà cung cấp và chọn model.',
 };
 
-type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect' | 'listen'; enough?: AbortController; operation?: ConnectOperation; percent?: number };
+type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect' | 'dive'; operation?: ConnectOperation; percent?: number };
 type Note = { key: string; text: string; error?: boolean };
 
 export function setupStudioAgent(): void {
@@ -49,11 +45,9 @@ export function setupStudioAgent(): void {
   const command = byId<HTMLTextAreaElement>('agent-command');
   const run = byId<HTMLButtonElement>('agent-run');
   const stop = byId<HTMLButtonElement>('agent-stop');
-  const dive = byId<HTMLButtonElement>('agent-dive');
+  const dive = byId<HTMLButtonElement>('lily-dive-toggle');
   const diveInfo = byId('agent-dive-info');
   const clear = byId<HTMLButtonElement>('agent-clear');
-  const voice = byId<HTMLButtonElement>('agent-voice');
-  const voiceInfo = byId('agent-voice-info');
   const status = byId('agent-status');
   const chat = byId('agent-chat');
   const examples = byId('agent-examples');
@@ -95,8 +89,6 @@ export function setupStudioAgent(): void {
   let note: Note | undefined;
   let limits: AgentLimits | null = null;
   let usageError = false;
-  let speech: EngineSpeech | undefined;
-  let speechTimer: number | undefined;
   let expiryTimer: number | undefined;
 
   const selected = (): AgentProvider | null => desktop && isAgentProvider(provider.value) ? provider.value : null;
@@ -177,18 +169,6 @@ export function setupStudioAgent(): void {
           : t('agent.localUsage', 'Chế độ này không có hạn mức tài khoản 5 giờ hoặc tuần.');
   }
 
-  function renderVoice(current: AgentProvider | null, unavailable: boolean) {
-    voice.hidden = voiceInfo.hidden = !current || !speech;
-    if (!speech) return;
-    const { state, bytes, done = 0 } = speech;
-    const listening = job?.kind === 'listen';
-    voice.disabled = state === 'downloading' || (listening ? !!job?.enough?.signal.aborted : state === 'ready' && unavailable);
-    voice.textContent = listening ? t('voice.done', 'Nói xong')
-      : state === 'ready' ? t('voice.start', 'Nói với LilyDive')
-        : state === 'downloading' ? tf('voice.downloading', 'Đang tải phần nghe… {percent}%', { percent: Math.floor(done / bytes * 100) })
-          : tf('voice.download', 'Tải phần nghe giọng nói ({size} MB)', { size: Math.round(bytes / 1e6) });
-  }
-
   function render() {
     const current = selected();
     const busy = !!job || editorState.processing;
@@ -234,17 +214,17 @@ export function setupStudioAgent(): void {
       : t('agent.chatNotice', 'Model nhận tin nhắn và ngữ cảnh gần đây, không nhận ảnh. Không gửi thông tin bí mật.');
     for (const control of [provider, model, primary, install, check, logout, modelRefresh]) control.disabled = busy;
     run.disabled = busy || !canChat;
-    dive.hidden = diveInfo.hidden = !current;
-    dive.disabled = busy || !canChat;
-    renderVoice(current, busy || !canChat);
+    diveInfo.hidden = !current;
+    dive.disabled = !!job && job.kind !== 'dive';
+    dive.ariaPressed = String(job?.kind === 'dive');
     openChat.disabled = busy || !canChat;
-    command.disabled = job?.kind === 'chat' || job?.kind === 'listen' || !canChat;
-    stop.disabled = !job || (job.kind !== 'chat' && job.kind !== 'listen') || job.controller.signal.aborted;
+    command.disabled = job?.kind === 'chat' || job?.kind === 'dive' || !canChat;
+    stop.disabled = job?.kind !== 'chat' || job.controller.signal.aborted;
     clear.disabled = busy || (!entries.length && !command.value);
     examples.textContent = current ? t('agent.examples', 'Thử hỏi “Studio xuất ảnh thế nào?” hoặc nhắn “Quét thoại trên các trang đang mở.”')
       : t('agent.localExamples', 'Lệnh có sẵn: Dịch tất cả · Quét thoại · Xóa chữ · Xuất PNG ZIP');
     examples.hidden = entries.length > 0;
-    status.textContent = note ? tf(note.key, note.text, { agent: current ? names[current] : '' }) : '';
+    status.textContent = note ? noteText(note) : '';
     status.classList.toggle('error', Boolean(note?.error));
     renderUsage();
   }
@@ -253,13 +233,27 @@ export function setupStudioAgent(): void {
     note = { key: `dyn.agent.${key}`, text };
     render();
   }
-  function fail(error: unknown) {
+  function problem(error: unknown): Note {
     const known = error instanceof Error && Object.hasOwn(errors, error.message) ? error.message : 'failed';
     // Ollama and LM Studio are services: missing means that nothing answers.
     const code = known === 'missing' && ['ollama', 'lmstudio'].includes(provider.value) ? 'offline' : known;
-    if (code === 'login' || code === 'missing') limits = null;
-    note = { key: `dyn.agent.error.${code}`, text: errors[code], error: true };
+    return { key: `dyn.agent.error.${code}`, text: errors[code], error: true };
+  }
+  function noteText({ key, text }: Note): string {
+    const current = selected();
+    return tf(key, text, { agent: current ? names[current] : '' });
+  }
+  function fail(error: unknown) {
+    if (error instanceof Error && ['login', 'missing'].includes(error.message)) limits = null;
+    note = problem(error);
     render();
+  }
+  /** The provider has no session any more. */
+  function disconnected(current: AgentProvider, error: unknown) {
+    if (!isConnectedProvider(current) || !(error instanceof Error) || !['login', 'missing'].includes(error.message)) return;
+    connection = { state: current === 'codex' && error.message === 'missing' ? 'missing' : 'ready', models: [] };
+    currentView = 'connect';
+    renderModels();
   }
   function append(message: AgentMessage) {
     entries.push(message);
@@ -275,6 +269,11 @@ export function setupStudioAgent(): void {
     if (entries.length > 40) { entries.shift(); chat.children[1]?.remove(); }
     examples.hidden = true;
     chat.scrollTop = chat.scrollHeight;
+  }
+  /** What the model is told of the conversation. */
+  function keep(...exchange: [AgentMessage, AgentMessage]) {
+    history.push(...exchange);
+    if (history.length > 6) history.splice(0, history.length - 6);
   }
   function resetChat() {
     entries.length = history.length = 0;
@@ -309,87 +308,61 @@ export function setupStudioAgent(): void {
     } finally { processingPages = false; }
   }
 
-  /** Keeps the state of the speech models up to date while the panel is open. */
-  async function refreshSpeech() {
-    window.clearTimeout(speechTimer);
-    if (!desktop || panel?.hidden) return;
-    const before = speech;
-    speech = await engineSpeech().catch(() => undefined) ?? speech;
-    if (before?.state === 'downloading' && speech?.state === 'failed') fail(new Error('download'));
-    render();
-    if (!speech || speech.state === 'downloading') speechTimer = window.setTimeout(() => void refreshSpeech(), 1000);
-  }
-  async function installSpeech() {
+  /** Opens LilyDive, or closes it when it is open. */
+  async function toggleDive() {
+    if (job) { if (job.kind === 'dive') job.controller.abort(); return; }
     note = undefined;
-    try { speech = await engineInstallSpeech(); } catch { fail(new Error('download')); }
-    void refreshSpeech();
-  }
-
-  /** Listens to a request and gives it to LilyDive. Pressed again, it ends the recording. */
-  async function talk() {
-    if (job?.kind === 'listen') { job.enough?.abort(); render(); return; }
-    if (speech && speech.state !== 'ready') { await installSpeech(); return; }
-    if (!speech || job || editorState.processing || !selectedModel()) return;
+    if (!selectedModel()) await resume();
+    if (job) return;
+    const current = selected();
+    const chosen = selectedModel();
+    if (!current || !chosen) {
+      currentView = 'connect';
+      // Why connecting failed says more than that there is no model.
+      if (note) render(); else fail(new Error('model'));
+      dockTab.click();
+      return;
+    }
     const controller = new AbortController();
-    const enough = new AbortController();
-    job = { controller, enough, kind: 'listen' };
-    report('listening', 'Đang nghe… Hãy nói việc bạn muốn LilyDive làm.');
-    let text: string | null = null;
-    let microphone: Microphone | undefined;
+    job = { controller, kind: 'dive' };
+    render();
+    let asked: AgentMessage | undefined;
     try {
-      microphone = await Microphone.open(controller.signal);
-      text = await listen(microphone, {
-        signal: controller.signal, enough: enough.signal,
-        ended: () => { enough.abort(); report('recognizing', 'Đang nhận ra lời nói…'); },
+      await lilyDive(current, chosen.id, controller.signal, {
+        tell(message) {
+          append(message);
+          if (message.role === 'user') asked = message; else if (asked) keep(asked, message);
+        },
+        explain: error => noteText(problem(error)),
       });
-      if (text === null) report('silent', 'Không nghe thấy tiếng nói. Kiểm tra micro rồi thử lại.');
     } catch (error) {
-      if (controller.signal.aborted) report('cancelled', 'Đã hủy.');
-      else fail(new Error(error instanceof Error && error.message === 'microphone' ? 'microphone' : 'speech'));
-      // The graphics card may have failed, which takes another model.
-      void refreshSpeech();
-    } finally { job = undefined; render(); }
-    try {
-      if (text === null || !microphone) return;
-      if (editorState.processing || !selectedModel()) {
-        // Kept for when Studio is free, unless the user has written something meanwhile.
-        command.value ||= text;
-        fail(new Error('busy'));
-        return;
-      }
-      // It stays on while LilyDive works, so that the user can go on speaking.
-      await send(true, { text, microphone });
-    } finally { microphone?.close(); }
+      disconnected(current, error);
+      fail(error);
+      dockTab.click();
+    } finally {
+      job = undefined;
+      render();
+      if (document.activeElement === document.body) dive.focus();
+    }
   }
 
-  /** Sends the message to the chat, or gives it to LilyDive to carry out in Studio. */
-  async function send(byDive = false, spoken?: { text: string; microphone: Microphone }) {
+  async function send() {
     if (job || editorState.processing) return;
     const current = selected();
     const chosen = selectedModel();
-    if (current ? !chosen : byDive || provider.value !== 'local') return;
+    if (current ? !chosen : provider.value !== 'local') return;
     let message: AgentMessage;
-    try { message = { role: 'user', text: agentCommand(spoken?.text ?? command.value) }; }
+    try { message = { role: 'user', text: agentCommand(command.value) }; }
     catch (error) { fail(error); return; }
     const controller = new AbortController();
     const { signal } = controller;
     const files = [...editorState.files];
     const currentModel = chosen?.id ?? '';
     job = { controller, kind: 'chat' };
-    if (!spoken) command.value = '';
+    command.value = '';
     append(message);
     report('planning', 'Đang chờ Agent…');
     try {
-      if (current && byDive) {
-        const reply: AgentMessage = { role: 'assistant', text: await lilyDive(current, currentModel, message.text, controller, {
-          listens: speech?.state === 'ready', microphone: spoken?.microphone,
-        }) };
-        append(reply);
-        history.push(message, reply);
-        if (history.length > 6) history.splice(0, history.length - 6);
-        note = undefined;
-        return;
-      }
       const response = current ? await requestAgentChat(current, currentModel, message.text, history, signal)
         : { plan: parseAgentCommand(message.text), limits: null };
       signal.throwIfAborted();
@@ -405,18 +378,11 @@ export function setupStudioAgent(): void {
       }
       const reply: AgentMessage = { role: 'assistant', text };
       append(reply);
-      if (current) {
-        history.push(message, reply);
-        if (history.length > 6) history.splice(0, history.length - 6);
-      }
+      if (current) keep(message, reply);
       note = undefined;
     } catch (error) {
       if (!signal.aborted) {
-        if (current && isConnectedProvider(current) && error instanceof Error && ['login', 'missing'].includes(error.message)) {
-          connection = { state: current === 'codex' && error.message === 'missing' ? 'missing' : 'ready', models: [] };
-          currentView = 'connect';
-          renderModels();
-        }
+        if (current) disconnected(current, error);
         fail(error);
       }
     } finally {
@@ -446,12 +412,6 @@ export function setupStudioAgent(): void {
     } finally { job = undefined; render(); }
   }
 
-  // Wherever the user is, as the button they pressed may have lost the focus.
-  window.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || job?.kind !== 'listen') return;
-    event.stopPropagation();
-    job.controller.abort();
-  }, { capture: true });
   panel.addEventListener('keydown', event => {
     if (event.target === command || event.target === provider || event.target === model) event.stopPropagation();
     if (event.target === command && event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
@@ -470,7 +430,7 @@ export function setupStudioAgent(): void {
 
   async function connect(operation: ConnectOperation, signIn = false, next: View = 'models') {
     const current = selected();
-    if (job || editorState.processing || !current || !isConnectedProvider(current)) return;
+    if (job || !current || !isConnectedProvider(current)) return;
     const controller = new AbortController();
     const { signal } = controller;
     const active: Job = { controller, kind: 'connect', operation };
@@ -520,9 +480,9 @@ export function setupStudioAgent(): void {
   }
 
   /** Pick up last time's connection when the Agent is first opened. Never starts a sign-in. */
-  function resume() {
+  async function resume() {
     const current = selected();
-    if (reconnect && current && isConnectedProvider(current)) void connect(current === 'codex' ? 'status' : 'models', false, 'chat');
+    if (reconnect && current && isConnectedProvider(current)) await connect(current === 'codex' ? 'status' : 'models', false, 'chat');
   }
 
   function show(view: View) {
@@ -569,20 +529,17 @@ export function setupStudioAgent(): void {
   });
   // The arrow keys of the tab bar focus a tab without clicking it.
   const dockTab = byId('dock-agent');
-  dockTab.addEventListener('click', resume);
-  dockTab.addEventListener('focus', resume);
-  // The tab opens the panel in a listener of its own.
-  for (const type of ['click', 'focus']) dockTab.addEventListener(type, () => { window.setTimeout(() => void refreshSpeech()); });
+  for (const type of ['click', 'focus']) dockTab.addEventListener(type, () => void resume());
   modelRefresh.addEventListener('click', () => void connect('models'));
   openChat.addEventListener('click', () => { show('chat'); command.focus(); });
   refresh.addEventListener('click', () => void refreshUsage());
   command.addEventListener('input', render);
   run.addEventListener('click', () => void send());
-  dive.addEventListener('click', () => void send(true));
-  voice.addEventListener('click', () => void talk());
+  dive.hidden = !desktop;
+  dive.addEventListener('click', () => void toggleDive());
   clear.addEventListener('click', () => { if (!job && !editorState.processing) resetChat(); });
   stop.addEventListener('click', () => {
-    if (!job || (job.kind !== 'chat' && job.kind !== 'listen') || job.controller.signal.aborted) return;
+    if (job?.kind !== 'chat' || job.controller.signal.aborted) return;
     job.controller.abort();
     if (processingPages) requestStopProcessing();
     report('stopping', 'Đang dừng Agent…');

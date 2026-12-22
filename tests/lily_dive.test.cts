@@ -4,7 +4,7 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, Error, ...globals });
-const { runDive, spokenCommand, DIVE_STEPS } = load(bundleFrontend('export * from "./editor/lily-dive-run.js";'));
+const { runDive, brokenRequest, finishedRequest, spokenCommand, DIVE_STEPS } = load(bundleFrontend('export * from "./editor/lily-dive-run.js";'));
 const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -77,6 +77,16 @@ test('what the user says reaches the model, and a step chosen before it is dropp
   assert.ok(long.length > 1 && long.every(step => step.startsWith('The user says: ') && step.length <= 300), 'the app takes 300 characters');
   assert.equal(long.map(step => step.slice(15)).join(''), words[1].trim());
   assert.match(s.asked[1].at(-1), /^The user took over/);
+});
+
+test('the next request starts with what became of the ones before', async () => {
+  const s = studio([click(1), finish]);
+  const earlier = [finishedRequest('Quét thoại', 'Đã quét\nxong.')];
+  await runDive(s.host, earlier);
+  assert.deepEqual(s.asked[0], ['Earlier request, finished: "Quét thoại". You told the user: "Đã quét xong."']);
+  assert.equal(s.asked[1].length, 2);
+  assert.equal(earlier.length, 1);
+  for (const line of [finishedRequest('đ'.repeat(2000), 'đ'.repeat(4000)), brokenRequest('đ'.repeat(2000))]) assert.ok(line.length <= 300, 'the app takes 300 characters');
 });
 
 test('a question answered with a new request is not a refusal', async () => {

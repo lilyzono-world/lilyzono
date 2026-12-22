@@ -6,7 +6,6 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
 const panel = bundleFrontend('export { setupStudioAgent } from "./editor/agent.js";', [
   '../i18n.js', '../types/dom.js', './form.js', './process.js', './state.js', './lily-dive.js',
-  './voice.js', '../translation/native-engine.js',
 ]);
 const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, Error, ...globals });
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -98,6 +97,7 @@ function mockElement() {
       this.children.push(...children);
     },
     focus() {},
+    click() { this.fire('click'); },
   };
 }
 
@@ -107,9 +107,7 @@ function fixture(stored = new Map()) {
   get('agent-provider').options = ['local', 'codex', 'ollama', 'lmstudio', 'gemini', 'claude'].map(value => ({ value }));
   get('agent-chat').append(get('agent-examples'));
   const state = { files: [{}], processing: false, translationMode: 'local' };
-  let dive = async () => 'Đã quét xong.';
-  /** What the app has of the speech models, and what the voice code was asked to do. */
-  const voice = { speech: undefined, installs: 0, hear: async () => null };
+  let dive = async () => undefined;
   const calls = [], stages = [], timers = new Map();
   let clock = 0;
   const catalog = [{ id: 'provider-new-model', name: 'Dynamic model' }, { id: 'another:model', name: 'Another model' }];
@@ -121,19 +119,11 @@ function fixture(stored = new Map()) {
     './form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
     './process.js': { requestStopProcessing() {}, async runEditorProcess({ stage }) { stages.push(stage); } },
     './state.js': { editorState: state },
-    './voice.js': { listen: (_microphone, options) => voice.hear(options), Microphone: { async open() { voice.on = true; return { close() { voice.on = false; } }; } } },
-    '../translation/native-engine.js': {
-      engineSpeech: async () => voice.speech,
-      async engineInstallSpeech() {
-        voice.installs++;
-        return voice.speech = { ...voice.speech, state: 'downloading', done: voice.speech.bytes / 4 };
-      },
-    },
     './lily-dive.js': { lilyDive: (...args) => dive(...args) },
   };
   load(panel, {
     __lilyzonoAgent: true, document: { documentElement: { dataset: { shell: 'desktop' } }, createElement: mockElement },
-    window: { addEventListener(event, fn) { if (event === 'keydown') voice.key = key => fn({ key, stopPropagation() {} }); }, setTimeout(fn) { timers.set(++clock, fn); return clock; }, clearTimeout(id) { timers.delete(id); } },
+    window: { setTimeout(fn) { timers.set(++clock, fn); return clock; }, clearTimeout(id) { timers.delete(id); } },
     require: key => (assert.ok(mocks[key], key), mocks[key]),
     fetch(url, options) {
       const route = url.split('/').at(-1);
@@ -144,7 +134,7 @@ function fixture(stored = new Map()) {
     localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
   }).setupStudioAgent();
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  return { get, state, voice, timers, calls, stages, settle, use(fn) { handler = fn; }, useDive(fn) { dive = fn; },
+  return { get, state, calls, stages, settle, use(fn) { handler = fn; }, useDive(fn) { dive = fn; },
     choice(id, value) { get(id).value = value; get(id).fire('change'); },
     async send(text) { get('agent-command').value = text; get('agent-run').fire('click'); await settle(); },
     async click(id) { if (!get(id).disabled) get(id).fire('click'); await settle(); },
@@ -231,88 +221,95 @@ test('pending actions are not run after cancellation or an open-page change', as
   }
 });
 
-test('LilyDive needs a model, gets the message as its goal and can be stopped', async () => {
+/** LilyDive as it runs until it is closed. */
+const session = f => {
+  const dives = [];
+  f.useDive((provider, model, closed, listener) => {
+    dives.push({ provider, model, ...listener });
+    return new Promise((resolve, reject) => { closed.addEventListener('abort', () => resolve()); dives.at(-1).fail = reject; });
+  });
+  return dives;
+};
+const pressed = f => f.get('lily-dive-toggle').ariaPressed;
+
+test('one button turns LilyDive on and off, and the chat waits meanwhile', async () => {
   const f = fixture();
-  f.choice('agent-provider', 'local');
-  assert.equal(f.get('agent-dive').hidden, true);
-  f.choice('agent-provider', 'codex');
-  assert.equal(f.get('agent-dive').hidden, false);
-  assert.equal(f.get('agent-dive').disabled, true);
+  assert.equal(f.get('lily-dive-toggle').hidden, false);
   await f.click('agent-connect-check');
-  const goals = [];
-  f.useDive(async (provider, model, goal) => { goals.push([provider, model, goal]); return 'Đã quét xong.'; });
-  f.get('agent-command').value = 'Quét trang này';
-  await f.click('agent-dive');
-  assert.deepEqual(goals, [['codex', 'provider-new-model', 'Quét trang này']]);
-  assert.equal(f.get('agent-chat').children.at(-1).children[1].textContent, 'Đã quét xong.');
-  assert.deepEqual(f.calls.map(([route]) => route), ['connect']);
-  f.useDive((_p, _m, _g, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))));
-  f.get('agent-command').value = 'Quét trang này';
-  await f.click('agent-dive');
-  assert.equal(f.get('agent-dive').disabled, true);
-  await f.click('agent-stop');
-  assert.match(f.get('agent-status').textContent, /Đã dừng/);
-  assert.equal(f.calls.at(-1)[0], 'cancel');
-  f.useDive(async () => { throw new Error('stuck'); });
-  f.get('agent-command').value = 'Quét trang này';
-  await f.click('agent-dive');
-  assert.match(f.get('agent-status').textContent, /lặp lại một bước/);
+  const dives = session(f);
+  // Studio may be working; LilyDive waits for it by itself.
+  f.state.processing = true;
+  await f.click('lily-dive-toggle');
+  f.state.processing = false;
+  assert.deepEqual([dives.length, dives[0].provider, dives[0].model, pressed(f)], [1, 'codex', 'provider-new-model', 'true']);
+  for (const id of ['agent-command', 'agent-run', 'agent-provider', 'agent-model', 'agent-stop']) assert.equal(f.get(id).disabled, true, id);
+  await f.click('lily-dive-toggle');
+  assert.deepEqual([dives.length, pressed(f), f.get('agent-status').textContent], [1, 'false', '']);
+  for (const id of ['agent-command', 'agent-run', 'agent-provider', 'agent-model']) assert.equal(f.get(id).disabled, false, id);
+  let answer;
+  f.use(() => new Promise(resolve => { answer = resolve; }));
+  await f.send('Chào');
+  assert.equal(f.get('lily-dive-toggle').disabled, true, 'the app answers one request at a time');
+  answer(Response.json(reply('Xin chào')));
+  await f.settle(); await f.settle();
+  assert.equal(f.get('lily-dive-toggle').disabled, false);
 });
 
-test('speaking downloads the model once asked, then gives what was heard to LilyDive', async () => {
+test('LilyDive connects the model of last time by itself, and otherwise asks for one', async () => {
   const stored = new Map();
-  const f = fixture(stored);
-  const poll = async () => { for (const [id, fn] of f.timers) { f.timers.delete(id); fn(); } await f.settle(); await f.settle(); };
-  await f.click('dock-agent');
-  await poll();
-  assert.equal(f.get('agent-voice').hidden, true, 'an app without speech shows no button');
-  f.voice.speech = { state: 'absent', bytes: 566_758_675 };
-  await poll();
-  assert.equal(f.get('agent-voice').hidden, false);
-  assert.match(f.get('agent-voice').textContent, /567 MB/);
-  assert.equal(f.voice.installs, 0, 'nothing is downloaded before it is asked for');
-  await f.click('agent-voice');
-  assert.equal(f.voice.installs, 1);
-  assert.match(f.get('agent-voice').textContent, /25%/);
-  assert.equal(f.get('agent-voice').disabled, true);
-  f.voice.speech.state = 'ready';
-  await poll();
-  assert.equal(f.get('agent-voice').disabled, true, 'LilyDive needs a model');
+  let f = fixture(stored);
+  let dives = session(f);
+  let opened = 0;
+  f.get('dock-agent').addEventListener('click', () => { opened++; });
+  await f.click('lily-dive-toggle');
+  assert.deepEqual([dives.length, opened, f.calls.length, pressed(f)], [0, 1, 0, 'false']);
+  assert.match(f.get('agent-status').textContent, /cần một model đã kết nối/);
+  assert.equal(f.get('agent-tab-connect')['aria-selected'], 'true');
   await f.click('agent-connect-check');
-
-  const dives = [];
-  f.useDive(async (_provider, _model, goal, _controller, voice) => { dives.push([goal, voice.listens, !!voice.microphone, f.voice.on]); return 'Đã quét xong.'; });
-  // The second press ends the recording.
-  f.voice.hear = ({ enough }) => new Promise(resolve => enough.addEventListener('abort', () => resolve('Quét thoại')));
-  await f.click('agent-voice');
-  assert.equal(f.get('agent-voice').textContent, 'Nói xong');
-  assert.equal(f.get('agent-run').disabled, true);
-  await f.click('agent-voice');
+  f = fixture(stored);
+  dives = session(f);
+  await f.click('lily-dive-toggle');
   await f.settle();
-  assert.deepEqual(dives, [['Quét thoại', true, true, true]]);
-  assert.equal(f.voice.on, false, 'the microphone is off once LilyDive is done');
-
-  f.voice.hear = async () => null;
-  await f.click('agent-voice');
-  assert.match(f.get('agent-status').textContent, /Không nghe thấy/);
-  f.voice.hear = async () => { throw new Error('microphone'); };
-  await f.click('agent-voice');
-  assert.match(f.get('agent-status').textContent, /micro/);
-  f.voice.hear = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
-  await f.click('agent-voice');
-  await f.click('agent-stop');
-  assert.match(f.get('agent-status').textContent, /Đã hủy/);
-  assert.deepEqual([dives.length, f.voice.on], [1, false]);
-  await f.click('agent-voice');
-  f.voice.key('Escape');
+  assert.deepEqual(f.calls, [['connect', { provider: 'codex', operation: 'status' }]]);
+  assert.deepEqual([dives.length, dives[0]?.model, pressed(f)], [1, 'provider-new-model', 'true']);
+  f = fixture(stored);
+  dives = session(f);
+  f.use(async () => Response.json({ state: 'ready', models: [] }));
+  await f.click('lily-dive-toggle');
   await f.settle();
-  assert.equal(f.voice.on, false, 'Esc ends it wherever the focus is');
+  assert.equal(dives.length, 0);
+  assert.match(f.get('agent-status').textContent, /cần một model đã kết nối/);
+});
 
-  f.voice.hear = async () => { f.state.processing = true; return 'Xóa chữ'; };
-  await f.click('agent-voice');
-  assert.match(f.get('agent-status').textContent, /đang bận/);
-  assert.equal(f.get('agent-command').value, 'Xóa chữ', 'the request waits in the box');
-  assert.equal(dives.length, 1);
+test('each request of LilyDive is in the chat with its answer, and Studio hears of both later', async () => {
+  const f = fixture();
+  await f.click('agent-connect-check');
+  const dives = session(f);
+  await f.click('lily-dive-toggle');
+  const [{ tell, explain }] = dives;
+  assert.match(explain(new Error('stuck')), /lặp lại một bước/);
+  assert.match(explain(new Error('something else')), /Không thực hiện được/);
+  const said = ['Quét thoại', 'Đã quét.', 'Xóa chữ', explain(new Error('stuck'))];
+  said.forEach((text, index) => tell({ role: index % 2 ? 'assistant' : 'user', text }));
+  assert.deepEqual(f.get('agent-chat').children.slice(-4).map(row => row.children[1].textContent), said);
+  assert.equal(pressed(f), 'true', 'a failed request does not end it');
+  await f.click('lily-dive-toggle');
+  await f.send('Còn gì nữa không?');
+  assert.deepEqual(f.calls.at(-1)[1].history.map(({ text }) => text), said);
+});
+
+test('LilyDive ends at Connect when the sign-in or the service is gone', async () => {
+  const f = fixture();
+  await f.click('agent-connect-check');
+  await f.click('agent-start-chat');
+  const dives = session(f);
+  let opened = 0;
+  f.get('dock-agent').addEventListener('click', () => { opened++; });
+  await f.click('lily-dive-toggle');
+  dives[0].fail(new Error('login'));
+  await f.settle();
+  assert.deepEqual([opened, pressed(f), f.get('agent-tab-connect')['aria-selected'], f.get('agent-run').disabled], [1, 'false', 'true', true]);
+  assert.match(f.get('agent-status').textContent, /đăng nhập trong Connect/);
 });
 
 test('ChatGPT runtime install and isolated login need separate explicit actions', async () => {

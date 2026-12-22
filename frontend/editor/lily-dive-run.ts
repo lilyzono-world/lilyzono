@@ -48,9 +48,16 @@ const clip = (text: string, max: number) => Array.from(text.replace(/\s+/gu, ' '
 /** The app takes 300 characters a step. */
 const SAID_LENGTH = 270;
 
+/** What the model is told of a request it finished before the present one. */
+export const finishedRequest = (goal: string, reply: string) =>
+  `Earlier request, finished: "${clip(goal, 110)}". You told the user: "${clip(reply, 110)}"`;
+
+/** The same for a request that was stopped or failed. */
+export const brokenRequest = (goal: string) => `Earlier request, broken off before it was finished: "${clip(goal, 200)}"`;
+
 /** Looks, asks for one step, does it and looks again, until the model says it is finished. */
-export async function runDive<C extends DiveControl>(host: DiveHost<C>): Promise<string> {
-  const steps: string[] = [];
+export async function runDive<C extends DiveControl>(host: DiveHost<C>, earlier: readonly string[] = []): Promise<string> {
+  const steps = [...earlier];
   const seen = new Map<string, number>();
   let invalid = 0;
   const ready = async () => {
