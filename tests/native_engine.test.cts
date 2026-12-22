@@ -93,11 +93,14 @@ test('speech goes to its own routes, and only in an app that has them',async()=>
 });
 
 test('speech is not asked for without its routes or before the engine has started, and errors reach the caller',async()=>{
-  for(const status of [ready,{...ready,speech:true,state:{phase:'loading'}}]){
+  for(const status of [ready,{...ready,speech:true,highres:null,state:{phase:'loading'}}]){
     const {api,calls}=context('?engine=1',{'/status':()=>({body:status}),'/speech':()=>({body:{}})});
     assert.equal(await api.engineSpeech(),undefined);
     assert.equal(calls.length,1);
   }
+  // It need not wait for LaMa.
+  const early=context('?engine=1',{'/status':()=>({body:{...ready,speech:true,highres:'directml',lama:null,state:{phase:'loading'}}}),'/speech':()=>({body:'parts'})});
+  assert.equal(await early.api.engineSpeech(),'parts');
   // Without a usable page model the engine still has the small speech model.
   const slow=context('?engine=1',{'/status':()=>({body:{...ready,speech:true,state:{phase:'failed'}}}),'/speech':()=>({body:'parts'})});
   assert.equal(await slow.api.engineSpeech(),'parts');

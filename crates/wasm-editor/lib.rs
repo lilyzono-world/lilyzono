@@ -13,6 +13,7 @@ mod paint;
 mod project;
 mod psd;
 mod raw_zip;
+mod request;
 mod room_drag;
 mod sfx_room;
 

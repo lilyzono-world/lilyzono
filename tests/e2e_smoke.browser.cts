@@ -337,10 +337,11 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
       test.start = async plan => {
         await test.close();
         Object.assign(test, { plan, chat: [], result: undefined, ended: undefined, controller: new AbortController() });
-        test.done = frontend.lilyDive('ollama', 'test', test.controller.signal, {
+        test.done = frontend.lilyDive(async () => ({ provider: 'ollama', model: 'test' }), test.controller.signal, {
           tell({ role, text }) { test.chat.push(role + ' ' + text); if (role === 'assistant') test.result = text; },
           explain: error => 'error ' + error.message,
         }).then(() => { test.ended = 'closed'; }, error => { test.ended = 'error ' + error.message; });
+        while (!document.querySelector('.lily-dive')) await new Promise(resolve => setTimeout(resolve, 5));
         const field = document.querySelector('.lily-dive input');
         test.opened = [document.querySelector('.lily-dive').dataset.mode, document.activeElement === field];
         field.value = 'x';
@@ -350,7 +351,9 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     const diveMode = mode => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive')?.dataset.mode === '${mode}'`), `LilyDive ${mode}`);
     const diveResult = async () => (await waitFor(() => cdp.evaluate(`window.diveTest.result && { text: window.diveTest.result }`), 'LilyDive result')).text;
     const clickBar = async text => {
-      const [x, y] = await cdp.evaluate(`(() => {
+      // The bar is put in its place a frame after it changed its size.
+      const [x, y] = await cdp.evaluate(`(async () => {
+        for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
         const button = [...document.querySelectorAll('.lily-dive button')].find(item => !item.hidden && item.textContent === '${text}');
         const { left, top, width, height } = button.getBoundingClientRect();
         return [left + width / 2, top + height / 2];
@@ -460,6 +463,25 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await typeOnBar('Mở cấu hình nhé');
     await waitFor(() => cdp.evaluate(`window.diveTest.result === 'Đã bấm “Cấu hình”.'`), 'the named tab');
     assert.deepEqual(await cdp.evaluate(`[window.diveTest.screens.length, document.getElementById('dock-settings').ariaSelected]`), [asked, 'true']);
+    // Neither does one that names several, also in a closed menu.
+    const known = async (text, answer) => { await typeOnBar(text); await waitFor(() => cdp.evaluate(`window.diveTest.result === '${answer}'`), text); };
+    const dark = () => cdp.evaluate(`document.getElementById('theme-toggle').ariaPressed`);
+    const theme = () => cdp.evaluate(`document.getElementById('theme-toggle').click()`);
+    const wasDark = await dark() === 'true';
+    if (wasDark) await theme();
+    await known('Mở lớp rồi chuyển sang giao diện tối', 'Đã bấm “Lớp”. Đã bấm “Đổi nền sáng / tối”.');
+    assert.equal(await dark(), 'true');
+    await known('Giao diện tối', '“Đổi nền sáng / tối” đã như vậy rồi.');
+    await known('Giao diện sáng', 'Đã bấm “Đổi nền sáng / tối”.');
+    if (wasDark) await theme();
+    await known('Dịch sang tiếng Anh', 'Đã chọn “Tiếng Anh” trong “Dịch sang”.');
+    await known('Dịch sang tiếng Việt', 'Đã chọn “Tiếng Việt” trong “Dịch sang”.');
+    // It asks about the same steps as the model has to.
+    await typeOnBar('Bỏ tất cả trang');
+    await diveMode('confirm');
+    await clickBar('Không');
+    await waitFor(() => cdp.evaluate(`window.diveTest.result === 'Không làm tiếp, vì bạn không cho phép.'`), 'the refused step');
+    assert.deepEqual(await cdp.evaluate(`[window.diveTest.screens.length, !!document.querySelector('dialog:modal'), document.querySelectorAll('.page-select').length > 0]`), [asked, false, true]);
     // Without a sign-in there is nothing to go on with.
     await cdp.evaluate(`window.diveTest.start([{ error: 'login' }])`);
     await waitFor(() => cdp.evaluate(`window.diveTest.ended === 'error login' && !document.querySelector('.lily-dive')`), 'LilyDive ends without a sign-in');
@@ -1587,7 +1609,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 780, height: 560, deviceScaleFactor: 1, mobile: false });
     }
 
-    // One button turns LilyDive on and off. It asks for a model first.
+    // One button turns LilyDive on and off. It asks for a model when it needs one.
     const pressDive = async () => {
       const [x, y] = await cdp.evaluate(`(({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.getElementById('lily-dive-toggle').getBoundingClientRect())`);
       for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
@@ -1595,7 +1617,12 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     const diveOn = on => waitFor(() => cdp.evaluate(`!!document.querySelector('.lily-dive') === ${on} && document.getElementById('lily-dive-toggle').ariaPressed === '${on}'`), `LilyDive ${on ? 'on' : 'off'}`);
     const barSays = text => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive')?.textContent.includes('${text}')`), `the bar says ${text}`);
     await pressDive();
+    await diveOn(true);
+    await typeOnBar('Kể tôi nghe trang này có gì');
     await waitFor(() => cdp.evaluate(`document.getElementById('agent-view-connect').checkVisibility() && document.getElementById('agent-status').textContent.includes('cần một model')`), 'the Agent panel asks for a model');
+    await barSays('cần một model');
+    await pressDive();
+    await diveOn(false);
     await cdp.evaluate(`(() => {
       const provider = document.getElementById('agent-provider');
       provider.value = 'ollama';
@@ -1695,7 +1722,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     assert.deepEqual(await cdp.evaluate(`[appTest.stream.getTracks()[0].readyState, document.querySelector('.lily-dive').dataset.mode]`), ['ended', 'idle']);
     // Stop breaks off the request, and closes LilyDive when there is none.
     await unfolded(true);
-    await typeOnBar('Dịch giúp');
+    await typeOnBar('Dịch cho tự nhiên');
     await waitFor(() => cdp.evaluate(`appTest.goals.length === 5`), 'the model is asked');
     await clickBar('Dừng');
     await barSays('Đã dừng.');
@@ -1703,8 +1730,8 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await clickBar('Dừng');
     await diveOn(false);
     assert.deepEqual(await cdp.evaluate(`[appTest.goals, [...document.querySelectorAll('.studio-agent-message p')].map(item => item.textContent)]`), [
-      ['Tìm thoại trên trang', 'Bỏ chữ gốc', 'Căn lại chữ', 'Căn chữ một lần nữa', 'Dịch giúp'],
-      ['Tìm thoại trên trang', 'Đã quét', 'Bỏ chữ gốc', 'Đã hết thời gian chờ.', 'Căn lại chữ', 'Đã dừng.', 'Căn chữ một lần nữa', 'Đã dàn', 'Mở cấu hình.', 'Đã bấm “Cấu hình”.', 'Dịch giúp', 'Đã dừng.']]);
+      ['Tìm thoại trên trang', 'Bỏ chữ gốc', 'Căn lại chữ', 'Căn chữ một lần nữa', 'Dịch cho tự nhiên'],
+      ['Tìm thoại trên trang', 'Đã quét', 'Bỏ chữ gốc', 'Đã hết thời gian chờ.', 'Căn lại chữ', 'Đã dừng.', 'Căn chữ một lần nữa', 'Đã dàn', 'Mở cấu hình.', 'Đã bấm “Cấu hình”.', 'Dịch cho tự nhiên', 'Đã dừng.']]);
     // The microphone is on from the start now, and a second press closes everything.
     await pressDive();
     await diveOn(true);

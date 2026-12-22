@@ -20,6 +20,7 @@ pub mod pdf;
 pub mod project;
 pub mod quality;
 pub mod reading_order;
+pub mod request;
 pub mod room_drag;
 pub mod scene;
 pub mod strip;

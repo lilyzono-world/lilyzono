@@ -121,7 +121,8 @@ export async function engineHasLayout(): Promise<boolean> {
 /** State of the speech models, or nothing when the app has none or is still starting. */
 export async function engineSpeech(): Promise<EngineSpeech | undefined> {
   const status = await engineStatus();
-  if (!status?.speech || !['ready', 'failed'].includes(status.state.phase)) return undefined;
+  // Once HighRes is open the engine knows what the speech model runs on. LaMa takes longer.
+  if (!status?.speech || !(status.highres || ['ready', 'failed'].includes(status.state.phase))) return undefined;
   const response = await fetch(`${ENGINE_ORIGIN}/speech`, { cache: 'no-store' });
   return response.ok ? response.json() as Promise<EngineSpeech> : undefined;
 }
@@ -138,6 +139,11 @@ export async function engineOpenListening(): Promise<void> {
 /** Whether anyone spoke in these samples (mono, 16 kHz), and the seconds of quiet since. */
 export async function engineHeard(samples: Float32Array): Promise<{ speech: boolean; quiet: number }> {
   return (await post('/speech/heard', owned(samples))).json() as Promise<{ speech: boolean; quiet: number }>;
+}
+
+/** Lets the engine work ahead on a recording that still goes on, so that the whole of it takes less time. */
+export async function engineDraft(samples: Float32Array): Promise<void> {
+  await post('/speech/draft', owned(samples));
 }
 
 /** What was said in these samples, or null when nobody spoke. No samples free the model. */

@@ -1,20 +1,23 @@
-import { engineHeard, engineListen, engineOpenListening } from '../translation/native-engine.js';
+import { engineDraft, engineHeard, engineListen, engineOpenListening } from '../translation/native-engine.js';
 
 const LISTEN_RATE = 16_000;
 /** The speech model takes 30 seconds at a time. */
 const MAX_SECONDS = 29;
 /**
  * Quiet after which the user has finished, and after which the words are recognized already in case
- * they have. DeskDive ends a request at 0.6 seconds as well, and begins at 0.25.
+ * they have. DeskDive ends a request at 0.6 seconds as well. In 184 seconds of read-out sentences
+ * 25 pauses were longer than this, and 40 longer than 0.4 seconds.
  */
 const DONE_SECONDS = 0.6;
-const EARLY_SECONDS = 0.25;
+const EARLY_SECONDS = 0.1;
+/** While the user speaks, the engine gets the recording so far each time this much was added. */
+const DRAFT_SECONDS = 1;
 /** Without any sound from the microphone for this long, not even silence, it does not work. */
-const DEAD_CHECKS = 30;
+const DEAD_CHECKS = 60;
 /** Until someone speaks, only the last second is kept, for the start of the first word. */
 const WAIT_SECONDS = 4;
 const KEEP_SECONDS = 1;
-const CHECK_MS = 100;
+const CHECK_MS = 50;
 
 /** The result of `work`, or the signal's error as soon as it is aborted. */
 function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
@@ -100,21 +103,22 @@ export interface Listening {
   ended?: () => void;
   /** Words recognized in a pause, after which the user may still go on. */
   heard?: (text: string) => void;
-  /** True for words that count at once, without waiting for the end of the pause. */
-  urgent?: (text: string) => boolean;
+  /** The seconds of quiet after which these words are a whole request, when the usual ones are too many. */
+  enough?: (text: string) => number | undefined;
 }
 
 /** The recognition of the first `length` samples, begun before it is certain that the user has finished. */
 type Recognition = { length: number; text: Promise<string | null>; words?: string | null };
 
 /** What the user says next, however long that takes, or null when no words were heard. Aborted, it turns the microphone off at once. */
-export async function listen(microphone: Microphone, { signal, begun, ended, heard, urgent }: Listening): Promise<string | null> {
+export async function listen(microphone: Microphone, { signal, begun, ended, heard, enough }: Listening): Promise<string | null> {
   signal.throwIfAborted();
   const off = () => microphone.close();
   signal.addEventListener('abort', off);
   let spoken = false;
   let early: Recognition | undefined;
-  let recognizing = 0;
+  let drafting = false;
+  let drafted = 0;
   let received = microphone.received;
   let dead = 0;
   try {
@@ -129,6 +133,7 @@ export async function listen(microphone: Microphone, { signal, begun, ended, hea
       const { speech, quiet } = await until(signal, engineHeard(samples));
       if (speech && !spoken) {
         spoken = true;
+        drafted = seconds;
         begun?.();
       }
       if (!spoken) {
@@ -138,18 +143,23 @@ export async function listen(microphone: Microphone, { signal, begun, ended, hea
       // The user went on speaking after those samples.
       if (early && quiet < (samples.length - early.length) / LISTEN_RATE) early = undefined;
       const done = quiet >= DONE_SECONDS || seconds >= MAX_SECONDS;
-      // The engine recognizes one recording at a time, and a needless one must not hold up the last.
-      if (!early && (done || (quiet >= EARLY_SECONDS && !recognizing))) {
-        recognizing++;
-        const text = microphone.model.then(() => engineListen(samples)).finally(() => { recognizing--; });
+      // The engine drops the work on a recording as soon as it gets a newer one.
+      if (!early && (done || quiet >= EARLY_SECONDS)) {
+        drafted = seconds;
+        const text = microphone.model.then(() => engineListen(samples));
         const recognition: Recognition = { length: samples.length, text };
         early = recognition;
         text.then(words => {
           recognition.words = words;
           if (words && early === recognition && !signal.aborted) heard?.(words);
         }, () => undefined);
+      } else if (!early && !drafting && seconds - drafted >= DRAFT_SECONDS) {
+        drafting = true;
+        drafted = seconds;
+        // An error comes again with the whole recording.
+        microphone.model.then(() => engineDraft(samples)).catch(() => undefined).finally(() => { drafting = false; });
       }
-      if (!early || !(done || (early.words && urgent?.(early.words)))) continue;
+      if (!early || !(done || (early.words && quiet >= (enough?.(early.words) ?? DONE_SECONDS)))) continue;
       ended?.();
       // What is said from now on belongs to the next request.
       microphone.forget(samples.length);

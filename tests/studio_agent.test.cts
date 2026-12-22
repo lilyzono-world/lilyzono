@@ -224,8 +224,8 @@ test('pending actions are not run after cancellation or an open-page change', as
 /** LilyDive as it runs until it is closed. */
 const session = f => {
   const dives = [];
-  f.useDive((provider, model, closed, listener) => {
-    dives.push({ provider, model, ...listener });
+  f.useDive((model, closed, listener) => {
+    dives.push({ model, ...listener });
     return new Promise((resolve, reject) => { closed.addEventListener('abort', () => resolve()); dives.at(-1).fail = reject; });
   });
   return dives;
@@ -241,7 +241,8 @@ test('one button turns LilyDive on and off, and the chat waits meanwhile', async
   f.state.processing = true;
   await f.click('lily-dive-toggle');
   f.state.processing = false;
-  assert.deepEqual([dives.length, dives[0].provider, dives[0].model, pressed(f)], [1, 'codex', 'provider-new-model', 'true']);
+  assert.deepEqual([dives.length, pressed(f)], [1, 'true']);
+  assert.deepEqual(plain(await dives[0].model()), { provider: 'codex', model: 'provider-new-model' });
   for (const id of ['agent-command', 'agent-run', 'agent-provider', 'agent-model', 'agent-stop']) assert.equal(f.get(id).disabled, true, id);
   await f.click('lily-dive-toggle');
   assert.deepEqual([dives.length, pressed(f), f.get('agent-status').textContent], [1, 'false', '']);
@@ -255,29 +256,45 @@ test('one button turns LilyDive on and off, and the chat waits meanwhile', async
   assert.equal(f.get('lily-dive-toggle').disabled, false);
 });
 
-test('LilyDive connects the model of last time by itself, and otherwise asks for one', async () => {
+test('LilyDive opens at once, connects the model of last time by itself, and asks for one when it needs it', async () => {
   const stored = new Map();
   let f = fixture(stored);
   let dives = session(f);
   let opened = 0;
   f.get('dock-agent').addEventListener('click', () => { opened++; });
   await f.click('lily-dive-toggle');
-  assert.deepEqual([dives.length, opened, f.calls.length, pressed(f)], [0, 1, 0, 'false']);
+  assert.deepEqual([dives.length, opened, f.calls.length, pressed(f)], [1, 0, 0, 'true']);
+  assert.equal(await dives[0].model(), undefined);
+  assert.match(dives[0].explain(new Error('model')), /cần một model đã kết nối/);
+  assert.equal(opened, 1);
+  await f.click('lily-dive-toggle');
+  await f.click('lily-dive-toggle');
+  dives[1].explain(new Error('model'));
   assert.match(f.get('agent-status').textContent, /cần một model đã kết nối/);
   assert.equal(f.get('agent-tab-connect')['aria-selected'], 'true');
+  // It can be connected right there. LilyDive then has the model, and what it did stays in the chat.
+  dives[1].tell({ role: 'user', text: 'Mở lớp' });
+  assert.equal(f.get('agent-run').disabled, true);
   await f.click('agent-connect-check');
+  assert.deepEqual([(await dives[1].model())?.model, pressed(f), f.get('agent-status').textContent], ['provider-new-model', 'true', '']);
+  assert.equal(f.get('agent-chat').children.at(-1).children[1].textContent, 'Mở lớp');
+  for (const id of ['agent-provider', 'agent-model', 'agent-connect-check', 'agent-run']) assert.equal(f.get(id).disabled, true, id);
+  await f.click('lily-dive-toggle');
+  assert.equal(f.get('agent-run').disabled, false);
   f = fixture(stored);
   dives = session(f);
   await f.click('lily-dive-toggle');
+  assert.equal(dives.length, 1);
   await f.settle();
   assert.deepEqual(f.calls, [['connect', { provider: 'codex', operation: 'status' }]]);
-  assert.deepEqual([dives.length, dives[0]?.model, pressed(f)], [1, 'provider-new-model', 'true']);
+  assert.deepEqual([(await dives[0].model())?.model, pressed(f)], ['provider-new-model', 'true']);
   f = fixture(stored);
   dives = session(f);
   f.use(async () => Response.json({ state: 'ready', models: [] }));
   await f.click('lily-dive-toggle');
   await f.settle();
-  assert.equal(dives.length, 0);
+  assert.equal(await dives[0].model(), undefined);
+  dives[0].explain(new Error('model'));
   assert.match(f.get('agent-status').textContent, /cần một model đã kết nối/);
 });
 

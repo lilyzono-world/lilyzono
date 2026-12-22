@@ -1,17 +1,15 @@
 import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { editorCore } from '../local-typeset/wasm.js';
 import { engineInstallSpeech, engineSpeech, type EngineSpeech } from '../translation/native-engine.js';
 import { maybeById } from '../types/dom.js';
 import { requestAgentCancel, requestAgentSteps, type AgentMessage, type AgentProvider } from './agent-commands.js';
-import { brokenRequest, finishedRequest, namedControl, runDive, spokenCommand, type DiveAction, type DiveControl, type DiveScreen } from './lily-dive-run.js';
-import { diveRule, type DiveRule } from './lily-dive-rules.js';
+import { KnownRequest } from './lily-dive-known.js';
+import { brokenRequest, finishedRequest, runDive, TAKEN_OVER, type DiveAction } from './lily-dive-run.js';
+import { autoOn, barHost, knownSteps, openDialog, readDiveScreen, ruleOf, setAuto, spokenCommand, tidy, type Control } from './lily-dive-screen.js';
 import { requestStopProcessing } from './process.js';
 import { editorState } from './state.js';
 import { listen, Microphone } from './voice.js';
 
-const CONTROLS = 'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"]';
-const MAX_CONTROLS = 220;
-/** A little less than the app accepts. */
-const MAX_SCREEN = 22_000;
 const MOVE_MS = 180;
 /** Between the edge of the window and the bar. */
 const EDGE = 6;
@@ -21,100 +19,8 @@ const DRAG = 4;
 const CALM_MS = 5000;
 /** Requests the model still knows of when the next one comes. */
 const EARLIER = 3;
-
-type Control = DiveControl & { element: HTMLElement };
-
-const AUTO_KEY = 'lilyzono.dive.auto';
-/** Whether the user has turned Auto on. Kept until they turn it off. */
-let auto = false;
-try { auto = localStorage.getItem(AUTO_KEY) === 'on'; } catch { /* Off without storage. */ }
-
-const tidy = (text: string | null | undefined, max = 80) => Array.from((text ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim()).slice(0, max).join('');
-
-/** A menu item stands for the control it presses. */
-function pressed(element: HTMLElement): Element | null {
-  const selector = element.dataset.command;
-  if (!selector) return element;
-  return selector.startsWith('@') ? null : document.querySelector(selector);
-}
-
-/** The rule for what pressing the control really does. */
-function ruleOf(element: HTMLElement, withAuto = auto): DiveRule {
-  const real = pressed(element);
-  const rule = (item: Element) => diveRule(item, editorState.translationMode, withAuto);
-  return !real || rule(element) === 'never' ? 'never' : rule(real);
-}
-
-/** The words of a label, without the options and values of the control inside it. */
-function labelText(label: HTMLLabelElement): string {
-  const copy = label.cloneNode(true) as HTMLLabelElement;
-  for (const control of copy.querySelectorAll('input, select, textarea, button')) control.remove();
-  return copy.textContent;
-}
-
-function nameOf(element: HTMLElement): string {
-  const labels = 'labels' in element ? Array.from((element as HTMLInputElement).labels ?? [], labelText).join(' ') : '';
-  const field = element.matches('input, select, textarea');
-  return tidy(element.getAttribute('aria-label')) || tidy(labels) || (field ? '' : tidy(element.innerText))
-    || tidy(element.title) || tidy(element.getAttribute('placeholder')) || element.id;
-}
-
-function describe(element: HTMLElement): { kind: string; state: string } {
-  if (element instanceof HTMLSelectElement) {
-    const options = Array.from(element.options).filter(option => !option.disabled).slice(0, 40).map(option => tidy(option.textContent, 50));
-    return { kind: 'list', state: `= "${tidy(element.selectedOptions[0]?.textContent, 50)}"; options: ${options.join(' | ')}` };
-  }
-  if (element instanceof HTMLTextAreaElement) return { kind: 'text', state: `= "${tidy(element.value, 200)}"` };
-  if (element instanceof HTMLInputElement) {
-    if (element.type === 'checkbox' || element.type === 'radio') return { kind: element.type, state: element.checked ? 'on' : 'off' };
-    if (element.type === 'range' || element.type === 'number') return { kind: element.type, state: `= ${element.value} (${element.min || '-'} to ${element.max || '-'})` };
-    return { kind: element.type, state: `= "${tidy(element.value, 200)}"` };
-  }
-  const on = element.getAttribute('aria-pressed') ?? element.getAttribute('aria-selected') ?? element.getAttribute('aria-checked') ?? element.getAttribute('aria-expanded')
-    ?? (element.getAttribute('aria-current') ? 'true' : null);
-  return { kind: element.getAttribute('role') ?? (element.tagName === 'SUMMARY' ? 'menu' : 'button'), state: on === null ? '' : on === 'false' ? 'off' : 'on' };
-}
-
-function usable(element: HTMLElement): boolean {
-  return element.isConnected && !element.matches(':disabled') && !element.closest('[inert]') && element.getClientRects().length > 0
-    && element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
-}
-
-const openDialog = () => Array.from(document.querySelectorAll<HTMLDialogElement>('dialog:modal')).at(-1);
-
-const barHost = () => openDialog() ?? document.body;
-
-export function readDiveScreen(): DiveScreen<Control> {
-  const controls = new Map<number, Control>();
-  const dialog = openDialog();
-  const status = maybeById('status-banner');
-  const lines = [
-    `App: ${dialog ? 'a dialog is open' : 'main window'}; pages open: ${editorState.files.length}; page shown: ${tidy(maybeById('desk-document-title')?.textContent, 120) || 'none'}`,
-    ...(dialog ? [`Dialog says: ${tidy(Array.from(dialog.children, child => child.matches('.lily-dive') ? '' : (child as HTMLElement).innerText).join(' '), 400)}`] : []),
-    ...(status && !status.hidden ? [`Message: ${tidy(status.textContent, 300)}`] : []),
-  ];
-  let length = lines.join('\n').length;
-  for (const element of (dialog ?? document).querySelectorAll<HTMLElement>(CONTROLS)) {
-    if (controls.size >= MAX_CONTROLS) break;
-    const seen = { off: ruleOf(element, false), on: ruleOf(element, true) };
-    if (seen.off === 'never' || !usable(element)) continue;
-    const name = nameOf(element);
-    if (!name) continue;
-    const { kind, state } = describe(element);
-    const id = controls.size + 1;
-    const line = `${id} ${kind} "${name}"${state && ` ${state}`}`;
-    if (length + line.length + 1 > MAX_SCREEN) break;
-    length += line.length + 1;
-    lines.push(line);
-    controls.set(id, {
-      element, kind, name, on: state === 'on',
-      rule() { const now = ruleOf(element); return now === 'free' ? seen[auto ? 'on' : 'off'] : now; },
-      // A dialog puts the rest of the page out of reach.
-      stale: () => !usable(element) || nameOf(element) !== name || openDialog()?.contains(element) === false,
-    });
-  }
-  return { text: lines.join('\n'), controls };
-}
+/** Quiet after which a request that LilyDive knows is done, if doing it too early harms nothing. */
+const LIGHT_SECONDS = 0.4;
 
 /** Puts a value in like a user would, or says why the control did not take it. */
 function fill(element: HTMLElement, step: DiveAction): string | undefined {
@@ -263,10 +169,9 @@ class DiveBar {
     this.#pause.addEventListener('click', () => this.#take(true));
     this.#auto.addEventListener('click', event => {
       if (!event.isTrusted) return;
-      auto = !auto;
-      try { localStorage.setItem(AUTO_KEY, auto ? 'on' : 'off'); } catch { /* It then holds until the app closes. */ }
+      setAuto(!autoOn());
       // Turned on at a question, it answers that one, too.
-      if (auto && this.#mode === 'confirm' && this.#autoAllows()) this.#decide(true);
+      if (autoOn() && this.#mode === 'confirm' && this.#autoAllows()) this.#decide(true);
       else this.#render();
     });
     this.#talk.addEventListener('click', event => {
@@ -435,6 +340,7 @@ class DiveBar {
       for (;;) {
         let before = this.#mode;
         let words = '';
+        let light = false;
         const text = await listen(microphone, {
           signal: off.signal,
           begun: () => {
@@ -445,11 +351,17 @@ class DiveBar {
             if (before !== 'confirm') { this.#taken = true; this.#mode = 'listening'; }
             this.#render();
           },
-          heard: text => { words = text; this.#notice = () => quoted(text); this.#render(); },
+          heard: text => {
+            words = text;
+            light = before !== 'paused' && this.#mode !== 'confirm' && Boolean(knownSteps(text)?.every(step => step.light));
+            this.#notice = () => quoted(text);
+            this.#render();
+          },
           // Only where it means something: a “no” between two requests may be the start of one.
-          urgent: text => {
+          enough: text => {
             const command = spokenCommand(text);
-            return command === 'stop' || (command === 'pause' && !this.#next) || (command === 'refuse' && this.#mode === 'confirm');
+            const now = command === 'stop' || (command === 'pause' && !this.#next) || (command === 'refuse' && this.#mode === 'confirm');
+            return now ? 0 : light ? LIGHT_SECONDS : undefined;
           },
           ended: () => {
             this.#voice = 'busy';
@@ -543,9 +455,9 @@ class DiveBar {
     this.#field.hidden = !open;
     this.#talk.hidden = !open || !this.#speech;
     this.#talk.disabled = this.#speech?.state === 'downloading';
-    this.#auto.hidden = !open && !(this.#mode === 'confirm' && !auto && this.#autoAllows());
-    this.#auto.ariaPressed = String(auto);
-    this.#sign.hidden = !auto;
+    this.#auto.hidden = !open && !(this.#mode === 'confirm' && !autoOn() && this.#autoAllows());
+    this.#auto.ariaPressed = String(autoOn());
+    this.#sign.hidden = !autoOn();
     this.#more.hidden = Array.from(this.#more.children).every(item => (item as HTMLElement).hidden);
     this.#root.classList.toggle('lily-dive-hears', this.#hears);
     this.#root.dataset.motion = this.#voice ?? (this.#mode === 'work' ? 'busy' : 'still');
@@ -591,8 +503,9 @@ class DiveBar {
     return said ?? new Promise(resolve => { this.#next = resolve; });
   }
 
-  async point(element: HTMLElement): Promise<void> {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Sends the pointer to the control. For what the user has named themselves, nothing waits for it to arrive. */
+  async point(element: HTMLElement, named: boolean): Promise<void> {
+    const calm = named || matchMedia('(prefers-reduced-motion: reduce)').matches;
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const { left, top, width, height } = element.getBoundingClientRect();
     this.#pointer.hidden = false;
@@ -660,6 +573,9 @@ function watchErrors(): () => string | undefined {
   };
 }
 
+/** The connected model, once there is one. */
+export type DiveModel = () => Promise<{ provider: AgentProvider; model: string } | undefined>;
+
 /** What LilyDive tells the Agent panel: every request and answer, and in return what an error means. */
 export interface DiveListener {
   tell(message: AgentMessage): void;
@@ -668,9 +584,12 @@ export interface DiveListener {
 
 /**
  * Opens LilyDive, which does what the user types or says, one request after the other, until they
- * close it or `closed` is aborted. Fails only when the model needs a sign-in or is gone.
+ * close it or `closed` is aborted. The model is only asked for what LilyDive does not know itself.
+ * Fails only when the model needs a sign-in or is gone.
  */
-export async function lilyDive(provider: AgentProvider, model: string, closed: AbortSignal, { tell, explain }: DiveListener): Promise<void> {
+export async function lilyDive(connected: DiveModel, closed: AbortSignal, { tell, explain }: DiveListener): Promise<void> {
+  // The words of a request are read in Studio's WASM core.
+  await editorCore();
   let running: AbortController | undefined;
   let cancelled: Promise<unknown> | undefined;
   const bar = new DiveBar(() => running?.abort());
@@ -683,9 +602,9 @@ export async function lilyDive(provider: AgentProvider, model: string, closed: A
     const act = async (control: Control, step: DiveAction) => {
       signal.throwIfAborted();
       bar.say(() => labelOf(step, control.name));
-      await bar.point(control.element);
+      await bar.point(control.element, Boolean(known));
       // The pointer takes a moment, in which the user may have taken over.
-      if (await bar.ready()) return 'not done, the user took over';
+      if (await bar.ready()) return TAKEN_OVER;
       signal.throwIfAborted();
       if (control.stale()) return 'the control has changed';
       return fill(control.element, step);
@@ -695,36 +614,50 @@ export async function lilyDive(provider: AgentProvider, model: string, closed: A
     if (editorState.processing) await settle(signal);
     signal.throwIfAborted();
     signal.addEventListener('abort', () => { if (editorState.processing) requestStopProcessing(); }, { once: true });
-    // What only names a button needs no model, unless the user has done or said more since.
-    if (!await bar.ready()) {
-      signal.throwIfAborted();
-      const allPages = maybeById('process-all-pages')?.getAttribute('aria-pressed') === 'true';
-      const control = namedControl(goal, readDiveScreen().controls.values(), !allPages);
-      if (control) {
-        const error = watchErrors();
-        const problem = await act(control, { action: 'click', target: 0 });
-        if (!problem) await settle(signal);
-        const told = error();
-        if (!problem) return told ?? tf('dive.clicked', 'Đã bấm “{name}”.', { name: control.name });
-      }
-    }
-    // The app takes one request at a time.
-    await cancelled;
-    signal.throwIfAborted();
-    return runDive<Control>({
-      look: readDiveScreen,
-      ready: () => bar.ready(),
-      said() { const said = bar.said(); words = said ?? words; return said; },
-      ask: (screen, steps) => { bar.say(thinking); return requestAgentSteps(provider, model, goal, screen, steps, signal); },
-      allow: async (control, step) => {
-        await bar.point(control.element);
-        signal.throwIfAborted();
-        return bar.ask(() => tf('dive.confirm', 'Cho phép việc này? {step}', { step: labelOf(step, control.name) }),
-          () => ruleOf(control.element, true) === 'free');
-      },
-      act,
-      settle: patient => settle(signal, patient ? PATIENT_MS : FIRST_MS),
-    }, earlier.slice(-EARLIER));
+    const problem = watchErrors();
+    const steps = knownSteps(goal);
+    let known = steps && new KnownRequest(steps);
+    let controls: ReadonlyMap<number, Control> = new Map();
+    let spoke = false;
+    try {
+      const answer = await runDive<Control>({
+        look() { const screen = readDiveScreen(); ({ controls } = screen); return screen; },
+        ready: () => bar.ready(),
+        said() {
+          const said = bar.said();
+          if (!said) return undefined;
+          words = said;
+          const more = known && knownSteps(said);
+          if (more) known?.add(more, spoke); else known = undefined;
+          spoke = false;
+          return said;
+        },
+        async ask(screen, steps, last) {
+          const next = known?.ask(controls, last);
+          if (next) return next;
+          known = undefined;
+          bar.say(thinking);
+          const use = await connected();
+          if (!use) throw new Error('model');
+          // The app takes one request at a time.
+          await cancelled;
+          signal.throwIfAborted();
+          return requestAgentSteps(use.provider, use.model, goal, screen, steps, signal);
+        },
+        allow: async (control, step) => {
+          await bar.point(control.element, Boolean(known));
+          signal.throwIfAborted();
+          const allowed = await bar.ask(() => tf('dive.confirm', 'Cho phép việc này? {step}', { step: labelOf(step, control.name) }),
+            () => ruleOf(control.element, true) === 'free');
+          spoke = allowed === 'spoke';
+          return allowed;
+        },
+        act,
+        settle: patient => settle(signal, patient ? PATIENT_MS : FIRST_MS),
+      }, earlier.slice(-EARLIER));
+      // The model has read Studio's message itself.
+      return (known && problem()) || answer;
+    } finally { problem(); }
   };
 
   let last: (() => string) | undefined;

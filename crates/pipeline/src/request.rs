@@ -1,0 +1,1190 @@
+//! What a request to LilyDive means, when it only names things that are in Studio.
+//!
+//! "Dịch trang 5 rồi so sánh" needs no language model: every word of it is the
+//! name of a control, a page, or a word that changes nothing. A request counts
+//! as understood only when all of its words are accounted for like that. One
+//! word more ("không", "trừ trang bìa", "nếu") and it is left for the model.
+//!
+//! What a control may do without the user's own click is not decided here.
+
+use std::cell::OnceCell;
+use std::collections::HashSet;
+
+use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
+use icu_properties::CodePointMapData;
+use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
+
+/// A longer request says more than names. The name of a control has 80 letters at most.
+const MAX_LETTERS: usize = 300;
+
+/// Something in Studio that can be pressed or chosen from.
+#[derive(Clone, Debug, Default)]
+pub struct Control<'a> {
+    /// What it is, whatever language its name is in. A button and the menu item that presses it
+    /// have the same one, and no others.
+    pub key: &'a str,
+    pub name: &'a str,
+    /// For what can be on or off.
+    pub on: Option<bool>,
+    /// For a list: its options, and the one chosen.
+    pub options: Vec<&'a str>,
+    pub chosen: Option<usize>,
+    /// On screen, or in a menu or tab that can be opened from there. What is not may still come
+    /// up: the export buttons do once a page is typeset.
+    pub near: bool,
+}
+
+/// One thing to do: press a control, or choose an option of a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Act {
+    pub control: usize,
+    pub option: Option<usize>,
+    /// What a control that is on or off is to be. Pressing it again would undo that.
+    pub on: Option<bool>,
+    /// The user has not named this step, which only brings up the pages for the work after it.
+    pub aside: bool,
+}
+
+/// The phrases of the tables below.
+fn phrases(all: &str) -> impl Iterator<Item = &str> {
+    all.split(" | ")
+}
+
+/// Words that act at once when they are all the user said. DeskDive does the same for "stop". No
+/// word allows a step: anyone in the room, or a video, could say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Stop,
+    Pause,
+    Resume,
+    Refuse,
+    Allow,
+}
+
+impl Command {
+    pub fn name(self) -> &'static str {
+        match self {
+            Command::Stop => "stop",
+            Command::Pause => "pause",
+            Command::Resume => "resume",
+            Command::Refuse => "refuse",
+            Command::Allow => "allow",
+        }
+    }
+}
+
+const COMMANDS: [(Command, &str); 5] = [
+    (
+        Command::Stop,
+        "dừng | dừng lại | dừng ngay | thôi | hủy | stop | cancel",
+    ),
+    (
+        Command::Pause,
+        "tạm dừng | đợi đã | đợi chút | chờ chút | khoan | khoan đã | pause | wait | hold on",
+    ),
+    (
+        Command::Resume,
+        "tiếp tục | tiếp đi | làm tiếp | làm tiếp đi | continue | go on | resume",
+    ),
+    (Command::Refuse, "không | không được | đừng | no | don't"),
+    (
+        Command::Allow,
+        "có | được | đồng ý | cho phép | ok | okay | yes | allow",
+    ),
+];
+
+pub fn command(text: &str) -> Option<Command> {
+    let said = words(text).join(" ");
+    let (command, _) = COMMANDS
+        .iter()
+        .find(|(_, all)| phrases(all).any(|phrase| phrase == said))?;
+    Some(*command)
+}
+
+/// Between two parts of a request. Punctuation reads as `BREAK`.
+const BETWEEN: &str = "; | rồi | và | xong | thì | sau | đó | then | and";
+const BREAK: &str = ";";
+/// Words before and after a name that change nothing about the request.
+const BEFORE: &str = "mở | mở ra | bấm | bấm vào | nhấn | nhấn vào | ấn | ấn vào | chọn | vào | xem | \
+     chuyển | chuyển sang | chuyển qua | chuyển đến | đổi | đổi sang | sang | qua | đến | \
+     tới | hãy | bạn | lily | lily ơi | lilydive | ê | ơi | làm ơn | vui lòng | giờ | \
+     bây giờ | tôi muốn | mình muốn | giúp | giúp tôi | giúp mình | cho | cho tôi | \
+     cho mình | cho tôi xem | nút | tab | thẻ | mục | phần | menu | open | open up | click | \
+     click on | press | select | choose | go to | go back to | switch | switch to | change | \
+     change to | set | show | show me | view | please | can you | could you | i want to | \
+     now | the";
+const AFTER: &str = "đi | nhé | nha | nào | với | luôn | ngay | lại | lên | ra | giúp | giúp tôi | \
+     giúp mình | giùm | giùm tôi | hộ | hộ tôi | cho tôi | cho mình | please | for me | \
+     now | button | tab | menu";
+const ON: &str = "bật | hiện | hiển thị | turn on | enable | switch on";
+const OFF: &str = "tắt | ẩn | đóng | turn off | disable | hide | close";
+
+const THIS_PAGE: &str = "trang này | trên trang này | ở trang này | của trang này | trong trang này | \
+     trang hiện tại | trang đang mở | trang đang xem | this page | on this page | \
+     in this page | from this page | the current page";
+const ALL_PAGES: &str = "tất cả | tất cả trang | tất cả các trang | trên tất cả các trang | toàn bộ | \
+     toàn bộ trang | toàn bộ các trang | mọi trang | hết các trang | cả chương | all | \
+     all pages | all the pages | on all pages | every page | everything | the whole chapter";
+
+const TRANSLATE: &str = "translate-submit-btn";
+/// Work on the pages chosen by the switch between this page and all pages.
+const WORK: [&str; 4] = [
+    "detect-submit-btn",
+    "clean-submit-btn",
+    TRANSLATE,
+    "submit-btn",
+];
+const ONE: &str = "scope:page";
+const EVERY: &str = "scope:all";
+
+/// What people say for a control besides its name on screen, which is in one language only.
+const ALSO: &[(&str, &str)] = &[
+    (
+        "detect-submit-btn",
+        "quét | quét thoại | quét lời thoại | quét chữ | tìm chữ | tìm thoại | \
+         tìm lời thoại | nhận dạng chữ | nhận diện chữ | đọc chữ | ocr | scan | scan text | \
+         scan dialogue | detect text | detect the text | detect dialogue | find text | \
+         find the text | find dialogue",
+    ),
+    (
+        "clean-submit-btn",
+        "xóa chữ | xóa thoại | xóa chữ gốc | xóa lời thoại | tẩy chữ | làm sạch | clean | \
+         clean text | remove text | remove the text | erase text | erase the text",
+    ),
+    (
+        TRANSLATE,
+        "dịch | dịch truyện | dịch và dàn chữ | translate | translate and typeset",
+    ),
+    (
+        "submit-btn",
+        "dàn chữ | chèn chữ | điền chữ | ghép chữ | typeset | letter | insert text | \
+         insert the text",
+    ),
+    (
+        "page:next",
+        "trang sau | trang tiếp | trang tiếp theo | trang kế | trang kế tiếp | sang trang | \
+         qua trang | lật trang | next | next page",
+    ),
+    (
+        "page:previous",
+        "trang trước | trang trước đó | quay lại trang trước | lùi một trang | \
+         previous page | back a page",
+    ),
+    (
+        "canvas-zoom-in",
+        "phóng to | phóng to hơn | to hơn | zoom in | bigger",
+    ),
+    ("canvas-zoom-out", "thu nhỏ | nhỏ hơn | zoom out | smaller"),
+    (
+        "canvas-zoom-reset",
+        "vừa khung | vừa màn hình | fit | fit to window | fit the page",
+    ),
+    (
+        "view:rendered",
+        "bản dịch | bản đã dịch | thành phẩm | kết quả | rendered | the result | result | \
+         the translation",
+    ),
+    (
+        "view:clean",
+        "bản sạch | bản đã xóa chữ | cleaned | the clean page",
+    ),
+    (
+        "view:original",
+        "bản gốc | ảnh gốc | trang gốc | original | original page",
+    ),
+    ("view:mask", "lớp mask | mask | mặt nạ | mask layer"),
+    (
+        "desk-compare-btn",
+        "so sánh | so sánh với bản gốc | so sánh bản gốc | compare | \
+         compare with the original",
+    ),
+    (
+        "canvas-toggle-boxes",
+        "khung thoại | khung chữ | speech boxes | text boxes | boxes",
+    ),
+    (
+        "canvas-fullscreen",
+        "toàn màn hình | full màn hình | fullscreen | full screen",
+    ),
+    (
+        "toggle-page-dock",
+        "dải trang | danh sách trang | page strip | page list",
+    ),
+    ("dock-layers", "lớp | các lớp | layers"),
+    (
+        "dock-edit",
+        "lời thoại | sửa thoại | sửa lời thoại | dialogue",
+    ),
+    (
+        "dock-settings",
+        "cấu hình | cài đặt | thiết lập | tùy chọn | config | configuration | settings | \
+         options",
+    ),
+    (
+        "open-guide",
+        "hướng dẫn | hướng dẫn sử dụng | quick guide | guide",
+    ),
+    (
+        "open-shortcuts",
+        "phím tắt | shortcuts | keyboard shortcuts",
+    ),
+    (
+        "studio-find-open",
+        "tìm và thay | tìm và thay thế | find and replace",
+    ),
+    (
+        "studio-names-open",
+        "tên và thuật ngữ | thuật ngữ | names and terms | glossary",
+    ),
+    (
+        "studio-quality-open",
+        "chất lượng | kiểm tra chất lượng | project quality | quality check",
+    ),
+    (
+        "studio-batch-open",
+        "hàng loạt | dịch hàng loạt | xử lý hàng loạt | batch",
+    ),
+    ("theme-toggle", "đổi nền | đổi giao diện | theme"),
+    (
+        "export:pdf",
+        "xuất pdf | lưu pdf | tải pdf | export pdf | save pdf | export a pdf",
+    ),
+    (
+        "export:png",
+        "xuất png | xuất ảnh | lưu ảnh | tải ảnh | xuất png zip | export png | export images",
+    ),
+    (
+        "export:psd",
+        "xuất psd | lưu psd | tải psd | export psd | save psd",
+    ),
+    (
+        "export:lzp",
+        "lưu dự án | lưu lzp | lưu dự án lzp | save project | save the project | save lzp",
+    ),
+];
+
+/// The same for one side of something that is on or off.
+const SIDES: &[(&str, bool, &str)] = &[
+    (
+        "theme-toggle",
+        true,
+        "giao diện tối | chế độ tối | nền tối | nền đen | dark | dark mode | dark theme",
+    ),
+    (
+        "theme-toggle",
+        false,
+        "giao diện sáng | chế độ sáng | nền sáng | nền trắng | light | light mode | \
+         light theme",
+    ),
+];
+
+const TARGETS: [&str; 4] = ["free-target", "api-target", "local-target", "file-target"];
+/// What goes before an option of these lists.
+const LISTS: &[(&[&str], &str)] = &[
+    (
+        &TARGETS,
+        "dịch sang | dịch ra | dịch thành | dịch qua | ngôn ngữ đích | translate to | \
+         translate into | target language",
+    ),
+    (
+        &["source-lang"],
+        "dịch từ | ngôn ngữ gốc | truyện gốc | translate from | source language",
+    ),
+    (
+        &["ui-language"],
+        "giao diện | ngôn ngữ giao diện | ngôn ngữ | interface | interface language | \
+         language",
+    ),
+];
+/// Between the name of a list and an option, and between work and a language.
+const INTO: &str = "sang | thành | là | qua | ra | to | into | as";
+const IN_LANGUAGE: &str = "sang | ra | thành | to | into";
+/// Before the number of a page: a name of the page, or where the work is.
+const PAGE: &str = "trang số | trang | page";
+const ON_PAGE: &str = "trang số | ở trang | trang | on page | page";
+const FIRST: &str = "trang đầu | trang đầu tiên | first page";
+const LAST: &str = "trang cuối | trang cuối cùng | last page";
+
+/// The names of a language in both languages of Studio.
+const LANGUAGES: &[&str] = &[
+    "tiếng việt | vietnamese",
+    "tiếng anh | english",
+    "tiếng nhật | japanese",
+    "tiếng hàn | tiếng hàn quốc | korean",
+    "tiếng trung | tiếng trung quốc | tiếng hoa | chinese",
+    "tiếng tây ban nha | spanish",
+    "tiếng bồ đào nha | tiếng bồ đào nha brazil | portuguese | portuguese brazil",
+    "tiếng indonesia | indonesian",
+    "tiếng pháp | french",
+    "tiếng đức | german",
+    "tiếng ý | italian",
+];
+
+/// The words alone, in lower case and one spelling: also of "xoá" and "xóa".
+fn words(text: &str) -> Vec<String> {
+    let nfd = DecomposingNormalizerBorrowed::new_nfd();
+    let mut letters: Vec<char> = nfd.normalize(&text.to_lowercase()).chars().collect();
+    // The mark of a tone goes to the first of these two vowels.
+    for i in 0..letters.len().saturating_sub(2) {
+        let tone = matches!(
+            letters[i + 2],
+            '\u{300}' | '\u{301}' | '\u{303}' | '\u{309}' | '\u{323}'
+        );
+        if tone && matches!(letters[i], 'o' | 'u') && matches!(letters[i + 1], 'a' | 'e' | 'y') {
+            letters.swap(i + 1, i + 2);
+        }
+    }
+    let text: String = letters.into_iter().collect();
+    let text = ComposingNormalizerBorrowed::new_nfc().normalize(&text);
+    let groups = CodePointMapData::<GeneralCategory>::new();
+    let word = |ch: char| {
+        ch == '\''
+            || GeneralCategoryGroup::Letter.contains(groups.get(ch))
+            || GeneralCategoryGroup::Number.contains(groups.get(ch))
+    };
+    text.replace('’', "'")
+        .split(|ch| !word(ch))
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The same for a request, with `BREAK` where it has punctuation between two words.
+fn sentence(text: &str) -> Vec<String> {
+    let mut all = Vec::new();
+    for part in text.split([',', ';', '.', '\n', '、', '。']) {
+        let words = words(part);
+        if words.is_empty() {
+            continue;
+        }
+        if !all.is_empty() {
+            all.push(BREAK.to_string());
+        }
+        all.extend(words);
+    }
+    all
+}
+
+/// Without tones and other marks, which speech recognition often gets wrong.
+fn bare(text: &str) -> String {
+    let groups = CodePointMapData::<GeneralCategory>::new();
+    DecomposingNormalizerBorrowed::new_nfd()
+        .normalize(text)
+        .chars()
+        .filter(|ch| !GeneralCategoryGroup::Mark.contains(groups.get(*ch)))
+        .map(|ch| if ch == 'đ' { 'd' } else { ch })
+        .collect()
+}
+
+/// A page number in digits or words, up to 99, also without tones.
+fn number(text: &str) -> Option<usize> {
+    if let Ok(number) = text.parse() {
+        return Some(number);
+    }
+    const EN: [&str; 21] = [
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+        "twenty",
+    ];
+    if let Some(number) = EN.iter().position(|word| *word == text) {
+        return Some(number);
+    }
+    let digit = |word: &str| {
+        Some(match word {
+            "mot" => 1,
+            "hai" => 2,
+            "ba" => 3,
+            "bon" | "tu" => 4,
+            "nam" | "lam" => 5,
+            "sau" => 6,
+            "bay" => 7,
+            "tam" => 8,
+            "chin" => 9,
+            _ => return None,
+        })
+    };
+    match bare(text).split(' ').collect::<Vec<_>>()[..] {
+        ["muoi"] => Some(10),
+        [one] => digit(one),
+        ["muoi", one] => Some(10 + digit(one)?),
+        [ten, "muoi"] => Some(10 * digit(ten)?),
+        [ten, "muoi", one] => Some(10 * digit(ten)? + digit(one)?),
+        _ => None,
+    }
+}
+
+/// Which pages a part of the request is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Pages {
+    /// Not said.
+    Any,
+    This,
+    All,
+    One(usize),
+}
+
+/// Words left of a part of the request after taking away what changes nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Reading {
+    words: String,
+    pages: Pages,
+    /// It is to be turned on or off.
+    side: Option<bool>,
+}
+
+/// The words that a control goes by.
+struct Called {
+    /// What else it is called, with the side of a switch that is meant by it, and its name.
+    names: Vec<(String, Option<bool>)>,
+    /// What may go before an option.
+    lists: Vec<String>,
+    /// With whether the name of the list is part of it, as in "Xóa SFX". It is then enough.
+    options: Vec<(String, bool)>,
+}
+
+/// The tables above and the names on the screen, all with or all without tones.
+struct Book {
+    write: fn(&str) -> String,
+    called: Vec<Called>,
+    before: Vec<String>,
+    after: Vec<String>,
+    sides: Vec<(String, bool)>,
+    pages: Vec<(String, Pages)>,
+    on_page: Vec<String>,
+    page: Vec<String>,
+    first: Vec<String>,
+    last: Vec<String>,
+    into: Vec<String>,
+    in_language: Vec<String>,
+    languages: Vec<Vec<String>>,
+}
+
+impl Book {
+    fn new(controls: &[Control], write: fn(&str) -> String) -> Self {
+        let all = |all: &str| phrases(all).map(write).collect::<Vec<_>>();
+        let with = |names: &str, side: bool| {
+            phrases(names)
+                .map(write)
+                .map(move |n| (n, side))
+                .collect::<Vec<_>>()
+        };
+        let mut before = all(BEFORE);
+        let mut sides = [with(ON, true), with(OFF, false)].concat();
+        // Without tones "ấn", press, is the same as "ẩn", hide.
+        let press = before.clone();
+        before.retain(|word| sides.iter().all(|(side, _)| side != word));
+        sides.retain(|(side, _)| !press.contains(side));
+        let pages = [(THIS_PAGE, Pages::This), (ALL_PAGES, Pages::All)];
+        Self {
+            write,
+            called: controls.iter().map(|c| Called::new(c, write)).collect(),
+            before,
+            after: all(AFTER),
+            sides,
+            pages: pages
+                .iter()
+                .flat_map(|(names, pages)| phrases(names).map(|n| (write(n), *pages)))
+                .collect(),
+            on_page: all(ON_PAGE),
+            page: all(PAGE),
+            first: all(FIRST),
+            last: all(LAST),
+            into: all(INTO),
+            in_language: all(IN_LANGUAGE),
+            languages: LANGUAGES.iter().map(|names| all(names)).collect(),
+        }
+    }
+
+    /// The same words, or the same language in Studio's other language.
+    fn same_option(&self, option: &str, said: &str) -> bool {
+        let has = |names: &[String], name: &str| names.iter().any(|n| n == name);
+        option == said
+            || self
+                .languages
+                .iter()
+                .any(|names| has(names, option) && has(names, said))
+    }
+
+    /// The option of control `i` that is meant, with the name of the list before it.
+    fn option(&self, i: usize, said: &str) -> Option<usize> {
+        let Called { lists, options, .. } = &self.called[i];
+        let find = |said: &str| {
+            options
+                .iter()
+                .position(|(option, _)| self.same_option(option, said))
+        };
+        for list in lists {
+            let Some(rest) = without_start(said, list) else {
+                continue;
+            };
+            let after = self.into.iter().find_map(|word| without_start(rest, word));
+            if let Some(option) = find(rest).or_else(|| find(after?)) {
+                return Some(option);
+            }
+        }
+        options
+            .iter()
+            .position(|(option, enough)| *enough && option == said)
+    }
+
+    /// All ways to read a part of the request, the one with the most words first.
+    fn readings(&self, text: &str) -> Vec<Reading> {
+        let first = Reading {
+            words: (self.write)(text),
+            pages: Pages::Any,
+            side: None,
+        };
+        let mut seen = HashSet::from([first.clone()]);
+        let mut all = vec![first];
+        let mut at = 0;
+        while let Some(reading) = all.get(at).cloned() {
+            at += 1;
+            let mut add = |words: &str, pages: Pages, side: Option<bool>| {
+                let words = words.to_string();
+                let next = Reading { words, pages, side };
+                if seen.insert(next.clone()) {
+                    all.push(next);
+                }
+            };
+            let Reading { words, pages, side } = &reading;
+            for start in &self.before {
+                if let Some(rest) = without_start(words, start) {
+                    add(rest, *pages, *side);
+                }
+            }
+            for end in &self.after {
+                if let Some(rest) = without_end(words, end) {
+                    add(rest, *pages, *side);
+                }
+            }
+            if side.is_none() {
+                for (start, side) in &self.sides {
+                    if let Some(rest) = without_start(words, start) {
+                        add(rest, *pages, Some(*side));
+                    }
+                }
+            }
+            if *pages == Pages::Any {
+                for (end, pages) in &self.pages {
+                    if let Some(rest) = without_end(words, end) {
+                        add(rest, *pages, *side);
+                    }
+                }
+                for name in &self.on_page {
+                    if let Some((rest, page)) = words.rsplit_once(&format!(" {name} "))
+                        && let Some(page) = number(page)
+                    {
+                        add(rest, Pages::One(page), *side);
+                    }
+                }
+            }
+        }
+        all.sort_by_key(|reading| std::cmp::Reverse(reading.words.split(' ').count()));
+        all
+    }
+}
+
+impl Called {
+    fn new(control: &Control, write: fn(&str) -> String) -> Self {
+        let name = words(control.name).join(" ");
+        let sides = SIDES.iter().filter(|(key, ..)| *key == control.key);
+        let sides =
+            sides.flat_map(|(_, side, names)| phrases(names).map(|n| (write(n), Some(*side))));
+        let also = ALSO.iter().filter(|(key, _)| *key == control.key);
+        let also = also.flat_map(|(_, names)| phrases(names).map(|n| (write(n), None)));
+        let mut called = Self {
+            names: sides.chain(also).chain([(write(&name), None)]).collect(),
+            lists: Vec::new(),
+            options: Vec::new(),
+        };
+        if !control.options.is_empty() {
+            let lists = LISTS.iter().filter(|(keys, _)| keys.contains(&control.key));
+            called.lists = lists
+                .flat_map(|(_, names)| phrases(names).map(write))
+                .collect();
+            if !name.is_empty() {
+                called.lists.push(write(&name));
+            }
+            let options = control.options.iter().map(|option| words(option).join(" "));
+            called.options = options
+                .map(|option| {
+                    let enough =
+                        !name.is_empty() && format!(" {option} ").contains(&format!(" {name} "));
+                    (write(&option), enough)
+                })
+                .collect();
+        }
+        called
+    }
+}
+
+struct Screen<'a> {
+    controls: &'a [Control<'a>],
+    book: Book,
+    /// Without tones, once that is needed.
+    bare: OnceCell<Book>,
+}
+
+/// What a part of the request comes to.
+struct Part {
+    acts: Vec<Act>,
+    /// The pages of a part that works on pages.
+    pages: Option<Pages>,
+}
+
+/// What to do for `request`, in order, if all of it names controls, or nothing.
+pub fn understand(request: &str, controls: &[Control]) -> Option<Vec<Act>> {
+    if request.chars().count() > MAX_LETTERS {
+        return None;
+    }
+    let screen = Screen {
+        controls,
+        book: Book::new(controls, str::to_string),
+        bare: OnceCell::new(),
+    };
+    let parts = screen.parts(&sentence(request), false)?;
+    // "Quét thoại rồi xóa chữ trang 2" is about page 2 all along, and "xóa chữ trang 2 rồi dàn
+    // chữ" stays there. The first of them is for the model.
+    let mut pages = parts.iter().filter_map(|part| part.pages);
+    if pages.next() == Some(Pages::Any) && pages.any(|pages| pages != Pages::Any) {
+        return None;
+    }
+    Some(parts.into_iter().flat_map(|part| part.acts).collect())
+}
+
+/// Takes `end` away from the end of `text`, if that leaves something.
+fn without_end<'a>(text: &'a str, end: &str) -> Option<&'a str> {
+    text.strip_suffix(end)?.strip_suffix(' ')
+}
+
+fn without_start<'a>(text: &'a str, start: &str) -> Option<&'a str> {
+    text.strip_prefix(start)?.strip_prefix(' ')
+}
+
+impl Screen<'_> {
+    /// Reads the whole as one part, or as several one after the other. `later` parts follow another.
+    fn parts(&self, words: &[String], later: bool) -> Option<Vec<Part>> {
+        let between = |word: &String| phrases(BETWEEN).any(|w| w == word || bare(w) == *word);
+        let start = words.iter().position(|word| !between(word))?;
+        let end = words.iter().rposition(|word| !between(word))? + 1;
+        let words = &words[start..end];
+        if let Some(part) = self.part(words, later) {
+            return Some(vec![part]);
+        }
+        (1..words.len())
+            .filter(|&i| between(&words[i]) && !between(&words[i - 1]))
+            .find_map(|i| {
+                let first = self.part(&words[..i], later)?;
+                let mut parts = vec![first];
+                parts.extend(self.parts(&words[i..], true)?);
+                Some(parts)
+            })
+    }
+
+    fn part(&self, words: &[String], later: bool) -> Option<Part> {
+        let words: Vec<&str> = words
+            .iter()
+            .map(String::as_str)
+            .filter(|word| *word != BREAK)
+            .collect();
+        let words = words.join(" ");
+        // Only when nothing is called exactly that, tones may be wrong.
+        self.find(&self.book, &words, later)
+            .or_else(|| {
+                let bare = self.bare.get_or_init(|| Book::new(self.controls, bare));
+                self.find(bare, &words, later)
+            })
+            .and_then(|found| found.ok())
+    }
+
+    /// The part in the first reading that is the name of anything; `Err` if it is that of several.
+    fn find(&self, book: &Book, words: &str, later: bool) -> Option<Result<Part, ()>> {
+        book.readings(words).iter().find_map(|reading| {
+            let said = &reading.words;
+            let mut found: Vec<(usize, Option<usize>, Option<bool>)> = Vec::new();
+            for (i, (control, called)) in self.controls.iter().zip(&book.called).enumerate() {
+                if control.options.is_empty() {
+                    let named = called.names.iter().find(|(name, _)| name == said);
+                    if named.is_some() || self.is_page(book, control.key, said) {
+                        let side = named.and_then(|(_, side)| *side);
+                        found.push((i, None, side.or(reading.side)));
+                    }
+                } else if let Some(option) = book.option(i, said) {
+                    found.push((i, Some(option), None));
+                }
+            }
+            if found.is_empty() {
+                return self.work_in_language(book, reading, later).map(Ok);
+            }
+            Some(self.one(&found, reading.pages, later).ok_or(()))
+        })
+    }
+
+    /// The page buttons are called "Trang 01" with more after it.
+    fn is_page(&self, book: &Book, key: &str, said: &String) -> bool {
+        let page = |key: &str| key.strip_prefix("page:")?.parse::<usize>().ok();
+        let Some(page_here) = page(key) else {
+            return false;
+        };
+        let last = || self.controls.iter().filter_map(|c| page(c.key)).max();
+        if book.first.contains(said) {
+            page_here == 1
+        } else if book.last.contains(said) {
+            Some(page_here) == last()
+        } else {
+            let mut names = book.page.iter();
+            names.any(|name| without_start(said, name).and_then(number) == Some(page_here))
+        }
+    }
+
+    /// The one that is meant when several do the same: what can be reached goes before the rest.
+    fn one(
+        &self,
+        found: &[(usize, Option<usize>, Option<bool>)],
+        pages: Pages,
+        later: bool,
+    ) -> Option<Part> {
+        let mut meant: Vec<_> = found
+            .iter()
+            .filter(|(i, ..)| self.controls[*i].near)
+            .collect();
+        if meant.is_empty() && later {
+            meant = found.iter().collect();
+        }
+        let (i, option, side) = **meant.first()?;
+        let key = self.controls[i].key;
+        if meant
+            .iter()
+            .any(|(j, other, _)| (self.controls[*j].key, *other) != (key, option))
+        {
+            return None;
+        }
+        let act = self.act(i, option, side)?;
+        if !WORK.contains(&key) {
+            return (pages == Pages::Any).then(|| Part {
+                acts: vec![act],
+                pages: None,
+            });
+        }
+        let mut acts = Vec::new();
+        let mut first = |key: &str| {
+            let act = self.act(self.near(key)?, None, None)?;
+            acts.push(Act { aside: true, ..act });
+            Some(())
+        };
+        match pages {
+            Pages::Any => {}
+            Pages::This => first(ONE)?,
+            Pages::All => first(EVERY)?,
+            Pages::One(page) => {
+                first(&format!("page:{page}"))?;
+                first(ONE)?;
+            }
+        }
+        acts.push(act);
+        Some(Part {
+            acts,
+            pages: Some(pages),
+        })
+    }
+
+    fn near(&self, key: &str) -> Option<usize> {
+        self.controls.iter().position(|c| c.near && c.key == key)
+    }
+
+    fn act(&self, i: usize, option: Option<usize>, side: Option<bool>) -> Option<Act> {
+        let on = match (option, self.controls[i].on, side) {
+            (None, Some(_), side) => Some(side.unwrap_or(true)),
+            // It can be pressed, but not turned off.
+            (None, None, Some(false)) => return None,
+            _ => None,
+        };
+        Some(Act {
+            control: i,
+            option,
+            on,
+            aside: false,
+        })
+    }
+
+    /// "Dịch trang này sang tiếng Anh": first the language, then the pages.
+    fn work_in_language(&self, book: &Book, reading: &Reading, later: bool) -> Option<Part> {
+        let mut words = book.in_language.iter();
+        let (rest, language) = words.find_map(|w| reading.words.split_once(&format!(" {w} ")))?;
+        let (i, option) = TARGETS.iter().find_map(|key| {
+            let i = self.near(key)?;
+            let mut options = book.called[i].options.iter();
+            Some((i, options.position(|(o, _)| book.same_option(o, language))?))
+        })?;
+        let words: Vec<String> = rest.split(' ').map(str::to_string).collect();
+        let mut part = self.part(&words, later)?;
+        if self.controls[part.acts.last()?.control].key != TRANSLATE {
+            return None;
+        }
+        let choose = self.act(i, Some(option), None)?;
+        part.acts.insert(
+            0,
+            Act {
+                aside: true,
+                ..choose
+            },
+        );
+        Some(part)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn button<'a>(key: &'a str, name: &'a str) -> Control<'a> {
+        Control {
+            key,
+            name,
+            near: true,
+            ..Control::default()
+        }
+    }
+
+    fn toggle<'a>(key: &'a str, name: &'a str, on: bool) -> Control<'a> {
+        Control {
+            on: Some(on),
+            ..button(key, name)
+        }
+    }
+
+    fn list<'a>(key: &'a str, name: &'a str, options: &[&'a str]) -> Control<'a> {
+        Control {
+            options: options.to_vec(),
+            chosen: Some(0),
+            ..button(key, name)
+        }
+    }
+
+    fn studio() -> Vec<Control<'static>> {
+        vec![
+            button("translate-submit-btn", "Dịch trang 01"),
+            button("detect-submit-btn", "Quét thoại"),
+            button("clean-submit-btn", "Xóa chữ"),
+            button("submit-btn", "Dàn chữ"),
+            toggle(ONE, "Trang này", true),
+            toggle(EVERY, "Tất cả trang", false),
+            toggle("page:1", "Trang 01 1411 × 2000", true),
+            toggle("page:2", "Trang 02 1411 × 2000", false),
+            toggle("page:12", "Trang 12 1411 × 2000", false),
+            button("page:next", "Trang sau"),
+            toggle("dock-settings", "Cấu hình", true),
+            toggle("dock-layers", "Lớp", false),
+            toggle("desk-compare-btn", "So sánh", false),
+            toggle("view:split", "So sánh", false),
+            toggle("canvas-toggle-boxes", "Khung thoại", true),
+            toggle("theme-toggle", "Đổi nền sáng / tối", false),
+            button("studio-find-open", "Tìm và thay"),
+            button("export:pdf", "Xuất PDF"),
+            Control {
+                near: false,
+                ..button("export:psd", "Xuất PSD")
+            },
+            button("", "+ Thêm ảnh"),
+            button("", "×"),
+            list("sfx-mode", "SFX", &["Giữ SFX", "Xóa SFX"]),
+            list("source-lang", "Từ", &["Tiếng Nhật", "Tiếng Hàn", "Tự động"]),
+            list("free-target", "Dịch sang", &["Tiếng Việt", "Tiếng Anh"]),
+            Control {
+                near: false,
+                ..list("api-target", "Dịch sang", &["Tiếng Việt", "Tiếng Anh"])
+            },
+            list(
+                "ui-language",
+                "Ngôn ngữ giao diện",
+                &["Tiếng Việt", "English"],
+            ),
+        ]
+    }
+
+    /// The acts as text: the key of what is pressed or `key=option`, in brackets if it is already so,
+    /// and left out if the user has not named it either.
+    fn read(request: &str) -> Option<String> {
+        let controls = studio();
+        let acts = understand(request, &controls)?;
+        let text = |act: &Act| {
+            let control = &controls[act.control];
+            let key = if control.key.is_empty() {
+                control.name
+            } else {
+                control.key
+            };
+            let text = match act.option {
+                Some(option) => format!("{key}={}", control.options[option]),
+                None => key.to_string(),
+            };
+            let already = match act.option {
+                Some(option) => control.chosen == Some(option),
+                None => act.on.is_some() && act.on == control.on,
+            };
+            match already {
+                true if act.aside => None,
+                true => Some(format!("({text})")),
+                false => Some(text),
+            }
+        };
+        Some(acts.iter().filter_map(text).collect::<Vec<_>>().join(", "))
+    }
+
+    #[track_caller]
+    fn all(cases: &[(&str, &str)]) {
+        for (request, acts) in cases {
+            assert_eq!(read(request).as_deref(), Some(*acts), "{request}");
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_control_is_enough() {
+        all(&[
+            ("Quét thoại", "detect-submit-btn"),
+            ("xoá chữ nhé", "clean-submit-btn"),
+            ("Mở tab lớp", "dock-layers"),
+            ("Giúp tôi bấm nút xóa chữ", "clean-submit-btn"),
+            ("Lily ơi, mở tìm và thay giúp mình với", "studio-find-open"),
+            ("Please open the layers tab.", "dock-layers"),
+            ("Thêm ảnh", "+ Thêm ảnh"),
+            ("Export a PDF", "export:pdf"),
+            ("Dịch", "translate-submit-btn"),
+        ]);
+        // Decomposed, as some input methods write it.
+        let nfd = DecomposingNormalizerBorrowed::new_nfd();
+        assert_eq!(
+            read(&nfd.normalize("MỞ LỚP")).as_deref(),
+            Some("dock-layers")
+        );
+    }
+
+    #[test]
+    fn tones_may_be_wrong() {
+        all(&[
+            ("Quét thoải", "detect-submit-btn"),
+            ("xoa chu nhé", "clean-submit-btn"),
+            ("Dich trang 2", "page:2, translate-submit-btn"),
+            ("Dich sang tieng Anh", "free-target=Tiếng Anh"),
+            ("doi giao dien thanh English", "ui-language=English"),
+            (
+                "mo lop roi chuyen sang giao dien toi",
+                "dock-layers, theme-toggle",
+            ),
+            (
+                "dich trang muoi hai sang tieng anh",
+                "free-target=Tiếng Anh, page:12, translate-submit-btn",
+            ),
+            ("tat khung thoai", "canvas-toggle-boxes"),
+            ("trang cuoi", "page:12"),
+        ]);
+        assert_eq!(read("Quất thoại đó"), None);
+        // Hide or press?
+        assert_eq!(
+            read("Ẩn khung thoại").as_deref(),
+            Some("canvas-toggle-boxes")
+        );
+        assert_eq!(read("an khung thoai"), None);
+    }
+
+    #[test]
+    fn whatever_else_is_said_is_for_the_model() {
+        for request in [
+            "",
+            "Mở",
+            "Đi",
+            "×",
+            "Không xóa chữ",
+            "Đừng quét thoại",
+            "Quét thoại không",
+            "Quét thoại trừ trang bìa",
+            "Nếu xong thì quét thoại",
+            "Quét thoại là gì",
+            "Xóa chữ trang 9",
+            "Mở trang 0",
+            "Lớp trang này",
+            "Tiếng Anh",
+            "Tự động",
+            "SFX",
+            "Tắt trang sau",
+            "Xuất PSD",
+            "Quét thoại rồi làm cho đẹp",
+            "Quét thoại rồi xóa chữ trang 2",
+            "Làm cho đẹp rồi quét thoại",
+        ] {
+            assert_eq!(read(request), None, "{request}");
+        }
+        assert_eq!(read(&format!("{}lớp", "mở ".repeat(100))), None);
+    }
+
+    #[test]
+    fn two_controls_of_one_name_are_told_apart_or_left_for_the_model() {
+        // The alias belongs to one of them only, but the name to both.
+        assert_eq!(
+            read("So sánh với bản gốc").as_deref(),
+            Some("desk-compare-btn")
+        );
+        assert_eq!(read("So sánh"), None);
+        let twice = [button("a", "Đóng"), button("b", "Đóng")];
+        assert_eq!(understand("Đóng", &twice), None);
+        // The same button on screen and in a menu, or one of them out of reach.
+        let same = [button("a", "Đóng"), button("a", "Đóng")];
+        assert_eq!(understand("Đóng", &same).unwrap()[0].control, 0);
+        let far = [
+            Control {
+                near: false,
+                ..button("a", "Đóng")
+            },
+            button("b", "Đóng"),
+        ];
+        assert_eq!(understand("Đóng", &far).unwrap()[0].control, 1);
+        assert_eq!(understand("Đóng", &far[..1]), None);
+    }
+
+    #[test]
+    fn work_on_pages_goes_to_the_pages_named() {
+        all(&[
+            ("Quét thoại trang này đi", "detect-submit-btn"),
+            ("Dịch tất cả các trang", "scope:all, translate-submit-btn"),
+            ("Translate all pages", "scope:all, translate-submit-btn"),
+            ("Dịch trang 2", "page:2, translate-submit-btn"),
+            ("Dịch trang 1", "translate-submit-btn"),
+            ("Xóa chữ ở trang mười hai", "page:12, clean-submit-btn"),
+            ("Clean page two", "page:2, clean-submit-btn"),
+            ("Trang 2", "page:2"),
+            ("Mở trang số 12", "page:12"),
+            ("Trang cuối", "page:12"),
+            ("Trang đầu tiên", "(page:1)"),
+            ("Sang trang sau", "page:next"),
+            ("Trang này", "(scope:page)"),
+        ]);
+    }
+
+    #[test]
+    fn what_is_on_or_chosen_already_stays() {
+        all(&[
+            ("Mở cấu hình", "(dock-settings)"),
+            ("Hiện khung thoại", "(canvas-toggle-boxes)"),
+            ("Ẩn khung thoại", "canvas-toggle-boxes"),
+            ("Chuyển sang giao diện tối", "theme-toggle"),
+            ("Turn on dark mode", "theme-toggle"),
+            ("Giao diện sáng", "(theme-toggle)"),
+            ("Giữ SFX", "(sfx-mode=Giữ SFX)"),
+        ]);
+    }
+
+    #[test]
+    fn options_are_chosen_with_the_name_of_their_list() {
+        all(&[
+            ("Xóa SFX", "sfx-mode=Xóa SFX"),
+            ("Dịch sang tiếng Anh", "free-target=Tiếng Anh"),
+            ("Translate to English", "free-target=Tiếng Anh"),
+            ("Dịch từ tiếng Hàn", "source-lang=Tiếng Hàn"),
+            ("Đổi giao diện sang tiếng Anh", "ui-language=English"),
+            ("Change the interface to English", "ui-language=English"),
+            (
+                "Dịch trang này sang tiếng Anh",
+                "free-target=Tiếng Anh, translate-submit-btn",
+            ),
+            (
+                "Dịch trang 2 sang tiếng Việt",
+                "page:2, translate-submit-btn",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn several_requests_in_one_are_done_in_order() {
+        all(&[
+            ("Mở trang 2 rồi quét thoại", "page:2, detect-submit-btn"),
+            (
+                "Quét thoại, xóa chữ và dàn chữ",
+                "detect-submit-btn, clean-submit-btn, submit-btn",
+            ),
+            (
+                "Dịch trang 2, sau đó xuất PDF.",
+                "page:2, translate-submit-btn, export:pdf",
+            ),
+            (
+                "Open the layers tab and switch to the dark theme",
+                "dock-layers, theme-toggle",
+            ),
+            (
+                "Dịch trang này rồi xuất PSD",
+                "translate-submit-btn, export:psd",
+            ),
+            // The name of a button has "và" in it, and what follows may begin with it.
+            ("Tìm và thay rồi mở lớp", "studio-find-open, dock-layers"),
+            ("Rồi xóa chữ", "clean-submit-btn"),
+        ]);
+        // The second needs this page again, although it is the one chosen now.
+        let acts = understand("Dịch tất cả trang rồi xóa chữ trang này", &studio()).unwrap();
+        let steps: Vec<_> = acts
+            .iter()
+            .map(|act| (studio()[act.control].key, act.aside))
+            .collect();
+        assert_eq!(
+            steps,
+            [
+                (EVERY, true),
+                (TRANSLATE, false),
+                (ONE, true),
+                ("clean-submit-btn", false)
+            ]
+        );
+    }
+
+    #[test]
+    fn only_a_command_said_on_its_own_acts_at_once() {
+        for (text, wanted) in [
+            ("Dừng lại.", Some(Command::Stop)),
+            ("STOP!", Some(Command::Stop)),
+            ("Ta\u{323}m du\u{31b}\u{300}ng", Some(Command::Pause)),
+            ("Làm tiếp đi.", Some(Command::Resume)),
+            ("Không.", Some(Command::Refuse)),
+            ("Don’t.", Some(Command::Refuse)),
+            ("Cho phép.", Some(Command::Allow)),
+            ("Dừng ở trang 3", None),
+            ("Không xóa trang 2", None),
+            ("", None),
+        ] {
+            assert_eq!(command(text), wanted, "{text}");
+        }
+    }
+
+    #[test]
+    fn page_numbers_are_read_in_digits_and_words() {
+        for (text, wanted) in [
+            ("7", Some(7)),
+            ("07", Some(7)),
+            ("năm", Some(5)),
+            ("mười", Some(10)),
+            ("mười lăm", Some(15)),
+            ("hai mươi", Some(20)),
+            ("ba mươi mốt", Some(31)),
+            ("twelve", Some(12)),
+            ("bìa", None),
+            ("", None),
+        ] {
+            assert_eq!(number(text), wanted, "{text}");
+        }
+    }
+}

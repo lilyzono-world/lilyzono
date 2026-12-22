@@ -13,6 +13,7 @@ import type { MaskWasmExports } from './wasm-mask.js';
 import type { PdfWasmExports } from './wasm-pdf.js';
 import type { ProjectCoreExports, ProjectJsonContract, ProjectJsonOpCode } from './wasm-project.js';
 import type { QualityJsonContract, QualityJsonOpCode } from './wasm-quality.js';
+import type { RequestJsonContract, RequestJsonOp } from './wasm-request.js';
 import type {
   EditorRulesExports,
   FontNamesExports,
@@ -764,6 +765,7 @@ export type PageJsonOpCode =
   | (typeof PageJsonOp)[keyof typeof PageJsonOp]
   | TranslationJsonOpCode
   | QualityJsonOpCode
+  | (typeof RequestJsonOp)[keyof typeof RequestJsonOp]
   | LetteringJsonOpCode
   | ProjectJsonOpCode;
 
@@ -839,6 +841,7 @@ export interface NativeOcrAssignResult {
 export interface PageJsonContract
   extends TranslationJsonContract,
     QualityJsonContract,
+    RequestJsonContract,
     LetteringJsonContract,
     ProjectJsonContract {
   0: {

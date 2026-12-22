@@ -4,13 +4,13 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, Error, ...globals });
-const { runDive, brokenRequest, finishedRequest, namedControl, spokenCommand, DIVE_STEPS } = load(bundleFrontend('export * from "./editor/lily-dive-run.js";'));
+const { runDive, brokenRequest, finishedRequest, DIVE_STEPS, TAKEN_OVER } = load(bundleFrontend('export * from "./editor/lily-dive-run.js";'));
 const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 /** Studio with a few buttons, where `answers` are the steps the model names in turn, one or several at a time. */
 function studio(answers, { rules = {}, allow = () => true, taken = () => false, said = () => undefined, act = () => undefined, stale = () => false } = {}) {
-  const log = [], asked = [], waits = [];
+  const log = [], asked = [], waits = [], outcomes = [];
   let state = 0;
   const names = ['Quét thoại', 'Xóa trang', 'API key'];
   const host = {
@@ -18,8 +18,9 @@ function studio(answers, { rules = {}, allow = () => true, taken = () => false, 
       const controls = new Map(names.map((name, i) => [i + 1, { kind: 'button', name, rule: () => rules[name] ?? 'free', stale: () => stale(name) }]));
       return { text: `state ${state}`, controls };
     },
-    async ask(screen, steps) {
+    async ask(screen, steps, last) {
       asked.push([...steps]);
+      outcomes.push(last);
       const answer = answers[Math.min(asked.length, answers.length) - 1];
       if (answer instanceof Error) throw answer;
       return [answer].flat();
@@ -30,7 +31,7 @@ function studio(answers, { rules = {}, allow = () => true, taken = () => false, 
     async act(control, step) { log.push(`${step.action} ${control.name}`); const problem = act(control, step); if (problem !== 'nothing') state++; return problem === 'nothing' ? undefined : problem; },
     async settle(patient) { waits.push(!!patient); },
   };
-  return { host, log, asked, waits };
+  return { host, log, asked, waits, outcomes };
 }
 const click = target => ({ action: 'click', target });
 const finish = { action: 'finish', text: 'Xong' };
@@ -148,17 +149,68 @@ test('LilyDive waits longer when a step seems to have done nothing, and when the
   assert.deepEqual(s.waits, [false, true, false, true]);
 });
 
-test('a request that only names a button needs no model', () => {
-  const control = (name, rule = 'free', kind = 'button', on = false) => ({ kind, name, on, rule: () => rule, stale: () => false });
-  const screen = [control('Quét thoại'), control('Xóa chữ'), control('+ Thêm ảnh', 'confirm'), control('Cấu hình', 'free', 'tab', true), control('So sánh'), control('So sánh'),
-    control('Lớp Mask', 'free', 'button', true), control('Trợ giúp', 'free', 'menu'), control('Mở LZP'), control('LZP'), control('Trang 02'), control('×')];
-  const named = (text, onlyThisPage = true) => namedControl(text, screen, onlyThisPage)?.name;
-  for (const [text, name] of [['Quét thoại', 'Quét thoại'], ['Hãy quét thoại trang này đi.', 'Quét thoại'], ['xoá chữ nhé', 'Xóa chữ'], ['Mở tab cấu hình', 'Cấu hình'],
-    ['Chuyển sang CẤU HÌNH'.normalize('NFD'), 'Cấu hình'], ['Giúp tôi bấm nút xóa chữ', 'Xóa chữ'], ['Please open the cấu hình tab', 'Cấu hình']]) assert.equal(named(text), name, text);
-  for (const text of ['Không xóa chữ', 'Đừng quét thoại', 'Xóa chữ trang 2', 'Quét thoại rồi xóa chữ', 'Quét thoại không', 'So sánh', 'Thêm ảnh', 'Lớp Mask', 'Mở trợ giúp', 'Mở LZP',
-    'Mở', 'Trang này', 'Đi', '', '×', 'Trang 2', `${'mở '.repeat(100)}cấu hình`]) assert.equal(named(text), undefined, text);
-  assert.equal(named('Quét thoại trang này', false), undefined, 'the button works on all pages now');
-  assert.equal(named('Quét thoại', false), 'Quét thoại');
+test('who names the next steps hears how the last one went', async () => {
+  const outcome = async (step, options) => { const s = studio([step, finish], options); await runDive(s.host); return s.outcomes.at(-1); };
+  assert.equal(await outcome(click(1)), 'done');
+  assert.equal(await outcome(click(1), { act: () => 'nothing' }), 'same');
+  assert.equal(await outcome(click(1), { act: () => 'this is not a list' }), 'failed');
+  assert.equal(await outcome(click(9)), 'failed');
+  assert.equal(await outcome(click(1), { act: () => TAKEN_OVER }), 'taken');
+  const rules = { 'Quét thoại': 'confirm' };
+  assert.equal(await outcome(click(1), { rules, allow: () => false }), 'refused');
+  assert.equal(await outcome(click(1), { rules, allow: () => 'spoke' }), 'taken');
+  let calls = 0;
+  assert.equal(await outcome(click(1), { taken: () => ++calls === 2 }), 'taken', 'before the first step');
+  calls = 0;
+  assert.equal(await outcome([click(1), click(2)], { taken: () => ++calls === 3 }), 'done', 'after the first step');
+});
+
+test('a request that only names controls is done without the model', () => {
+  const { KnownRequest } = load(bundleFrontend('export * from "./editor/lily-dive-known.js";'), { document: { documentElement: { lang: 'vi' } } });
+  const menu = {}, pdf = {}, tab = {}, list = {}, away = {};
+  const controls = new Map([[1, { element: menu }], [2, { element: tab }], [3, { element: list }]]);
+  const open = new Map([...controls, [4, { element: pdf }]]);
+  let opened = false;
+  const step = (name, element, more = {}) => ({ name, aside: false, already: () => false, light: true, next: () => ({ element, last: true }), ...more });
+  const known = steps => new KnownRequest(steps);
+  const ask = (request, last, on = controls) => plain(request.ask(on, last) ?? null);
+  const settings = step('Cấu hình', tab), language = step('Dịch sang', list, { option: 'Tiếng Anh' });
+  const exported = step('Xuất PDF', pdf, { next: () => opened ? { element: pdf, last: true } : { element: menu, last: false } });
+
+  let request = known([settings, step('Lớp', {}, { already: () => true }), step('Trang này', {}, { already: () => true, aside: true }), language]);
+  assert.deepEqual(ask(request), [click(2)]);
+  assert.deepEqual(ask(request, 'done'), [{ action: 'choose', target: 3, text: 'Tiếng Anh' },
+    { action: 'finish', text: 'Đã bấm “Cấu hình”. “Lớp” đã như vậy rồi. Đã chọn “Tiếng Anh” trong “Dịch sang”.' }]);
+  // That finish does not count after a step that changed nothing, which is no reason to ask the model either.
+  assert.deepEqual(ask(request, 'same').map(({ action }) => action), ['finish']);
+
+  // A menu is opened first. One that does not open is for the model.
+  request = known([exported]);
+  assert.deepEqual(ask(request), [click(1)]);
+  opened = true;
+  assert.deepEqual(ask(request, 'done', open), [click(4), { action: 'finish', text: 'Đã bấm “Xuất PDF”.' }]);
+  assert.match(ask(request, 'refused', open)[0].text, /^Không làm tiếp/);
+  opened = false;
+  request = known([exported]);
+  ask(request);
+  assert.equal(ask(request, 'same'), null);
+
+  // So is what failed, is not on screen, or cannot be reached.
+  request = known([settings]);
+  ask(request);
+  assert.equal(ask(request, 'failed'), null);
+  assert.equal(ask(known([step('Xa', away)])), null);
+  assert.equal(ask(known([step('Xa', away, { next: () => undefined })])), null);
+
+  // A step the user came before is done after all, and what they said meanwhile follows, or takes its place.
+  request = known([settings]);
+  ask(request);
+  request.add([language], false);
+  assert.deepEqual(ask(request, 'taken'), [click(2)]);
+  request = known([settings]);
+  ask(request);
+  request.add([language], true);
+  assert.deepEqual(ask(request, 'taken')[0], { action: 'choose', target: 3, text: 'Tiếng Anh' });
 });
 
 test('a question answered with a new request is not a refusal', async () => {
@@ -185,13 +237,6 @@ test('a menu may be opened again for each of its items, but not for the same one
   const round = menu([...Array(DIVE_STEPS)].map((_, i) => click(i % 2 + 1)));
   await assert.rejects(runDive(round.host), /stuck/);
   assert.equal(round.log.length, 5);
-});
-
-test('only a command said on its own acts at once', () => {
-  for (const [text, command] of [['Dừng lại.', 'stop'], ['STOP!', 'stop'], ['Tạm dừng'.normalize('NFD'), 'pause'], ['Làm tiếp đi.', 'resume'],
-    ['Không.', 'refuse'], ['Don\'t.', 'refuse'], ['Cho phép.', 'allow'], ['Dừng ở trang 3', undefined], ['Không xóa trang 2', undefined], ['', undefined]]) {
-    assert.equal(spokenCommand(text), command, text);
-  }
 });
 
 test('LilyDive gives up on repeats, on wrong answers and after its last step', async () => {

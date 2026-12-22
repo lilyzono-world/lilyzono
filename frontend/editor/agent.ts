@@ -29,10 +29,10 @@ const errors: Record<string, string> = {
   changed: 'Các trang đang mở đã thay đổi. Hãy gửi lại yêu cầu.',
   stuck: 'LilyDive lặp lại một bước mà không có gì thay đổi nên đã dừng.',
   steps: 'LilyDive đã làm 40 bước mà chưa xong nên đã dừng. Hãy chia nhỏ yêu cầu.',
-  model: 'LilyDive cần một model đã kết nối. Hãy kết nối nhà cung cấp và chọn model.',
+  model: 'Việc này LilyDive cần một model đã kết nối. Hãy kết nối nhà cung cấp và chọn model.',
 };
 
-type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect' | 'dive'; operation?: ConnectOperation; percent?: number };
+type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect'; operation?: ConnectOperation; percent?: number };
 type Note = { key: string; text: string; error?: boolean };
 
 export function setupStudioAgent(): void {
@@ -85,6 +85,8 @@ export function setupStudioAgent(): void {
   const entries: AgentMessage[] = [];
   const history: AgentMessage[] = [];
   let job: Job | undefined;
+  /** There while LilyDive is open. */
+  let diving: AbortController | undefined;
   let processingPages = false;
   let note: Note | undefined;
   let limits: AgentLimits | null = null;
@@ -131,7 +133,7 @@ export function setupStudioAgent(): void {
     const current = selected();
     usageWindows.hidden = !(current === 'codex' || current === 'claude');
     refresh.hidden = current !== 'codex' || connection.state !== 'connected';
-    refresh.disabled = !!job || editorState.processing;
+    refresh.disabled = !!job || !!diving || editorState.processing;
     const now = Date.now();
     const locale = getUiLanguage() === 'vi' ? 'vi-VN' : 'en';
     let expiry = Infinity;
@@ -212,15 +214,16 @@ export function setupStudioAgent(): void {
     cliNotice.hidden = !current;
     cliNotice.textContent = !canChat ? t('agent.chatNeedsModel', 'Kết nối và chọn model trước khi gửi.')
       : t('agent.chatNotice', 'Model nhận tin nhắn và ngữ cảnh gần đây, không nhận ảnh. Không gửi thông tin bí mật.');
-    for (const control of [provider, model, primary, install, check, logout, modelRefresh]) control.disabled = busy;
-    run.disabled = busy || !canChat;
+    // LilyDive opens without a model, and one can be connected while it is open.
+    for (const control of [provider, model, primary, install, check, logout, modelRefresh]) control.disabled = busy || (!!diving && !!chosen);
+    run.disabled = busy || !!diving || !canChat;
     diveInfo.hidden = !current;
-    dive.disabled = !!job && job.kind !== 'dive';
-    dive.ariaPressed = String(job?.kind === 'dive');
-    openChat.disabled = busy || !canChat;
-    command.disabled = job?.kind === 'chat' || job?.kind === 'dive' || !canChat;
+    dive.disabled = !!job && !diving;
+    dive.ariaPressed = String(!!diving);
+    openChat.disabled = busy || !!diving || !canChat;
+    command.disabled = job?.kind === 'chat' || !!diving || !canChat;
     stop.disabled = job?.kind !== 'chat' || job.controller.signal.aborted;
-    clear.disabled = busy || (!entries.length && !command.value);
+    clear.disabled = busy || !!diving || (!entries.length && !command.value);
     examples.textContent = current ? t('agent.examples', 'Thử hỏi “Studio xuất ảnh thế nào?” hoặc nhắn “Quét thoại trên các trang đang mở.”')
       : t('agent.localExamples', 'Lệnh có sẵn: Dịch tất cả · Quét thoại · Xóa chữ · Xuất PNG ZIP');
     examples.hidden = entries.length > 0;
@@ -310,44 +313,50 @@ export function setupStudioAgent(): void {
 
   /** Opens LilyDive, or closes it when it is open. */
   async function toggleDive() {
-    if (job) { if (job.kind === 'dive') job.controller.abort(); return; }
-    note = undefined;
-    if (!selectedModel()) await resume();
+    if (diving) { diving.abort(); return; }
     if (job) return;
-    const current = selected();
-    const chosen = selectedModel();
-    if (!current || !chosen) {
-      currentView = 'connect';
-      // Why connecting failed says more than that there is no model.
-      if (note) render(); else fail(new Error('model'));
-      dockTab.click();
-      return;
-    }
-    const controller = new AbortController();
-    job = { controller, kind: 'dive' };
+    note = undefined;
+    // What LilyDive knows itself needs no model, so it does not wait for the connection.
+    const connecting = selectedModel() ? undefined : resume();
+    const controller = diving = new AbortController();
     render();
     let asked: AgentMessage | undefined;
+    const model = async () => {
+      await connecting;
+      const current = selected();
+      const chosen = selectedModel();
+      return current && chosen ? { provider: current, model: chosen.id } : undefined;
+    };
     try {
-      await lilyDive(current, chosen.id, controller.signal, {
+      await lilyDive(model, controller.signal, {
         tell(message) {
           append(message);
           if (message.role === 'user') asked = message; else if (asked) keep(asked, message);
         },
-        explain: error => noteText(problem(error)),
+        explain(error) {
+          if (error instanceof Error && error.message === 'model') {
+            currentView = 'connect';
+            // Why connecting failed says more than that there is no model.
+            if (note) render(); else fail(error);
+            dockTab.click();
+          }
+          return noteText(problem(error));
+        },
       });
     } catch (error) {
-      disconnected(current, error);
+      const current = selected();
+      if (current) disconnected(current, error);
       fail(error);
       dockTab.click();
     } finally {
-      job = undefined;
+      diving = undefined;
       render();
       if (document.activeElement === document.body) dive.focus();
     }
   }
 
   async function send() {
-    if (job || editorState.processing) return;
+    if (job || diving || editorState.processing) return;
     const current = selected();
     const chosen = selectedModel();
     if (current ? !chosen : provider.value !== 'local') return;
@@ -397,7 +406,7 @@ export function setupStudioAgent(): void {
   }
 
   async function refreshUsage() {
-    if (selected() !== 'codex' || connection.state !== 'connected' || currentView !== 'usage' || job || editorState.processing) return;
+    if (selected() !== 'codex' || connection.state !== 'connected' || currentView !== 'usage' || job || diving || editorState.processing) return;
     const controller = new AbortController();
     job = { controller, kind: 'usage' };
     usageError = false;
@@ -456,7 +465,8 @@ export function setupStudioAgent(): void {
       checked = true;
       connection = result;
       renderModels();
-      if (operation === 'logout' || oldModel !== selectedModel()?.id) resetChat();
+      // What LilyDive did before there was a model stays.
+      if (operation === 'logout' || (oldModel !== selectedModel()?.id && (oldModel || !diving))) resetChat();
       if (operation !== 'logout' && connection.state === 'connected') currentView = selectedModel() ? next : 'models';
       remember();
     } catch (error) {
@@ -537,7 +547,7 @@ export function setupStudioAgent(): void {
   run.addEventListener('click', () => void send());
   dive.hidden = !desktop;
   dive.addEventListener('click', () => void toggleDive());
-  clear.addEventListener('click', () => { if (!job && !editorState.processing) resetChat(); });
+  clear.addEventListener('click', () => { if (!job && !diving && !editorState.processing) resetChat(); });
   stop.addEventListener('click', () => {
     if (job?.kind !== 'chat' || job.controller.signal.aborted) return;
     job.controller.abort();
