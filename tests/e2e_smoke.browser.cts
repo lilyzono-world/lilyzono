@@ -361,6 +361,9 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     assert.equal(await diveResult(), 'Không xóa');
     assert.ok(await cdp.evaluate(`document.querySelectorAll('.page-select').length`) > 0, 'A refused step must not remove pages');
     await cdp.evaluate(`document.querySelector('dialog:modal').close()`);
+    // A key that the user has on show is an ordinary text field, and must still not be sent.
+    await cdp.evaluate(`Object.assign(document.getElementById('api-key'), { type: 'text', value: 'secret-test-key' })`);
+    assert.equal(await cdp.evaluate(`document.getElementById('api-key').getClientRects().length > 0`), true, 'The key field must be on screen for this check');
     // A key press takes over at once, and Escape ends the run.
     await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'tab "Cấu hình"' }])`);
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
@@ -369,9 +372,10 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     assert.match(await diveResult(), /^error /);
     assert.match(await cdp.evaluate(`window.diveTest.screens.at(-1)`), /list "Dịch sang" = "Tiếng Việt"; options: Tiếng Việt \| Tiếng Anh/);
     const seen = await cdp.evaluate(`window.diveTest.screens.join('\\n')`);
-    assert.deepEqual(seen.match(/.*(?:api-key|Giao cho|Ollama|LilyDive|Đồng hành).*/g), null, 'Secrets, other windows, Agent and LilyDive itself must never be listed');
+    assert.deepEqual(seen.match(/.*(?:secret-test-key|Giao cho|Ollama|LilyDive|Đồng hành).*/g), null, 'Secrets, other windows, Agent and LilyDive itself must never be listed');
     assert.equal(await cdp.evaluate(`!!document.querySelector('.lily-dive')`), false, 'The bar must go away with the run');
-    await cdp.evaluate(`document.querySelector('#desk-menus details[open] summary')?.click(); window.diveTest.restore()`);
+    await cdp.evaluate(`document.querySelector('#desk-menus details[open] summary')?.click(); window.diveTest.restore();
+      Object.assign(document.getElementById('api-key'), { type: 'password', value: '' })`);
 
     // Clicking #dock-edit auto-opens the editable Koharu Studio canvas
     await cdp.evaluate(`document.getElementById('dock-edit').click()`);
