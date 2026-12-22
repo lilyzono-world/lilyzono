@@ -49,7 +49,7 @@
   .studio[data-app-mode="edit"] .project-tools { padding-inline-start: 10px; }
   .studio[data-app-mode="edit"] .project-tools .btn { background: transparent; border-color: transparent; }
   .studio[data-app-mode="edit"] .workbench { --page-strip: clamp(155px, 12vw, 194px); --property-panel: clamp(260px, 23vw, 380px); height: calc(100dvh - 45px); min-height: 400px; grid-template-columns: var(--page-strip) minmax(0, 1fr) var(--property-panel); }
-  .studio[data-app-mode="edit"] .workbench.dock-collapsed { grid-template-columns: 0 minmax(0, 1fr) var(--property-panel); }
+  .studio[data-app-mode="edit"] .workbench.dock-collapsed:not(.is-canvas-fullscreen) { grid-template-columns: 0 minmax(0, 1fr) var(--property-panel); }
   .studio[data-app-mode="edit"] .page-dock { gap: 10px; padding: 11px 9px 0; }
   .studio[data-app-mode="edit"] .dock-count { border: 0; border-radius: 3px; background: var(--subtle-surface); }
   .studio[data-app-mode="edit"] .file-selection { overflow: auto; }

@@ -1255,24 +1255,26 @@ const { createHash } = require('node:crypto');
       );
     }
 
-    // 8c. Mobile Studio Fullscreen Toggle
-    const studioFs = await cdp.evaluate(`(async () => {
-      const fsBtn = document.getElementById('canvas-fullscreen');
-      const wb = document.querySelector('.workbench');
-      const board = document.querySelector('.canvas-board');
-      fsBtn.click();
-      await new Promise(r => setTimeout(r, 80));
-      const active = wb.classList.contains('is-canvas-fullscreen');
-      const rect = board.getBoundingClientRect();
-      fsBtn.click();
-      await new Promise(r => setTimeout(r, 80));
-      const exited = !wb.classList.contains('is-canvas-fullscreen');
-      return { active, width: rect.width, height: rect.height, exited };
-    })()`);
-    assert.equal(studioFs.active, true);
-    assert.ok(studioFs.width >= 380, `Expected full-screen Studio canvas width >= 380px, got ${studioFs.width}`);
-    assert.ok(studioFs.height >= 700, `Expected full-screen Studio canvas height >= 700px, got ${studioFs.height}`);
-    assert.equal(studioFs.exited, true);
+    // 8c. The canvas fills the window in full screen, on a phone and with the panels of a desktop.
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 761 });
+      const studioFs = await cdp.evaluate(`(async () => {
+        const fsBtn = document.getElementById('canvas-fullscreen');
+        const wb = document.querySelector('.workbench');
+        const board = document.querySelector('.canvas-board');
+        fsBtn.click();
+        await new Promise(r => setTimeout(r, 80));
+        const active = wb.classList.contains('is-canvas-fullscreen');
+        const rect = board.getBoundingClientRect();
+        fsBtn.click();
+        await new Promise(r => setTimeout(r, 80));
+        const exited = !wb.classList.contains('is-canvas-fullscreen');
+        return { active, width: rect.width, height: rect.height, exited };
+      })()`);
+      assert.equal(studioFs.active, true);
+      assert.deepEqual([studioFs.width, studioFs.height], [width, height]);
+      assert.equal(studioFs.exited, true);
+    }
 
     await cdp.send('Emulation.clearDeviceMetricsOverride');
 

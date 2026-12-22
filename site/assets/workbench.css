@@ -611,7 +611,7 @@ body.is-studio-fullscreen .site-header,
 body.is-studio-fullscreen .site-footer {
   display: none;
 }
-.workbench.is-canvas-fullscreen {
+.studio[data-app-mode="edit"] .workbench.is-canvas-fullscreen {
   position: fixed;
   inset: 0;
   z-index: 40;
