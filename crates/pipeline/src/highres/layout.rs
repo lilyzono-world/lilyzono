@@ -451,6 +451,20 @@ fn clip(mask: &InstanceMask, [left, top, right, bottom]: [i64; 4]) -> InstanceMa
     InstanceMask::new(l, t, r, b, pixels)
 }
 
+/// The box around the pixels of `mask` that are set.
+fn inked(mask: &InstanceMask) -> Option<Rect> {
+    let mut found: Option<Rect> = None;
+    for (i, _) in (mask.pixels.iter().enumerate()).filter(|(_, v)| **v != 0) {
+        let (x, y) = (
+            (mask.left + i as i64 % mask.width()) as f64,
+            (mask.top + i as i64 / mask.width()) as f64,
+        );
+        let pixel = Rect::new(x, y, x + 1.0, y + 1.0);
+        found = Some(found.map_or(pixel, |r| r.union(&pixel)));
+    }
+    found
+}
+
 /// Both masks over their union.
 fn combine(a: &InstanceMask, b: &InstanceMask) -> InstanceMask {
     if b.pixels.is_empty() {
@@ -1086,6 +1100,7 @@ pub struct Plan {
     support: HashMap<u32, Vec<u32>>,
     recovered: HashSet<u32>,
     probes: Vec<recovery::Probe>,
+    notes: Vec<recovery::Note>,
     queries: Vec<u32>,
 }
 
@@ -1154,8 +1169,16 @@ pub fn plan(logits: &[f32], boxes: &[f32], width: u32, height: u32) -> Result<Pl
             }
         }
     }
+    let notes = recovery::notes(logits, boxes, width, height, &detections);
+    queries.extend(
+        notes
+            .iter()
+            .map(|n| n.query)
+            .filter(|&query| seen.insert(query)),
+    );
     Ok(Plan {
         probes,
+        notes,
         width,
         height,
         detections,
@@ -1189,6 +1212,7 @@ impl Plan {
             support,
             recovered,
             probes,
+            notes,
             ..
         } = self;
         if page.width() != width || page.height() != height {
@@ -1326,6 +1350,12 @@ impl Plan {
             let witness = projected(&probe.witness)?;
             if let Some(query) = probe.apply(candidate, witness, page, &mut detections) {
                 strengthened.insert(query);
+            }
+        }
+        for note in notes {
+            let proposal = projected(&note.query)?;
+            if note.apply(proposal, &seen, page, &mut detections) {
+                strokes::mark(&mut seen, proposal);
             }
         }
         let mut detections = merge_effects(detections);
@@ -1718,6 +1748,7 @@ mod tests {
                 support: HashMap::new(),
                 recovered: HashSet::new(),
                 probes: Vec::new(),
+                notes: Vec::new(),
             };
             plan.finish(&masks, page, true).unwrap().texts.remove(0)
         };

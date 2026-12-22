@@ -53,6 +53,7 @@ fn layout_masks(page: &RgbImage, proposals: impl Iterator<Item = (u8, InstanceMa
         support: HashMap::new(),
         recovered: HashSet::new(),
         probes: Vec::new(),
+        notes: Vec::new(),
         queries: masks.keys().copied().collect(),
     }
     .finish(&masks, page, true)

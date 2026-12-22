@@ -8,6 +8,7 @@ pub mod archive;
 #[cfg(not(target_family = "wasm"))]
 pub mod chapter_scan;
 pub mod cleanup;
+mod components;
 pub mod detections;
 pub mod evidence;
 pub mod font_names;
