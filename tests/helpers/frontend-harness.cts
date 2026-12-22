@@ -54,11 +54,7 @@ const bundle = bundleFrontend(`
   } from './translation/japanese-page.js';
   export { translateIndexPage } from './translation/index-page.js';
   export { translateWithApiKey } from './translation/api-key.js';
-  export {
-    lookupJvrSfxHints,
-    detectJvrJaPronounCues,
-    detectJvrPronounDrift,
-  } from './translation/jvr-manga.js';
+  export { detectJvrPronounDrift } from './translation/jvr-manga.js';
   export { inferenceWeights } from './local-typeset/inference-weights.js';
   export { BROWSER_MODELS, browserChat, inspectBrowserModels, installBrowserModel, clearBrowserModelCache, abortBrowserModelDownload } from './translation/browser-llm.js';
   export { translatePageWithVisionApi } from './translation/api-key.js';

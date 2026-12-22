@@ -1516,17 +1516,22 @@ fn strip_sfx_edges(s: &str) -> &str {
     })
 }
 
+/// The lexicon's entry for a sound effect, also when it is written with other marks around it or
+/// without its last `ッ`.
+pub fn jvr_sfx_entry(ja: &str) -> Option<&'static JvrSfxEntry> {
+    let stripped = strip_sfx_edges(ja);
+    let stem = |text: &'static str| strip_sfx_edges(text).trim_end_matches('ッ');
+    let exact = |text: &str| JVR_SFX_LEXICON.iter().find(|entry| entry.ja == text);
+    exact(js_trim(ja)).or_else(|| exact(stripped)).or_else(|| {
+        let wanted = stripped.trim_end_matches('ッ');
+        JVR_SFX_LEXICON
+            .iter()
+            .find(|entry| stem(entry.ja) == wanted)
+    })
+}
+
 pub fn lookup_jvr_sfx_hints(source: &[(String, String)], sfx_keys: &[String]) -> Vec<String> {
     let sfx_set: HashSet<&str> = sfx_keys.iter().map(String::as_str).collect();
-    let mut exact_map: HashMap<&str, &JvrSfxEntry> = HashMap::with_capacity(JVR_SFX_LEXICON.len());
-    let mut stripped_map: HashMap<String, &JvrSfxEntry> =
-        HashMap::with_capacity(JVR_SFX_LEXICON.len());
-    for entry in JVR_SFX_LEXICON {
-        exact_map.insert(entry.ja, entry);
-        let key = strip_sfx_edges(entry.ja).trim_end_matches('ッ').to_string();
-        stripped_map.entry(key).or_insert(entry);
-    }
-
     let mut hints = Vec::new();
     let mut seen = HashSet::new();
     for (key, raw_ja) in source {
@@ -1540,14 +1545,7 @@ pub fn lookup_jvr_sfx_hints(source: &[(String, String)], sfx_keys: &[String]) ->
         if !sfx_set.contains(key.as_str()) && !is_short_kana {
             continue;
         }
-        let stripped = strip_sfx_edges(ja);
-        let stripped_no_stop = stripped.trim_end_matches('ッ');
-        let entry = exact_map
-            .get(ja)
-            .copied()
-            .or_else(|| exact_map.get(stripped).copied())
-            .or_else(|| stripped_map.get(stripped_no_stop).copied());
-        let Some(entry) = entry else {
+        let Some(entry) = jvr_sfx_entry(ja) else {
             continue;
         };
         let hint_key = format!("{key}:{}", entry.ja);

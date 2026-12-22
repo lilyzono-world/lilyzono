@@ -3,7 +3,10 @@ import type { LocalTranslationMode, ProgressCallback } from '../types/domain.js'
 import { jvr9Shards, jvr9Cache, fetchJvr9, importJvr9, transferMeter } from './jvr9-storage.js';
 import { BERGAMOT_CACHE_NAME } from './bergamot-models.js';
 
-export type BrowserTranslationModel = 'hy-mt3' | 'jvr' | 'jvr-lite' | 'jvr-9-quality' | 'index-translate-9b';
+export type JvrModel = 'jvr' | 'jvr-lite' | 'jvr-9-quality';
+export type BrowserTranslationModel = 'hy-mt3' | JvrModel | 'index-translate-9b';
+export const isJvr = (model: string): model is JvrModel =>
+  model === 'jvr' || model === 'jvr-lite' || model === 'jvr-9-quality';
 // Pin weights as well as the WASM version: a cached model must not change underneath a chapter.
 export const BROWSER_MODELS = {
   'hy-mt3': {
@@ -209,11 +212,12 @@ async function load(model: BrowserTranslationModel, progress: ProgressCallback):
     await instance.loadModelFromUrl(spec.url, {
       signal: controller.signal,
       n_ctx: spec.nCtx,
+      ...(isJvr(model)
+        // The reply names the scene and the speakers itself; JVR 7 Lite would also think when told not to.
+        ? { reasoning_budget_tokens: 0, reasoning_format: 'deepseek' as const }
+        : {}),
       ...(model === 'jvr-9-quality'
         ? {
-            reasoning_budget_tokens: 768,
-            reasoning_budget_message: '\nDone thinking. Output ONLY the numbered Vietnamese lines now.',
-            reasoning_format: 'deepseek' as const,
             flash_attn: true,
             cache_type_k: 'q8_0' as const,
             cache_type_v: 'q8_0' as const,
@@ -320,7 +324,7 @@ export function importJvr9Model(files: File[], progress: ProgressCallback): Prom
 export function browserChat(model: BrowserTranslationModel, params: ChatCompletionParams, progress: ProgressCallback) {
   const task = queue.then(async () => {
     // Reject multimodal requests before allocating memory or downloading JVR weights.
-    if ((model === 'jvr' || model === 'jvr-lite' || model === 'jvr-9-quality') && params.messages.some(message => typeof message.content !== 'string')) {
+    if (isJvr(model) && params.messages.some(message => typeof message.content !== 'string')) {
       throw new Error('JVR chỉ dịch văn bản. Hãy nhận diện chữ bằng OCR của Lilyzono trước.');
     }
     for (;;) {

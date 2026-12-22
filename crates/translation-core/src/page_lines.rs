@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-type Lines = Map<String, Value>;
+pub type Lines = Map<String, Value>;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct PageEntry {

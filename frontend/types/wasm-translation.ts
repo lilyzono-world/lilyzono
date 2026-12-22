@@ -6,10 +6,9 @@ export const TranslationJsonOp = {
   JVR_SFX_HINTS: 23,
   JVR_PRONOUN_LOCK: 25,
   JVR_PRONOUN_DRIFT: 26,
-  JVR_SYSTEM_PROMPT: 27,
-  JVR9_PLAN: 28,
-  JVR9_BUILD_PROMPT: 29,
-  JVR9_PARSE_NUMBERED: 30,
+  JVR_PAGE_PLAN: 28,
+  JVR_PAGE_PROMPT: 29,
+  JVR_PAGE_REPLY: 30,
   PRONOUN_PARSE: 32,
   PRONOUN_MERGE_MEMORY: 33,
   PRONOUN_PREV_PAGES: 34,
@@ -54,18 +53,21 @@ export interface WasmPageReply {
   wrongLanguage: boolean;
 }
 
-interface WasmJvr9Row {
+interface WasmJvrRow {
   key: string;
   source: string;
   speaker: string;
   label: string;
 }
 
-interface WasmJvr9Batch {
-  start: number;
-  end: number;
-  keys: string[];
-  prompt: string;
+interface WasmJvrPlan {
+  systemPrompt: string;
+  rows: WasmJvrRow[];
+  names: Array<[string, string]>;
+  directives: string[];
+  /** Bubbles of the pages before with their translation, oldest first. */
+  earlier: Array<[string, string]>;
+  batches: Array<{ start: number; end: number }>;
 }
 
 export interface TranslationJsonContract {
@@ -109,44 +111,21 @@ export interface TranslationJsonContract {
     };
     res: { drift: string | null };
   };
-  27: {
-    req: {
-      panels: string;
-      sfxKeys: string[];
-      sfxHints: string[];
-      pronounLock: string[];
-      jaCues?: string[];
-      chapterGlossary: string[];
-      guide?: string;
-      correction?: string;
-    };
-    res: { prompt: string };
-  };
   28: {
-    req: { src: Array<[string, string]>; sfx: string[]; guide: string };
-    res:
-      | {
-          ok: true;
-          systemPrompt: string;
-          fastSystemPrompt: string;
-          rows: WasmJvr9Row[];
-          terms: Array<[string, string]>;
-          directives: string[];
-          batches: WasmJvr9Batch[];
-        }
-      | { ok: false; error: string };
+    req: {
+      entries: ReadonlyArray<{ ja: string; kind?: string; panel?: NormalizedBox }>;
+      pages: WasmPageSummary[];
+      guide: string;
+    };
+    res: { ok: true; plan: WasmJvrPlan } | { ok: false; error: string };
   };
   29: {
-    req: {
-      rows: Array<{ source: string; label: string }>;
-      terms: Array<[string, string]>;
-      directives: string[];
-    };
+    req: { plan: WasmJvrPlan; start: number; end: number; done: Record<string, string> };
     res: { ok: true; prompt: string } | { ok: false; error: string };
   };
   30: {
-    req: { raw: string; keys: string[] };
-    res: { lines: Record<string, string> | null };
+    req: { raw: string; rows: WasmJvrRow[] };
+    res: WasmPageReply;
   };
   32: {
     req: { kind: 'structured_api_lines'; raw: unknown };
