@@ -34,6 +34,8 @@ const MIN_DOTS: usize = 24;
 const DOT: usize = 9;
 /// A white speck beside the letters that is no part of the drawing.
 const SPECK: usize = 14;
+/// The channels of a printed colour lie at least this far apart.
+const COLOUR: u8 = 40;
 
 struct Patch {
     w: usize,
@@ -316,7 +318,8 @@ fn runs_on(patch: &Patch, letters: &[bool], half: f32) -> Vec<usize> {
 }
 
 /// White letters on black: light where the model saw them, and dark just outside. They are
-/// measured in negative.
+/// measured in negative. Black letters with a wide rim look the same from outside, but the rim
+/// holds more black than the insides of white letters do.
 fn light(patch: &Patch) -> bool {
     let around = patch.from(&patch.close);
     let share = |of: &dyn Fn(usize) -> bool, bright: bool| {
@@ -329,8 +332,18 @@ fn light(patch: &Patch) -> bool {
         });
         hits * 2 > all
     };
-    share(&|i| patch.mask[i] && patch.seen[i], true)
-        && share(&|i| around[i] > 0.0 && around[i] <= MAX_RIM as f32, false)
+    if !share(&|i| patch.mask[i] && patch.seen[i], true)
+        || !share(&|i| around[i] > 0.0 && around[i] <= MAX_RIM as f32, false)
+    {
+        return false;
+    }
+    let dark: Vec<bool> = patch.gray.iter().map(|&v| v < 128).collect();
+    let held: usize = (patch.parts(&dark, true).iter())
+        .filter(|part| part.iter().all(|&i| patch.close[i]))
+        .map(Vec::len)
+        .sum();
+    let bright = (0..dark.len()).filter(|&i| patch.mask[i] && patch.seen[i] && !dark[i]);
+    held * 3 < bright.count()
 }
 
 /// How far the white rim reaches around the letters, or `None` on plain paper. What the letters
@@ -408,6 +421,24 @@ pub(super) fn gray(pixel: &Rgb<u8>) -> u8 {
     ((77 * r + 150 * g + 29 * b) >> 8) as u8
 }
 
+/// Lettering printed in colour on a picture without any, such as a title. Its colours are too
+/// light to count as ink, so only black parts of it, or of the picture, would be followed.
+/// Where the picture has colours too, they say nothing about the letters.
+fn spot_colour(mask: &InstanceMask, page: &RgbImage, [left, top, right, bottom]: [i64; 4]) -> bool {
+    // Pixels in colour and all pixels, first outside the mask and then inside.
+    let mut counts = [[0usize; 2]; 2];
+    for y in top..bottom {
+        for x in left..right {
+            let [r, g, b] = page.get_pixel(x as u32, y as u32).0;
+            let count = &mut counts[usize::from(mask.at(x, y) != 0)];
+            count[0] += usize::from(r.max(g).max(b) - r.min(g).min(b) >= COLOUR);
+            count[1] += 1;
+        }
+    }
+    let [[outside, picture], [inside, marked]] = counts;
+    inside >= 32 && inside * 8 >= marked && outside * 8 < picture
+}
+
 /// Adds the pixels of `mask` to `seen`.
 pub fn mark(seen: &mut GrayImage, mask: &InstanceMask) {
     for y in mask.top.max(0)..mask.bottom.min(i64::from(seen.height())) {
@@ -430,7 +461,7 @@ pub fn keep_to_strokes(
     let (left, top) = ((mask.left - PAD).max(0), (mask.top - PAD).max(0));
     let right = (mask.right + PAD).min(i64::from(page.width()));
     let bottom = (mask.bottom + PAD).min(i64::from(page.height()));
-    if right - left < 8 || bottom - top < 8 {
+    if right - left < 8 || bottom - top < 8 || spot_colour(mask, page, [left, top, right, bottom]) {
         return None;
     }
     let (w, h) = ((right - left) as usize, (bottom - top) as usize);
@@ -659,6 +690,36 @@ mod tests {
         assert_ne!(mask.at(61, 99), 0);
         assert_eq!(mask.at(85, 61), 0);
         assert_eq!(mask.at(78, 90), 0);
+
+        // Black inside a letter does not make it a black one.
+        paint(&mut page, [60, 40, 90, 100], 250);
+        paint(&mut page, [70, 50, 80, 65], 10);
+        paint(&mut page, [70, 75, 80, 90], 10);
+        let seen = [[60, 40, 90, 100], STROKES[1]];
+        let mask = narrowed(&page, [40, 30, 130, 110], &seen).unwrap();
+        assert_ne!(mask.at(62, 70), 0);
+        assert_eq!(mask.at(95, 70), 0);
+    }
+
+    #[test]
+    fn black_letters_with_a_wide_rim_on_black_are_not_taken_for_white_ones() {
+        // Night on the left, a grey wall on the right that the rim runs into.
+        let mut page = RgbImage::from_pixel(W, H, Rgb([10; 3]));
+        paint(&mut page, [104, 0, W, H], 200);
+        let letters = [[60, 40, 66, 100], [100, 40, 106, 100]];
+        for [l, t, r, b] in letters {
+            paint(&mut page, [l - 5, t - 5, r + 5, b + 5], 255);
+            paint(&mut page, [l, t, r, b], 0);
+        }
+        let seen = letters.map(|[l, t, r, b]| [l - 4, t - 4, r + 4, b + 4].map(i64::from));
+        let mask = narrowed(&page, [40, 30, 130, 110], &seen).unwrap();
+        for [l, t, r, b] in letters.map(|area| area.map(i64::from)) {
+            for (x, y) in (t - 3..b + 3).flat_map(|y| (l - 3..r + 3).map(move |x| (x, y))) {
+                assert_ne!(mask.at(x, y), 0, "letter or rim at {x},{y}");
+            }
+        }
+        assert_eq!(mask.at(83, 70), 0, "night");
+        assert_eq!(mask.at(120, 70), 0, "wall");
     }
 
     #[test]
@@ -678,6 +739,17 @@ mod tests {
         let outline = narrowed(&page, area, &sides).unwrap();
         assert_ne!(outline.at(52, 70), 0);
         assert_eq!(outline.at(85, 70), 0);
+    }
+
+    #[test]
+    fn black_letters_on_a_picture_in_colour_are_followed() {
+        let mut page = strokes(180);
+        for pixel in page.pixels_mut().filter(|p| p.0 == [180; 3]) {
+            *pixel = Rgb([240, 190, 120]);
+        }
+        let mask = narrowed(&page, [40, 30, 130, 110], &STROKES).unwrap();
+        assert_ne!(mask.at(65, 70), 0);
+        assert_eq!(mask.at(85, 70), 0);
     }
 
     #[test]
@@ -720,6 +792,16 @@ mod tests {
             paint(&mut orange, [l as u32, t as u32, r as u32, b as u32], 255);
         }
         assert_eq!(narrowed(&orange, area, &STROKES), None);
+
+        // A title in pink and orange with black parts, on a grey picture.
+        for part in [[246, 53, 132], [255, 144, 18]] {
+            let mut title = strokes(180);
+            for y in 40..75 {
+                (60..70).for_each(|x| title.put_pixel(x, y, Rgb(part)));
+                (100..110).for_each(|x| title.put_pixel(x, y, Rgb(part)));
+            }
+            assert_eq!(narrowed(&title, area, &STROKES), None);
+        }
 
         // Fine lines that run on past them, where the model saw more letters than the stroke.
         let mut lines = RgbImage::from_pixel(W, H, Rgb([255; 3]));
