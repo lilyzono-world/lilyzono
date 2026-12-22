@@ -43,6 +43,8 @@ What went wrong:
 - `small`: `ねむい` was read as `おむい` and `てへっ` as `で笑う`.
 - `notes`: `じー…` was read as `じーーー`. `ぽんっ`, written across the outline of a balloon, was taken for the end of the dialogue in it. Its letters are removed, but the outline stays open for about 40 px, where the tail begins.
 
+On a Windows 11 laptop the same build finds, removes and cleans the same, but reads `ドドドド` as `ドギギオ`, so sound effects are at 25% there instead of 33%.
+
 ## How it is counted
 
 - **Found**: the regions of a line cover at least 70% of its text pixels.
