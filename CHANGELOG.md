@@ -17,6 +17,7 @@
 - **Scan**, **Typeset** and a page lettered by hand now follow the language in **Translate to**. They used to read the setting of **Use your own translation** instead, and a page lettered by hand was always Vietnamese, so Vietnamese lines could be lettered with the English font and line breaks, and the other way round.
 - **Remove text** no longer leaves a blank square on speed lines behind a large sound effect. The step that continues dot patterns took white paper with a few thin lines for a pattern. A page cleaned before the update has to be cleaned again.
 - The page list says what has been done to a page: text found, cleaned or typeset. Until now a page that had only been scanned already read **Typeset**.
+- **JVR 9 Quality** is now the JVR version Studio selects first, instead of JVR 7 Lite. It downloads 6.7 GB instead of 4.2 GB and needs 12 GB of RAM instead of 8. A version you chose yourself stays selected, and so does JVR 7 Lite if it is the one already installed.
 - **JVR 9 Quality** is given the nearest lines of the pages already translated, so names and forms of address carry over from page to page. Until now it translated every page on its own.
 - **JVR 7** works out who speaks to whom before it writes, within a limit of 768 tokens, the way JVR 9 Quality already did. A page takes longer than before.
 - **JVR 7 Lite** no longer reasons at length before a page. It sums up the scene and names the speaker of every balloon instead, which took 3,998 tokens instead of 25,609 on 32 test pages, with translations of about the same quality.
