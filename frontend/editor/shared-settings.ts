@@ -809,6 +809,7 @@ export function setupSharedTranslationSettings(): void {
     }
     if (
       allowAutoSwitch &&
+      !state.processing &&
       jvrModelEl?.value === 'jvr-9-quality' &&
       !readWebPrefs().jvrModel &&
       info.cachedModels.includes('jvr-lite') &&

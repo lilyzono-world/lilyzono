@@ -57,9 +57,10 @@ export async function translateJvrPage(
     const choice = reply.choices?.[0];
     const raw = choice?.finish_reason === 'stop' ? (choice.message?.content ?? '') : '';
     const { lines, repaired } = pageJson(core, TranslationJsonOp.JVR_PAGE_REPLY, {
+      plan,
+      start,
+      end,
       raw,
-      rows: plan.rows.slice(start, end),
-      think: plan.think,
     });
     return lines ?? repaired ?? undefined;
   }

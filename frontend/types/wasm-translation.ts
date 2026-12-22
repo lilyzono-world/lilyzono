@@ -134,7 +134,7 @@ export interface TranslationJsonContract {
     res: { ok: true; prompt: string } | { ok: false; error: string };
   };
   30: {
-    req: { raw: string; rows: WasmJvrRow[]; think: boolean };
+    req: { plan: WasmJvrPlan; start: number; end: number; raw: string };
     res: WasmPageReply;
   };
   32: {

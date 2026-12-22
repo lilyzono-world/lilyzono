@@ -451,6 +451,27 @@ test('a form of address that does not fit the Japanese is reported', () => {
   assert.ok(app.detectJvrPronounDrift([], { B001: 'Ngài ơi, sứ giả đến rồi.' }, { B001: '陛下、使者が参りました。' }));
 });
 
+test('JVR asks again when a reply hands back the lines of the page before', async () => {
+  const pages = [{ entries: [
+    { ja: 'おはよう', translation: 'Chào em!' },
+    { ja: '早いね', translation: 'Em dậy sớm thế.' },
+  ] }];
+  for (const translationModel of ['jvr', 'jvr-lite', 'jvr-9-quality']) {
+    const replies = [['Chào em!', 'Em dậy sớm thế.'], ['Gặp lại sau nhé.', 'Đi cẩn thận.']];
+    let asked = 0;
+    const { app } = loadFrontend({
+      async browserCompletion() {
+        return { choices: [{ finish_reason: 'stop', message: { content: jvrReply(translationModel, ...replies[asked++]) } }] };
+      },
+    });
+    const { entries } = await app.translateIndexPage([{ ja: 'またね' }, { ja: '気をつけて' }], {
+      translationModel, language: 'vi', pages, progress() {},
+    });
+    assert.deepEqual(entries.map(entry => entry.translation), ['Gặp lại sau nhé.', 'Đi cẩn thận.']);
+    assert.equal(asked, 2);
+  }
+});
+
 test('installBrowserModel downloads pinned JVR 7 weights (~15.8 GB) to OPFS without WASM load, and browserChat loads with n_ctx 4096', async () => {
   const downloadedUrls = [];
   const loadedUrls = [];
@@ -679,7 +700,7 @@ test('JVR 9 Quality is the default, and an installed JVR 7 Lite nobody chose by 
   assert.deepEqual([...picker.matchAll(/value="([^"]+)" selected/g)].map(match => match[1]), ['jvr-9-quality']);
 
   const lite = { name: 'abc_gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf', size: 4_215_695_776, metadata: {} };
-  const selectedAfterStart = async (cached, prefs) => {
+  const selectedAfterStart = async (cached, prefs, processing = false) => {
     const fields = new Map();
     const makeEl = id => {
       const handlers = {};
@@ -706,12 +727,14 @@ test('JVR 9 Quality is the default, and an installed JVR 7 Lite nobody chose by 
       },
     });
     app.setupSharedTranslationSettings();
+    app.editorState.processing = processing;
     await new Promise(r => setTimeout(r, 10));
     return fields.get('jvr-model').value;
   };
   assert.equal(await selectedAfterStart([], {}), 'jvr-9-quality');
   assert.equal(await selectedAfterStart([lite], {}), 'jvr-lite');
   assert.equal(await selectedAfterStart([lite], { jvrModel: 'jvr-9-quality' }), 'jvr-9-quality');
+  assert.equal(await selectedAfterStart([lite], {}, true), 'jvr-9-quality', 'a running job keeps its model');
 });
 
 test('translateIndexPage emits panel grouping and auto-extracted chapter glossary across pages', async () => {

@@ -8,7 +8,7 @@ use crate::{
         PageSummary, detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift, lookup_jvr_sfx_hints,
         summarize_jvr_pronoun_lock,
     },
-    jvr_page::{JvrPageRequest, JvrPlan, JvrRow, build_jvr_prompt, check_jvr_reply, plan_jvr_page},
+    jvr_page::{JvrPageRequest, JvrPlan, build_jvr_prompt, check_jvr_reply, plan_jvr_page},
     page_lines::{Lines, PageContextRequest, PageReplyRequest, check_page_reply, page_context},
     pronoun_memory::{
         ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox, TurnLineInput,
@@ -57,9 +57,10 @@ struct JvrPromptReq {
 
 #[derive(Deserialize)]
 struct JvrReplyReq {
+    plan: JvrPlan,
+    start: usize,
+    end: usize,
     raw: String,
-    rows: Vec<JvrRow>,
-    think: bool,
 }
 
 #[derive(Deserialize)]
@@ -193,7 +194,10 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         }
         30 => {
             let req: JvrReplyReq = serde_json::from_value(value.clone()).ok()?;
-            Some(serde_json::to_value(check_jvr_reply(&req.raw, &req.rows, req.think)).ok()?)
+            Some(
+                serde_json::to_value(check_jvr_reply(&req.plan, req.start, req.end, &req.raw))
+                    .ok()?,
+            )
         }
         32 => {
             let req: PronounParseReq = serde_json::from_value(value.clone()).ok()?;
