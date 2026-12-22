@@ -377,7 +377,7 @@ mod tests {
             let through = |x, y| upright(x) && !(16..44).contains(&y);
             assert_eq!(margin(shade, through), None);
             // It dips under the letters and comes out again on the same side.
-            let bow = |x: usize, y: usize| y < 16 && y == 18 - x.abs_diff(66) / 3;
+            let bow = |x: usize, y: usize| y < 16 && y + x.abs_diff(66) / 3 == 18;
             assert_eq!(margin(shade, bow), None);
         }
         // Lines that end or turn before they reach it.
