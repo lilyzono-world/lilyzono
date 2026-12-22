@@ -597,6 +597,27 @@ mod tests {
     }
 
     #[test]
+    fn a_full_list_of_names_and_terms_fits_every_request() {
+        // The longest list the Dialogue tab takes, and a page with the most bubbles a request has.
+        let guide: Vec<String> = (0..150)
+            .map(|i| format!("人物{i:03} → Nhân vật {i}"))
+            .collect();
+        let entries: Vec<Value> = (0..12)
+            .map(|i| json!({ "ja": format!("人物{i:03}、これは長いセリフです。どうしますか？") }))
+            .collect();
+        for think in [false, true] {
+            let plan = plan_with(think, json!(entries), json!([]), &guide.join("\n")).unwrap();
+            let prompt = whole_page(&plan);
+            assert!(prompt.contains("人物000 = Nhân vật 0; "));
+            assert!(prompt.contains("人物011 = Nhân vật 11"));
+            assert!(
+                !prompt.contains("人物012"),
+                "a name that is not on the page"
+            );
+        }
+    }
+
+    #[test]
     fn a_guide_that_cannot_be_followed_is_an_error() {
         let entries = json!([{ "ja": "春香" }]);
         let error = |guide: &str| match plan(entries.clone(), json!([]), guide) {
