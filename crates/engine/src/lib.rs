@@ -29,7 +29,7 @@
 //!   `"speech": true` in apps that have these.
 //! - `POST /speech/listen` takes mono 16 kHz f32 samples and returns
 //!   `{"text": ...}`, null when nobody spoke. `POST /speech/listen/open` loads
-//!   the model ahead of it; an empty body frees it again. `POST /speech/heard`
+//!   the model ahead of it. It stays loaded until an empty body frees it. `POST /speech/heard`
 //!   takes the samples so far and returns `{"speech": bool, "quiet": seconds}`.
 
 pub mod files;

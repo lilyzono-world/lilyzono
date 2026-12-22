@@ -3,14 +3,18 @@ import { engineHeard, engineListen, engineOpenListening } from '../translation/n
 const LISTEN_RATE = 16_000;
 /** The speech model takes 30 seconds at a time. */
 const MAX_SECONDS = 29;
-/** Quiet after which the user has finished. */
-const DONE_SECONDS = 1.2;
+/**
+ * Quiet after which the user has finished, and after which the words are recognized already in case
+ * they have. DeskDive ends a request at 0.6 seconds as well, and begins at 0.25.
+ */
+const DONE_SECONDS = 0.6;
+const EARLY_SECONDS = 0.25;
 /** Without any sound from the microphone for this long, not even silence, it does not work. */
-const DEAD_CHECKS = 12;
+const DEAD_CHECKS = 30;
 /** Until someone speaks, only the last second is kept, for the start of the first word. */
 const WAIT_SECONDS = 4;
 const KEEP_SECONDS = 1;
-const CHECK_MS = 250;
+const CHECK_MS = 100;
 
 /** The result of `work`, or the signal's error as soon as it is aborted. */
 function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
@@ -22,13 +26,17 @@ function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   });
 }
 
-/** The user's microphone, on until `close`. */
+/** The user's microphone, on until `close`. The speech model is loaded for as long. */
 export class Microphone {
   #chunks: Float32Array[] = [];
   /** Chunks received so far. */
   received = 0;
+  /** Resolves once the speech model is loaded. */
+  readonly model = engineOpenListening();
   #closed = false;
-  private constructor(private readonly stream: MediaStream, private readonly context: AudioContext) {}
+  private constructor(private readonly stream: MediaStream, private readonly context: AudioContext) {
+    this.model.catch(() => undefined);
+  }
 
   static async open(signal: AbortSignal): Promise<Microphone> {
     const asked = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -80,6 +88,8 @@ export class Microphone {
     this.#closed = true;
     for (const track of this.stream.getTracks()) track.stop();
     void this.context.close();
+    // It may still be loading; it is freed once it has.
+    void this.model.then(() => engineListen(new Float32Array())).catch(() => undefined);
   }
 }
 
@@ -88,14 +98,23 @@ export interface Listening {
   /** The user has begun to speak, and has finished. */
   begun?: () => void;
   ended?: () => void;
+  /** Words recognized in a pause, after which the user may still go on. */
+  heard?: (text: string) => void;
+  /** True for words that count at once, without waiting for the end of the pause. */
+  urgent?: (text: string) => boolean;
 }
 
+/** The recognition of the first `length` samples, begun before it is certain that the user has finished. */
+type Recognition = { length: number; text: Promise<string | null>; words?: string | null };
+
 /** What the user says next, however long that takes, or null when no words were heard. Aborted, it turns the microphone off at once. */
-export async function listen(microphone: Microphone, { signal, begun, ended }: Listening): Promise<string | null> {
+export async function listen(microphone: Microphone, { signal, begun, ended, heard, urgent }: Listening): Promise<string | null> {
   signal.throwIfAborted();
   const off = () => microphone.close();
   signal.addEventListener('abort', off);
-  let opened: Promise<void> | undefined;
+  let spoken = false;
+  let early: Recognition | undefined;
+  let recognizing = 0;
   let received = microphone.received;
   let dead = 0;
   try {
@@ -108,25 +127,33 @@ export async function listen(microphone: Microphone, { signal, begun, ended }: L
       const samples = microphone.samples();
       const seconds = samples.length / LISTEN_RATE;
       const { speech, quiet } = await until(signal, engineHeard(samples));
-      if (speech && !opened) {
-        // The model loads while the user is still speaking.
-        opened = engineOpenListening();
-        opened.catch(() => undefined);
+      if (speech && !spoken) {
+        spoken = true;
         begun?.();
       }
-      if (opened) {
-        if (quiet < DONE_SECONDS && seconds < MAX_SECONDS) continue;
-        ended?.();
-        // What is said from now on belongs to the next request.
-        microphone.forget(samples.length);
-        await until(signal, opened);
-        return await until(signal, engineListen(samples));
+      if (!spoken) {
+        if (seconds >= WAIT_SECONDS) microphone.forget(samples.length - KEEP_SECONDS * LISTEN_RATE);
+        continue;
       }
-      if (seconds >= WAIT_SECONDS) microphone.forget(samples.length - KEEP_SECONDS * LISTEN_RATE);
+      // The user went on speaking after those samples.
+      if (early && quiet < (samples.length - early.length) / LISTEN_RATE) early = undefined;
+      const done = quiet >= DONE_SECONDS || seconds >= MAX_SECONDS;
+      // The engine recognizes one recording at a time, and a needless one must not hold up the last.
+      if (!early && (done || (quiet >= EARLY_SECONDS && !recognizing))) {
+        recognizing++;
+        const text = microphone.model.then(() => engineListen(samples)).finally(() => { recognizing--; });
+        const recognition: Recognition = { length: samples.length, text };
+        early = recognition;
+        text.then(words => {
+          recognition.words = words;
+          if (words && early === recognition && !signal.aborted) heard?.(words);
+        }, () => undefined);
+      }
+      if (!early || !(done || (early.words && urgent?.(early.words)))) continue;
+      ended?.();
+      // What is said from now on belongs to the next request.
+      microphone.forget(samples.length);
+      return await until(signal, early.text);
     }
-  } catch (error) {
-    // The model may still be loading; it is freed once it has.
-    void opened?.then(() => engineListen(new Float32Array())).catch(() => undefined);
-    throw error;
   } finally { signal.removeEventListener('abort', off); }
 }

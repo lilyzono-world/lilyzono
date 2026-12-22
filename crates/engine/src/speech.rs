@@ -6,13 +6,17 @@
 mod listen;
 mod mel;
 mod voice;
+mod weight;
 
 use crate::{Install, cpu_threads, files, lock};
 use listen::{Shape, Vocabulary};
 use ort::{
     environment::Environment,
     ep,
-    session::{Session, builder::GraphOptimizationLevel},
+    session::{
+        Session,
+        builder::{GraphOptimizationLevel, SessionBuilder},
+    },
 };
 use serde_json::{Value, json};
 use std::{
@@ -122,8 +126,8 @@ pub(crate) struct Runtime {
 pub(crate) struct Speech {
     dir: PathBuf,
     install: Mutex<Install>,
-    /// Open only from the press of the button until the text is there: the
-    /// model takes 0.3 to 0.6 GB.
+    /// Open while the microphone is on, so that it need not load for every
+    /// sentence. It takes 0.3 to 0.6 GB.
     listener: Mutex<Option<Listener>>,
     /// 2 MB, so it stays.
     detector: Mutex<Option<Session>>,
@@ -207,13 +211,13 @@ impl Speech {
         });
     }
 
-    fn session(&self, env: &Environment, name: &str, gpu: Option<&str>) -> Result<Session, String> {
+    fn builder(env: &Environment, gpu: Option<&str>) -> Result<SessionBuilder, String> {
         let error = |e: ort::Error| e.to_string();
         let builder = Session::builder(env)
             .map_err(error)?
             .with_optimization_level(GraphOptimizationLevel::Level3)
             .map_err(|e| e.to_string())?;
-        let mut builder = match gpu {
+        Ok(match gpu {
             Some("cuda") => builder
                 .with_execution_providers([ep::CUDA::default().build().error_on_failure()])
                 .map_err(|e| e.to_string())?,
@@ -231,8 +235,13 @@ impl Speech {
             None => builder
                 .with_intra_threads(cpu_threads())
                 .map_err(|e| e.to_string())?,
-        };
-        builder.commit_from_file(self.dir.join(name)).map_err(error)
+        })
+    }
+
+    fn session(&self, env: &Environment, name: &str, gpu: Option<&str>) -> Result<Session, String> {
+        Self::builder(env, gpu)?
+            .commit_from_file(self.dir.join(name))
+            .map_err(|e| e.to_string())
     }
 
     fn read(&self, file: &files::Pinned) -> Result<Vec<u8>, String> {
@@ -265,7 +274,13 @@ impl Speech {
                 .map_err(|error| self.without_gpu(gpu.is_some(), error))?,
             // Always on the CPU: on DirectML the decoder writes nonsense after
             // the first token, in the q4f16 and the q4 export alike.
-            decoder: self.session(&runtime.env, decoder.name, None)?,
+            decoder: if gpu.is_some() {
+                Self::builder(&runtime.env, None)?
+                    .commit_from_memory(&weight::widen_once(&self.read(decoder)?)?)
+                    .map_err(|e| e.to_string())?
+            } else {
+                self.session(&runtime.env, decoder.name, None)?
+            },
             vocabulary: Vocabulary::parse(&self.read(vocabulary)?)?,
         })
     }
@@ -278,11 +293,15 @@ impl Speech {
         error
     }
 
-    /// Loads the model while the user is still speaking.
+    /// Loads the model before the user speaks.
     pub fn open(&self, runtime: &Runtime) -> Result<(), String> {
         let mut listener = lock(&self.listener);
         if listener.is_none() {
-            *listener = Some(self.open_listener(runtime)?);
+            let mut opened = self.open_listener(runtime)?;
+            // The first run on a graphics card takes three times as long as the
+            // ones after it. An error comes again with the first recording.
+            let _ = listen::encode(&mut opened.encoder, opened.shape, &[0.0; mel::RATE]);
+            *listener = Some(opened);
         }
         Ok(())
     }
@@ -300,15 +319,19 @@ impl Speech {
     }
 
     /// Text of mono samples at [`mel::RATE`]; none when nobody spoke.
-    /// Without samples it only frees the model.
+    /// The model stays open for the next recording; without samples it is freed.
     pub fn listen(&self, runtime: &Runtime, samples: &[f32]) -> Result<Option<String>, String> {
         let mut slot = lock(&self.listener);
-        let open = slot.take();
         let samples = &samples[..samples.len().min(mel::MAX_SAMPLES)];
-        if samples.is_empty() || !self.heard(runtime, samples)?.speech {
+        if samples.is_empty() {
+            *slot = None;
             return Ok(None);
         }
-        let mut listener = match open {
+        if !self.heard(runtime, samples)?.speech {
+            return Ok(None);
+        }
+        // Back in its place only when all went well.
+        let mut listener = match slot.take() {
             Some(listener) => listener,
             None => self.open_listener(runtime)?,
         };
@@ -330,6 +353,7 @@ impl Speech {
             &heard,
             samples.len(),
         )?;
+        *slot = Some(listener);
         Ok(text.chars().any(char::is_alphanumeric).then_some(text))
     }
 }
