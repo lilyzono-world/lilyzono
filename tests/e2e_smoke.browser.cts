@@ -271,15 +271,56 @@ const { createHash } = require('node:crypto');
     assert.equal(koharuChrome.displayBarVisible, true, '#canvas-display-bar must be visible once pages are loaded');
     assert.equal(koharuChrome.detectBtnPresent, true, '#detect-submit-btn must exist in Studio form');
 
+    // Agent is a keyboard-reachable inspector tab; the web fixture must not contact a native CLI.
+    const agentCheck = await cdp.evaluate(`(async () => {
+      const get = id => document.getElementById(id);
+      const settings = get('dock-settings'), tab = get('dock-agent'), panel = get('dock-agent-panel');
+      const settle = async () => {
+        for (let i = 0; i < 50 && get('agent-run').disabled; i++) await new Promise(resolve => setTimeout(resolve, 20));
+      };
+      settings.click();
+      settings.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      if (tab.getAttribute('aria-selected') !== 'true' || panel.hidden || document.activeElement !== tab) return 'keyboard tab';
+      const provider = get('agent-provider');
+      if (provider.value !== 'local' || [...provider.options].filter(option => option.disabled).length !== 5) return 'unexpected native provider';
+      if (get('agent-tab-chat').getAttribute('aria-selected') !== 'true' || get('agent-view-chat').hidden) return 'built-in chat not shown';
+      if (get('agent-source') || get('agent-source-allow') || get('agent-connect')) return 'obsolete agent gate';
+      const command = get('agent-command'), status = get('agent-status');
+      command.value = 'Hỏi về Studio';
+      get('agent-run').click();
+      await settle();
+      if (!status.textContent.includes('Không nhận ra lệnh') || !get('agent-chat').textContent.includes('Hỏi về Studio')) return 'built-in chat';
+      let previousTranslator;
+      try {
+        get('model-picker-toggle').click();
+        const choices = [...get('model-picker-list').querySelectorAll('button')];
+        previousTranslator = choices.find(button => button.getAttribute('aria-pressed') === 'true');
+        const google = choices.find(button => button.textContent.includes('Google Dịch'));
+        if (!google) return 'Google Dịch choice missing';
+        google.click();
+        command.value = 'Dịch tất cả';
+        get('agent-run').click();
+        await settle();
+        if (!status.textContent.includes('bộ dịch trên máy')) return 'keyless guard: ' + status.textContent;
+        get('agent-clear').click();
+        if (get('agent-chat').textContent.includes('Hỏi về Studio')) return 'conversation not cleared';
+      } finally {
+        previousTranslator?.click();
+        settings.click();
+      }
+      return true;
+    })()`);
+    assert.equal(agentCheck, true, 'Agent shows built-in chat on the web and blocks non-local translation');
+
     // Clicking #dock-edit auto-opens the editable Koharu Studio canvas
     await cdp.evaluate(`document.getElementById('dock-edit').click()`);
     const studioRendered = await waitFor(
       () => cdp.evaluate(`(() => {
-        const img = document.querySelector('#manual-typeset-results .qwen-page img');
-        const cmp = document.querySelector('#manual-typeset-results button[data-action="page_compare"]');
+        const img = document.querySelector('#local-typeset-results .qwen-page img');
+        const cmp = document.querySelector('#local-typeset-results button[data-action="page_compare"]');
         const addBtn = document.querySelector('button[data-action="dialogue_add"]');
         const boxesBtn = document.getElementById('canvas-toggle-boxes');
-        const frame = document.querySelector('#manual-typeset-results .lettering-frame');
+        const frame = document.querySelector('#local-typeset-results .lettering-frame');
         return img && img.complete && img.naturalWidth > 0 && cmp && addBtn && boxesBtn && frame ? {
           width: img.naturalWidth,
           src: img.src,
@@ -299,14 +340,14 @@ const { createHash } = require('node:crypto');
     await cdp.evaluate(`document.querySelector('button[data-action="dialogue_add"]').click()`);
     await waitFor(
       () => cdp.evaluate(`(() => {
-        const guide = document.querySelector('#manual-typeset-results .lettering-guide[data-box-index="0"]');
-        const outline = document.querySelector('#manual-typeset-results .lettering-outline');
+        const guide = document.querySelector('#local-typeset-results .lettering-guide[data-box-index="0"]');
+        const outline = document.querySelector('#local-typeset-results .lettering-outline');
         return Boolean(guide || (outline && !outline.hidden));
       })()`),
       'Overlay box marker 0 rendered on canvas',
     );
     const inlineSync = await cdp.evaluate(`(() => {
-      const frame = document.querySelector('#manual-typeset-results .lettering-frame');
+      const frame = document.querySelector('#local-typeset-results .lettering-frame');
       const img = frame.querySelector('img');
       const rect = img.getBoundingClientRect();
       frame.dispatchEvent(new MouseEvent('dblclick', {
@@ -339,7 +380,7 @@ const { createHash } = require('node:crypto');
 
     const typesetUpdated = await waitFor(
       () => cdp.evaluate(`(() => {
-        const img = document.querySelector('#manual-typeset-results .qwen-page img');
+        const img = document.querySelector('#local-typeset-results .qwen-page img');
         return img && img.src && img.src !== ${JSON.stringify(studioRendered.src)} && img.complete && img.naturalWidth > 0 ? img.naturalWidth : null;
       })()`),
       'Canvas + WASM updated manual typeset preview image',
@@ -352,7 +393,7 @@ const { createHash } = require('node:crypto');
       const splitBtn = document.querySelector('#canvas-view-modes button[data-view-mode="split"]');
       const renderedBtn = document.querySelector('#canvas-view-modes button[data-view-mode="rendered"]');
       const boxesBtn = document.getElementById('canvas-toggle-boxes');
-      const frame = document.querySelector('#manual-typeset-results .lettering-frame');
+      const frame = document.querySelector('#local-typeset-results .lettering-frame');
       const settle = () => new Promise(r => setTimeout(r, 50));
 
       const splitVisible = () => {
@@ -425,12 +466,24 @@ const { createHash } = require('node:crypto');
         return origClick.apply(this, arguments);
       };
       try {
-        document.querySelector('#manual-typeset-results button[data-action="page_export_png"]').click();
-        document.querySelector('#manual-typeset-exports button[data-format="lzp"]').click();
+        document.querySelector('#local-typeset-results button[data-action="page_export_png"]').click();
+        const menus = [...document.querySelectorAll('#desk-menus details')];
+        const fileMenu = menus.find(menu => ['Tệp', 'File'].includes(menu.querySelector('summary')?.textContent));
+        const save = [...fileMenu.querySelectorAll('button')].find(button => button.textContent.includes('LZP') && /Lưu|Save/.test(button.textContent));
+        const summary = fileMenu.querySelector('summary');
+        summary.click();
+        if (save.disabled) throw Error('Save LZP is disabled before exporting');
+        save.click();
+        summary.click();
+        if (!save.disabled) throw Error('The already open File menu did not disable exports');
+        const exportRoot = document.getElementById('local-typeset-exports');
+        if (exportRoot.querySelector('button:not(:disabled)')) throw Error('The footer still offers an export while busy');
         const deadline = Date.now() + 10000;
         while (captured.length < 2 && Date.now() < deadline) {
           await new Promise(r => setTimeout(r, 100));
         }
+        if (save.disabled) throw Error('The open File menu did not re-enable exports');
+        summary.click();
         const results = [];
         for (const item of captured) {
           const buf = new Uint8Array(await item.blob.slice(0, 8).arrayBuffer());
@@ -461,7 +514,7 @@ const { createHash } = require('node:crypto');
       document.querySelector('button[data-action="dialogue_replace_all"]').click();
       const replacedText = document.querySelector('.dialogue-list textarea[lang="vi"]')?.value || '';
       document.getElementById('ui-lang-toggle').click();
-      const text = document.querySelector('#manual-typeset-results button[data-action="page_compare"]')?.textContent;
+      const text = document.querySelector('#local-typeset-results button[data-action="page_compare"]')?.textContent;
       const cleanupLabels = ['koharu', 'medium'].map(value =>
         document.querySelector('#cleanup-strategy option[value="' + value + '"]')?.textContent.trim());
       document.getElementById('ui-lang-toggle').click();
@@ -471,6 +524,54 @@ const { createHash } = require('node:crypto');
     assert.deepEqual(studioEnBtn.cleanupLabels, ['With NVIDIA', 'Without NVIDIA']);
     assert.equal(studioEnBtn.countAfterDup, 2);
     assert.match(studioEnBtn.replacedText, /Lilyzono/);
+
+    // Drag a real corner through Chromium input so pointer capture and modifier
+    // keys work exactly as they do with a mouse.
+    await cdp.evaluate(`(() => {
+      const size = document.querySelector('.text-style-bar .size-stepper input[type="number"]');
+      size.value = '40';
+      size.dispatchEvent(new Event('input', { bubbles: true }));
+      const tool = document.querySelector('#canvas-toolrail [data-page-tool="room"]');
+      if (tool.getAttribute('aria-pressed') !== 'true') tool.click();
+    })()`);
+    const frameQuery = `document.querySelector('#local-typeset-results .lettering-frame.editing')`;
+    await waitFor(() => cdp.evaluate(`Boolean((${frameQuery})?.querySelector('[data-corner="se"]')?.getClientRects().length)`), 'room corner ready');
+    const measureResize = () => cdp.evaluate(`(() => {
+      const frame = ${frameQuery};
+      const handle = frame.querySelector('[data-corner="se"]').getBoundingClientRect();
+      const outline = frame.querySelector('.lettering-outline');
+      const box = ['left', 'top', 'width', 'height'].map(key => parseFloat(outline.style[key]));
+      const image = frame.querySelector('img').getBoundingClientRect();
+      const size = +document.querySelector('.text-style-bar .size-stepper input[type="number"]').value;
+      return { box, size, x: handle.left + handle.width / 2, y: handle.top + handle.height / 2,
+        dx: image.width * box[2] * 0.25 / 100, dy: image.height * box[3] * 0.1 / 100 };
+    })()`);
+    const resizeFrom = async (before, modifiers) => {
+      const dragEvent = (type, x, y, button, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button, buttons, modifiers, clickCount: 1 });
+      await dragEvent('mousePressed', before.x, before.y, 'left', 1);
+      await dragEvent('mouseMoved', before.x + before.dx, before.y + before.dy, 'left', 1);
+      await dragEvent('mouseReleased', before.x + before.dx, before.y + before.dy, 'left', 0);
+      await waitFor(async () => (await measureResize()).size > before.size, 'scaled font after corner drop');
+      return measureResize();
+    };
+    const undoResize = () => cdp.evaluate(`(${frameQuery}).dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))`);
+    const beforeResize = await measureResize();
+    assert.equal(beforeResize.size, 40);
+    const unlocked = await resizeFrom(beforeResize, 0);
+    const ratio = state => state.box[2] / state.box[3];
+    assert.ok(Math.abs(ratio(unlocked) - ratio(beforeResize)) > 0.01, 'ordinary corner drag changes aspect ratio');
+    await undoResize();
+    await waitFor(async () => (await measureResize()).size === 40, 'one undo restores the original font size');
+    assert.deepEqual((await measureResize()).box, beforeResize.box, 'one undo restores the original box');
+    const locked = await resizeFrom(await measureResize(), 8);
+    const scaleX = locked.box[2] / beforeResize.box[2];
+    const scaleY = locked.box[3] / beforeResize.box[3];
+    // CSSOM rounds each of the four percentages before we compare scales.
+    assert.ok(Math.abs(scaleX - scaleY) < 2.5e-5 * Math.max(scaleX, scaleY),
+      `Shift preserves the original aspect ratio: ${beforeResize.box} → ${locked.box}; scales ${scaleX}, ${scaleY}`);
+    assert.deepEqual(locked.box.slice(0, 2), beforeResize.box.slice(0, 2), 'opposite corner remains anchored');
+    await undoResize();
+    console.log(`✓ Studio corner resize scales text; Shift preserves ratio (scales ${scaleX}, ${scaleY}); one undo restores both.`);
 
     // 5b. Verify Koharu-style Mask Layer, Cleanup Strategy selector, Style Presets & Auto size reset
     const koharuStudio = await cdp.evaluate(`(async () => {
@@ -529,7 +630,7 @@ const { createHash } = require('node:crypto');
           view: document.querySelector('#canvas-view-modes [aria-pressed="true"]')?.dataset.viewMode,
           maskBarHidden: maskBar.hidden, disabled: [...maskBar.querySelectorAll('button:disabled')].map(b => b.id),
           boxes: document.querySelectorAll('.dialogue-list li').length,
-          exportDisabled: document.querySelector('#manual-typeset-exports button[data-format="lzp"]').disabled,
+          exportDisabled: document.querySelector('#local-typeset-exports button[data-format="lzp"]').disabled,
         }));
       };
       maskViewBtn.click();
@@ -542,7 +643,7 @@ const { createHash } = require('node:crypto');
       const maskBrushBtn = document.querySelector('#canvas-toolrail button[data-page-tool="mask-add"]');
       maskBrushBtn.click();
       await waitForTool(() => maskBrushBtn.getAttribute('aria-pressed') === 'true', 'mask brush');
-      const frame = document.querySelector('#manual-typeset-results .lettering-frame');
+      const frame = document.querySelector('#local-typeset-results .lettering-frame');
       const rect = frame.getBoundingClientRect();
       frame.dispatchEvent(new PointerEvent('pointerdown', {
         bubbles: true, button: 0, isPrimary: true, pointerId: 1,
@@ -583,7 +684,7 @@ const { createHash } = require('node:crypto');
       };
       let lzpHasMask = false;
       try {
-        const saveProject = document.querySelector('#manual-typeset-exports button[data-format="lzp"]');
+        const saveProject = document.querySelector('#local-typeset-exports button[data-format="lzp"]');
         await waitForTool(() => !saveProject.disabled && !maskClearBtn.disabled, 'masked project ready to save');
         saveProject.click();
         const dlDeadline = Date.now() + 15000;

@@ -1,4 +1,4 @@
-import { t, tf } from '../i18n.js';
+import { localize, t, tf } from '../i18n.js';
 import { writePsd } from '../local-typeset/psd.js';
 import { editorCore } from '../local-typeset/wasm.js';
 import { cleanJapanesePage } from '../translation/japanese-page.js';
@@ -129,7 +129,7 @@ function mount(
   let saving = false;
   const notice = (message = '', error = false): void => {
     const label = control('status');
-    label.textContent = message;
+    label.textContent = localize(message);
     label.dataset.error = String(error);
     label.hidden = !message;
   };
@@ -611,8 +611,11 @@ function mount(
         const link = document.createElement('a');
         link.href = url;
         link.download = `${name.replace(/\.[^.]+$/, '')}-edited.${format}`;
+        link.hidden = true;
+        document.body?.append?.(link);
         link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        link.remove?.();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
         if (format === 'psd') modified = false;
         notice(tf('dyn.layer.createdFile', 'Đã tạo tệp {ext}.', { ext: format.toUpperCase() }));
       } catch (error) {

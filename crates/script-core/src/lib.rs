@@ -323,6 +323,12 @@ fn sheet_pages(archive: &mut Archive<'_>) -> Result<Pages, Error> {
         "tiếng việt",
         "bản dịch",
         "dịch",
+        "spanish",
+        "portuguese",
+        "indonesian",
+        "french",
+        "german",
+        "italian",
     ])
     .ok_or(UNREADABLE)?;
     let style = column(&["type", "loại"]);

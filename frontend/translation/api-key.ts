@@ -14,13 +14,13 @@ import {
   type ApiConnectionResult,
   type ApiModelOption,
   defaultApiTimeoutSeconds,
-  DEPRECATED_GEMINI_DEFAULT_MODELS,
   isLocalApiBaseUrl,
+  isOpenAiReasoningModel,
   isVisionCapableApiConfig,
   mergeApiModelOptions,
-  migrateDeprecatedApiModel,
+  migrateRetiredApiModel,
+  modelRequestFields,
   parseApiKeyProvider,
-  reasoningField,
   validateApiBaseUrl,
   validateApiKeyConfig,
 } from './api-providers.js';
@@ -81,11 +81,11 @@ async function readApiError(response: Response, model: string): Promise<Error> {
 }
 
 type Turn = { input: string; output: string };
-/** The chosen API with what cancels a request to it. */
 type CompanionOptions = {
   onUsage?: (usage: { input: number; output: number }) => void;
   context?: string[];
 };
+/** The chosen API with what cancels a request to it. */
 type ApiRequest = ApiKeyConfig & { signal?: AbortSignal; companion?: CompanionOptions };
 
 function reportUsage(config: ApiRequest, input?: number, output?: number, thoughts = 0): void {
@@ -94,11 +94,12 @@ function reportUsage(config: ApiRequest, input?: number, output?: number, though
   config.companion.onUsage({ input, output: output + thoughts });
 }
 
+/** The least thinking each model takes, from Google's table of levels on 2026-12-22. Gemini 3.8 Flash and Gemini 4 start at low. */
 function geminiThinking(model: string) {
   if (/^gemini-2\.5-flash\b/i.test(model)) return { thinkingBudget: 0 };
   if (/^gemini-2\.5-pro\b/i.test(model)) return { thinkingBudget: 128 };
-  if (/^gemini-3(?:\.\d+)?-flash\b/i.test(model)) return { thinkingLevel: 'MINIMAL' };
-  if (/^gemini-3(?:\.\d+)?-pro\b/i.test(model)) return { thinkingLevel: 'LOW' };
+  if (/^gemini-3(?:\.[0-7])?-flash\b/i.test(model)) return { thinkingLevel: 'MINIMAL' };
+  if (/^gemini-(?:3(?:\.\d+)?-(?:flash|pro)|4-)/i.test(model)) return { thinkingLevel: 'LOW' };
   return undefined;
 }
 
@@ -134,8 +135,7 @@ function geminiUrl(endpoint: GeminiEndpoint, model: string): string {
 function deprecatedGeminiReplacement(bodyText: string, currentModel: string): string | null {
   if (!/no longer available/i.test(bodyText)) return null;
   const rawSuggested = /use\s+models\/([a-z0-9._-]+)/i.exec(bodyText)?.[1]?.replace(/[._-]+$/u, '') ?? '';
-  const suggested = rawSuggested
-    || (DEPRECATED_GEMINI_DEFAULT_MODELS.has(currentModel) ? API_PROVIDERS.gemini.defaultModel : '');
+  const suggested = rawSuggested || migrateRetiredApiModel('gemini', currentModel);
   return suggested && suggested !== currentModel ? suggested : null;
 }
 
@@ -214,25 +214,43 @@ async function postGemini(endpoint: GeminiEndpoint, model: string, { apiKey, sig
   }, timeoutMs);
 }
 
-async function parseGeminiResponse(response: Response, config: ApiRequest): Promise<{ text: string; json: unknown }> {
-  const data = (await response.json()) as {
-    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
-  };
-  const usage = data.usageMetadata;
+async function parseGeminiResponse(response: Response, config: ApiRequest, probe: boolean): Promise<unknown> {
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch (error) {
+    if ((error as Error)?.name !== 'SyntaxError') throw error;
+    throw invalidGeminiReply();
+  }
+  const usage = (data as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } } | null)?.usageMetadata;
   reportUsage(config, usage?.promptTokenCount, usage?.candidatesTokenCount, usage?.thoughtsTokenCount);
-  const parts = data.candidates?.[0]?.content?.parts ?? [];
-  const visible = parts.filter(part => !part.thought).map(part => part.text ?? '').join('');
-  const text = config.companion ? visible : visible || parts.map(part => part.text ?? '').join('');
-  return { text, json: text ? extractJsonObject(text) : null };
+  const reply = pageJson(requireEditorCore(), TranslationJsonOp.API_GEMINI_REPLY, { response: data, probe });
+  if ('value' in reply) return reply.value;
+  // The live caller asks once more for the lines it is missing.
+  if (config.companion && reply.error !== 'stopped') return null;
+  if (reply.error === 'empty') {
+    throw new Error(t('dyn.api.geminiEmpty', 'Gemini không trả về câu trả lời. Hãy thử lại hoặc chọn model khác.'));
+  }
+  if (reply.error === 'stopped') {
+    if (reply.reason === 'MAX_TOKENS') {
+      throw new Error(t('dyn.api.geminiLimit', 'Gemini đã đạt giới hạn đầu ra (MAX_TOKENS). Hãy dịch ít chữ hơn mỗi lần hoặc chọn model khác.'));
+    }
+    throw new Error(tf('dyn.api.geminiStopped', 'Gemini đã dừng tạo câu trả lời ({reason}). Hãy kiểm tra nội dung hoặc chọn model khác.', { reason: reply.reason }));
+  }
+  throw invalidGeminiReply();
+}
+
+function invalidGeminiReply(): Error {
+  return new Error(t('dyn.api.geminiInvalid', 'Gemini không trả về bản dịch đúng định dạng JSON. Hãy thử lại hoặc chọn model khác.'));
 }
 
 /** Execute a Gemini generateContent call with AQ endpoint routing and deprecated-model fallback. */
 async function sendGeminiPayload(
   config: ApiRequest,
   payload: string | ((model: string) => string),
-  timeoutMs = translationTimeout(config),
-): Promise<{ model: string; text: string; json: unknown }> {
+  probe = false,
+): Promise<{ model: string; json: unknown }> {
+  const timeoutMs = translationTimeout(config);
   const modelCacheKey = `${config.apiKey}\0${config.model}`;
   const { model: activeModel, endpoint } = geminiRoute(config);
 
@@ -240,7 +258,7 @@ async function sendGeminiPayload(
   const response = await postGemini(endpoint, activeModel, config, body(activeModel), timeoutMs);
   if (response.ok) {
     geminiEndpointCache.set(config.apiKey, endpoint);
-    return { model: activeModel, ...(await parseGeminiResponse(response, config)) };
+    return { model: activeModel, json: await parseGeminiResponse(response, config, probe) };
   }
 
   const bodyText = await response.text().catch(() => '');
@@ -251,7 +269,7 @@ async function sendGeminiPayload(
       if (retryRes.ok) {
         geminiModelCache.set(modelCacheKey, replacement);
         geminiEndpointCache.set(config.apiKey, endpoint);
-        return { model: replacement, ...(await parseGeminiResponse(retryRes, config)) };
+        return { model: replacement, json: await parseGeminiResponse(retryRes, config, probe) };
       }
       const retryText = await retryRes.text().catch(() => '');
       throw formatApiError(retryRes.status, retryText, replacement);
@@ -267,7 +285,7 @@ async function sendGeminiPayload(
     const vertexRes = await postGemini('vertex', activeModel, config, body(activeModel), timeoutMs);
     if (vertexRes.ok) {
       geminiEndpointCache.set(config.apiKey, 'vertex');
-      return { model: activeModel, ...(await parseGeminiResponse(vertexRes, config)) };
+      return { model: activeModel, json: await parseGeminiResponse(vertexRes, config, probe) };
     }
     const vertexText = await vertexRes.text().catch(() => '');
     if (/SERVICE_DISABLED/i.test(vertexText)) {
@@ -350,6 +368,31 @@ async function fetchOpenAiChat(config: ApiRequest, body: string, ping = false): 
   }
 }
 
+/** Claude Sonnet 5, Opus 4.7, Haiku 5.5 and later reject a temperature, and their thinking counts in `max_tokens`. */
+async function postClaude(config: ApiRequest, system: string, messages: unknown[]): Promise<unknown> {
+  const response = await fetchApiWithRetry('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: claudeHeaders(config.apiKey),
+    body: JSON.stringify({
+      model: config.model,
+      max_tokens: 16_000,
+      ...modelRequestFields('claude', config.model),
+      system,
+      messages,
+    }),
+    signal: config.signal,
+  }, translationTimeout(config));
+  if (!response.ok) throw await readApiError(response, config.model);
+  const data = (await response.json()) as { usage?: { input_tokens?: number; output_tokens?: number } } | null;
+  reportUsage(config, data?.usage?.input_tokens, data?.usage?.output_tokens);
+  const reply = pageJson(requireEditorCore(), TranslationJsonOp.API_CLAUDE_REPLY, { response: data });
+  if ('value' in reply) return reply.value;
+  if (reply.reason === 'refusal') {
+    throw new Error(t('dyn.api.claudeRefused', 'Claude từ chối dịch trang này. Hãy chọn model khác hoặc nhà cung cấp khác cho trang này.'));
+  }
+  throw new Error(tf('dyn.api.claudeStopped', 'Claude dừng trước khi dịch xong ({reason}). Hãy dịch ít chữ hơn mỗi lần hoặc chọn model khác.', { reason: reply.reason }));
+}
+
 async function callClaude(
   config: ApiRequest,
   system: string,
@@ -373,28 +416,7 @@ async function callClaude(
     ]),
     { role: 'user', content: userContent },
   ];
-  const response = await fetchApiWithRetry('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: claudeHeaders(config.apiKey),
-    body: JSON.stringify({
-      model: config.model,
-      max_tokens: 4096,
-      temperature: 0.2,
-      ...(config.companion && /^claude-(?:3-7-|(?:sonnet|opus|haiku)-4\b)/i.test(config.model)
-        ? { thinking: { type: 'disabled' } } : {}),
-      system,
-      messages,
-    }),
-    signal: config.signal,
-  }, translationTimeout(config));
-  if (!response.ok) throw await readApiError(response, config.model);
-  const data = (await response.json()) as {
-    usage?: { input_tokens?: number; output_tokens?: number };
-    content?: Array<{ type?: string; text?: string }>;
-  };
-  reportUsage(config, data.usage?.input_tokens, data.usage?.output_tokens);
-  const text = data.content?.filter(part => part.type === 'text').map(part => part.text ?? '').join('') ?? '';
-  return text ? extractJsonObject(text) : null;
+  return postClaude(config, system, messages);
 }
 
 async function callOpenAiCompatible(
@@ -432,13 +454,15 @@ async function callOpenAiCompatible(
         { useResponseFormat: false, withImg: false },
       ];
 
-  let omitTemperature = false;
+  let omitTemperature = isOpenAiReasoningModel(config.model);
   for (let i = 0; i < attemptModes.length; i++) {
     const { useResponseFormat, withImg } = attemptModes[i];
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(omitTemperature ? {} : { temperature: 0.2 }),
-      ...(config.companion ? companionReasoning(config) : reasoningField(config.provider, config.model)),
+      // What a listed model is known to accept wins over the general rule for live lines.
+      ...(config.companion ? companionReasoning(config) : {}),
+      ...modelRequestFields(config.provider, config.model),
       ...(useResponseFormat ? { response_format: { type: 'json_object' } } : {}),
       messages: buildMessages(withImg),
     }));
@@ -496,7 +520,7 @@ async function fetchGeminiModels(apiKey: string): Promise<{ models: ApiModelOpti
     for (const entry of data.models ?? []) {
       if (!entry.supportedGenerationMethods?.includes('generateContent')) continue;
       const id = (entry.name ?? '').replace(/^models\//u, '').trim();
-      if (!id || DEPRECATED_GEMINI_DEFAULT_MODELS.has(id) || EXCLUDED_GEMINI_MODEL_RE.test(id)) continue;
+      if (!id || EXCLUDED_GEMINI_MODEL_RE.test(id)) continue;
       models.push({ id, label: entry.displayName?.trim() || id });
     }
     return { models };
@@ -605,8 +629,8 @@ async function pingClaude(config: ApiKeyConfig): Promise<void> {
     headers: claudeHeaders(config.apiKey),
     body: JSON.stringify({
       model: config.model,
-      max_tokens: 8,
-      temperature: 0,
+      max_tokens: 64,
+      ...modelRequestFields('claude', config.model),
       messages: [{ role: 'user', content: 'Reply OK' }],
     }),
   });
@@ -614,7 +638,7 @@ async function pingClaude(config: ApiKeyConfig): Promise<void> {
 }
 
 async function pingOpenAiCompatible(config: ApiKeyConfig): Promise<void> {
-  const reasoning = /(?:^|\/)(?:o[1-9](?:$|[-._])|gpt-5(?:$|[-._]))/iu.test(config.model.trim());
+  const reasoning = isOpenAiReasoningModel(config.model);
   let tokenField: 'max_tokens' | 'max_completion_tokens' = reasoning ? 'max_completion_tokens' : 'max_tokens';
   let withTemp = !reasoning;
   for (let step = 0; step < 4; step++) {
@@ -622,6 +646,7 @@ async function pingOpenAiCompatible(config: ApiKeyConfig): Promise<void> {
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(withTemp ? { temperature: 0 } : {}),
+      ...modelRequestFields(config.provider, config.model),
       [tokenField]: tokens,
       messages: [{ role: 'user', content: 'Reply OK' }],
     }), true);
@@ -653,7 +678,7 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
     if (!apiKey && !(provider === 'custom' && isLocalApiBaseUrl(baseUrl))) {
       throw new Error('Chưa nhập API Key. Hãy dán API Key vào mục Bản dịch → API Key.');
     }
-    requestedModel = migrateDeprecatedApiModel(provider, rawConfig.model.trim());
+    requestedModel = migrateRetiredApiModel(provider, rawConfig.model.trim());
   } catch (error) {
     return {
       ok: false,
@@ -697,14 +722,11 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
   try {
     await editorCore();
     if (provider === 'gemini') {
-      const result = await sendGeminiPayload(
-        targetConfig,
-        JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: 'Reply OK' }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 8 },
-        }),
-        45_000,
-      );
+      const config = validateApiKeyConfig({ ...targetConfig, timeoutSeconds: rawConfig.timeoutSeconds });
+      const result = await sendGeminiPayload(config, JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: 'Translate こんにちは into English. Return only a JSON object with the translation as the string value of B001.' }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+      }), true);
       return { ok: true, model: result.model, models };
     }
     if (provider === 'claude') {
@@ -714,6 +736,11 @@ export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<Api
     }
     return { ok: true, model: targetModel, models };
   } catch (error) {
+    if (provider === 'gemini' && (error as Error)?.name === 'TimeoutError') {
+      const seconds = rawConfig.timeoutSeconds ?? defaultApiTimeoutSeconds(provider);
+      return { ok: false, models, error: tf('dyn.api.geminiCheckTimeout',
+        'Gemini chưa trả lời kiểm tra sau {seconds} giây. Hãy tăng thời gian chờ dịch hoặc chọn model khác.', { seconds }) };
+    }
     return {
       ok: false,
       error: error instanceof Error ? error.message : String(error),
@@ -864,9 +891,9 @@ export async function translateWithApiKey(
   let finalExtracted: ReturnType<typeof extractStructuredApiLines> = null;
 
   for (let attempt = 0; !finalTranslations && attempt < 2; attempt++) {
-    options.progress(
-      `API ${providerLabel} (${config.model})${attempt === 0 ? ' đang dịch…' : ' đang chỉnh lại xưng hô / câu thoại…'}`,
-    );
+    options.progress(attempt === 0
+      ? `API ${providerLabel} (${config.model}) đang dịch…`
+      : `API ${providerLabel} (${config.model}) đang chỉnh lại xưng hô / câu thoại…`);
     const system = correction
       ? pageJson(requireEditorCore(), TranslationJsonOp.API_BUILD_TRANSLATE_PROMPT, {
           ...promptReq,
@@ -1036,32 +1063,13 @@ async function callVisionApi(
   }
 
   if (config.provider === 'claude') {
-    const response = await fetchApiWithRetry('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: claudeHeaders(config.apiKey),
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: 4096,
-        temperature: 0.2,
-        system,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: { type: 'base64', media_type: encoded.mimeType, data: encoded.base64 },
-              },
-              { type: 'text', text: userPrompt },
-            ],
-          },
-        ],
-      }),
-    }, translationTimeout(config));
-    if (!response.ok) throw await readApiError(response, config.model);
-    const data = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
-    const text = data.content?.filter(p => p.type === 'text').map(p => p.text ?? '').join('') ?? '';
-    return text ? extractJsonObject(text) : null;
+    return postClaude(config, system, [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: encoded.mimeType, data: encoded.base64 } },
+        { type: 'text', text: userPrompt },
+      ],
+    }]);
   }
 
   const imageUrl = `data:${encoded.mimeType};base64,${encoded.base64}`;
@@ -1076,14 +1084,14 @@ async function callVisionApi(
     },
   ];
 
-  let omitTemperature = false;
+  let omitTemperature = isOpenAiReasoningModel(config.model);
   const responseFormats = [true, false];
   for (let i = 0; i < responseFormats.length; i++) {
     const useResponseFormat = responseFormats[i];
     const response = await fetchOpenAiChat(config, JSON.stringify({
       model: config.model,
       ...(omitTemperature ? {} : { temperature: 0.2 }),
-      ...reasoningField(config.provider, config.model),
+      ...modelRequestFields(config.provider, config.model),
       ...(useResponseFormat ? { response_format: { type: 'json_object' } } : {}),
       messages,
     }));

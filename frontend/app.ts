@@ -2,6 +2,7 @@ import { setupAppShell } from './app-shell.js';
 import { setStudioReading, setupAppMode } from './app-mode.js';
 import { setupUiLanguageToggle, t } from './i18n.js';
 import { setupStudioBatch } from './editor/batch.js';
+import { setupStudioAgent } from './editor/agent.js';
 import { setupOnboarding } from './onboarding.js';
 import { openProjectFile, setTranslationMode } from './editor/form.js';
 import { editorState } from './editor/state.js';
@@ -42,6 +43,7 @@ function bootstrap(): void {
 
   setupSharedTranslationSettings();
   setupStudioBatch();
+  setupStudioAgent();
   setupQualityTools();
 
   setupDeskMenus();

@@ -6,79 +6,83 @@ export type ApiConnectionResult =
   | { ok: true; model: string; models: ApiModelOption[] }
   | { ok: false; error: string; models: ApiModelOption[] };
 
+type CuratedModel = ApiModelOption & {
+  /** Request fields for a model that thinks before it answers. Light thinking keeps a page within the time limit. */
+  request?: Record<string, unknown>;
+};
+
+/** Model names checked against each provider's own model and deprecation pages on 2026-12-21. */
 export const API_PROVIDERS: Record<
   ApiKeyProvider,
-  { label: string; defaultModel: string; baseUrl?: string; keyUrl?: string; models: readonly ApiModelOption[] }
+  { label: string; defaultModel: string; baseUrl?: string; keyUrl?: string; models: readonly CuratedModel[] }
 > = {
   gemini: {
     label: 'Gemini (AI Studio / Vertex AI)',
     defaultModel: 'gemini-3.5-flash-lite',
     keyUrl: 'https://aistudio.google.com/apikey',
     models: [
-      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (khuyên dùng)' },
-      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
-      { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview' },
-      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
       { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview' },
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
     ],
   },
   openai: {
     label: 'OpenAI',
-    defaultModel: 'gpt-4o-mini',
+    defaultModel: 'gpt-6-luna',
     baseUrl: 'https://api.openai.com/v1',
     keyUrl: 'https://platform.openai.com/api-keys',
     models: [
-      { id: 'gpt-4o-mini', label: 'GPT-4o mini (khuyên dùng)' },
-      { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini' },
-      { id: 'gpt-4.1-nano', label: 'GPT-4.1 nano' },
-      { id: 'gpt-4o', label: 'GPT-4o' },
-      { id: 'gpt-4.1', label: 'GPT-4.1' },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', request: { reasoning_effort: 'low' } },
+      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', request: { reasoning_effort: 'low' } },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', request: { reasoning_effort: 'low' } },
     ],
   },
   openrouter: {
     label: 'OpenRouter',
-    defaultModel: 'google/gemini-2.5-flash',
+    defaultModel: 'google/gemini-3.5-flash-lite',
     baseUrl: 'https://openrouter.ai/api/v1',
     keyUrl: 'https://openrouter.ai/keys',
     models: [
-      { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (khuyên dùng)' },
-      { id: 'google/gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' },
-      { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o mini' },
-      { id: 'deepseek/deepseek-chat-v3-0324', label: 'DeepSeek V3' },
-      { id: 'anthropic/claude-sonnet-4', label: 'Claude Sonnet 4' },
-      { id: 'meta/muse-glimmer-1.5', label: 'Muse Glimmer 1.5 30B' },
+      { id: 'google/gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
+      { id: 'google/gemini-3.8-flash', label: 'Gemini 3.8 Flash', request: { reasoning: { effort: 'low' } } },
+      { id: 'openai/gpt-6-luna', label: 'OpenAI GPT-6 Luna', request: { reasoning: { effort: 'low' } } },
+      { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', request: { reasoning: { effort: 'low' } } },
+      { id: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6', request: { reasoning: { effort: 'low' } } },
+      { id: 'meta/muse-glimmer-1.5', label: 'Muse Glimmer 1.5 30B', request: { reasoning: { effort: 'low' } } },
     ],
   },
   deepseek: {
     label: 'DeepSeek',
-    defaultModel: 'deepseek-chat',
+    defaultModel: 'deepseek-flash',
     baseUrl: 'https://api.deepseek.com',
     keyUrl: 'https://platform.deepseek.com/api_keys',
     models: [
-      { id: 'deepseek-chat', label: 'DeepSeek Chat (V3)' },
-      { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner (R1)' },
+      // `deepseek-chat`, which this replaces, answered without thinking too.
+      { id: 'deepseek-flash', label: 'DeepSeek Flash', request: { thinking: { type: 'disabled' } } },
+      { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro', request: { reasoning_effort: 'low' } },
     ],
   },
   groq: {
     label: 'Groq',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-120b',
     baseUrl: 'https://api.groq.com/openai/v1',
     keyUrl: 'https://console.groq.com/keys',
     models: [
-      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile' },
-      { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant' },
-      { id: 'qwen/qwen3-32b', label: 'Qwen 3 32B' },
+      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', request: { reasoning_effort: 'low' } },
+      { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B', request: { reasoning_effort: 'low' } },
+      { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B' },
     ],
   },
   claude: {
     label: 'Anthropic Claude',
-    defaultModel: 'claude-sonnet-4-20250514',
-    keyUrl: 'https://console.anthropic.com/settings/keys',
+    defaultModel: 'claude-sonnet-5-6',
+    keyUrl: 'https://platform.claude.com/settings/keys',
     models: [
-      { id: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
-      { id: 'claude-3-7-sonnet-latest', label: 'Claude 3.7 Sonnet' },
-      { id: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku' },
+      { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', request: { output_config: { effort: 'low' } } },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', request: { output_config: { effort: 'low' } } },
+      { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', request: { output_config: { effort: 'low' } } },
     ],
   },
   custom: {
@@ -88,7 +92,44 @@ export const API_PROVIDERS: Record<
   },
 };
 
-export const DEPRECATED_GEMINI_DEFAULT_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+/**
+ * Models this app offered that their provider has shut down, or shuts down by January 2027,
+ * and what a saved choice becomes. Replacements are the provider's own, or its cheaper one.
+ */
+const RETIRED_MODELS: Partial<Record<ApiKeyProvider, Readonly<Record<string, string>>>> = {
+  gemini: {
+    'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+    'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+    'gemini-2.5-pro': 'gemini-3.8-flash',
+    'gemini-3.5-flash': 'gemini-3.6-flash',
+  },
+  openai: {
+    'gpt-4o-mini': 'gpt-6-luna',
+    'gpt-4o': 'gpt-6-luna',
+    'gpt-4.1': 'gpt-6-luna',
+    'gpt-4.1-mini': 'gpt-6-luna',
+    'gpt-4.1-nano': 'gpt-6-luna',
+  },
+  openrouter: {
+    'google/gemini-2.5-flash': 'google/gemini-3.5-flash-lite',
+    'openai/gpt-4o-mini': 'openai/gpt-6-luna',
+    'anthropic/claude-sonnet-4': 'anthropic/claude-sonnet-5.6',
+  },
+  deepseek: {
+    'deepseek-chat': 'deepseek-flash',
+    'deepseek-reasoner': 'deepseek-flash',
+  },
+  groq: {
+    'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+    'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+    'qwen/qwen3-32b': 'qwen/qwen3.8-27b',
+  },
+  claude: {
+    'claude-sonnet-4-20250514': 'claude-sonnet-5-6',
+    'claude-3-7-sonnet-latest': 'claude-sonnet-5-6',
+    'claude-3-5-haiku-latest': 'claude-haiku-5-5',
+  },
+};
 
 /** Merge curated provider options with live models discovered from the API. */
 export function mergeApiModelOptions(
@@ -101,7 +142,7 @@ export function mergeApiModelOptions(
   const liveById = new Map<string, ApiModelOption>();
   for (const item of liveModels) {
     const id = item.id.trim();
-    if (id && !liveById.has(id)) {
+    if (id && !liveById.has(id) && migrateRetiredApiModel(provider, id) === id) {
       liveById.set(id, { id, label: item.label.trim() || id });
     }
   }
@@ -120,12 +161,11 @@ export function mergeApiModelOptions(
   return ordered;
 }
 
-/** Upgrade deprecated Gemini default models stored in saved configs to the active default. */
-export function migrateDeprecatedApiModel(provider: ApiKeyProvider, model: string): string {
-  if (provider === 'gemini' && DEPRECATED_GEMINI_DEFAULT_MODELS.has(model.trim())) {
-    return API_PROVIDERS.gemini.defaultModel;
-  }
-  return model;
+/** The model to use for a saved choice: its replacement when the provider retired it, otherwise the choice itself. */
+export function migrateRetiredApiModel(provider: ApiKeyProvider, model: string): string {
+  const retired = RETIRED_MODELS[provider];
+  const id = model.trim();
+  return retired && Object.hasOwn(retired, id) ? retired[id] : model;
 }
 
 export function parseApiKeyProvider(value: string): ApiKeyProvider {
@@ -144,9 +184,16 @@ export function isLocalApiBaseUrl(raw?: string): boolean {
   }
 }
 
-/** Muse Glimmer 1.5 always reasons. The lowest effort keeps a page within the request's time and token limits. */
-export function reasoningField(provider: ApiKeyProvider, model: string): { reasoning?: { effort: 'low' } } {
-  return provider === 'openrouter' && model.trim().startsWith('meta/muse-glimmer-1.5') ? { reasoning: { effort: 'low' } } : {};
+/** Request fields a listed model needs. A model typed by hand runs with its provider's defaults. */
+export function modelRequestFields(provider: ApiKeyProvider, model: string): Record<string, unknown> {
+  // OpenRouter adds variants after a colon, such as `:free`.
+  const id = provider === 'openrouter' ? model.trim().split(':')[0] : model.trim();
+  return API_PROVIDERS[provider].models.find(item => item.id === id)?.request ?? {};
+}
+
+/** OpenAI models from GPT-5 on, and the o-series, reject a temperature and count thinking in their token limit. */
+export function isOpenAiReasoningModel(model: string): boolean {
+  return /(?:^|\/)(?:o[1-9]|gpt-(?:[5-9]|[1-9]\d+)(?:\.\d+)?)(?:$|[-_])/iu.test(model.trim());
 }
 
 export function validateApiBaseUrl(raw: string): string {
@@ -166,6 +213,7 @@ export function validateApiBaseUrl(raw: string): string {
 }
 
 export function defaultApiTimeoutSeconds(provider: ApiKeyProvider, baseUrl?: string): number {
+  if (provider === 'gemini') return 180;
   if (provider !== 'custom') return 90;
   return isLocalApiBaseUrl(baseUrl) ? 600 : 180;
 }
@@ -206,11 +254,12 @@ export function isVisionCapableApiConfig(config: Pick<ApiKeyConfig, 'provider' |
   const provider = parseApiKeyProvider(config.provider);
   const model = (config.model || API_PROVIDERS[provider].defaultModel).trim();
   if (provider === 'gemini' || provider === 'claude' || provider === 'custom') return true;
+  // DeepSeek Flash reads images, but people chose this provider when it received only text.
   if (provider === 'deepseek') return false;
   if (provider === 'groq') return /vision|llava|maverick|scout/iu.test(model);
   if (provider === 'openai') return !/^(?:gpt-3\.5|babbage|davinci|text-)/iu.test(model);
   if (provider === 'openrouter') {
-    return !/deepseek-(?:chat|reasoner|r1|v3)|llama-3\.[13]-(?:8b|70b)(?!.*vision)|qwen3-\d+b(?!.*vl)/iu.test(model);
+    return !/deepseek-(?:chat|reasoner|r1|v3|v4-(?!flash-vision))|llama-3\.[13]-(?:8b|70b)(?!.*vision)|qwen3-\d+b(?!.*vl)/iu.test(model);
   }
   return false;
 }

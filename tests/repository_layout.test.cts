@@ -71,6 +71,7 @@ test('developer navigation has no broken local documentation links', () => {
     'NOTICE.md',
     'docs/README.md',
     'docs/guides/huong-dan-su-dung.md',
+    'docs/guides/user-guide.md',
     'docs/architecture/repository-layout.md',
     'docs/guides/koharu-pipeline.md',
     'desktop/README.md',

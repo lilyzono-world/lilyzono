@@ -411,6 +411,9 @@ pub(crate) fn validate_manifest(metadata: &Value) -> Option<Value> {
             );
             let language =
                 project::normalize_language(page_obj.get("language").and_then(Value::as_str));
+            let source_lang = project::normalize_source_language(
+                page_obj.get("sourceLang").and_then(Value::as_str),
+            );
             let reading_order = project::normalize_reading_order(
                 page_obj.get("readingOrder").and_then(Value::as_str),
             );
@@ -449,6 +452,7 @@ pub(crate) fn validate_manifest(metadata: &Value) -> Option<Value> {
                 "cleanupStrategy": cleanup_strategy,
                 "language": language,
                 "readingOrder": reading_order,
+                "sourceLang": source_lang,
                 "sfxMode": sfx_mode,
                 "keepScreentone": keep_screentone,
                 "cleanKey": clean_key,
@@ -695,6 +699,38 @@ mod tests {
         let loaded = validate_manifest(&manifest).unwrap();
         assert_eq!(loaded["pages"][0]["completedStages"], json!(["cleanup"]));
         assert!(loaded["pages"][1]["completedStages"].is_null());
+    }
+
+    #[test]
+    fn manifest_round_trips_supported_source_languages() {
+        let mut manifest = build_manifest(&json!({ "pages": [{
+            "raw": "pages/0/raw.png", "name": "p1.png", "entries": [],
+        }] }))
+        .unwrap();
+        let loaded = validate_manifest(&manifest).unwrap();
+        assert_eq!(loaded["pages"][0]["sourceLang"], "ja");
+        for (source, expected) in [
+            ("ko", "ko"),
+            ("zh", "zh"),
+            ("auto", "auto"),
+            ("invalid", "ja"),
+        ] {
+            manifest["pages"][0]["sourceLang"] = json!(source);
+            let loaded = validate_manifest(&manifest).unwrap();
+            assert_eq!(loaded["pages"][0]["sourceLang"], expected);
+        }
+    }
+
+    #[test]
+    fn manifest_round_trips_every_target_language() {
+        for language in project::TARGET_LANGUAGES {
+            let manifest = build_manifest(&json!({ "pages": [{
+                "raw": "pages/0/raw.png", "name": "p1.png", "entries": [], "language": language,
+            }] }))
+            .unwrap();
+            let loaded = validate_manifest(&manifest).unwrap();
+            assert_eq!(loaded["pages"][0]["language"], language);
+        }
     }
 
     #[test]

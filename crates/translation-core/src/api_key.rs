@@ -153,7 +153,9 @@ pub(crate) fn is_cjk_han_char(ch: char) -> bool {
 pub fn extract_json_object(raw: &str) -> Value {
     let mut s = js_trim(raw);
     if let Some(after_fence) = s.strip_prefix("```") {
-        let after_lang = if after_fence.len() >= 4 && after_fence[..4].eq_ignore_ascii_case("json")
+        let after_lang = if after_fence
+            .get(..4)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("json"))
         {
             &after_fence[4..]
         } else {
@@ -177,12 +179,92 @@ pub fn extract_json_object(raw: &str) -> Value {
     Value::Null
 }
 
+/// Only final, visible model output can be a translation, even on HTTP 200.
+pub(crate) fn gemini_reply(data: &Value, probe: bool) -> Value {
+    use serde_json::json;
+    let candidate = &data["candidates"][0];
+    if let Some(reason) = data["promptFeedback"]["blockReason"].as_str().or_else(|| {
+        candidate["finishReason"]
+            .as_str()
+            .filter(|reason| *reason != "STOP")
+    }) {
+        return json!({"error": "stopped", "reason": reason});
+    }
+    let text: String = candidate["content"]["parts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|part| part["thought"] != true)
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    if text.trim().is_empty() {
+        return json!({"error": "empty"});
+    }
+    let reply = extract_json_object(&text);
+    if !reply.is_object()
+        || (probe && !reply["B001"].as_str().is_some_and(|s| !s.trim().is_empty()))
+    {
+        return json!({"error": "invalid"});
+    }
+    json!({"value": reply})
+}
+
+/// Claude answers HTTP 200 even when it declined or ran out of room, so only a finished turn is a translation.
+/// Text without JSON gives a null value, and the caller asks again.
+pub(crate) fn claude_reply(data: &Value) -> Value {
+    use serde_json::json;
+    match data["stop_reason"].as_str() {
+        Some("end_turn" | "stop_sequence") | None => {}
+        Some(reason) => return json!({"error": "stopped", "reason": reason}),
+    }
+    let text: String = data["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|part| part["type"] == "text")
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    json!({"value": extract_json_object(&text)})
+}
+
 pub fn source_language_label(source_lang: &str) -> &'static str {
     match source_lang {
         "ko" => "Korean manhwa/webtoon",
         "zh" => "Chinese manhua",
         "auto" => "Japanese manga, Korean manhwa, or Chinese manhua",
         _ => "Japanese manga",
+    }
+}
+
+/// The target language as the English prompts name it. Vietnamese has prompts of its own.
+fn target_language_name(language: &str) -> &'static str {
+    match language {
+        "es" => "Spanish",
+        "pt" => "Brazilian Portuguese",
+        "id" => "Indonesian",
+        "fr" => "French",
+        "de" => "German",
+        "it" => "Italian",
+        _ => "English",
+    }
+}
+
+/// English has one word for "you"; the other languages have to choose, and keep to it.
+fn address_instruction(language: &str) -> Option<String> {
+    (!matches!(language, "en" | "vi")).then(|| {
+        format!(
+            "Choose the formal or informal {} form of address from the relationship, and keep it the same whenever the same two characters talk.",
+            target_language_name(language)
+        )
+    })
+}
+
+/// How a reply may note who addresses whom.
+fn relation_example(language: &str) -> &'static str {
+    if language == "vi" {
+        "A → B: tự xưng / gọi"
+    } else {
+        "A → B: word A uses for themselves / word A uses for B"
     }
 }
 
@@ -242,7 +324,8 @@ pub fn build_multilingual_api_system_prompt(opts: &MultilingualPromptInput) -> S
         }
     } else {
         lines.push(format!(
-            "Translate {source_label} dialogue, narration and sound effects into natural English."
+            "Translate {source_label} dialogue, narration and sound effects into natural {}.",
+            target_language_name(&opts.language)
         ));
         lines.push(
             "Preserve meaning, tone, uncertainty and the numbered JSON keys. Use panel grouping and earlier pages as context.".to_string(),
@@ -251,6 +334,7 @@ pub fn build_multilingual_api_system_prompt(opts: &MultilingualPromptInput) -> S
             "Keep each balloon concise. Use the provided forms of address and names exactly."
                 .to_string(),
         );
+        lines.extend(address_instruction(&opts.language));
         if !opts.panels.is_empty() {
             lines.push(opts.panels.clone());
         }
@@ -299,7 +383,7 @@ fn companion_prompt(
     let target = if req.language == "vi" {
         "Vietnamese"
     } else {
-        "English"
+        target_language_name(&req.language)
     };
     let mut system = format!(
         "Translate {} into concise, natural {target}. Keep names and pronouns consistent. \
@@ -379,11 +463,15 @@ pub fn build_translate_api_prompts(req: &TranslateApiPromptRequest) -> Translate
         }
     } else {
         let mut lines = vec![
-            "Translate Japanese manga dialogue, narration and sound effects into natural English.".to_string(),
+            format!(
+                "Translate Japanese manga dialogue, narration and sound effects into natural {}.",
+                target_language_name(&req.language)
+            ),
             "Preserve meaning, tone, uncertainty and the numbered JSON keys. Use the reading order and earlier pages as context.".to_string(),
             "Keep each balloon concise. Use the provided forms of address and names exactly.".to_string(),
             "When the relationship is unclear, use neutral wording. Never invent a speaker, gender or relationship.".to_string(),
         ];
+        lines.extend(address_instruction(&req.language));
         if !req.panels.is_empty() {
             lines.push(req.panels.clone());
         }
@@ -452,10 +540,17 @@ pub fn build_translate_api_prompts(req: &TranslateApiPromptRequest) -> Translate
             })
             .collect::<Vec<_>>()
             .join(", ");
-        format!(
-            "Ảnh đính kèm đã đánh khung đỏ [1]..[{}] tương ứng với {mappings}. Hãy nhìn mặt nhân vật, tuổi tác, giới tính và đuôi bóng thoại để chọn đúng người nói (\"sp\") và người nghe (\"to\").\n",
-            req.entries_count
-        )
+        if vi {
+            format!(
+                "Ảnh đính kèm đã đánh khung đỏ [1]..[{}] tương ứng với {mappings}. Hãy nhìn mặt nhân vật, tuổi tác, giới tính và đuôi bóng thoại để chọn đúng người nói (\"sp\") và người nghe (\"to\").\n",
+                req.entries_count
+            )
+        } else {
+            format!(
+                "The attached page has red boxes [1]..[{}], which are {mappings}. Look at the faces, ages, genders and balloon tails to tell who is speaking to whom.\n",
+                req.entries_count
+            )
+        }
     } else {
         String::new()
     };
@@ -597,16 +692,17 @@ pub fn clean_vision_translation(raw: &str, language: &str, source_lang: &str) ->
 }
 
 pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult {
-    let target_desc = if req.language == "en" {
-        "natural English"
+    let target_desc = if req.language == "vi" {
+        "tự nhiên bằng tiếng Việt".to_string()
     } else {
-        "tự nhiên bằng tiếng Việt"
+        format!("natural {}", target_language_name(&req.language))
     };
+    let relation = relation_example(&req.language);
     let source_desc = source_language_label(&req.source_lang);
     let guide = js_trim(&req.guide);
     let context_section = format_vision_context_section(&req.pages);
     let memory_section =
-        format_chapter_memory_prompt(req.chapter_memory.as_ref(), "vi", req.page_index);
+        format_chapter_memory_prompt(req.chapter_memory.as_ref(), &req.language, req.page_index);
     let pronoun_lock = if req.language == "vi" {
         summarize_jvr_pronoun_lock(&req.pages)
     } else {
@@ -637,6 +733,7 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
         "Omit furigana/ruby annotations. If a box is decorative art, noise, or watermark with no real text, set \"src\":\"\" and \"tr\":\"\". ".to_string(),
     ];
 
+    system_lines.extend(address_instruction(&req.language));
     if !pronoun_lock.is_empty() {
         system_lines.push(format!(
             "[Active Pronoun Lock]\nGiữ đúng xưng hô: {}",
@@ -687,10 +784,10 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
         );
         lines.push("Return ONLY valid JSON matching:".to_string());
         if sfx_keep {
-            lines.push(r#"{"relations":["A → B: tự xưng / gọi"],"B001":{"sp":"A","to":"B","src":"original text","tr":"translated text"}}"#.to_string());
+            lines.push(format!(r#"{{"relations":["{relation}"],"B001":{{"sp":"A","to":"B","src":"original text","tr":"translated text"}}}}"#));
             lines.push("Translate every key listed above. Do not add \"extra\".".to_string());
         } else {
-            lines.push(r#"{"relations":["A → B: tự xưng / gọi"],"B001":{"sp":"A","to":"B","src":"original text","tr":"translated text"},"extra":[{"box":[ymin,xmin,ymax,xmax],"src":"original","tr":"translated"}]}"#.to_string());
+            lines.push(format!(r#"{{"relations":["{relation}"],"B001":{{"sp":"A","to":"B","src":"original text","tr":"translated text"}},"extra":[{{"box":[ymin,xmin,ymax,xmax],"src":"original","tr":"translated"}}]}}"#));
             lines.push("If clear borderless speech/narration text sits completely outside all numbered boxes above, include it in \"extra\" (at most 6 items); otherwise omit \"extra\".".to_string());
         }
         lines.join("\n")
@@ -700,7 +797,7 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
                 "Detect all readable {source_desc} speech bubbles and narration boxes in this image, transcribe the original text in \"ja\", and translate it in \"translation\"."
             ),
             "Coordinates [ymin, xmin, ymax, xmax] MUST be integers from 0 to 1000 relative to the full image.".to_string(),
-            r#"Return ONLY valid JSON: {"relations":["A → B: xưng / gọi"],"bubbles":[{"sp":"A","to":"B","box":[ymin,xmin,ymax,xmax],"ja":"original","translation":"translated"}]}"#.to_string(),
+            format!(r#"Return ONLY valid JSON: {{"relations":["{relation}"],"bubbles":[{{"sp":"A","to":"B","box":[ymin,xmin,ymax,xmax],"ja":"original","translation":"translated"}}]}}"#),
             "Return {\"bubbles\":[]} if there is no text.".to_string(),
         ]
         .join("\n")
@@ -900,6 +997,86 @@ mod tests {
         }
         assert!(!system.contains("SECRET"));
         assert_eq!(system.matches('안').count(), 120);
+
+        let mut req = req;
+        for (language, name) in [
+            ("en", "English"),
+            ("pt", "Brazilian Portuguese"),
+            ("fr", "French"),
+        ] {
+            req["language"] = language.into();
+            let prompt = crate::dispatch(41, &req).unwrap();
+            let system = prompt["system"].as_str().unwrap();
+            assert!(system.contains(&format!("natural {name}.")), "{system}");
+        }
+    }
+
+    #[test]
+    fn gemini_uses_only_visible_parts_and_checks_the_sample_line() {
+        let reply =
+            |parts| json!({"candidates": [{"content": {"parts": parts}, "finishReason": "STOP"}]});
+        let thought = json!({"thought": true, "text": r#"{"B001":"hidden"}"#});
+        let data =
+            reply(json!([thought, {"text": "```json\n{\"B001\":"}, {"text": "\"Hello\"}\n```"}]));
+        assert_eq!(
+            gemini_reply(&data, true),
+            json!({"value": {"B001": "Hello"}})
+        );
+        assert_eq!(
+            gemini_reply(&reply(json!([thought])), false)["error"],
+            "empty"
+        );
+        for text in [
+            "OK",
+            "```こんにちは",
+            "{}",
+            r#"{"B001":" "}"#,
+            r#"{"B001":12}"#,
+        ] {
+            assert_eq!(
+                gemini_reply(&reply(json!([{"text":text}])), true)["error"],
+                "invalid"
+            );
+        }
+        let vision = reply(json!([{"text": r#"{"entries":[]}"#}]));
+        assert_eq!(
+            gemini_reply(&vision, false),
+            json!({"value": {"entries":[]}})
+        );
+    }
+
+    #[test]
+    fn gemini_reports_stops_even_with_parseable_partial_output() {
+        let data = json!({"candidates":[{"finishReason":"MAX_TOKENS", "content":{"parts":[{"text":"{}"}]}}]});
+        assert_eq!(gemini_reply(&data, false)["reason"], "MAX_TOKENS");
+        let blocked = json!({"promptFeedback":{"blockReason":"SAFETY"}});
+        assert_eq!(gemini_reply(&blocked, true)["reason"], "SAFETY");
+        assert_eq!(gemini_reply(&json!({}), true)["error"], "empty");
+    }
+
+    #[test]
+    fn claude_reads_text_after_its_thinking_and_reports_unfinished_turns() {
+        let reply = |stop: &str, text: &str| {
+            json!({"stop_reason": stop, "content": [
+                {"type": "thinking", "thinking": "{\"B001\":\"hidden\"}", "signature": "s"},
+                {"type": "text", "text": text},
+            ]})
+        };
+        assert_eq!(
+            claude_reply(&reply("end_turn", "```json\n{\"B001\":\"Hello\"}\n```")),
+            json!({"value": {"B001": "Hello"}})
+        );
+        assert_eq!(
+            claude_reply(&reply("end_turn", "I cannot")),
+            json!({"value": null})
+        );
+        assert_eq!(claude_reply(&json!({})), json!({"value": null}));
+        for reason in ["refusal", "max_tokens", "model_context_window_exceeded"] {
+            assert_eq!(
+                claude_reply(&reply(reason, "{\"B001\":\"Hel")),
+                json!({"error": "stopped", "reason": reason})
+            );
+        }
     }
 
     #[test]
@@ -913,6 +1090,57 @@ mod tests {
             json!({"ok": true})
         );
         assert_eq!(extract_json_object("not json at all"), Value::Null);
+    }
+
+    #[test]
+    fn prompts_name_the_target_language_and_hold_vietnamese_only_for_vietnamese() {
+        let text = |language: &str, source_lang: &str| {
+            let request = serde_json::from_value(json!({
+                "sourceLang": source_lang, "language": language, "panels": "", "sfxKeys": ["B002"],
+                "sfxHints": [], "pronounLock": [], "jaCues": [], "chapterGlossary": [],
+                "entriesCount": 2, "keys": ["B001", "B002"], "sourceJson": "{}",
+                "hasAnnotatedImage": true
+            }))
+            .unwrap();
+            let prompts = build_translate_api_prompts(&request);
+            format!("{}\n{}", prompts.system, prompts.user_payload)
+        };
+        let vision = |language: &str, regions: Value| {
+            let request = serde_json::from_value(json!({
+                "language": language, "sourceLang": "ja", "detectedRegions": regions,
+                "chapterMemory": {"characters": [{"name": "Sora"}], "relations": [
+                    {"speaker": "Sora", "listener": "Aoi", "selfPronoun": "yo", "otherPronoun": "tú"}
+                ], "recentTurns": []}
+            }))
+            .unwrap();
+            let prompts = build_vision_api_prompts(&request);
+            format!("{}\n{}", prompts.system, prompts.user_prompt)
+        };
+        let region = json!([{"source": {"left": 0.1, "top": 0.1, "right": 0.2, "bottom": 0.2}}]);
+        for (language, name) in [
+            ("en", "English"),
+            ("es", "Spanish"),
+            ("pt", "Brazilian Portuguese"),
+            ("id", "Indonesian"),
+            ("fr", "French"),
+            ("de", "German"),
+            ("it", "Italian"),
+        ] {
+            for prompt in [
+                text(language, "ja"),
+                text(language, "ko"),
+                vision(language, region.clone()),
+                vision(language, json!([])),
+            ] {
+                assert!(prompt.contains(&format!("natural {name}")), "{prompt}");
+                assert_eq!(prompt.contains("form of address from"), language != "en");
+                for word in ["tiếng", "xưng", "Nhân vật", "Ảnh", "Dịch"] {
+                    assert!(!prompt.contains(word), "{language}: {word} in {prompt}");
+                }
+            }
+        }
+        assert!(text("vi", "ko").contains("tiếng Việt"));
+        assert!(vision("vi", region).contains("A → B: tự xưng / gọi"));
     }
 
     #[test]

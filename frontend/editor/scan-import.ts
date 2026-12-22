@@ -1,7 +1,7 @@
 import { setStudioReading } from '../app-mode.js';
 import { t, tf } from '../i18n.js';
 import { maybeById, require2d } from '../types/dom.js';
-import { appendStudioPages, draftRecoveryReady, manualTypeset, STUDIO_PAGE_LIMIT, uploadTypeset } from './form.js';
+import { appendStudioPages, draftRecoveryReady, STUDIO_PAGE_LIMIT, uploadTypeset } from './form.js';
 import { runEditorProcess } from './process.js';
 import { editorState as state } from './state.js';
 import { getWorkbenchSelection } from './workbench.js';
@@ -15,7 +15,7 @@ export class ScanImportBlocked extends Error {}
 function checkWorkspace(): void {
   const displayed = getWorkbenchSelection()?.files;
   if (state.processing || state.translationJob || (displayed?.length && displayed !== state.files) ||
-      (!state.files.length && (uploadTypeset.completed || manualTypeset.completed))) {
+      (!state.files.length && uploadTypeset.completed)) {
     throw new ScanImportBlocked(t('scan.busy', 'Hãy hoàn tất công việc đang mở trong Studio rồi nhập lại chương.'));
   }
   if (maybeById('draft-recovery-banner')?.hidden === false) {

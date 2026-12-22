@@ -2,8 +2,30 @@
 
 ## Unreleased
 
+- Added independent BYOM for Studio Agent: connect ChatGPT, Ollama, or LM Studio, choose a model from the provider catalog, and chat or request supported open-page actions. ChatGPT Usage shows 5-hour and weekly limits when reported. Downloads show their progress, sign-ins and downloads can be cancelled, and Agent remembers the provider and model.
+- **API key** translation works with Claude again. All three Claude models Studio offered had been shut down, and newer ones refused the request because of a setting it always sent. Studio now offers Claude Sonnet 5.6, Haiku 5.5 and Opus 5.6, and says so when Claude declines a page or stops early.
+- The model lists for Gemini, OpenAI, OpenRouter, DeepSeek and Groq contain only models still offered on 21 December 2026. A saved model that was shut down, or shuts down by January 2027 (GPT-4o and GPT-4.1), is replaced by its successor when Studio opens, so check the model name in **API key** settings if you chose one yourself.
+- On its first start Studio uses the system's language: Vietnamese when Vietnamese is among the system's languages, English otherwise. Anyone who used Studio before keeps the language they had, and **Language** still changes it.
+- With the interface in English, errors, progress lines, tooltips, edit history and the layer names of exported PSD files are in English too. Many of them used to stay in Vietnamese.
+- **Translate to** also offers Spanish, Portuguese (Brazil), Indonesian, French, German and Italian with Google Translate, an API key or your own translation file. Dialogue is lettered the way English is: Spanish, Portuguese, French and Italian words can be split at their own syllables, and a French `!` or `?` never starts a line. Models on this computer still translate into Vietnamese or English only.
+- On a first start in English, **Translate to** is set to English instead of Vietnamese.
+- Long webtoon strips are split into pages when you add them, in Studio and in **Batch**. Any image taller than 3,000 px and more than 2.5 times as tall as it is wide is cut in the gaps between panels. Until now the whole strip was shrunk to 3,000 px before it was read, which left an 800 × 20,000 px strip 120 px wide. No pixel is changed, so the pages stacked again are the same strip. Studio says when it found no gap and a cut crosses artwork.
+- Prompts for a translation into English no longer carry Vietnamese notes about the characters and the numbered boxes.
 - **Companion** has a fast flat-fill preview and an optional background restoration mode. It reuses matching views and lines within a session, sends a shorter text-only translation request, and retries only missing or invalid lines. Right-click the character for timings and reported token counts.
 - **Scan chapter** captures the selected area of another window without calling a translator. Scroll automatically or manually, or turn pages by hand. Studio can review cuts, split and join pages, and translate the newly imported pages only if requested.
+
+## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports
+
+- Dragging a dialogue box corner resizes its text with the box. Hold Shift to keep the box's original aspect ratio.
+
+- Studio lists fonts already installed on Windows alongside its built-in and imported fonts. Projects save the family name, not the font file, so the same font must be installed on another computer to reproduce the layout.
+
+- Studio exports and autosaves all edited pages in order, including projects that mix automatic processing and manual edits. Export commands are disabled while Studio is busy, empty text exports show a message, and the progress bar no longer reaches 100% while the file is still being prepared.
+- Exporting or saving from **File** (PNG ZIP, PSD ZIP, PDF, LZP project, text) or the layer editor in the Windows desktop app now opens WebView2's download dialog with progress and **Open file** / **Show in folder** actions instead of saving silently in the background. Studio also shows export progress in the status bar while packing pages.
+- Gemini now has 180 seconds by default to translate a page or a sample line during the connection check. Your own timeout still takes precedence. The check no longer reports success for an empty or incomplete answer, and Studio explains when Gemini blocks or cuts off a reply.
+- **Remove text** can now join short gaps in a balloon outline where a white-edged note crosses it.
+- **Scan** picks up more small handwritten marks and white lettering on coloured labels. **Remove text** can now follow a sound effect through its last long stroke and dots.
+- **Remove text** leaves miniature dialogue alone when the repair margin could cover its entire balloon, even if the detector missed the balloon. Its text box stays editable.
 
 ## [v0.9.8](https://github.com/lilyzono-world/lilyzono/tree/v0.9.8) — A companion on the screen that translates as you scroll
 

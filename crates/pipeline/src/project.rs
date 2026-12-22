@@ -310,8 +310,23 @@ pub fn normalize_cleanup_strategy(strategy: Option<&str>) -> &'static str {
     }
 }
 
+/// The languages Studio translates into.
+pub const TARGET_LANGUAGES: [&str; 8] = ["vi", "en", "es", "pt", "id", "fr", "de", "it"];
+
 pub fn normalize_language(lang: Option<&str>) -> &'static str {
-    if lang == Some("en") { "en" } else { "vi" }
+    TARGET_LANGUAGES
+        .into_iter()
+        .find(|&known| lang == Some(known))
+        .unwrap_or("vi")
+}
+
+pub fn normalize_source_language(lang: Option<&str>) -> &'static str {
+    match lang {
+        Some("ko") => "ko",
+        Some("zh") => "zh",
+        Some("auto") => "auto",
+        _ => "ja",
+    }
 }
 
 pub fn normalize_reading_order(order: Option<&str>) -> &'static str {

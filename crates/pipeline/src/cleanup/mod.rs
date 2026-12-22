@@ -10,6 +10,7 @@
 
 pub mod alpha;
 pub mod automatic_mask;
+pub mod balloon_outline;
 pub mod balloon_paper;
 pub mod borders;
 pub mod boundaries;

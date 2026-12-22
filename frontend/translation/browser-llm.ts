@@ -193,7 +193,7 @@ async function load(model: BrowserTranslationModel, progress: ProgressCallback):
   engine = undefined;
   loadedModel = undefined;
   loadedUrl = undefined;
-  progress('Đang chuẩn bị ' + spec.label + ' trên thiết bị này…');
+  progress(`Đang chuẩn bị ${spec.label} trên thiết bị này…`);
   const instance = new Wllama({ default: '/assets/wllama/4.0.0/wllama.wasm' }, {
     allowOffline: true,
     suppressNativeLog: true,
@@ -205,7 +205,7 @@ async function load(model: BrowserTranslationModel, progress: ProgressCallback):
   notifyDownloadState();
   try {
     await prepareJvr9(spec.url, controller.signal, progress);
-    const meter = transferMeter(`Đang tải ${spec.label}`, progress);
+    const meter = transferMeter(amount => `Đang tải ${spec.label}: ${amount}`, progress);
     await instance.loadModelFromUrl(spec.url, {
       signal: controller.signal,
       n_ctx: spec.nCtx,
@@ -227,7 +227,7 @@ async function load(model: BrowserTranslationModel, progress: ProgressCallback):
       jinja: true,
       progressCallback: ({ loaded, total }) => total > 0 && loaded < total
         ? meter({ loaded, total })
-        : progress(`Đang nạp ${spec.label}${cpuModels.has(model) ? ' trên CPU' : ''} vào bộ nhớ thiết bị…`),
+        : progress(cpuModels.has(model) ? `Đang nạp ${spec.label} trên CPU vào bộ nhớ thiết bị…` : `Đang nạp ${spec.label} vào bộ nhớ thiết bị…`),
     });
     engine = instance;
     loadedModel = model;
@@ -266,7 +266,7 @@ export function installBrowserModel(model: BrowserTranslationModel, progress: Pr
     notifyDownloadState();
     try {
       await prepareJvr9(spec.url, controller.signal, progress);
-      const meter = transferMeter(`Đang tải ${spec.label}`, progress);
+      const meter = transferMeter(amount => `Đang tải ${spec.label}: ${amount}`, progress);
       await manager.getModelOrDownload(
         { url: spec.url },
         {
@@ -327,7 +327,8 @@ export function browserChat(model: BrowserTranslationModel, params: ChatCompleti
       params.abortSignal?.throwIfAborted();
       const instance = await load(model, progress);
       params.abortSignal?.throwIfAborted();
-      progress(BROWSER_MODELS[model].label + (cpuModels.has(model) ? ' đang dịch trên CPU của thiết bị…' : ' đang dịch trên thiết bị này…'));
+      const { label } = BROWSER_MODELS[model];
+      progress(cpuModels.has(model) ? `${label} đang dịch trên CPU của thiết bị…` : `${label} đang dịch trên thiết bị này…`);
       try {
         return await instance.createChatCompletion({ ...params, cache_prompt: false, stream: false });
       } catch (error) {

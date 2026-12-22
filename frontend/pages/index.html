@@ -19,13 +19,13 @@
         <img src="assets/icon.png" alt="" width="30" height="30" />
         <span>Lilyzono</span>
       </a>
-      <nav class="desk-menus" id="desk-menus" aria-label="Lệnh Studio"></nav>
+      <nav class="desk-menus" id="desk-menus" aria-label="Lệnh Studio" data-i18n-aria></nav>
       <div class="desk-document">
         <button type="button" id="desk-prev-page" class="desk-document-page" hidden aria-label="Trang trước" title="Trang trước (PageUp)" data-i18n-aria="studio.prevPage" data-i18n-title="studio.prevPageTitle">‹</button>
         <span class="desk-document-title" id="desk-document-title"></span>
         <button type="button" id="desk-next-page" class="desk-document-page" hidden aria-label="Trang sau" title="Trang sau (PageDown)" data-i18n-aria="studio.nextPage" data-i18n-title="studio.nextPageTitle">›</button>
       </div>
-      <div class="project-tools" aria-label="Tệp dự án">
+      <div class="project-tools" aria-label="Tệp dự án" data-i18n-aria>
         <button type="button" id="open-project" class="btn btn-ghost" data-i18n="header.openLzp">Mở LZP</button>
         <input type="file" id="project-file" accept=".lzp" hidden />
         <button type="button" id="open-layer-file" class="btn btn-ghost" data-i18n="header.openPsd">Mở PSD</button>
@@ -38,7 +38,7 @@
         <div id="model-picker" class="model-picker">
           <button type="button" id="model-picker-toggle" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-picker-panel" title="Chọn model dịch" data-i18n-title="studio.pickerTitle">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"/><rect x="4" y="8" width="16" height="12" rx="2"/></svg>
-            <span id="model-picker-name">Google Dịch</span>
+            <span id="model-picker-name" data-i18n="dyn.mode.free">Google Dịch</span>
           </button>
           <div id="model-picker-panel" class="model-picker-panel" role="dialog" aria-labelledby="model-picker-title" hidden>
             <div class="model-picker-head">
@@ -80,11 +80,11 @@
           </select>
         </label>
         <button id="open-shortcuts" class="btn btn-ghost shortcuts-toggle" type="button" aria-label="Phím tắt Studio" title="Phím tắt (?)" data-i18n-aria="header.shortcutsAria" data-i18n-title="header.shortcutsTitle">?</button>
-        <button id="theme-toggle" class="btn btn-ghost theme-toggle" type="button" aria-label="Giao diện tối" aria-pressed="false" hidden data-i18n-aria="header.themeAria">
+        <button id="theme-toggle" class="btn btn-ghost theme-toggle" type="button" aria-label="Giao diện tối" title="Đổi nền sáng / tối" data-i18n-title aria-pressed="false" hidden data-i18n-aria="header.themeAria">
           <span class="theme-icon" aria-hidden="true"></span>
         </button>
       </div>
-      <div class="app-mode-tabs" role="tablist" aria-label="Chế độ sử dụng">
+      <div class="app-mode-tabs" role="tablist" aria-label="Chế độ sử dụng" data-i18n-aria>
         <button type="button" id="mode-read-tab" role="tab" aria-selected="false" aria-controls="workspace" tabindex="-1" data-i18n="nav.read">Đọc</button>
         <button type="button" id="mode-edit-tab" role="tab" aria-selected="true" aria-controls="workspace" data-i18n="nav.edit">Chỉnh sửa</button>
       </div>
@@ -92,21 +92,23 @@
   </header>
 
   <main id="top" class="app-main">
-    <section id="workspace" class="workspace-card" role="tabpanel" aria-labelledby="mode-edit-tab" aria-label="Không gian dàn chữ">
+    <section id="workspace" class="workspace-card" role="tabpanel" aria-labelledby="mode-edit-tab" aria-label="Không gian dàn chữ" data-i18n-aria>
       <form id="process-form" class="workbench">
         <!-- include: page-dock -->
 
         <!-- include: canvas -->
 
-        <aside class="inspector" aria-label="Bảng công cụ">
-          <div class="inspector-tabs" role="tablist" aria-label="Bảng công cụ">
+        <aside class="inspector" aria-label="Bảng công cụ" data-i18n-aria>
+          <div class="inspector-tabs" role="tablist" aria-label="Bảng công cụ" data-i18n-aria>
             <button type="button" id="dock-layers" role="tab" aria-selected="false" aria-controls="dock-layers-panel" tabindex="-1" data-i18n="studio.tabLayers">Lớp</button>
             <button type="button" id="dock-edit" role="tab" aria-selected="false" aria-controls="dock-edit-panel" tabindex="-1" hidden data-i18n="studio.tabDialogue">Lời thoại</button>
             <button type="button" id="dock-settings" role="tab" aria-selected="true" aria-controls="dock-settings-panel" data-i18n="header.config">Cấu hình</button>
+            <button type="button" id="dock-agent" role="tab" aria-selected="false" aria-controls="dock-agent-panel" tabindex="-1">Agent</button>
           </div>
           <div class="inspector-body">
             <section class="studio-layers" id="dock-layers-panel" role="tabpanel" aria-labelledby="dock-layers" tabindex="0" hidden></section>
             <!-- include: translation-settings -->
+            <!-- include: agent-panel -->
             <div class="inspector-edit" id="dock-edit-panel" role="tabpanel" aria-labelledby="dock-edit" hidden></div>
           </div>
         </aside>
@@ -123,17 +125,17 @@
   <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-title">
     <div class="shortcuts-head">
       <h2 id="shortcuts-title" data-i18n="dialog.shortcutsTitle">Phím tắt Lilyzono</h2>
-      <button id="close-shortcuts" type="button" class="btn btn-ghost" aria-label="Đóng bảng phím tắt">×</button>
+      <button id="close-shortcuts" type="button" class="btn btn-ghost" aria-label="Đóng bảng phím tắt" data-i18n-aria>×</button>
     </div>
     <dl class="shortcuts-list">
-      <div><dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Chạy Dịch và dàn chữ</dd></div>
-      <div><dt><kbd>Space</kbd> + kéo chuột</dt><dd>Di chuyển (pan) vùng trang</dd></div>
-      <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Hoàn tác chỉnh sửa thoại / khung</dd></div>
-      <div><dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd></dt><dd>Làm lại thao tác vừa hoàn tác</dd></div>
-      <div><dt><kbd>[</kbd> / <kbd>PageUp</kbd></dt><dd>Trang trước</dd></div>
+      <div><dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd data-i18n>Chạy Dịch và dàn chữ</dd></div>
+      <div><dt><kbd>Space</kbd> + <span data-i18n>kéo chuột</span></dt><dd data-i18n>Di chuyển (pan) vùng trang</dd></div>
+      <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd data-i18n>Hoàn tác chỉnh sửa thoại / khung</dd></div>
+      <div><dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd></dt><dd data-i18n>Làm lại thao tác vừa hoàn tác</dd></div>
+      <div><dt><kbd>[</kbd> / <kbd>PageUp</kbd></dt><dd data-i18n>Trang trước</dd></div>
       <div><dt><kbd>]</kbd> / <kbd>PageDown</kbd></dt><dd>Trang sau</dd></div>
-      <div><dt><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></dt><dd>Phóng to, thu nhỏ, đặt lại 100%</dd></div>
-      <div><dt><kbd>O</kbd></dt><dd>Bật / tắt xem ảnh gốc</dd></div>
+      <div><dt><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></dt><dd data-i18n>Phóng to, thu nhỏ, đặt lại 100%</dd></div>
+      <div><dt><kbd>O</kbd></dt><dd data-i18n>Bật / tắt xem ảnh gốc</dd></div>
       <div><dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd data-i18n="dialog.shortcutViewLayers">Đổi màn hiển thị: Thành phẩm / Bản sạch / Bản gốc / So sánh / Lớp Mask</dd></div>
       <div><dt><kbd>M</kbd> / <kbd>X</kbd> / <kbd>K</kbd></dt><dd data-i18n="dialog.shortcutMaskTools">Cọ tô Mask / Tẩy Mask / Kéo khung Mask (giữ Shift nối thẳng)</dd></div>
       <div><dt><kbd>,</kbd> / <kbd>.</kbd></dt><dd data-i18n="dialog.shortcutBrushSize">Giảm / tăng cỡ cọ nhanh (hoặc Shift + lăn chuột)</dd></div>
@@ -143,8 +145,8 @@
       <div><dt><kbd>Tab</kbd></dt><dd data-i18n="dialog.shortcutCycleBox">Chuyển qua lại các vùng thoại trên trang</dd></div>
       <div><dt><kbd>R</kbd> / <kbd>B</kbd> / <kbd>E</kbd> / <kbd>S</kbd></dt><dd data-i18n="dialog.shortcutCanvasTools">Công cụ khung chữ / bút che / tẩy che / Clone Stamp</dd></div>
       <div><dt><kbd>Alt + Click</kbd> / <kbd>Shift + Click</kbd></dt><dd data-i18n="dialog.shortcutPaintPro">Hút màu / Vẽ đường thẳng bằng cọ</dd></div>
-      <div><dt><kbd>Esc</kbd></dt><dd>Thoát công cụ đang chọn, hoặc từ màn Đọc về Chỉnh sửa</dd></div>
-      <div><dt><kbd>?</kbd></dt><dd>Mở / đóng bảng phím tắt này</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd data-i18n>Thoát công cụ đang chọn, hoặc từ màn Đọc về Chỉnh sửa</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd data-i18n>Mở / đóng bảng phím tắt này</dd></div>
     </dl>
   </dialog>
 

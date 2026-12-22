@@ -19,6 +19,8 @@ export const TranslationJsonOp = {
   API_BUILD_TRANSLATE_PROMPT: 41,
   API_BUILD_VISION_PROMPTS: 42,
   API_NORMALIZE_VISION: 43,
+  API_GEMINI_REPLY: 44,
+  API_CLAUDE_REPLY: 45,
 } as const;
 
 export type TranslationJsonOpCode =
@@ -247,5 +249,13 @@ export interface TranslationJsonContract {
       drift?: string | null;
       metadata?: unknown;
     };
+  };
+  44: {
+    req: { response: unknown; probe: boolean };
+    res: { value: unknown } | { error: 'empty' | 'invalid' } | { error: 'stopped'; reason: string };
+  };
+  45: {
+    req: { response: unknown };
+    res: { value: unknown } | { error: 'stopped'; reason: string };
   };
 }

@@ -1,3 +1,4 @@
+import { EN_MESSAGES } from './messages-en.js';
 import { maybeById } from './types/dom.js';
 
 export type UiLanguage = 'vi' | 'en';
@@ -14,7 +15,83 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'header.openLzp': 'Open LZP',
   'header.openPsd': 'Open PSD / PSB',
   'header.addFonts': 'Add fonts',
+  'agent.provider': 'Provider',
+  'agent.externalGemini': 'Gemini (external CLI)',
+  'agent.externalClaude': 'Claude (external CLI)',
+  'agent.installInfo': 'Download the official OpenAI component (172 MB, about 420 MB installed). It is private to Lilyzono, not a system-wide CLI install.',
+  'agent.install': 'Download Codex component',
+  'agent.cancel': 'Cancel',
+  'agent.check': 'Check connection',
+  'agent.logout': 'Sign out',
+  'agent.signIn': 'Sign in to ChatGPT',
+  'agent.connectLocal': 'Connect',
+  'agent.chatgptInfo': 'Sign in in your browser. The Lilyzono session is separate from a Codex CLI on this computer.',
+  'agent.ollamaInfo': 'Start Ollama and download at least one model, then select Connect.',
+  'agent.lmstudioInfo': 'Start Local Server in LM Studio and load a model, then select Connect.',
+  'agent.claudeInfo': 'External CLI option. Configure Claude Code first; Connect does not sign in or verify its session.',
+  'agent.builtInInfo': 'Built-in commands run in Studio without an account.',
+  'agent.signInWait': 'Finish sign-in in your browser…',
+  'agent.installWait': 'Downloading the Codex component… {percent}%',
+  'agent.installUnpack': 'Unpacking the Codex component…',
+  'agent.connectWait': 'Checking connection…',
+  'agent.connected': 'Connected',
+  'agent.runtimeMissing': 'The Codex component is missing.',
+  'agent.signInReady': 'Ready for ChatGPT sign-in.',
+  'agent.notConnected': 'Not connected',
+  'agent.refreshModels': 'Refresh models',
+  'agent.openChat': 'Open chat',
+  'agent.chooseConnect': 'Connect this provider in Connect.',
+  'agent.modelsEmpty': 'This provider did not return any models.',
+  'agent.usingModel': 'Model: {model}',
+  'agent.chatNeedsModel': 'Connect and choose a model before sending.',
+  'agent.chatNotice': 'The model receives your message and recent context, not images. Do not include secrets.',
+  'agent.usageConnect': 'Sign in to ChatGPT in Connect to see limits.',
+  'agent.localUsage': 'This mode does not have 5-hour or weekly account limits.',
+  'agent.local': 'Built-in commands',
+  'agent.model': 'Agent model',
+  'agent.defaultModel': 'CLI default',
+  'agent.geminiNotice': 'Gemini uses your CLI authentication and billing. To avoid using an API key, choose Login with Google in /auth.',
+  'agent.chat': 'Agent chat',
+  'agent.you': 'You',
+  'agent.message': 'Message',
+  'agent.send': 'Send',
+  'agent.clear': 'Clear conversation',
+  'agent.examples': 'Try asking “How does Studio export images?” or asking it to detect dialogue on the open pages.',
+  'agent.localExamples': 'Built-in commands: Translate all · Detect dialogue · Remove text · Export PNG ZIP',
+  'agent.fiveHour': '5 hours',
+  'agent.weekly': 'Weekly',
+  'agent.refresh': 'Refresh limits',
+  'agent.noUsage': 'No data',
+  'agent.remaining': '{percent}% remaining',
+  'agent.resetAt': 'Resets: {time}',
+  'agent.usageLoading': 'Reading limits…',
+  'agent.usageFailed': 'Could not read limits. Check sign-in and try again.',
+  'agent.codexUsage': 'ChatGPT account limits, not specific to the selected model.',
+  'agent.claudeUsage': 'Updates when the CLI reports limits after a message. See /usage in Claude Code.',
+  'agent.geminiUsage': 'Gemini CLI does not report these windows. Check your limits with /stats in the CLI.',
+  'dyn.agent.working': 'Processing the open pages…',
+  'dyn.agent.done': 'Processed the open pages.',
+  'dyn.agent.packing': 'Packing PNG ZIP…',
+  'dyn.agent.requested': 'PNG ZIP download requested.',
+  'dyn.agent.planning': 'Waiting for Agent…',
+  'dyn.agent.stopped': 'Agent stopped.',
+  'dyn.agent.cancelled': 'Cancelled.',
+  'dyn.agent.stopping': 'Stopping Agent…',
+  'dyn.agent.error.invalid': 'The Agent message or response is invalid.',
+  'dyn.agent.error.command': 'Command not recognized. Use one of the examples in the conversation.',
+  'dyn.agent.error.missing': '{agent} was not found in a supported install location.',
+  'dyn.agent.error.offline': 'Could not reach {agent}. Open {agent}, turn on its local server and try again.',
+  'dyn.agent.error.login': 'Check sign-in under Connect.',
+  'dyn.agent.error.busy': 'Studio or the CLI is busy.',
+  'dyn.agent.error.timeout': 'The operation timed out.',
+  'dyn.agent.error.failed': 'Could not complete the request. Check sign-in, model availability, and CLI version.',
+  'dyn.agent.error.translator': 'Select an on-device translator (JVR, Index or Hy-MT3) in Settings.',
+  'dyn.agent.error.pages': 'No pages are ready to process or export.',
+  'dyn.agent.error.changed': 'The open pages changed. Send your request again.',
   'dyn.fonts.added': 'Added fonts: {fonts}. Pick one in the text style bar.',
+  'dyn.fonts.custom': 'Imported',
+  'dyn.fonts.builtin': 'Built in',
+  'dyn.fonts.system': 'System font',
   'header.quickGuide': 'Quick guide',
   'header.language': 'Language',
   'header.interfaceLanguage': 'Interface language',
@@ -129,6 +206,14 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'studio.apiTimeoutHint': 'Leave blank to use the default shown for this provider. Enter a whole number from 30 to 1800.',
   'dyn.api.invalidTimeout': 'Translation timeout must be a whole number from 30 to 1800 seconds.',
   'dyn.api.wait': 'Waiting for AI: {seconds}s',
+  'dyn.api.geminiEmpty': 'Gemini returned no visible answer. Retry or choose another model.',
+  'dyn.api.geminiInvalid': 'Gemini did not return the requested translation as JSON. Retry or choose another model.',
+  'dyn.api.geminiStopped': 'Gemini stopped generation ({reason}). Check the input or choose another model.',
+  'dyn.api.geminiLimit': 'Gemini reached its output limit (MAX_TOKENS). Translate less text at once or choose another model.',
+  'dyn.api.claudeRefused': 'Claude declined to translate this page. Choose another model or provider for it.',
+  'dyn.api.claudeStopped': 'Claude stopped before finishing ({reason}). Translate less text at once or choose another model.',
+  'dyn.api.recommended': 'recommended',
+  'dyn.api.geminiCheckTimeout': 'Gemini did not answer the test within {seconds}s. Increase the translation timeout or try another model.',
   'dyn.api.timeout': 'No AI response within {seconds}s. Increase the translation timeout in API settings and retry the page.',
   'studio.apiBaseUrl': 'Base URL (OpenAI-compatible)',
   'studio.apiBaseHint': 'VPS / Self-hosted: use an HTTPS URL ending in /v1. Enter the model name to skip loading the model list.',
@@ -256,6 +341,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.inspector.effect': 'Sound effect',
   'dyn.inspector.tools': 'Tools',
   'dyn.inspector.styleBar': 'Text style',
+  'dyn.copied': 'Copied',
   'dyn.inspector.presetPrompt': 'Text style',
   'dyn.inspector.alignLeft': 'Align left',
   'dyn.inspector.alignCenter': 'Align center',
@@ -398,6 +484,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.process.needScript': 'Choose a translation file or paste dialogue in the “Choose image processing model” tab.',
   'dyn.process.paused': 'Paused after {done}/{total} pages. Export ready pages or resume this step.',
   'dyn.process.alreadyDone': 'All {count} selected page(s) are already done. Nothing to repeat.',
+  'dyn.process.keptEdits': 'Kept edits on {count} page(s) with different settings. Run those pages individually to replace the edits.',
   'dyn.process.remainingDone': 'Finished {total} page(s): processed {done}, skipped {skipped} already complete.',
   'dyn.process.doneCleanup': 'Removed text and inpainted background for {count} page(s).',
   'dyn.process.doneTypeset': 'Opened {count} page(s) in typeset Studio.',
@@ -407,13 +494,24 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.form.openedLzp': 'Opened {count} page(s) from project.',
   'dyn.form.max50': 'Studio accepts up to 50 pages at a time.',
   'dyn.form.addedImages': 'Added {count} image(s).',
+  'dyn.strip.splitting': 'Splitting the long strip {name}…',
+  'dyn.strip.failed': 'Could not split the long strip {name}. Cut the image into pages and add it again.',
+  'dyn.strip.done': 'Split {strips} long strip(s): {count} pages added.',
+  'dyn.strip.rough': 'Split {strips} long strip(s): {count} pages added. {rough} cut(s) found no gap between panels and cross artwork.',
+  'dyn.strip.max50': 'Split into pages, this chapter needs {count} pages and Studio opens up to 50 at a time. Batch takes up to 120 pages per chapter.',
   'dyn.form.extracting': 'Extracting images from {name}…',
   'dyn.form.unsupported': 'Only PNG, JPG, WEBP, GIF, AVIF images, ZIP/CBZ/PDF files, LZP projects, or PSD/PSB files are supported.',
-  'dyn.form.savedLzp': 'Saved LZP project.',
-  'dyn.form.createdPdf': 'Created PDF file.',
-  'dyn.form.createdZip': 'Created {fmt} ZIP.',
+  'dyn.form.noExportPages': 'No pages are ready to export.',
+  'dyn.form.noExportText': 'There is no text to export.',
+  'dyn.form.preparingExport': 'Preparing export…',
+  'dyn.form.downloadRequested': 'Download requested.',
+  'dyn.export.renderPage': 'Preparing page {page}/{total}…',
+  'dyn.export.packZip': 'Packing ZIP…',
+  'dyn.export.packPdf': 'Creating PDF…',
+  'dyn.export.packLzp': 'Packing the LZP project…',
   'dyn.form.noDraft': 'No saved draft found to restore.',
   'dyn.room.aria': 'Dialogue box editor overlay',
+  'dyn.room.resizeHint': 'Drag a corner to resize the box and text. Hold Shift to keep the aspect ratio.',
   'dyn.room.loadError': 'Could not load box editor. Please try again.',
   'dyn.paint.tooBig': 'Image exceeds browser brush size limit.',
   'dyn.paint.mismatch': 'Paint layer dimensions do not match page size.',
@@ -535,12 +633,33 @@ export const EN_UI_STRINGS: Record<string, string> = {
 let currentLang: UiLanguage = 'vi';
 const langListeners = new Set<(lang: UiLanguage) => void>();
 
-function readStoredLanguage(): UiLanguage {
+let firstRun = false;
+
+/** Whether this is the first start of Lilyzono on this computer. */
+export function isFirstRun(): boolean {
+  return firstRun;
+}
+
+/**
+ * The saved choice; without one, the system's language. Anything Lilyzono has
+ * already stored means someone who used it before it followed the system, and
+ * they keep the Vietnamese interface they had.
+ */
+function readLanguage(): UiLanguage {
+  const system: UiLanguage = (() => {
+    const languages = globalThis.navigator?.languages ?? [];
+    return !languages.length || languages.some(language => /^vi\b/i.test(language)) ? 'vi' : 'en';
+  })();
   try {
-    const raw = globalThis.localStorage?.getItem?.(UI_LANGUAGE_STORAGE_KEY);
-    return raw === 'en' ? 'en' : 'vi';
+    const storage = globalThis.localStorage;
+    const saved = storage?.getItem?.(UI_LANGUAGE_STORAGE_KEY);
+    if (saved === 'en' || saved === 'vi') return saved;
+    firstRun = !Object.keys(storage ?? {}).some(key => /^lilyzono[._]/.test(key));
+    const language = firstRun ? system : 'vi';
+    storage?.setItem?.(UI_LANGUAGE_STORAGE_KEY, language);
+    return language;
   } catch {
-    return 'vi';
+    return system;
   }
 }
 
@@ -568,6 +687,47 @@ export function tf(
   );
 }
 
+interface MessagePattern { matches: RegExp; english: string }
+let messagePatterns: MessagePattern[] | undefined;
+
+/** EN_MESSAGES templates as patterns, the one with the most fixed text first. */
+function compiledMessages(): MessagePattern[] {
+  const fixedLength = (template: string) => template.replace(/\{\d\}/g, '').length;
+  return messagePatterns ??= Object.entries(EN_MESSAGES)
+    .filter(([vi]) => /\{\d\}/.test(vi))
+    .sort(([a], [b]) => fixedLength(b) - fixedLength(a))
+    .map(([vi, english]) => ({
+      matches: new RegExp(`^${vi.split(/\{\d\}/).map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([^]*?)')}$`),
+      english,
+    }));
+}
+
+/**
+ * The English for a message that reaches the interface as finished Vietnamese
+ * text: errors from the Rust core and the workers, which do not know the
+ * interface language, and progress lines, which other code reads before they
+ * are shown. Called where a message is put on screen. Text without an entry in
+ * EN_MESSAGES, such as a page name or a server's reply, stays as it is.
+ */
+export function localize(message: string): string {
+  // Every Vietnamese message has at least one letter outside ASCII.
+  if (currentLang !== 'en' || !/[^\x00-\x7f]/.test(message)) return message;
+  if (Object.hasOwn(EN_MESSAGES, message)) return EN_MESSAGES[message];
+  for (const { matches, english } of compiledMessages()) {
+    const values = matches.exec(message)?.slice(1);
+    if (values) return english.replace(/\{(\d)\}/g, (_, index) => localize(values[Number(index)] ?? ''));
+  }
+  return message;
+}
+
+/** Shows a fixed Vietnamese label in the interface language, and again whenever applyUiLanguage runs. */
+export function setLabel<T extends HTMLElement>(el: T, vi: string): T {
+  el.dataset.i18n = '';
+  el.dataset.i18nVi = vi;
+  el.textContent = localize(vi);
+  return el;
+}
+
 /** Subscribe to UI language changes (`vi` ↔ `en`). */
 export function onUiLanguageChange(listener: (lang: UiLanguage) => void): () => void {
   langListeners.add(listener);
@@ -590,6 +750,40 @@ function updateToggleButton(root: Document | HTMLElement): void {
   btn.title = isEn ? 'Chuyển giao diện sang Tiếng Việt' : 'Switch UI to English';
 }
 
+/**
+ * What markup can have translated, and where its Vietnamese original is kept.
+ * An attribute with a value names a key of EN_UI_STRINGS; an empty one looks
+ * the Vietnamese text itself up in EN_MESSAGES.
+ */
+const TRANSLATED_PARTS: ReadonlyArray<{
+  attribute: string;
+  key: string;
+  original: string;
+  read: (el: HTMLElement) => string;
+  write: (el: HTMLElement, text: string) => void;
+}> = [
+  {
+    attribute: 'data-i18n', key: 'i18n', original: 'i18nVi',
+    read: el => el.textContent ?? '',
+    write: (el, text) => { el.textContent = text; },
+  },
+  {
+    attribute: 'data-i18n-placeholder', key: 'i18nPlaceholder', original: 'i18nPlaceholderVi',
+    read: el => (el as HTMLInputElement).placeholder ?? '',
+    write: (el, text) => { (el as HTMLInputElement).placeholder = text; },
+  },
+  {
+    attribute: 'data-i18n-title', key: 'i18nTitle', original: 'i18nTitleVi',
+    read: el => el.title ?? '',
+    write: (el, text) => { el.title = text; },
+  },
+  {
+    attribute: 'data-i18n-aria', key: 'i18nAria', original: 'i18nAriaVi',
+    read: el => el.getAttribute('aria-label') ?? '',
+    write: (el, text) => el.setAttribute('aria-label', text),
+  },
+];
+
 /** Applies current UI language (`vi` or `en`) cleanly across annotated DOM elements without losing original text. */
 export function applyUiLanguage(root: Document | HTMLElement = document): void {
   const doc = root.ownerDocument || (root as Document);
@@ -604,50 +798,13 @@ export function applyUiLanguage(root: Document | HTMLElement = document): void {
     doc.title = currentLang === 'en' ? EN_UI_STRINGS['page.title'] : viTitle;
   }
 
-  for (const el of Array.from(root.querySelectorAll?.<HTMLElement>('[data-i18n]') ?? [])) {
-    const key = el.dataset.i18n;
-    if (!key) continue;
-    if (el.dataset.i18nVi === undefined) el.dataset.i18nVi = el.textContent ?? '';
-    el.textContent =
-      currentLang === 'en' && Object.hasOwn(EN_UI_STRINGS, key)
-        ? EN_UI_STRINGS[key]
-        : el.dataset.i18nVi;
-  }
-
-  for (const el of Array.from(root.querySelectorAll?.<HTMLInputElement | HTMLTextAreaElement>('[data-i18n-placeholder]') ?? [])) {
-    const key = el.dataset.i18nPlaceholder;
-    if (!key) continue;
-    if (el.dataset.i18nPlaceholderVi === undefined) {
-      el.dataset.i18nPlaceholderVi = el.placeholder ?? '';
+  for (const { attribute, key, original, read, write } of TRANSLATED_PARTS) {
+    for (const el of Array.from(root.querySelectorAll?.<HTMLElement>(`[${attribute}]`) ?? [])) {
+      const id = el.dataset[key];
+      if (id === undefined) continue;
+      const vi = el.dataset[original] ??= read(el);
+      write(el, id ? t(id, vi) : localize(vi));
     }
-    el.placeholder =
-      currentLang === 'en' && Object.hasOwn(EN_UI_STRINGS, key)
-        ? EN_UI_STRINGS[key]
-        : el.dataset.i18nPlaceholderVi;
-  }
-
-  for (const el of Array.from(root.querySelectorAll?.<HTMLElement>('[data-i18n-title]') ?? [])) {
-    const key = el.dataset.i18nTitle;
-    if (!key) continue;
-    if (el.dataset.i18nTitleVi === undefined) el.dataset.i18nTitleVi = el.title ?? '';
-    el.title =
-      currentLang === 'en' && Object.hasOwn(EN_UI_STRINGS, key)
-        ? EN_UI_STRINGS[key]
-        : el.dataset.i18nTitleVi;
-  }
-
-  for (const el of Array.from(root.querySelectorAll?.<HTMLElement>('[data-i18n-aria]') ?? [])) {
-    const key = el.dataset.i18nAria;
-    if (!key) continue;
-    if (el.dataset.i18nAriaVi === undefined) {
-      el.dataset.i18nAriaVi = el.getAttribute('aria-label') ?? '';
-    }
-    el.setAttribute(
-      'aria-label',
-      currentLang === 'en' && Object.hasOwn(EN_UI_STRINGS, key)
-        ? EN_UI_STRINGS[key]
-        : el.dataset.i18nAriaVi,
-    );
   }
 
   updateToggleButton(root);
@@ -680,7 +837,7 @@ export function toggleUiLanguage(root: Document | HTMLElement = document): UiLan
 }
 
 export function setupUiLanguageToggle(root: Document | HTMLElement = document): void {
-  currentLang = readStoredLanguage();
+  currentLang = readLanguage();
   applyUiLanguage(root);
   const picker = root.querySelector?.<HTMLSelectElement>('#ui-language');
   picker?.addEventListener('change', () => {

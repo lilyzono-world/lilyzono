@@ -1,8 +1,9 @@
 import { setStudioReading } from '../app-mode.js';
-import { t, tf } from '../i18n.js';
+import { getUiLanguage, isFirstRun, t, tf } from '../i18n.js';
 import { readImageArchive, readProject } from '../local-typeset/project.js';
 import { createTypesetSession } from '../local-typeset/session.js';
-import { setStatus } from '../status.js';
+import { splitLongStrips } from '../local-typeset/strip-split.js';
+import { setStatus, setStatusProgress } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
   cancelScheduledDraftSave,
@@ -13,26 +14,27 @@ import {
 } from './draft-store.js';
 import { lockedTargetForModel, parseLocalModel } from './shared-settings.js';
 import { editorState as state, type TranslationMode } from './state.js';
-import { setWorkbenchBusy, showWorkbenchResults, updateWorkbenchFiles } from './workbench.js';
+import { setWorkbenchBusy, updateWorkbenchFiles } from './workbench.js';
 
 function hideRecoveryBanner(): void {
   const banner = maybeById('draft-recovery-banner');
   if (banner) banner.hidden = true;
 }
 
-function triggerAutoSave(kind: 'upload' | 'manual'): void {
-  const session = kind === 'manual' ? manualTypeset : uploadTypeset;
-  if (!session.completed) return;
+export function saveStudioDraft(): void {
+  if (!uploadTypeset.completed) {
+    void clearDraft();
+    return;
+  }
   scheduleDraftSave(async () => {
-    const snap = await session.snapshotProject();
+    const snap = await uploadTypeset.snapshotProject();
     return snap ? { ...snap, updatedAt: Date.now() } : null;
   });
 }
 
-export const uploadTypeset = createTypesetSession({ onMutate: () => triggerAutoSave('upload') });
-export const manualTypeset = createTypesetSession({ onMutate: () => triggerAutoSave('manual') });
+export const uploadTypeset = createTypesetSession({ onMutate: saveStudioDraft });
 
-export function clearUploadTypeset(): void {
+function clearUploadTypeset(): void {
   uploadTypeset.reset();
   const results = byId('local-typeset-results');
   results.replaceChildren();
@@ -53,16 +55,9 @@ async function restoreStudioProject(file: File): Promise<void> {
   cancelScheduledDraftSave();
   hideRecoveryBanner();
   state.files = pages.map(page => page.image);
-  state.resultMode = state.translationMode;
   state.translationJob = null;
-  manualTypeset.reset();
-  const manualResults = byId('manual-typeset-results');
-  manualResults.replaceChildren();
-  manualResults.hidden = true;
-  byId('manual-typeset-exports').hidden = true;
   byId('local-typeset-exports').hidden = false;
   renderFiles();
-  showWorkbenchResults(results, state.files);
   setStatus(tf('dyn.form.openedLzp', 'Đã mở {count} trang từ dự án.', { count: pages.length }));
 }
 
@@ -90,7 +85,7 @@ export function appendStudioPages(files: File[]): void {
 
 export function setupDropzone(
   openLayerFile?: (file: File) => Promise<boolean>,
-): (fileList: FileList | File[] | null | undefined) => void {
+): (fileList: FileList | File[] | null | undefined) => Promise<void> {
   const dropzone = byId('dropzone');
   const surface = byId('canvas-surface');
   const fileInput = byId<HTMLInputElement>('file-input');
@@ -101,36 +96,36 @@ export function setupDropzone(
     hideRecoveryBanner();
     if (!files.length) void clearDraft();
     else cancelScheduledDraftSave();
-    manualTypeset.reset();
-    const manualResults = byId('manual-typeset-results');
-    manualResults.replaceChildren();
-    manualResults.hidden = true;
-    byId('manual-typeset-exports').hidden = true;
     state.files = files;
     state.translationJob = null;
     clearUploadTypeset();
-    updateTranslateButton();
     renderFiles();
     setStatus('');
   }
 
-  function addImages(valid: File[]): void {
+  async function addImages(valid: File[]): Promise<void> {
     hideRecoveryBanner();
     setStudioReading(false);
     valid.sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
     if (!valid.length) return;
-    if (state.files.length + valid.length > STUDIO_PAGE_LIMIT) {
-      setStatus(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'), true);
-      return;
+    if (state.files.length + valid.length > STUDIO_PAGE_LIMIT) throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
+    const { files, strips, rough } = await splitLongStrips(valid, setStatus);
+    if (state.files.length + files.length > STUDIO_PAGE_LIMIT) {
+      throw new Error(tf('dyn.strip.max50', 'Sau khi tách trang, chương này cần {count} trang, còn Studio mở tối đa 50 trang một lần. Theo lô nhận tối đa 120 trang mỗi chương.', { count: state.files.length + files.length }));
     }
-    if (!state.files.length) setFiles(valid);
-    else appendStudioPages(valid);
+    const adding = state.files.length > 0;
+    if (!adding) setFiles(files);
+    else appendStudioPages(files);
+    const count = files.length;
+    // Shown as an error because the edit view hides every other message, and these pages need a look.
+    if (rough) setStatus(tf('dyn.strip.rough', 'Đã tách {strips} dải ảnh dài: thêm {count} trang. {rough} chỗ cắt không có khoảng trống giữa các khung nên đi qua tranh.', { strips, count, rough }), true);
+    else if (strips) setStatus(tf('dyn.strip.done', 'Đã tách {strips} dải ảnh dài: thêm {count} trang.', { strips, count }));
   }
 
-  async function importArchives(archives: File[], initialImages: File[]): Promise<void> {
+  async function importFiles(archives: File[], images: File[]): Promise<void> {
     setProcessing(true);
     try {
-      const collected = [...initialImages];
+      const collected = [...images];
       for (const archive of archives) {
         const remaining = STUDIO_PAGE_LIMIT - state.files.length - collected.length;
         if (remaining <= 0) {
@@ -139,7 +134,7 @@ export function setupDropzone(
         setStatus(tf('dyn.form.extracting', 'Đang giải nén ảnh từ {name}…', { name: archive.name }));
         collected.push(...(await readImageArchive(archive, remaining)));
       }
-      addImages(collected);
+      await addImages(collected);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true);
     } finally {
@@ -147,7 +142,7 @@ export function setupDropzone(
     }
   }
 
-  function acceptFiles(fileList: FileList | File[] | null | undefined): void {
+  async function acceptFiles(fileList: FileList | File[] | null | undefined): Promise<void> {
     if (state.processing) return;
     const all = Array.from(fileList || []);
     if (!all.length) return;
@@ -164,26 +159,22 @@ export function setupDropzone(
       }
     }
     if (projects.length === 1 && !images.length && !archives.length && !psdFiles.length) {
-      void openProjectFile(projects[0]);
+      await openProjectFile(projects[0]);
       return;
     }
     if (psdFiles.length === 1 && !images.length && !archives.length && !projects.length && openLayerFile) {
       setStudioReading(false);
-      void openLayerFile(psdFiles[0]);
+      await openLayerFile(psdFiles[0]);
       return;
     }
-    if (archives.length) {
-      void importArchives(archives, images);
-      return;
-    }
-    if (!images.length) {
+    if (!archives.length && !images.length) {
       setStatus(
         t('dyn.form.unsupported', 'Chỉ hỗ trợ ảnh PNG, JPG, WEBP, GIF, AVIF, tệp ZIP/CBZ/PDF, dự án LZP hoặc PSD/PSB.'),
         true,
       );
       return;
     }
-    addImages(images);
+    await importFiles(archives, images);
   }
 
   dropzone.addEventListener('click', () => fileInput.click());
@@ -197,7 +188,7 @@ export function setupDropzone(
     dropzone.focus();
   });
   fileInput.addEventListener('change', () => {
-    acceptFiles(fileInput.files);
+    void acceptFiles(fileInput.files);
     fileInput.value = '';
   });
 
@@ -214,7 +205,7 @@ export function setupDropzone(
   surface.addEventListener('drop', e => {
     e.preventDefault();
     surface.classList.remove('dragover');
-    acceptFiles(e.dataTransfer?.files);
+    void acceptFiles(e.dataTransfer?.files);
   });
   document.addEventListener('paste', event => {
     const target = event.target as { closest?: (selector: string) => Element | null } | null;
@@ -239,7 +230,7 @@ export function setupDropzone(
     }
     if (!files.length) return;
     event.preventDefault();
-    acceptFiles(files);
+    void acceptFiles(files);
   });
   return acceptFiles;
 }
@@ -315,6 +306,10 @@ export function setupTranslationSettings(): void {
   const scriptFile = byId<HTMLInputElement>('translation-file');
   const scriptName = byId('script-file-name');
   const clearScript = byId<HTMLButtonElement>('clear-script-file');
+  // Someone who reads English most likely wants the comic in it as well.
+  if (isFirstRun() && getUiLanguage() === 'en') {
+    saveWebPrefs({ freeTarget: 'en', apiTarget: 'en', localTarget: 'en', fileTarget: 'en' });
+  }
   const prefs = readWebPrefs();
 
   function renderScriptFile(): void {
@@ -331,9 +326,7 @@ export function setupTranslationSettings(): void {
     scriptFile.focus();
   });
 
-  byId('local-download-text').addEventListener('click', () => {
-    uploadTypeset.downloadText().catch(error => setStatus(error instanceof Error ? error.message : String(error), true));
-  });
+  byId('local-download-text').addEventListener('click', () => exportStudio('txt'));
   const projectFile = byId<HTMLInputElement>('project-file');
   byId('open-project').addEventListener('click', () => projectFile.click());
   projectFile.addEventListener('change', () => {
@@ -341,33 +334,10 @@ export function setupTranslationSettings(): void {
     projectFile.value = '';
     if (file) void openProjectFile(file);
   });
-  for (const [id, session] of [
-    ['local-typeset-exports', uploadTypeset],
-    ['manual-typeset-exports', manualTypeset],
-  ] as const) {
-    const toolbar = byId(id);
-    toolbar.addEventListener('click', async event => {
-      const format = (event.target as { dataset?: DOMStringMap } | null)?.dataset?.format;
-      if (!format || state.processing) return;
-      setProcessing(true);
-      try {
-        if (format === 'lzp') {
-          await session.downloadProject(setStatus);
-          setStatus(t('dyn.form.savedLzp', 'Đã lưu dự án LZP.'));
-        } else if (format === 'pdf') {
-          await session.downloadPdf('lilyzono-manga', setStatus);
-          setStatus(t('dyn.form.createdPdf', 'Đã tạo tệp PDF.'));
-        } else {
-          await session.downloadPages(format as 'png' | 'psd', setStatus);
-          setStatus(tf('dyn.form.createdZip', 'Đã tạo ZIP {fmt}.', { fmt: format.toUpperCase() }));
-        }
-      } catch (error) {
-        setStatus(error instanceof Error ? error.message : String(error), true);
-      } finally {
-        setProcessing(false);
-      }
-    });
-  }
+  byId('local-typeset-exports').addEventListener('click', event => {
+    const format = (event.target as HTMLElement | null)?.dataset?.format;
+    if (format === 'lzp' || format === 'pdf' || format === 'png' || format === 'psd') return exportStudio(format);
+  });
 
   const restoreSelect = (id: string, key: keyof WebPrefs, value: string | undefined): void => {
     const el = maybeById<HTMLSelectElement>(id);
@@ -411,7 +381,7 @@ export function setupTranslationSettings(): void {
 
   if (typeof globalThis.window?.addEventListener === 'function') {
     globalThis.window.addEventListener('beforeunload', event => {
-      if (state.processing || uploadTypeset.completed > 0 || manualTypeset.completed > 0) {
+      if (state.processing || uploadTypeset.completed > 0) {
         event.preventDefault();
         event.returnValue = '';
       }
@@ -439,7 +409,7 @@ export function setupDraftRecovery(): void {
   if (!banner || !text || !restoreBtn || !discardBtn) return;
 
   restoreBtn.addEventListener('click', async () => {
-    if (state.processing || state.files.length || uploadTypeset.completed || manualTypeset.completed) return;
+    if (state.processing || state.files.length || uploadTypeset.completed) return;
     setProcessing(true);
     try {
       const record = await loadDraft();
@@ -463,7 +433,7 @@ export function setupDraftRecovery(): void {
   });
 
   draftRecoveryReady = peekDraft().then(summary => {
-    if (!summary || state.files.length || uploadTypeset.completed > 0 || manualTypeset.completed > 0) {
+    if (!summary || state.files.length || uploadTypeset.completed > 0) {
       return;
     }
     text.textContent = tf('dyn.draft.found', 'Tìm thấy bản nháp chưa xuất: {count} trang · {name} ({time})', {
@@ -473,6 +443,34 @@ export function setupDraftRecovery(): void {
     });
     banner.hidden = false;
   });
+}
+
+async function exportStudio(format: 'lzp' | 'pdf' | 'png' | 'psd' | 'txt'): Promise<void> {
+  if (state.processing) return;
+  if (!uploadTypeset.completed) {
+    setStatus(t('dyn.form.noExportPages', 'Chưa có trang nào sẵn sàng để xuất.'), true);
+    return;
+  }
+  setProcessing(true);
+  try {
+    setStatus(t('dyn.form.preparingExport', 'Đang chuẩn bị tệp xuất…'));
+    // The final archive/write still takes time after the last page is rendered.
+    setStatusProgress(0, uploadTypeset.completed, true);
+    if (format === 'txt') {
+      if (!await uploadTypeset.downloadText()) {
+        setStatus(t('dyn.form.noExportText', 'Không có văn bản để xuất.'), true);
+        return;
+      }
+    } else if (format === 'lzp') await uploadTypeset.downloadProject(setStatus);
+    else if (format === 'pdf') await uploadTypeset.downloadPdf('lilyzono-manga', setStatus);
+    else await uploadTypeset.downloadPages(format, setStatus);
+    setStatus(t('dyn.form.downloadRequested', 'Đã gửi yêu cầu tải tệp.'));
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    setStatusProgress();
+    setProcessing(false);
+  }
 }
 
 export function updateTranslateButton(): void {
@@ -486,8 +484,12 @@ export function updateTranslateButton(): void {
     ? t('dyn.btn.cleanResume', 'Xóa chữ tiếp') : t('dyn.btn.cleanStart', 'Xóa chữ');
   button.textContent = pending ? t('dyn.btn.resume', 'Dịch tiếp') : t('dyn.btn.start', 'Dịch và dàn chữ');
   button.disabled = state.processing;
-  byId('local-download-text').hidden =
-    (state.resultMode !== 'local' && state.resultMode !== 'jvr' && state.resultMode !== 'api') || !count;
+  const textExport = byId<HTMLButtonElement>('local-download-text');
+  textExport.hidden = !count;
+  textExport.disabled = state.processing;
+  for (const button of byId('local-typeset-exports').querySelectorAll?.<HTMLButtonElement>('[data-format]') ?? []) {
+    button.disabled = state.processing;
+  }
   for (const id of ['file-target', 'free-target', 'api-target']) {
     const el = maybeById<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(id);
     if (el) el.disabled = state.processing || (pending && id.startsWith(state.translationMode));
@@ -544,7 +546,7 @@ export function setProcessing(active: boolean): void {
     if (el) el.disabled = active;
   }
   updateTranslateButton();
-  for (const id of ['local-typeset-results', 'manual-typeset-results', 'dock-edit-panel']) {
+  for (const id of ['local-typeset-results', 'dock-edit-panel']) {
     byId(id).inert = active;
   }
   for (const listener of processingListeners) listener();

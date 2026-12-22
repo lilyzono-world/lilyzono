@@ -47,7 +47,15 @@ test('live OpenAI retains valid IDs, retries only missing or invalid lines and a
 });
 
 test('live Gemini minimizes thinking, excludes thought parts and counts billed output', async () => {
-  for (const [model, thinkingConfig] of [['gemini-2.5-flash', { thinkingBudget: 0 }], ['gemini-3.5-flash-lite', { thinkingLevel: 'MINIMAL' }]]) {
+  for (const [model, thinkingConfig] of [
+    ['gemini-2.5-flash', { thinkingBudget: 0 }],
+    ['gemini-3.5-flash-lite', { thinkingLevel: 'MINIMAL' }],
+    ['gemini-3.6-flash', { thinkingLevel: 'MINIMAL' }],
+    // These two do not take MINIMAL.
+    ['gemini-3.8-flash', { thinkingLevel: 'LOW' }],
+    ['gemini-4-hydrogen', { thinkingLevel: 'LOW' }],
+    ['gemini-3.1-pro-preview', { thinkingLevel: 'LOW' }],
+  ]) {
     const { run, requests, usage } = fixture('gemini', model, {
       candidates: [{ content: { parts: [{ thought: true, text: '{"B001":"hidden"}' }, { text: '{"B001":"Go!"}' }] } }],
       usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 6, thoughtsTokenCount: 2 },
@@ -61,14 +69,40 @@ test('live Gemini minimizes thinking, excludes thought parts and counts billed o
 });
 
 test('live Claude sends just text and reports numeric usage only', async () => {
-  const { run, requests, usage } = fixture('claude', 'claude-sonnet-4-20250514', {
-    content: [{ type: 'text', text: '{"B001":"Go!"}' }],
+  const { run, requests, usage } = fixture('claude', 'claude-sonnet-5-6', {
+    stop_reason: 'end_turn', content: [{ type: 'text', text: '{"B001":"Go!"}' }],
     usage: { input_tokens: 16, output_tokens: 3, other: 'synthetic-secret' },
   });
   await run();
   assert.deepEqual(usage, [{ input: 16, output: 3 }]);
-  assert.deepEqual(requests[0].body.thinking, { type: 'disabled' });
+  // Claude Sonnet 5.6 refuses a request that turns thinking off or sets a temperature.
+  assert.deepEqual(requests[0].body.output_config, { effort: 'low' });
+  assert.equal(requests[0].body.thinking, undefined);
+  assert.equal(requests[0].body.temperature, undefined);
   assert.deepEqual(requests[0].body.messages, [{ role: 'user', content: '{"B001":"行こう"}' }]);
+});
+
+test('live requests keep what each listed model accepts and ask other OpenRouter models not to think', async () => {
+  for (const [provider, model, fields] of [
+    ['openai', 'gpt-6-luna', { reasoning_effort: 'low' }],
+    ['openrouter', 'anthropic/claude-sonnet-5.6', { reasoning: { effort: 'low' } }],
+    ['openrouter', 'someone/unlisted', { reasoning: { effort: 'none' } }],
+    ['deepseek', 'deepseek-flash', { thinking: { type: 'disabled' } }],
+  ]) {
+    const { run, requests } = fixture(provider, model, chat({ B001: 'Go!' }));
+    await run();
+    const { reasoning_effort, reasoning, thinking } = requests[0].body;
+    assert.deepEqual(JSON.parse(JSON.stringify({ reasoning_effort, reasoning, thinking })), fields);
+  }
+});
+
+test('live Gemini asks again after an unreadable reply but not after a refusal', async () => {
+  const gemini = (text, finishReason = 'STOP') => ({ candidates: [{ content: { parts: [{ text }] }, finishReason }] });
+  const unreadable = fixture('gemini', 'gemini-3.5-flash-lite', gemini('Sorry'), gemini('{"B001":"Go!"}'));
+  assert.equal((await unreadable.run()).entries[0].translation, 'Go!');
+  const refused = fixture('gemini', 'gemini-3.5-flash-lite', gemini('', 'SAFETY'));
+  await assert.rejects(refused.run());
+  assert.equal(refused.requests.length, 1);
 });
 
 test('live custom servers retain JSON-mode fallback and receive no vendor reasoning options', async () => {

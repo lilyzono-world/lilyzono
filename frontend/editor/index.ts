@@ -1,5 +1,5 @@
 import { byId, maybeById } from '../types/dom.js';
-import { manualTypeset, setupDraftRecovery, setupDropzone, setupTranslationSettings, updateTranslateButton, uploadTypeset } from './form.js';
+import { setupDraftRecovery, setupDropzone, setupTranslationSettings, updateTranslateButton, uploadTypeset } from './form.js';
 import {
   closeEditorPage,
   exportOcrProject,
@@ -14,9 +14,8 @@ import { setupWorkbench } from './workbench.js';
 
 export function setupEditor(
   openLayerFile?: (file: File) => Promise<boolean>,
-): (fileList: FileList | File[] | null | undefined) => void {
+): (fileList: FileList | File[] | null | undefined) => Promise<void> {
   uploadTypeset.setRetranslate?.(retranslateEntries);
-  manualTypeset.setRetranslate?.(retranslateEntries);
   setupWorkbench(openManualPage, closeEditorPage, moveEditorPage);
   const acceptFiles = setupDropzone(openLayerFile);
   setupTranslationSettings();

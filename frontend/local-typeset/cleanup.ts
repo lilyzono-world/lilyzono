@@ -659,6 +659,7 @@ export async function inpaintMask(
     patchOnly = false,
     artworkRegions,
     balloonRegions,
+    balloonFrames,
     recoverLinework = false,
     cpuOnly = false,
   }: {
@@ -672,6 +673,7 @@ export async function inpaintMask(
     artworkRegions?: PixelBox[];
     /** Masks of text inside balloons, which lies on plain paper. */
     balloonRegions?: PixelBox[];
+    balloonFrames?: PixelBox[];
     recoverLinework?: boolean;
     cpuOnly?: boolean;
   },
@@ -797,6 +799,24 @@ export async function inpaintMask(
 
   const lamaPieces: typeof pieces = [];
   const balloonPatches: DrawMask[] = [];
+  // Read the original edges before any fast fill. Composite last, since a
+  // crossing note can also go through the tone, Telea or LaMa path.
+  const outlines: DrawMask[] = [];
+  for (const frame of balloonFrames ?? []) {
+    if (!boxes.some(box => overlaps(frame, box))) continue;
+    const { left, top, right, bottom } = frame;
+    const w = right - left, h = bottom - top;
+    if (w * h > 1_000_000) continue;
+    const pixels = workCtx.getImageData(left, top, w, h);
+    const core = await uploadPixels(pixels.data);
+    uploadMask(core, maskCtx.getImageData(left, top, w, h).data);
+    const result = core.balloon_outline(w, h);
+    if (!result) continue;
+    pixels.data.set(wasmU8(core, result, pixels.data.length));
+    const overlay = new OffscreenCanvas(w, h);
+    requireOffscreen2d(overlay).putImageData(pixels, 0, 0);
+    outlines.push(target => target.drawImage(overlay, left, top));
+  }
   const drawWholeMask: DrawMask = target => target.drawImage(maskCanvas, 0, 0);
   let fastFilled = 0;
   let screentoneFilled = 0;
@@ -928,6 +948,7 @@ export async function inpaintMask(
         }
       }
     }
+    for (const apply of outlines) apply(layerCtx);
     return {
       overlay: await layerCanvas.convertToBlob({ type: 'image/png' }),
       regionsInpainted: pieces.length,

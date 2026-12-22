@@ -214,6 +214,8 @@ async function launchBrowser(profileDir, args = []) {
       '--disable-dev-shm-usage',
       '--password-store=basic',
       '--use-mock-keychain',
+      // A first run follows the system language; the tests read the Vietnamese interface.
+      '--accept-lang=vi-VN,vi',
       '--remote-debugging-port=0',
       `--user-data-dir=${profile}`,
       // Chromium refuses its sandbox as root, as in containers.

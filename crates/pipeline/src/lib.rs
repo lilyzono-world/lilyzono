@@ -20,6 +20,7 @@ pub mod quality;
 pub mod reading_order;
 pub mod room_drag;
 pub mod scene;
+pub mod strip;
 pub mod studio;
 pub mod window_frames;
 

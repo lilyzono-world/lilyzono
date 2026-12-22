@@ -27,7 +27,7 @@ export function jvr9Cache(entries: Entries) {
   return { url, downloaded, savedBytes: downloaded.reduce((sum, n) => sum + n, 0) };
 }
 
-export function transferMeter(label: string, progress: ProgressCallback) {
+export function transferMeter(describe: (amount: string) => string, progress: ProgressCallback) {
   let lastTime = 0, lastBytes = 0, rate = 0;
   return ({ loaded, total }: { loaded: number; total: number }) => {
     const now = Date.now();
@@ -39,10 +39,10 @@ export function transferMeter(label: string, progress: ProgressCallback) {
     lastBytes = loaded;
     lastTime = now;
     const seconds = rate ? Math.ceil((total - loaded) / rate) : 0;
-    const eta = seconds > 0 ? ` · còn ~${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
     const speed = rate ? ` · ${(rate / 1e6).toFixed(2)} MB/s` : '';
     const amount = total ? ` / ${(total / 1e9).toFixed(2)} GB (${Math.floor(loaded * 100 / total)}%)` : ' GB';
-    progress(`${label}: ${(loaded / 1e9).toFixed(2)}${amount}${speed}${eta}`);
+    const text = describe(`${(loaded / 1e9).toFixed(2)}${amount}${speed}`);
+    progress(seconds > 0 ? `${text} · còn ~${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : text);
   };
 }
 
@@ -52,7 +52,7 @@ export async function fetchJvr9(cache: CacheManager, signal: AbortSignal, progre
   const { url, downloaded } = jvr9Cache(await cache.list());
   if (url) return;
   const total = jvr9Shards.reduce((sum, part) => sum + part.size, 0);
-  const meter = transferMeter('Đang tải JVR 9 Quality', progress);
+  const meter = transferMeter(amount => `Đang tải JVR 9 Quality: ${amount}`, progress);
   const report = () => meter({ loaded: downloaded.reduce((sum, n) => sum + n, 0), total });
   const group = new AbortController();
   const abort = () => group.abort();
@@ -97,7 +97,7 @@ export async function importJvr9(cache: CacheManager, files: File[], signal: Abo
     throw new Error(`Cần thêm ${(total / 1e9).toFixed(2)} GB trống để nhập JVR 9 Quality.`);
   }
   const { createSHA256 } = await import('hash-wasm');
-  const meter = transferMeter('Đang nhập và kiểm tra JVR 9 Quality', progress);
+  const meter = transferMeter(amount => `Đang nhập và kiểm tra JVR 9 Quality: ${amount}`, progress);
   let loaded = 0;
   for (const part of missing) {
     signal.throwIfAborted();

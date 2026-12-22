@@ -99,9 +99,13 @@ export interface EditorCoreExports
   mask_for_repair(width: number, height: number, radius: number): WasmPtr;
   balloon_paper(width: number, height: number): WasmPtr;
   balloon_paper_covers(): WasmBool;
+  balloon_outline(width: number, height: number): WasmPtr;
   mask_cover_outline(width: number, height: number, reach: number): WasmPtr;
   telea_smooth_boundary(width: number, height: number, maxGrad: number): WasmBool;
   telea_fill(width: number, height: number, radius: number): WasmPtr;
+  strip_begin(width: number, height: number): WasmBool;
+  strip_rows(): WasmBool;
+  strip_cuts(): number;
   vertical_bands(width: number, height: number, maxSide: number): number;
   vertical_bands_ptr(): WasmPtr;
   mask_regions(width: number, height: number, cellSize: number): number;
@@ -622,9 +626,10 @@ export interface EditorCoreExports
     y: number,
     pageWidth: number,
     pageHeight: number,
+    fontSize: number,
   ): void;
-  room_drag_move(editor: number, x: number, y: number, snap: boolean): WasmPtr;
-  room_drag_release(editor: number, x: number, y: number, snap: boolean): WasmPtr;
+  room_drag_move(editor: number, x: number, y: number, snap: boolean, lockAspect: boolean): WasmPtr;
+  room_drag_release(editor: number, x: number, y: number, snap: boolean, lockAspect: boolean): WasmPtr;
   room_drag_cancel(editor: number): void;
   room_drag_rest(
     editor: number,

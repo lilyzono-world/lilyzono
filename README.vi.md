@@ -10,13 +10,14 @@
 
 [![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
 
-Lilyzono là ứng dụng Windows để dịch manga. Dùng **Studio** để xóa chữ, dịch và dàn chữ cho từng trang hoặc cả chương. Nếu chỉ muốn đọc, bật [**Đồng hành**](#đồng-hành) để xem bản dịch ngay trên cửa sổ đang mở truyện.
+Lilyzono là ứng dụng Windows để dịch manga, manhwa và manhua. Dùng **Studio** để xóa chữ, dịch và dàn chữ cho từng trang hoặc cả chương. Nếu chỉ muốn đọc, bật [**Đồng hành**](#đồng-hành) để xem bản dịch ngay trên cửa sổ đang mở truyện.
 
 ![Studio với trang mẫu: danh sách trang bên trái, trang truyện ở giữa, lời thoại bên phải](docs/images/studio-vi.webp)
 
 - **Chạy trên máy bạn.** Tìm chữ, xóa chữ và dàn chữ không gửi ảnh đi đâu, và dùng được khi không có mạng sau lần tải model đầu tiên.
 - **Không cần card NVIDIA.** Máy yếu chỉ quét và xóa chậm hơn; chất lượng không đổi vì app dùng cùng mô hình. Xem [thời gian đo](#ví-dụ-và-tốc-độ).
 - **Tự chọn cách dịch.** Google Dịch, API Key của bạn, model chạy trên máy, hoặc bản dịch bạn tự làm.
+- **Từ tiếng Nhật, Hàn hoặc Trung** sang tiếng Việt, Anh, Tây Ban Nha, Bồ Đào Nha, Indonesia, Pháp, Đức hoặc Ý. [Bộ dịch nào dịch được gì](#bộ-dịch).
 
 ## Đồng hành
 
@@ -92,7 +93,7 @@ Dịch bằng API Key không tính trong bảng: thời gian đó tùy nhà cung
 
 ## Làm được gì
 
-1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP).
+1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP). Dải webtoon dài được tách thành trang ở khoảng trống giữa các khung tranh.
 2. **Quét thoại**: tìm bóng thoại, chữ ngoài bóng và chữ hiệu ứng, rồi đọc chữ gốc.
 3. **Xóa chữ** gốc và phục hồi nét vẽ phía sau.
 4. **Dịch**, hoặc tự gõ, dán bản dịch có sẵn (TXT, DOCX, XLSX).
@@ -111,15 +112,15 @@ Chỉnh tay trong Studio:
 
 ## Bộ dịch
 
-| Bộ dịch | Chạy ở đâu | Cần gì |
-| --- | --- | --- |
-| Google Dịch | Trực tuyến | Không cần key |
-| Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc máy chủ tương thích OpenAI | Trực tuyến | API Key của bạn |
-| JVR 7 Lite, JVR 9 Quality, JVR 7 (Nhật → Việt) | Trên máy | Tải 4,2, 6,7 hoặc 15,8 GB; RAM 8, 12 hoặc 24 GB |
-| Hy-MT3 1.8B (Nhật → Việt hoặc Anh) | Trên máy | Tải khoảng 1,4 GB, RAM 8 GB |
-| Index-Translate 9B | Trên máy | Tải 5,8 GB, RAM 16 GB |
+| Bộ dịch | Ngôn ngữ | Chạy ở đâu | Cần gì |
+| --- | --- | --- | --- |
+| Google Dịch | Nhật, Hàn, Trung → cả tám ngôn ngữ | Trực tuyến | Không cần key |
+| Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc máy chủ tương thích OpenAI | Nhật, Hàn, Trung → cả tám ngôn ngữ | Trực tuyến | API Key của bạn |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 | Nhật → Việt | Trên máy | Tải 4,2, 6,7 hoặc 15,8 GB; RAM 8, 12 hoặc 24 GB |
+| Hy-MT3 1.8B | Nhật → Việt hoặc Anh | Trên máy | Tải khoảng 1,4 GB, RAM 8 GB |
+| Index-Translate 9B | Nhật, Hàn, Trung → Việt hoặc Anh | Trên máy | Tải 5,8 GB, RAM 16 GB |
 
-Chọn bộ dịch ở phía trên cửa sổ. Model tải một lần khi dùng lần đầu; máy ít RAM thì chọn model nhẹ hơn hoặc dịch trực tuyến.
+Tám ngôn ngữ là Việt, Anh, Tây Ban Nha, Bồ Đào Nha (Brazil), Indonesia, Pháp, Đức và Ý. Chọn bộ dịch ở phía trên cửa sổ. Model tải một lần khi dùng lần đầu; máy ít RAM thì chọn model nhẹ hơn hoặc dịch trực tuyến.
 
 Khi dịch trang truyện trong Studio, lời thoại được gửi tới dịch vụ trực tuyến bạn chọn. Với API Key của model đọc được ảnh, ảnh trang cũng được gửi kèm.
 

@@ -1,6 +1,6 @@
 import { findGlossaryPresetByName } from '../editor/glossary-presets.js';
 import { editorState } from '../editor/state.js';
-import { getWorkbenchSelection, showWorkbenchResults } from '../editor/workbench.js';
+import { getWorkbenchSelection } from '../editor/workbench.js';
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
 import { maybeById } from '../types/dom.js';
 import { checkProjectQuality, type QualityIssue, type QualityPage, type QualityReport } from './quality-check.js';
@@ -9,11 +9,9 @@ import { getPageEditor, type PageEditorHandle } from './session.js';
 import { editorCore, loadedEditorCore } from './wasm.js';
 
 const local = (vi: string, en: string) => getUiLanguage() === 'en' ? en : vi;
-const RESULT_IDS = ['local-typeset', 'manual-typeset'] as const;
 const ISSUE_WINDOW = 24;
 const EXPORT_CONTROL = [
   '#local-typeset-exports [data-format]:not([data-format="lzp"])',
-  '#manual-typeset-exports [data-format]:not([data-format="lzp"])',
   '.canvas-results button[data-action="page_export_png"]',
   '.canvas-results button[data-action="page_export_psd"]',
 ].join(', ');
@@ -27,32 +25,21 @@ interface StudioQualityPage extends QualityPage {
 
 function studioPages(files: readonly File[], withSnapshot = true): StudioQualityPage[] {
   const pages = files.map((file, pageIndex): StudioQualityPage => ({ pageIndex, file }));
-  // Prefer the active result tree, but don't lose edits on other pages in the manual tree.
-  const groups = RESULT_IDS.map(id => ({
-    container: maybeById(`${id}-results`),
-    toolbar: maybeById(`${id}-exports`),
-  })).sort((a, b) => Number(isActive(b.toolbar)) - Number(isActive(a.toolbar)));
-  for (const { container } of groups) {
-    if (!container) continue;
-    for (const article of Array.from(container.children) as HTMLElement[]) {
-      const handle = getPageEditor(article);
-      if (!handle) continue;
-      const slot = pages[handle.index];
-      if (slot?.file === handle.file && !slot.handle) {
-        Object.assign(slot, {
-          article,
-          container,
-          handle,
-          ...(withSnapshot ? { editor: handle.getQualitySnapshot() } : {}),
-        });
-      }
+  const container = maybeById('local-typeset-results');
+  for (const article of Array.from(container?.children ?? []) as HTMLElement[]) {
+    const handle = getPageEditor(article);
+    if (!handle) continue;
+    const slot = pages[handle.index];
+    if (slot?.file === handle.file) {
+      Object.assign(slot, {
+        article,
+        container,
+        handle,
+        ...(withSnapshot ? { editor: handle.getQualitySnapshot() } : {}),
+      });
     }
   }
   return pages;
-}
-
-function isActive(toolbar: HTMLElement | null): boolean {
-  return Boolean(toolbar && !toolbar.hidden && !toolbar.classList?.contains?.('inactive-export'));
 }
 
 function activeGlossary(series: string): string {
@@ -192,7 +179,6 @@ export function setupQualityTools(): void {
         if (line < 0) return stale();
       }
       if (issue.unplacedIndex !== undefined && page.handle.getQualitySnapshot().unplaced[issue.unplacedIndex] !== page.editor?.unplaced[issue.unplacedIndex]) return stale();
-      if (page.container) showWorkbenchResults(page.container, files);
     }
     thumbnail?.click();
     if (!page.handle) {

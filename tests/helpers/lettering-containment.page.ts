@@ -44,6 +44,9 @@ const HEIGHT = 380;
 const fixtures: Fixture[] = [
   { name: 'Thoại manga · bóng cao', language: 'vi', text: 'Người nặng hơn lúc nãy… đi lại khó khăn quá…', kind: 'narrow', manga: true },
   { name: 'English · narrow balloon', language: 'en', text: 'Please wait for me. We will all find our way back home together!', kind: 'narrow' },
+  { name: 'Español · narrow balloon', language: 'es', text: '¡Increíblemente, todavía llegamos a tiempo! ¿Vámonos?', kind: 'narrow' },
+  { name: 'Français · narrow balloon', language: 'fr', text: 'Quoi ? C’est complètement impossible ! Où est passée Élodie ?', kind: 'narrow' },
+  { name: 'Deutsch · narrow balloon', language: 'de', text: 'Unglaublich! Wir schaffen es glücklicherweise noch rechtzeitig.', kind: 'narrow' },
   { name: 'Bóng lệch · căn phải, chữ nghiêng', language: 'vi', text: 'Ấy, đừng vội! Chờ tớ đi cùng với nhé!', kind: 'polygon', style: { italic: true, align: 'right', stroke: 2 } },
   { name: 'Chữ trắng · nền đen', language: 'vi', text: 'Đêm nay, mọi chuyện sẽ được giải quyết. Đừng rời khỏi nơi này!', kind: 'dark', style: { fill: [255, 255, 255] } },
   { name: 'Hai câu · chung bóng thoại', language: 'en', text: 'Do you think everyone will be fine?', kind: 'shared' },

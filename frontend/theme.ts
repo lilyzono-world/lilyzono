@@ -34,7 +34,6 @@
     }
     if (toggle) {
       toggle.setAttribute('aria-pressed', String(dark));
-      toggle.title = dark ? 'Bật giao diện sáng' : 'Bật giao diện tối';
     }
   }
 

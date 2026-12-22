@@ -1,4 +1,5 @@
 use lilyzono_pipeline::cleanup::patch;
+use lilyzono_pipeline::strip::{self, Strip};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -971,6 +972,20 @@ pub extern "C" fn balloon_paper(width: usize, height: usize) -> *const u8 {
     })
 }
 
+/// The masked arc of a balloon interrupted by a white-edged note.
+#[unsafe(no_mangle)]
+pub extern "C" fn balloon_outline(width: usize, height: usize) -> *const u8 {
+    TILE.with_borrow_mut(|tile| {
+        let Some(layer) = lilyzono_pipeline::cleanup::balloon_outline::repair(
+            &tile.rgba, &tile.mask, width, height,
+        ) else {
+            return std::ptr::null();
+        };
+        tile.rgba = layer;
+        tile.rgba.as_ptr()
+    })
+}
+
 /// Whether the layer from `balloon_paper` covers the whole mask.
 #[unsafe(no_mangle)]
 pub extern "C" fn balloon_paper_covers() -> bool {
@@ -1029,6 +1044,42 @@ pub extern "C" fn telea_fill(width: usize, height: usize, radius: f64) -> *const
 
 thread_local! {
     static BANDS: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    static STRIP: RefCell<Option<Strip>> = const { RefCell::new(None) };
+}
+
+/// Whether an image is a long strip. If so, its rows come next, from top to
+/// bottom, through `prepare_rgba` and `strip_rows`.
+#[unsafe(no_mangle)]
+pub extern "C" fn strip_begin(width: usize, height: usize) -> bool {
+    let strip = strip::is_strip(width, height);
+    STRIP.set(strip.then(|| Strip::new(width)));
+    strip
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn strip_rows() -> bool {
+    STRIP.with_borrow_mut(|strip| {
+        strip
+            .as_mut()
+            .is_some_and(|strip| with_rgba(|rows| strip.push(rows)))
+    })
+}
+
+/// Number of cuts; read them as `[row, clear]` pairs from `numbers_ptr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn strip_cuts() -> usize {
+    let cuts = STRIP.take().map_or_else(Vec::new, |strip| strip.cuts());
+    NUMBERS.with_borrow_mut(|n| {
+        n.clear();
+        n.extend(
+            cuts.iter()
+                .flat_map(|cut| [cut.row as f64, f64::from(u8::from(cut.clear))]),
+        );
+    });
+    cuts.len()
 }
 
 /// Number of bands; read them as `[top, height]` pairs from `vertical_bands_ptr`.

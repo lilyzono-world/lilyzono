@@ -76,6 +76,7 @@ export function groupStudioBatch(
 interface BatchServices {
   createSession(): TypesetSession;
   readArchive(file: File, limit: number): Promise<File[]>;
+  split(files: File[]): Promise<File[]>;
   prepare(files: File[], stage: BatchStage): BatchPlan | Promise<BatchPlan>;
   stopDownload(): void;
   update(): void;
@@ -162,7 +163,8 @@ export function createStudioBatchQueue(services: BatchServices) {
           if (!active) {
             const input = row.input!;
             try {
-              const files = 'archive' in input ? await services.readArchive(input.archive, MAX_CHAPTER_PAGES) : input.images;
+              const images = 'archive' in input ? await services.readArchive(input.archive, MAX_CHAPTER_PAGES) : input.images;
+              const files = await services.split(images);
               active = { files };
               row.pageCount = files.length;
             } catch {

@@ -8,7 +8,7 @@ The Apache License 2.0 ([LICENSE](LICENSE)) applies to the original Lilyzono con
 
 - HighRes postprocessing, PSD text encoding and portions of the layout and cleanup pipeline are adapted from or depend on [Koharu](https://github.com/koharu-rs/koharu/tree/3fb220a6c3e265e765d95dfd14d155b0a2f23779) by Mayo Takanashi and contributors ([MIT notice](site/licenses/koharu-mit.txt), [crates/psd notice](crates/psd/LICENSE-KOHARU)). See also the [Leptonica notices](site/licenses/leptonica.txt) for image-processing routines.
 - Browser inference uses [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) ([MIT](site/licenses/ort.txt)); on-device translation uses [wllama](https://github.com/ngxson/wllama) / llama.cpp (MIT) and [Bergamot](https://github.com/browsermt/bergamot-translator) ([MPL-2.0](site/assets/bergamot/LICENSE)). Hashing uses [hash-wasm](site/licenses/hash-wasm.txt). PSD parsing is informed by [PhotoCraft](site/licenses/photocraft.txt).
-- English line breaking uses [Hypher](https://github.com/typst/hypher) ([code and pattern notices](site/licenses/hypher.txt); [LGPL text](site/licenses/lgpl-3.0.txt)). Review applicable dependency terms, including hyphenation data, when distributing compiled builds.
+- Line breaking in English, Spanish, Portuguese, French and Italian uses [Hypher](https://github.com/typst/hypher) ([code and pattern notices](site/licenses/hypher.txt); [LGPL text](site/licenses/lgpl-3.0.txt)). Review applicable dependency terms, including hyphenation data, when distributing compiled builds.
 - Dependency versions and sources are locked in [package-lock.json](package-lock.json) and [Cargo.lock](Cargo.lock).
 - The Windows app uses [Tao](https://github.com/tauri-apps/tao) (Apache-2.0), [Wry](https://github.com/tauri-apps/wry) (MIT or Apache-2.0) and [webview2-com](licenses/webview2-rs.txt). Microsoft Edge WebView2 and its loader are subject to [Microsoft's terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution).
 
@@ -16,9 +16,20 @@ The Apache License 2.0 ([LICENSE](LICENSE)) applies to the original Lilyzono con
 
 Models are downloaded at run time from pinned revisions and are never stored in this repository.
 
-- Detection: [Koharu Layout HighRes ONNX](https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/tree/a5818861f184f496c2e45063c9542ffb7abccd37), from the [original model](https://huggingface.co/mayocream/koharu-layout-highres) ([model license](site/licenses/koharu-highres-license.txt), [notice](site/licenses/koharu-highres-notice.txt)); [Comic Text Detector](https://github.com/dmMaze/comic-text-detector) ([notice](site/licenses/comic-text-detector.txt)).
-- Restoration: [LaMa Manga ONNX](https://huggingface.co/mayocream/lama-manga-onnx/tree/b55497aadbfcb9740e1ed16f008268d71b4f3f79). Consult its model card and upstream terms before use or redistribution.
-- Translation models (Index-Translate 9B, Hy-MT3, JVR) are fetched from their Hugging Face repositories under their own licenses; see [site/model-licenses](site/model-licenses/).
+| Used for | Model | License on its model card |
+| --- | --- | --- |
+| Finding text and balloons | [Koharu Layout HighRes ONNX](https://huggingface.co/erdeneetemp/koharu-layout-highres-onnx/tree/a5818861f184f496c2e45063c9542ffb7abccd37), from the [original model](https://huggingface.co/mayocream/koharu-layout-highres) | Apache-2.0 ([license](site/licenses/koharu-highres-license.txt), [notice](site/licenses/koharu-highres-notice.txt)) |
+| Finding text and balloons | [comic-text-and-bubble-detector](https://huggingface.co/ogkalu/comic-text-and-bubble-detector) by ogkalu | Apache-2.0 |
+| Balloons, panels and sound effects | [hayai-yolo26l-segmentation](https://huggingface.co/JustANormalTinkerer/hayai-yolo26l-segmentation/tree/b9e00a9d1f95c408f6f42f2d10949f1c524d2345) by JustANormalTinkerer | **AGPL-3.0** |
+| Letter shapes for cleanup | [Comic Text Detector ONNX](https://huggingface.co/mayocream/comic-text-detector-onnx/tree/a5d67ec772adef819ef5b0e7aa701fcf4c8bf74a), from [Comic Text Detector](https://github.com/dmMaze/comic-text-detector) by dmMaze | The export says Apache-2.0; the original is **GPL-3.0** ([text](site/licenses/comic-text-detector.txt)) |
+| Reading Japanese | [manga-ocr-onnx-q8](https://huggingface.co/kimchireader/manga-ocr-onnx-q8/tree/8e15f1319f1ed70b9560a39f42340dd19ee49f92), from [Manga OCR](https://huggingface.co/kha-white/manga-ocr-base) by Maciej Budyś | Apache-2.0 |
+| Reading Japanese in the scene | [Baberu OCR](https://huggingface.co/genshiai-daichi/baberu-ocr/tree/b9868433dbda3ed9ba1357d008599ff4ada873d5) by genshiai-daichi | Apache-2.0 |
+| Reading Korean | [PP-OCR, Korean](https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65), exported by monkt from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | Apache-2.0 |
+| Reading Chinese | [PP-OCRv4](https://huggingface.co/deepghs/paddleocr/tree/e7bd63d9c674c96bd4fdab435af0efb383919c18), exported by DeepGHS from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | DeepGHS's [redistribution disclaimer](https://huggingface.co/spaces/deepghs/RDLicence); PaddleOCR is Apache-2.0 |
+| Repairing the drawing | [LaMa Manga ONNX](https://huggingface.co/mayocream/lama-manga-onnx/tree/b55497aadbfcb9740e1ed16f008268d71b4f3f79) by Mayo Takanashi | Apache-2.0 |
+| Translating | Index-Translate 9B, Hy-MT3 1.8B, JVR and Bergamot | See [site/model-licenses](site/model-licenses/local-translation-notice.md) |
+
+A license named here is what the model's page states; it was last checked on 21 December 2026. Consult the model cards and their upstream terms, training data included, before you use the models commercially or pass them on.
 
 ## Fonts and assets
 

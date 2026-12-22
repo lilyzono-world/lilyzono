@@ -45,7 +45,7 @@ function settings(localStorage = storage(), sessionStorage = storage()) {
 
 test('blank timeouts track the provider and custom endpoint; overrides survive reload and can be cleared', () => {
   const ui = settings();
-  assert.equal(ui.timeout.placeholder, '90');
+  assert.equal(ui.timeout.placeholder, '180');
   ui.input('api-key', 'test');
   assert.equal(ui.read().timeoutSeconds, undefined);
   ui.input('api-timeout', '30');
@@ -106,4 +106,21 @@ test('session-only keys stay out of local storage while both provider timeouts p
   newSession.select('openai');
   assert.equal(newSession.field('api-key').value, '');
   assert.equal(newSession.timeout.value, '330');
+});
+
+test('retired models in every saved profile are upgraded when settings load', () => {
+  const local = storage();
+  local.setItem('lilyzono.api.config', JSON.stringify({
+    provider: 'claude', apiKey: 'fixture', model: 'claude-sonnet-4-20250514',
+    profiles: {
+      claude: { apiKey: 'fixture', model: 'claude-sonnet-4-20250514' },
+      groq: { apiKey: 'fixture', model: 'llama-3.3-70b-versatile' },
+      custom: { model: 'gpt-4o-mini', baseUrl: 'http://localhost:8080/v1' },
+    },
+  }));
+  const ui = settings(local);
+  assert.equal(ui.read().model, 'claude-sonnet-5-6');
+  assert.equal(ui.saved().model, 'claude-sonnet-5-6');
+  assert.equal(ui.saved().profiles.groq.model, 'openai/gpt-oss-120b');
+  assert.equal(ui.saved().profiles.custom.model, 'gpt-4o-mini');
 });

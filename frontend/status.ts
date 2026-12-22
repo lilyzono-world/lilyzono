@@ -1,9 +1,10 @@
+import { localize } from './i18n.js';
 import { byId, maybeById } from './types/dom.js';
 
 export function setStatus(message: string, isError = false, id = 'status-banner'): void {
   const banner = byId(id);
   banner.hidden = !message;
-  banner.textContent = message;
+  banner.textContent = localize(message);
   banner.classList.toggle('error', isError);
   if (id === 'status-banner') {
     const bar = maybeById('status-bar');

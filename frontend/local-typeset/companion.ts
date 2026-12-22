@@ -1,5 +1,5 @@
 import { reviewScan, ScanImportBlocked } from '../editor/scan-import.js';
-import { getUiLanguage, t } from '../i18n.js';
+import { getUiLanguage, localize, t } from '../i18n.js';
 import { failFrame, finishFrame, framePicture, nextStep, reportStep, showCompanion, scanPage, releaseScan, type FollowStep } from './window-follow.js';
 import { translateWindowFrame, windowTranslator, resetLiveSession, type FrameStep } from './window-translation.js';
 
@@ -41,7 +41,7 @@ async function translate(session: number, job: number, signal: AbortSignal, mode
   } catch (error) {
     // Following goes on: the next page may work.
     const reason = error instanceof Error && error.message
-      ? error.message
+      ? localize(error.message)
       : t('window.error', 'Không xử lý được vùng này. Thử lại hoặc đổi cách dịch trong Studio.');
     if (!signal.aborted) return void await failFrame(session, job, reason).catch(() => {});
   }

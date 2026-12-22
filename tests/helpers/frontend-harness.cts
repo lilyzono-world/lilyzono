@@ -12,9 +12,9 @@ const bundle = bundleFrontend(`
   export { setEditorCore } from './local-typeset/wasm.js';
   export { altWheelZoom } from './editor/page-zoom.js';
   export { setupAppMode, connectStudioReading, isStudioReading } from './app-mode.js';
-  export { setTranslationMode, setupTranslationSettings, uploadTypeset } from './editor/form.js';
-  export { runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing } from './editor/process.js';
-  export { readImageArchive } from './local-typeset/project.js';
+  export { setTranslationMode, setupTranslationSettings, uploadTypeset, openProjectFile, setupDropzone, setProcessing } from './editor/form.js';
+  export { runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing, openManualPage, closeEditorPage } from './editor/process.js';
+  export { readImageArchive, readProject } from './local-typeset/project.js';
   export {
     importUserFonts,
     listAvailableFonts,
@@ -44,9 +44,10 @@ const bundle = bundleFrontend(`
   export { detectedGlyphBlocks } from './local-typeset/automatic-mask.js';
   export { whiteInkView, whiteLetterMask } from './local-typeset/white-ink.js';
   export { createRawChapterArchive } from './local-typeset/archive.js';
-  export { EN_UI_STRINGS, getUiLanguage, onUiLanguageChange, setUiLanguage, t, tf, toggleUiLanguage } from './i18n.js';
+  export { EN_UI_STRINGS, getUiLanguage, localize, onUiLanguageChange, setUiLanguage, setupUiLanguageToggle, t, tf, toggleUiLanguage } from './i18n.js';
+  export { EN_MESSAGES } from './messages-en.js';
   export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
-  export { createTypesetSession } from './local-typeset/session.js';
+  export { createTypesetSession, download, getPageEditor } from './local-typeset/session.js';
   export {
     cleanJapanesePage,
     readJapaneseLayout,
@@ -108,6 +109,15 @@ function mockElement() {
   };
 }
 
+/** An `Image` whose every source loads at once and has this size. */
+function loadedImage(width, height) {
+  return function Image() {
+    return Object.defineProperty(Object.assign(mockElement(), { naturalWidth: width, naturalHeight: height }), 'src', {
+      set() { queueMicrotask(() => this.onload?.()); },
+    });
+  };
+}
+
 function mockTranslationWorker(recognize) {
   return class {
     constructor(url, options) {
@@ -159,6 +169,7 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
       async convertToBlob() { return new Blob(['scene-overlay'], { type: 'image/png' }); }
     },
     TextEncoder,
+    File,
     TextDecoder,
     require(name) {
       if (name === '@wllama/wllama') return {
@@ -189,7 +200,7 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
     URLSearchParams,
     setTimeout,
     clearTimeout,
-    Image: function Image() { return mockElement(); },
+    Image: loadedImage(30, 30),
     Option: class Option {
       constructor(textContent, value) { Object.assign(this, { textContent, value }); }
     },
@@ -236,4 +247,4 @@ function loadFrontend({ document: documentMocks, ...globals } = {}, hostname = '
   return { app, listeners, fields, loadBundle };
 }
 
-module.exports = { pageWasm, pageModule, bundle, mockElement, mockTranslationWorker, mockCanvas, loadFrontend };
+module.exports = { pageWasm, pageModule, bundle, mockElement, loadedImage, mockTranslationWorker, mockCanvas, loadFrontend };

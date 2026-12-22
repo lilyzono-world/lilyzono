@@ -142,7 +142,7 @@ function button(className: string, text: string, onClick: () => void): HTMLButto
 }
 
 /** Practice on the real Studio: a card names one action, a ring marks its control, and doing it moves on. */
-export function setupOnboarding(openFiles: (files: File[]) => void): void {
+export function setupOnboarding(openFiles: (files: File[]) => Promise<void>): void {
   const trigger = maybeById<HTMLButtonElement>('open-guide');
   if (!trigger) return;
   const card = document.createElement('section');
@@ -233,7 +233,7 @@ export function setupOnboarding(openFiles: (files: File[]) => void): void {
         return;
       }
       if (card.hidden) return;
-      openFiles([page]);
+      await openFiles([page]);
       // Studio says why in its status bar, for example when 50 pages are open.
       if (pageIndex() < 0) { dismiss(); return; }
     }

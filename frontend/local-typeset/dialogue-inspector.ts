@@ -1,4 +1,4 @@
-import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { localize, onUiLanguageChange, t, tf } from '../i18n.js';
 import { QUICK_PRONOUN_PAIRS } from '../translation/pronoun-memory.js';
 import { hasBlockGeometry, identifyBlocks, sceneBlock } from './image-scene.js';
 import { freeTextOcrFlags } from './quality-check.js';
@@ -326,7 +326,7 @@ export interface DialogueInspectorHandle {
   readonly font: string;
   readonly selected: number;
   readonly history: PageHistory;
-  changeRoom(i: number, room: NormalizedBox): void;
+  changeRoom(i: number, room: NormalizedBox, size?: number): void;
 }
 
 export function createDialogueInspector(
@@ -405,7 +405,7 @@ export function createDialogueInspector(
     : null;
   if (pronounSelect && retranslatePronounBtn) {
     pronounSelect.className = 'pronoun-quick-select';
-    pronounSelect.setAttribute('aria-label', 'Chọn cặp xưng hô dịch lại');
+    pronounSelect.setAttribute('aria-label', localize('Chọn cặp xưng hô dịch lại'));
     pronounSelect.append(...QUICK_PRONOUN_PAIRS.map(pair => new Option(pair, pair)));
     retranslatePronounBtn.className = 'btn btn-ghost btn-sm';
   }
@@ -426,13 +426,14 @@ export function createDialogueInspector(
   const styleInputs = {} as Record<StyleKey, HTMLInputElement | HTMLSelectElement>;
   const fontQuickSelect = element('select');
   fontQuickSelect.className = 'font-quick-select';
-  fontQuickSelect.setAttribute('aria-label', 'Chọn nhanh font');
-  const categoryLabels: Record<'custom' | 'preset' | 'builtin', string> = {
-    custom: 'Đã nạp',
-    preset: 'Gái Băng',
-    builtin: 'Có sẵn',
-  };
+  fontQuickSelect.setAttribute('aria-label', localize('Chọn nhanh font'));
   const syncFontChoices = (): void => {
+    const categoryLabels = {
+      custom: t('dyn.fonts.custom', 'Đã nạp'),
+      preset: 'Gái Băng',
+      builtin: t('dyn.fonts.builtin', 'Có sẵn'),
+      system: t('dyn.fonts.system', 'Font trên máy'),
+    };
     const fonts = listAvailableFonts();
     const datalistId = 'lilyzono-font-datalist';
     let datalist = maybeById<HTMLDataListElement>(datalistId);
@@ -455,7 +456,7 @@ export function createDialogueInspector(
       new Option(t('dyn.inspector.fontAutoPage', 'Theo trang (tự động)'), ''),
       ...fonts.map(({ family, category }) => {
         const opt = new Option(`${family} · ${categoryLabels[category]}`, family);
-        if (opt.style) opt.style.fontFamily = `"${family}", sans-serif`;
+        if (opt.style) opt.style.fontFamily = `"${family.replace(/["\\\r\n]/g, '')}", sans-serif`;
         return opt;
       }),
     );
@@ -661,9 +662,9 @@ export function createDialogueInspector(
     const control = key === 'align' ? element('select') : element('input');
     if (key === 'align') {
       (control as HTMLSelectElement).append(
-        new Option('Trái', 'left'),
-        new Option('Giữa', 'center'),
-        new Option('Phải', 'right'),
+        new Option(localize('Trái'), 'left'),
+        new Option(localize('Giữa'), 'center'),
+        new Option(localize('Phải'), 'right'),
       );
     } else {
       const input = control as HTMLInputElement;
@@ -692,7 +693,7 @@ export function createDialogueInspector(
         input.min = String(limits[0]);
         input.max = String(limits[1]);
         input.step = String(limits[2]);
-        input.placeholder = key === 'leading' ? '1.19' : key === 'letterSpacing' || key === 'curve' ? '0' : key === 'size' || key === 'stroke' ? '–' : 'Tự động';
+        input.placeholder = key === 'leading' ? '1.19' : key === 'letterSpacing' || key === 'curve' ? '0' : key === 'size' || key === 'stroke' ? '–' : localize('Tự động');
       }
     }
     styleInputs[key] = control;
@@ -825,7 +826,7 @@ export function createDialogueInspector(
   function syncStyleBar(): void {
     const entry = state.entries[index];
     presetSelect.value = matchPreset(entry);
-    if (fontQuickSelect.style) fontQuickSelect.style.fontFamily = fontQuickSelect.value ? `"${fontQuickSelect.value}", sans-serif` : '';
+    if (fontQuickSelect.style) fontQuickSelect.style.fontFamily = fontQuickSelect.value ? `"${fontQuickSelect.value.replace(/["\\\r\n]/g, '')}", sans-serif` : '';
     const align = entry?.style?.align ?? 'center';
     for (const btn of alignButtons) btn.setAttribute('aria-pressed', String(btn.dataset.align === align));
     sizeAutoBtn.setAttribute('aria-pressed', String(Boolean(entry) && entry.style?.size === undefined));
@@ -998,6 +999,7 @@ export function createDialogueInspector(
     }
   }
   onUiLanguageChange(() => {
+    syncFontChoices();
     syncInspectorUiLabels();
     renderList();
     renderFields();
@@ -1027,10 +1029,10 @@ export function createDialogueInspector(
       ...timeline.map(({ label }, step) => {
         const row = element('li');
         if (step === past.length) {
-          row.textContent = label;
+          row.textContent = localize(label);
           row.setAttribute('aria-current', 'step');
         } else {
-          const restore = button(label, 'dialogue_restore');
+          const restore = button(localize(label), 'dialogue_restore');
           restore.addEventListener('click', () => {
             past.splice(0, past.length, ...timeline.slice(0, step));
             future.splice(0, future.length, ...timeline.slice(step + 1).reverse());
@@ -1668,8 +1670,8 @@ export function createDialogueInspector(
     get history() {
       return { past: past.slice(), future: future.slice(), current: revision };
     },
-    changeRoom(i, room) {
-      replace(i, { room, roomEdited: true }, { label: 'Chỉnh khung chữ' });
+    changeRoom(i, room, size) {
+      replace(i, { room, roomEdited: true, ...(size !== undefined ? { style: { ...state.entries[i]?.style, size } } : {}) }, { label: 'Chỉnh khung chữ' });
     },
   };
 }

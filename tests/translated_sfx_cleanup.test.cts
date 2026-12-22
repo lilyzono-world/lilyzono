@@ -5,7 +5,7 @@ const {runInNewContext}=require('node:vm');
 const {transformSync}=require('esbuild');
 const {bundleFrontend}=require('./helpers/bundle-frontend.cts');
 
-const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './local-typeset/wasm.js'; export {insertInReadingOrder} from './local-typeset/probes.js';")+'\nfrontend',{});
+const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './local-typeset/wasm.js'; export {insertInReadingOrder} from './local-typeset/probes.js'; export {completedStages,matchesLayoutSettings} from './local-typeset/quality-check.js';")+'\nfrontend',{TextEncoder,TextDecoder});
 probes.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/site/assets/koharu-page.wasm')),{canvas:{measure:()=>0}}).exports);
 
 function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:[]}) {
@@ -19,6 +19,7 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
     './geometry.js':{pixelBox:(box,w,h)=>({left:box.left*w,top:box.top*h,right:box.right*w,bottom:box.bottom*h})},
     './wasm.js':{editorCore:async()=>({})},
     './probes.js':probes,
+    './quality-check.js':probes,
     '../translation/japanese-page.js':{cleanJapanesePage:cleanup,recognizeImageScene:async()=>[],detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
       stageCalls.push({stage,input});
       return input.entries.filter(e=>input.ids.includes(e.id)).map(e=>({id:e.id,geometry:JSON.stringify([e.source,e.balloon,e.panel,e.polygon,e.kind]),mask:{box:bounds,blob:new Blob()},...(stage==='inpaint'?{cleanup:{box:bounds,blob:new Blob()}}:{}),status:stage==='inpaint'?'cleaned':'detected'}));
@@ -286,6 +287,36 @@ test('lettering right after a scan keeps text that has no translation yet',async
   }},null,()=>{});
   const drafts=await session.prepareLettering();
   assert.equal(drafts.get(image).entries[0].ja,'はい');assert.equal(drafts.get(image).ocr,true);
+});
+
+test('lettering reuses only matching cleanup and draft background', async()=>{
+  const h=sessionHarness(),session=h.createTypesetSession(),image=new Blob();
+  const settings={...scannedSettings,pageIndex:0};
+  await session.appendCleanup(image,{...settings,draft:{
+    entries:[entry('dialogue','はい','Vâng',{id:'a',balloon:bounds,layoutModel:'koharu-highres'})],
+    scene:h.sceneApi.emptyScene(100,100),ocr:true,
+  }},null,()=>{});
+  const matched=(await session.prepareLettering({sfxMode:'remove'})).get(image);
+  assert.ok(matched.scene);
+  assert.equal(matched.ocr,true);
+  const changed={sfxMode:'keep',sourceLang:'ko',readingOrder:'ltr'};
+  const stale=(await session.prepareLettering(changed)).get(image);
+  assert.equal(stale.entries[0].translation,'Vâng');
+  for(const key of ['scene','clean','cleanupSkipped','ocr']) assert.equal(stale[key],undefined);
+
+  const hints=[];
+  const provider=async(_image,_progress,known)=>{ hints.push(known); return {entries:[]}; };
+  await session.appendLettering(image,{...settings,...changed,draft:stale,provider},null,()=>{});
+  assert.equal(session.completed,1);
+  const [page]=await session.exportPages();
+  assert.equal(hints[0],undefined);
+  assert.equal(page.baseClean,null);
+  assert.equal(page.sourceLang,'ko');
+  assert.equal(page.sfxMode,'keep');
+  assert.deepEqual([...page.completedStages],['typeset']);
+  await session.appendLettering(image,{...settings,provider},null,()=>{});
+  assert.equal(session.completed,1);
+  assert.equal(hints[1][0].ja,'はい');
 });
 
 test('lines the user types get their ink after a scan, text removal and lettering',async()=>{

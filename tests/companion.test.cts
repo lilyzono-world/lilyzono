@@ -16,7 +16,7 @@ async function harness({ settingsError } = {}) {
     Error, AbortController,
     setTimeout: (go, ms) => { waits.push(ms); go(); },
     require: name => ({
-      '../i18n.js': { t: key => key, getUiLanguage: () => 'vi' },
+      '../i18n.js': { t: key => key, localize: text => text, getUiLanguage: () => 'vi' },
       '../editor/scan-import.js': { reviewScan: async (pages, review) => { calls.push(['review', ...pages, ...review]); } },
       './window-follow.js': {
         scanPage: async (session, i) => `${session}/${i}`,

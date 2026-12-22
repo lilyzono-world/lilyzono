@@ -53,10 +53,24 @@ interface StoredFont {
 
 interface AvailableFontOption {
   family: string;
-  category: 'custom' | 'preset' | 'builtin';
+  category: 'custom' | 'preset' | 'builtin' | 'system';
 }
 
-export const hasPresetFont = (family: string): boolean => faces.has(family);
+// The desktop shell supplies family names, never font files. Outside the
+// bundled Studio this list is absent and the existing catalog still works.
+const nativeFonts = (globalThis as { __lilyzonoSystemFonts?: readonly unknown[] }).__lilyzonoSystemFonts;
+const systemFamilies = new Map<string, string>();
+if (Array.isArray(nativeFonts)) {
+  for (const value of nativeFonts) {
+    if (typeof value !== 'string') continue;
+    const family = value.trim();
+    if (!family || family.startsWith('@') || /["'\\\p{Cc}]/u.test(family)) continue;
+    const key = family.toLowerCase();
+    if (!systemFamilies.has(key)) systemFamilies.set(key, family);
+  }
+}
+
+export const hasPresetFont = (family: string): boolean => faces.has(family) || systemFamilies.has(family.toLowerCase());
 
 // Resolve unstyled entries (including older saved chapters) from the same
 // profile as the inspector. Temporary rendering fallbacks must not be saved.
@@ -86,21 +100,18 @@ export function vietnameseFallbackFont(role?: FontRole): string {
 export function listAvailableFonts(): AvailableFontOption[] {
   const result: AvailableFontOption[] = [];
   const seen = new Set<string>();
-  for (const family of Array.from(customFonts).sort((a, b) => a.localeCompare(b, 'vi'))) {
-    if (seen.has(family)) continue;
-    seen.add(family);
-    result.push({ family, category: 'custom' });
-  }
+  const add = (family: string, category: AvailableFontOption['category']): void => {
+    const key = family.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push({ family, category });
+  };
+  for (const family of Array.from(customFonts).sort((a, b) => a.localeCompare(b, 'vi'))) add(family, 'custom');
   for (const family of presetFamilies) {
-    if (!faces.has(family) || seen.has(family)) continue;
-    seen.add(family);
-    result.push({ family, category: 'preset' });
+    if (hasPresetFont(family)) add(family, 'preset');
   }
-  for (const family of BUILTIN_VI_FONTS) {
-    if (seen.has(family)) continue;
-    seen.add(family);
-    result.push({ family, category: 'builtin' });
-  }
+  for (const family of BUILTIN_VI_FONTS) add(family, 'builtin');
+  for (const family of systemFamilies.values()) add(family, 'system');
   return result;
 }
 

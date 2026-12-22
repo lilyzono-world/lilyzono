@@ -5,7 +5,7 @@ const { setImmediate: tick } = require('node:timers/promises');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
-const { pageModule } = require('./helpers/frontend-harness.cts');
+const { loadedImage, pageModule } = require('./helpers/frontend-harness.cts');
 
 const core = bundleFrontend(`
   export { createStudioBatchQueue, groupStudioBatch } from './editor/batch-queue.js';
@@ -30,6 +30,7 @@ function load(bundle = core, globals = {}) {
     document: { createElement: () => canvas(), addEventListener() {} },
     window: { location: { hostname: 'localhost', href: 'http://localhost/' } },
     createImageBitmap: async () => ({ width: 2, height: 3, close() {} }),
+    Image: loadedImage(2, 3),
     ...globals,
   });
 }
@@ -75,6 +76,7 @@ function queueFixture(overrides = {}, app = load()) {
       extracted.push(file.name);
       return [image(`${file.name}-1.png`), image(`${file.name}-2.png`)];
     },
+    split: async files => files,
     prepare(files, stage) {
       plans.push(stage);
       return {
@@ -144,6 +146,15 @@ test('the queue extracts archives lazily, runs one chapter at a time, and keeps 
   assert.equal(f.sessions, 1);
   assert.equal(f.queue.chapters[0].result.length, 2);
   assert.equal(await f.queue.chapters[0].result[0].output.text(), 'rendered:Stone 2.zip-1.png');
+});
+
+test('a long strip counts as the pages it is split into', async () => {
+  const f = queueFixture({ split: async files => files.flatMap(file => [image(`${file.name}-a`), image(`${file.name}-b`)]) });
+  f.queue.add([{ label: 'Webtoon', path: 'Webtoon', input: { images: [image('strip.png')] } }]);
+  await f.queue.run('full');
+  assert.deepEqual(statuses(f.queue), ['completed']);
+  assert.deepEqual(f.visited, ['strip.png-a', 'strip.png-b']);
+  assert.deepEqual([f.queue.chapters[0].pageCount, f.queue.chapters[0].done], [2, 2]);
 });
 
 test('pause waits for the current page; resume does not redo it', async () => {
@@ -348,7 +359,7 @@ function batchUiFixture() {
     'add-pages', 'submit-btn', 'clean-submit-btn', 'dropzone', 'clear-files',
     'file-input', 'local-target', 'keep-screentone',
     'sfx-mode', 'source-lang', 'open-project', 'translate-submit-btn', 'export-ocr-project', 'local-download-text',
-    'local-typeset-results', 'manual-typeset-results', 'dock-edit-panel',
+    'local-typeset-results', 'local-typeset-exports', 'dock-edit-panel',
   ]) add(id);
   add('local-model', 'index-translate-9b');
   add('reading-order', 'rtl');
@@ -387,7 +398,7 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   wasm(app);
   const studioFiles = [image('my-existing-project.png')];
   const pausedJob = { provider: 'local' };
-  Object.assign(app.editorState, { files: studioFiles, translationMode: 'local', translationJob: pausedJob, resultMode: 'local' });
+  Object.assign(app.editorState, { files: studioFiles, translationMode: 'local', translationJob: pausedJob });
   app.setupStudioBatch();
   app.setupStudioBatch();
   assert.equal(all(body).filter(el => el.id === 'studio-batch-open').length, 1);
@@ -399,16 +410,16 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   const folder = get('studio-batch-folder');
   folder.files = [image('1.png', 'Stone/Chapter 2/1.png'), image('1.png', 'Stone/Chapter 1/1.png')];
   folder.emit('change');
-  assert.equal(sessions.length, 2); // Only the existing Studio sessions; picking files does not process them.
+  assert.equal(sessions.length, 1); // Picking files does not start a detached session.
   assert.deepEqual(Array.from(get('studio-batch-queue').children, li => li.dataset.batchState), ['pending', 'pending']);
   await get('studio-batch-start').click();
   assert.deepEqual(Array.from(get('studio-batch-queue').children, li => li.dataset.batchState), ['completed', 'completed']);
-  assert.equal(sessions.length, 3);
-  assert.equal(sessions[2].options, undefined); // No workspace autosave callback.
-  assert.equal(sessions[0].calls.length + sessions[1].calls.length, 0);
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions[1].options, undefined); // No workspace autosave callback.
+  assert.ok(sessions[1].calls.length > 0);
+  assert.equal(sessions[0].calls.length, 0);
   assert.equal(app.editorState.files, studioFiles);
   assert.equal(app.editorState.translationJob, pausedJob);
-  assert.equal(app.editorState.resultMode, 'local');
   assert.equal(app.editorState.processing, false);
   get('studio-batch-target').value = '2';
   await get('studio-batch-export').click();
