@@ -93,6 +93,8 @@ export interface PageEditorHandle {
   captureSeriesStyle(): SeriesStylePreset;
   applySeriesStyle(preset: SeriesStylePreset): void;
   readonly viewMode: PageViewMode;
+  /** The steps this page has been through, with the settings it was made with. */
+  readonly completedStages: NonNullable<PageState['completedStages']>;
   readonly hasCleanLayer: boolean;
   readonly boxesVisible: boolean;
   readonly hasMask: boolean;
@@ -976,6 +978,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       },
       get viewMode() {
         return viewMode;
+      },
+      get completedStages() {
+        return completedStages(page, page);
       },
       get hasCleanLayer() {
         return Boolean(page.clean);

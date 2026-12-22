@@ -12,6 +12,7 @@
 - **Open sample page** shows the sample in English when the interface is in English. Its page names, layer names and dialogue used to be Vietnamese for everyone.
 - **Names and terms** in the Dialogue tab holds one `original = translation` per line, up to 150. Google Translate, an API key and the models on this computer use the list, for the open pages, for one line translated again and in **Batch**, and **Project quality** points out lines that do not follow it. The list is saved in the LZP project and in the autosaved draft, and can be kept under a series name for the next chapter. A line that cannot be used is named under the list. Lists saved by versions before 0.9.3 can be added by their series name.
 - Long webtoon strips are split into pages when you add them, in Studio and in **Batch**. Any image taller than 3,000 px and more than 2.5 times as tall as it is wide is cut in the gaps between panels. Until now the whole strip was shrunk to 3,000 px before it was read, which left an 800 × 20,000 px strip 120 px wide. No pixel is changed, so the pages stacked again are the same strip. Studio says when it found no gap and a cut crosses artwork.
+- The page list says what has been done to a page: text found, cleaned or typeset. Until now a page that had only been scanned already read **Typeset**.
 - Prompts for a translation into English no longer carry Vietnamese notes about the characters and the numbered boxes.
 
 ## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports

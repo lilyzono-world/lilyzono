@@ -1,6 +1,6 @@
 import { connectStudioReading, isStudioReading, setStudioReading } from '../app-mode.js';
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
-import { getPageEditor, type PageViewMode } from '../local-typeset/session.js';
+import { getPageEditor, type PageEditorHandle, type PageViewMode } from '../local-typeset/session.js';
 import { byId, maybeById } from '../types/dom.js';
 import { setupCanvasToolbar } from './canvas-toolbar.js';
 import { renderStudioLayers } from './studio-layers.js';
@@ -519,12 +519,23 @@ export function setupWorkbench(
       });
   });
 
-  function hasPageResult(index: number): boolean {
+  function pageResult(index: number): PageEditorHandle | undefined {
     const file = files[index];
-    return Boolean(file && Array.from(results.children).some(article => {
-      const editor = getPageEditor(article as HTMLElement);
-      return editor?.index === index && editor.file === file;
-    }));
+    return file && Array.from(results.children, article => getPageEditor(article as HTMLElement))
+      .find(editor => editor?.index === index && editor.file === file);
+  }
+
+  function hasPageResult(index: number): boolean {
+    return Boolean(pageResult(index));
+  }
+
+  /** The last step a page has been through. */
+  function pageStatus(index: number): string {
+    const stages = pageResult(index)?.completedStages ?? [];
+    if (stages.includes('typeset')) return t('layers.lettered', 'Đã dàn chữ');
+    if (stages.includes('cleanup')) return t('layers.cleaned', 'Đã xóa chữ');
+    if (stages.includes('detect')) return t('layers.detected', 'Đã quét thoại');
+    return t('layers.original', 'Bản gốc');
   }
 
   function hasAnyResult(): boolean {
@@ -542,8 +553,7 @@ export function setupWorkbench(
       badge.hidden = !running && !done;
       badge.textContent = running ? '…' : done ? '✓' : '';
       const status = row.querySelector<HTMLElement>('.desk-page-status');
-      if (status) status.textContent = running ? t('layers.processing', 'Đang xử lý')
-        : done ? t('layers.lettered', 'Đã dàn chữ') : t('layers.original', 'Bản gốc');
+      if (status) status.textContent = running ? t('layers.processing', 'Đang xử lý') : pageStatus(index);
     });
   }
 

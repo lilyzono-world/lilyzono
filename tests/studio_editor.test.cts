@@ -833,6 +833,9 @@ test('resuming another step preserves completed output, including pages restored
   const saved = await app.uploadTypeset.exportPages();
   assert.deepEqual(Array.from(saved, p => [...p.completedStages]), [['detect'], ['full']]);
   const results = fields.get('local-typeset-results');
+  // The page list names the last of these steps, so a scan does not read as a lettered page.
+  assert.deepEqual(results.children.map(article => [...app.getPageEditor(article).completedStages]),
+    [['detect'], ['detect', 'cleanup', 'typeset', 'full']]);
   await app.uploadTypeset.restore(saved, results, () => {});
   const original = app.uploadTypeset.append;
   const seen = [];

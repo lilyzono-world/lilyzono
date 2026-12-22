@@ -165,6 +165,8 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'layers.textKind': 'Text layer',
   'layers.add': '+ Add layer',
   'layers.count': '{count} layers',
+  'layers.cleaned': 'Cleaned',
+  'layers.detected': 'Text found',
   'layers.lettered': 'Typeset',
   'layers.original': 'Original',
   'layers.processing': 'Processing',
