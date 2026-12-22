@@ -102,6 +102,7 @@ Ajustements à la main dans le Studio :
 - **Dialogue** : le texte source et la traduction de chaque réplique, avec des numéros qui correspondent aux zones sur la page.
 - **Names and terms** : comment les noms s'écrivent dans cette série, un par ligne. Google Translate, une clé API et les modèles sur votre ordinateur suivent la liste, et elle est enregistrée avec le projet.
 - **Find and replace** (Ctrl+F) : liste chaque occurrence sur toutes les pages ouvertes, en remplace une ou toutes, et une seule annulation rétablit le texte.
+- **Past lines** : garde sur votre ordinateur les répliques traduites d'une série et les propose quand le même texte source revient dans un chapitre suivant.
 - **Barre de style du texte**, juste sous la zone sélectionnée : police, taille, couleurs, contour, direction, alignement et espacement.
 - **Zones de texte** : elles se déplacent et se redimensionnent sur la page, et le texte suit sa zone.
 - **Layers** : les calques d'image, avec pinceau, gomme et tampon de duplication.

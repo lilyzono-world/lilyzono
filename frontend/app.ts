@@ -13,6 +13,7 @@ import { setupModelPicker } from './editor/model-picker.js';
 import { setupSharedTranslationSettings } from './editor/shared-settings.js';
 import { setupPresetFonts } from './local-typeset/preset-fonts.js';
 import { setupFindReplace } from './local-typeset/find-replace.js';
+import { setupSeriesMemory } from './local-typeset/series-memory.js';
 import { setupQualityTools } from './local-typeset/quality.js';
 import { setStatus } from './status.js';
 import { maybeById } from './types/dom.js';
@@ -52,6 +53,7 @@ function bootstrap(): void {
     if (uploadTypeset.completed) saveStudioDraft();
   });
   setupFindReplace();
+  setupSeriesMemory();
 
   setupDeskMenus();
   setupModelPicker();

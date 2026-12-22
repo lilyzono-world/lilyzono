@@ -109,6 +109,7 @@ export const EN_MESSAGES: Record<string, string> = {
   'Trang chỉ có một thoại.': 'This page has only one text box.',
   'Chưa chọn thoại.': 'No text box is selected.',
   'Thay thế "{0}"': 'Replace "{0}"',
+  'Dùng bản dịch cũ': 'Use an earlier translation',
   'Đổi hiển thị chữ': 'Show or hide text',
   'Vùng này chưa có chữ nguồn để dịch lại.': 'This box has no original text to translate again.',
   'Dịch lại thoại': 'Translate line again',

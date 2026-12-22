@@ -634,6 +634,27 @@ const { createHash } = require('node:crypto');
     await waitFor(async () => JSON.stringify(await translations()) === JSON.stringify(beforeReplacing), 'one undo for the replacement');
     await cdp.evaluate(`document.getElementById('studio-find-open').click()`);
 
+    // Past lines: kept in IndexedDB, then offered for the same original after its translation was changed.
+    const type = (lang, value) => cdp.evaluate(`(() => {
+      const line = document.querySelector('.dialogue-list textarea[lang="${lang}"]');
+      line.value = ${JSON.stringify(value)};
+      line.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await type('ja', 'こんにちは');
+    await cdp.evaluate(`(() => {
+      document.getElementById('studio-memory-open').click();
+      const series = document.getElementById('studio-memory-series');
+      series.value = 'E2E';
+      series.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('studio-memory-keep').click();
+    })()`);
+    await waitFor(() => cdp.evaluate(`!document.getElementById('studio-memory-delete').hidden`), 'lines kept for a series');
+    await type('vi', 'Một câu khác');
+    await waitFor(() => cdp.evaluate(`document.querySelectorAll('#studio-memory-offers li').length === 1`), 'the earlier translation offered');
+    await cdp.evaluate(`document.querySelector('#studio-memory-offers li button:nth-of-type(2)').click()`);
+    await waitFor(async () => JSON.stringify(await translations()) === JSON.stringify(beforeReplacing), 'the earlier translation used');
+    await cdp.evaluate(`document.getElementById('studio-memory-open').click()`);
+
     // Drag a real corner through Chromium input so pointer capture and modifier
     // keys work exactly as they do with a mouse.
     await cdp.evaluate(`(() => {

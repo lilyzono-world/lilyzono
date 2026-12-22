@@ -53,6 +53,18 @@ Press `Ctrl+F` or open **Dialogue → Find and replace**. It searches the dialog
 - `e` does not find `ế`: a letter with its marks is a letter of its own.
 - One **Undo** (`Ctrl+Z`) takes **Replace all** back on all pages. A page edited after it keeps the replaced text, and Studio says how many did. Undo the newer edits on that page first.
 
+## Past lines of a series
+
+A catchphrase or a sound effect should read the same in every chapter. Open **Dialogue → Past lines**, type the series name and press **Keep these lines** when the open pages are finished. Their originals and translations are kept on this computer.
+
+In a later chapter, open **Past lines** and choose the series again. Every line with the same original but another translation, or none, is listed with its earlier one, and the button shows how many there are. **Use** takes it for that line and **Use all** for every line in the list; one **Undo** takes that back. Nothing is changed until you press one of them.
+
+- The original has to be the same, apart from spaces around it. Lines without words, such as `……`, and hidden lines are left out.
+- Each language you translate into has its own lines.
+- A line keeps its three latest translations. `×` forgets one of them, and **Delete** removes everything kept for the series.
+- Up to 5,000 lines are kept per series, for up to 50 series. When a series is full, the lines not seen for the longest time go first.
+- The lines are not part of the LZP project.
+
 ## Adjust a page
 
 - **Dialogue** lists the source text and the translation of every balloon. The numbers match the boxes on the page. Double-click a balloon to edit it in place.

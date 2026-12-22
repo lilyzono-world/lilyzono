@@ -87,6 +87,8 @@ export interface PageEditorHandle {
   readonly actions: HTMLDivElement;
   readonly tool: PageTool;
   readonly entryCount: number;
+  /** The language the page is translated into. */
+  readonly language: TargetLanguage;
   readonly dialogueEntries: ReadonlyArray<Readonly<DialogueEntry>>;
   /** Lines of a loaded translation that have no box yet. */
   readonly unplacedLines: ReadonlyArray<string>;
@@ -966,6 +968,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       get entryCount() {
         return panel.entries.length;
       },
+      get language() { return page.language; },
       get dialogueEntries() { return panel.entries; },
       get unplacedLines() { return panel.unplaced; },
       get selectedDialogue() { return panel.selected; },

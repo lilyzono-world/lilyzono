@@ -1741,6 +1741,7 @@ dependencies = [
 name = "lilyzono-translation"
 version = "0.1.0"
 dependencies = [
+ "icu_normalizer",
  "icu_properties",
  "lilyzono-js-text",
  "regex-lite",

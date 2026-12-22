@@ -20,6 +20,7 @@ pub mod jvr_page;
 pub mod ops;
 pub mod page_lines;
 pub mod pronoun_memory;
+pub mod series_memory;
 mod text;
 
 pub use ops::dispatch;

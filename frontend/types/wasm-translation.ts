@@ -20,10 +20,26 @@ export const TranslationJsonOp = {
   API_NORMALIZE_VISION: 43,
   API_GEMINI_REPLY: 44,
   API_CLAUDE_REPLY: 45,
+  SERIES_RECALL: 46,
+  SERIES_REMEMBER: 47,
+  SERIES_FORGET: 48,
 } as const;
 
 export type TranslationJsonOpCode =
   (typeof TranslationJsonOp)[keyof typeof TranslationJsonOp];
+
+/** A line kept for a series. Written and read by crates/translation-core/src/series_memory.rs. */
+export interface KeptLine {
+  source: string;
+  language: string;
+  translations: string[];
+}
+
+export interface MemoryLine {
+  source: string;
+  translation: string;
+  language: string;
+}
 
 export interface WasmPageSummary {
   entries: ReadonlyArray<{ ja?: string; translation?: string }>;
@@ -246,5 +262,18 @@ export interface TranslationJsonContract {
   45: {
     req: { response: unknown };
     res: { value: unknown } | { error: 'stopped'; reason: string };
+  };
+  46: {
+    req: { memory: readonly KeptLine[]; lines: MemoryLine[] };
+    /** `translation` was used before for the original of `lines[line]`. */
+    res: Array<{ line: number; translation: string }>;
+  };
+  47: {
+    req: { memory: readonly KeptLine[]; lines: MemoryLine[] };
+    res: { memory: KeptLine[]; count: number };
+  };
+  48: {
+    req: { memory: readonly KeptLine[]; lines: MemoryLine[] };
+    res: KeptLine[];
   };
 }

@@ -101,6 +101,11 @@
 .studio-find-match mark { border-radius: 2px; background: var(--studio-selected, var(--subtle-surface)); color: inherit; font-weight: 700; }
 .studio-find-match mark:has(+ ins) { color: var(--muted); font-weight: inherit; text-decoration: line-through; }
 .studio-find-match ins { margin-inline-start: 2px; color: var(--accent); font-weight: 700; text-decoration: none; }
+.studio-memory-offer > .btn { inset-inline-end: 30px; }
+.studio-memory-offer > .btn:last-child { inset-inline-end: 4px; min-width: 24px; padding-inline: 0; }
+.studio-memory-offer strong { padding-inline-end: 84px; }
+.studio-memory-offer mark + ins { margin-inline-start: 6px; }
+.studio-memory-offer ins:first-child { margin-inline-start: 0; }
 .studio-quality-tools :is(button, summary, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The smallest app window: two buttons fit beside each other, and the results get the height. */
 @media (min-width: 761px) and (max-width: 1000px) {
