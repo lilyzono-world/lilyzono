@@ -83,6 +83,7 @@ async function recognizeCrop(
   const core = await editorCore();
   const tokens = [BigInt(2)];
   let logConfidence = 0;
+  let looped = 0;
   while (tokens.length < 192) {
     const ids = new Tensor('int64', tokens, [1, tokens.length]) as Tensor & { ort_tensor?: unknown };
     const { logits } = await activeOcr.decoder.run({
@@ -101,8 +102,15 @@ async function recognizeCrop(
       logConfidence -= Math.log(total);
     }
     tokens.push(BigInt(best));
+    wasmF32(core, core.ocr_token_input(tokens.length), tokens.length).set(tokens.map(Number));
+    const kept = core.ocr_before_loop();
+    if (kept < tokens.length) {
+      looped = tokens.length - kept;
+      break;
+    }
   }
-  const text = cleanOcrText(activeOcr.tokenizer.decode(tokens.map(Number), { skip_special_tokens: true }));
+  const read = tokens.slice(0, tokens.length - looped).map(Number);
+  const text = cleanOcrText(activeOcr.tokenizer.decode(read, { skip_special_tokens: true }));
   if (!withConfidence) return text;
   return { text, confidence: tokens.length > 1 ? Math.exp(logConfidence / (tokens.length - 1)) : 0 };
 }

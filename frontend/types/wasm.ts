@@ -642,6 +642,7 @@ export interface EditorCoreExports
   assign_rooms(count: number): void;
   ocr_token_input(length: number): WasmPtr;
   ocr_best_token(): number;
+  ocr_before_loop(): number;
   ocr_text_input(len: number): WasmPtr;
   ocr_clean_text(): number;
   ocr_text_output(): WasmPtr;

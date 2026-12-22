@@ -83,6 +83,21 @@ pub fn clean_text(decoded: &str) -> String {
     text.trim_start_matches(['、', '，']).to_owned()
 }
 
+/// How many tokens of a reading to keep: all of them, unless it ends in a loop. MangaOCR can lose
+/// its place on a long stroke such as the `ー` of じー and write the same characters until it runs
+/// out of steps. Of 16 equal characters in a row, or 8 equal groups of two to four, three stay.
+pub fn before_loop<T: PartialEq>(tokens: &[T]) -> usize {
+    const KEPT: usize = 3;
+    (1..=4)
+        .find_map(|period| {
+            let run = period * if period == 1 { 16 } else { 8 };
+            let start = tokens.len().checked_sub(run)?;
+            let repeats = tokens[start + period..] == tokens[start..tokens.len() - period];
+            repeats.then_some(start + KEPT * period)
+        })
+        .unwrap_or(tokens.len())
+}
+
 /// Where a cleanup region's crop comes from and how large it is drawn; the
 /// longer side is at most 512 px. None for regions under 3 px and for
 /// numbers that have no crop view.
@@ -229,6 +244,28 @@ mod tests {
         );
         assert_eq!(clean_text("、 ，"), "");
         assert_eq!(clean_text("あ\u{85}"), "あ\u{85}");
+    }
+
+    #[test]
+    fn a_reading_ends_where_it_starts_to_loop() {
+        let kept = |text: &str| {
+            let tokens: Vec<char> = text.chars().collect();
+            tokens[..before_loop(&tokens)].iter().collect::<String>()
+        };
+        assert_eq!(kept(&format!("じ{}", "ー".repeat(16))), "じーーー");
+        assert_eq!(kept(&format!("は{}", "ドキ".repeat(8))), "はドキドキドキ");
+        assert_eq!(
+            kept(&format!("えっ{}", "ゴロン、".repeat(8))),
+            "えっゴロン、ゴロン、ゴロン、"
+        );
+        for text in [
+            "",
+            "うわああああああああああ!!",
+            "ドドドドドドドドドド",
+            "ゴロゴロゴロゴロゴロ",
+        ] {
+            assert_eq!(kept(text), text);
+        }
     }
 
     #[test]

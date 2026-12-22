@@ -29,6 +29,12 @@ pub extern "C" fn ocr_best_token() -> usize {
     })
 }
 
+/// How many of the token ids in `ocr_token_input` to keep, fewer when the reading loops.
+#[unsafe(no_mangle)]
+pub extern "C" fn ocr_before_loop() -> usize {
+    LOGITS.with_borrow(|tokens| ocr::before_loop(tokens))
+}
+
 /// The logits `ocr_token_input` made room for.
 pub(crate) fn with_logits<T>(read: impl FnOnce(&[f32]) -> T) -> T {
     LOGITS.with_borrow(|logits| read(logits))
