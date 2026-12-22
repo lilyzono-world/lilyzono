@@ -28,9 +28,12 @@
 //!   `POST /speech/install` downloads them. `/status` reports
 //!   `"speech": true` in apps that have these.
 //! - `POST /speech/listen` takes mono 16 kHz f32 samples and returns
-//!   `{"text": ...}`, null when nobody spoke. `POST /speech/listen/open` loads
-//!   the model ahead of it. It stays loaded until an empty body frees it. `POST /speech/heard`
-//!   takes the samples so far and returns `{"speech": bool, "quiet": seconds}`.
+//!   `{"text": ...}`, null when nobody spoke or a newer recording came before
+//!   it was done. `POST /speech/draft` takes the beginning of a recording that
+//!   still goes on, so that the whole takes less time. `POST /speech/listen/open`
+//!   loads the model ahead of it. It stays loaded until `/speech/listen` gets an
+//!   empty body. `POST /speech/heard` takes the samples so far and returns
+//!   `{"speech": bool, "quiet": seconds}`.
 
 pub mod files;
 mod highres_ov;
@@ -614,17 +617,17 @@ impl Engine {
         })
     }
 
-    /// What the speech models run on: the graphics card when the page models do.
+    /// What the speech models run on: the graphics card when HighRes does. They need not wait for
+    /// LaMa, which is opened after it.
     fn speech_runtime(&self) -> Result<speech::Runtime, String> {
-        if !matches!(self.phase(), Phase::Ready | Phase::Failed(_)) {
-            return Err("The engine is still starting".into());
-        }
+        let provider = match self.loaded[Kind::HighRes as usize].get() {
+            Some(provider) => provider,
+            None if matches!(self.phase(), Phase::Failed(_)) => "cpu",
+            None => return Err("The engine is still starting".into()),
+        };
         Ok(speech::Runtime {
             env: self.environment()?,
-            provider: self.loaded[Kind::HighRes as usize]
-                .get()
-                .copied()
-                .unwrap_or("cpu"),
+            provider,
         })
     }
 
@@ -649,6 +652,10 @@ impl Engine {
                 let heard = self.speech.heard(&runtime, &f32s(&request.body)?)?;
                 let body = json!({"speech": heard.speech, "quiet": heard.quiet}).to_string();
                 Ok((body.into_bytes(), "application/json"))
+            }
+            ("POST", "/draft") => {
+                self.speech.draft(&runtime, &f32s(&request.body)?)?;
+                Ok((b"{}".to_vec(), "application/json"))
             }
             ("POST", "/listen") => {
                 let text = self.speech.listen(&runtime, &f32s(&request.body)?)?;

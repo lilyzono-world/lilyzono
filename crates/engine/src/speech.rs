@@ -3,10 +3,10 @@
 //! The models are an optional download. Sound stays in memory: it is never
 //! written to disk and never leaves the computer.
 
+mod graph;
 mod listen;
 mod mel;
 mod voice;
-mod weight;
 
 use crate::{Install, cpu_threads, files, lock};
 use listen::{Shape, Vocabulary};
@@ -14,7 +14,7 @@ use ort::{
     environment::Environment,
     ep,
     session::{
-        Session,
+        RunOptions, Session,
         builder::{GraphOptimizationLevel, SessionBuilder},
     },
 };
@@ -24,7 +24,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering::SeqCst},
+        atomic::{AtomicBool, AtomicU64, Ordering::SeqCst},
     },
     thread,
 };
@@ -113,6 +113,9 @@ struct Listener {
     encoder: Session,
     decoder: Session,
     vocabulary: Vocabulary,
+    /// The recording before and its words, as tokens. The next one begins with
+    /// them when the user is still speaking.
+    before: (Vec<f32>, Vec<usize>),
 }
 
 /// What the engine found out about this computer when it prepared.
@@ -129,8 +132,12 @@ pub(crate) struct Speech {
     /// Open while the microphone is on, so that it need not load for every
     /// sentence. It takes 0.3 to 0.6 GB.
     listener: Mutex<Option<Listener>>,
+    /// Counts the recordings. A newer one ends the work on those before.
+    newest: AtomicU64,
+    /// Ends the first and longest part of that work, which cannot look at `newest`.
+    encoding: Mutex<Option<Arc<RunOptions>>>,
     /// 2 MB, so it stays.
-    detector: Mutex<Option<Session>>,
+    detector: Mutex<Option<voice::Detector>>,
     /// The graphics card could not run [`LARGE`]. Tried again after a restart:
     /// it may only have been short of memory.
     gpu_failed: AtomicBool,
@@ -142,6 +149,8 @@ impl Speech {
             dir: models_dir.join("speech"),
             install: Mutex::new(Install::Idle),
             listener: Mutex::new(None),
+            newest: AtomicU64::new(0),
+            encoding: Mutex::new(None),
             detector: Mutex::new(None),
             gpu_failed: AtomicBool::new(false),
         }
@@ -266,22 +275,25 @@ impl Speech {
         }
         let [encoder, decoder, vocabulary, _] = &whisper.files;
         let gpu = self.large(runtime.provider).then_some(runtime.provider);
+        let (encoder, decoder) =
+            graph::arrange(&self.read(encoder)?, &self.read(decoder)?, whisper.shape)?;
         Ok(Listener {
             shape: whisper.shape,
             gpu: gpu.is_some(),
-            encoder: self
-                .session(&runtime.env, encoder.name, gpu)
+            encoder: Self::builder(&runtime.env, gpu)
+                .and_then(|mut builder| {
+                    builder
+                        .commit_from_memory(&encoder)
+                        .map_err(|e| e.to_string())
+                })
                 .map_err(|error| self.without_gpu(gpu.is_some(), error))?,
             // Always on the CPU: on DirectML the decoder writes nonsense after
             // the first token, in the q4f16 and the q4 export alike.
-            decoder: if gpu.is_some() {
-                Self::builder(&runtime.env, None)?
-                    .commit_from_memory(&weight::widen_once(&self.read(decoder)?)?)
-                    .map_err(|e| e.to_string())?
-            } else {
-                self.session(&runtime.env, decoder.name, None)?
-            },
+            decoder: Self::builder(&runtime.env, None)?
+                .commit_from_memory(&decoder)
+                .map_err(|e| e.to_string())?,
             vocabulary: Vocabulary::parse(&self.read(vocabulary)?)?,
+            before: Default::default(),
         })
     }
 
@@ -300,7 +312,7 @@ impl Speech {
             let mut opened = self.open_listener(runtime)?;
             // The first run on a graphics card takes three times as long as the
             // ones after it. An error comes again with the first recording.
-            let _ = listen::encode(&mut opened.encoder, opened.shape, &[0.0; mel::RATE]);
+            let _ = self.encode(&mut opened, &[0.0; mel::RATE], &|| false);
             *listener = Some(opened);
         }
         Ok(())
@@ -313,18 +325,61 @@ impl Speech {
         }
         let mut slot = lock(&self.detector);
         if slot.is_none() {
-            *slot = Some(self.session(&runtime.env, DETECTOR.name, None)?);
+            let session = self.session(&runtime.env, DETECTOR.name, None)?;
+            *slot = Some(voice::Detector::new(session));
         }
-        voice::detect(slot.as_mut().expect("opened above"), samples)
+        slot.as_mut().expect("opened above").hear(samples)
     }
 
-    /// Text of mono samples at [`mel::RATE`]; none when nobody spoke.
+    /// What the recording holds, or an error soon after it is `late`.
+    fn encode(
+        &self,
+        listener: &mut Listener,
+        samples: &[f32],
+        late: &dyn Fn() -> bool,
+    ) -> Result<listen::Heard, String> {
+        let options = Arc::new(RunOptions::new().map_err(|e| e.to_string())?);
+        *lock(&self.encoding) = Some(Arc::clone(&options));
+        // A newer recording that came before the line above found nothing to end.
+        let heard = if late() {
+            Err("There is a newer recording".into())
+        } else {
+            listen::encode(&mut listener.encoder, listener.shape, samples, &options)
+        };
+        *lock(&self.encoding) = None;
+        heard
+    }
+
+    /// Recognizes the beginning of a recording while the user still speaks, so
+    /// that [`Self::listen`] takes less time for all of it. Only with [`LARGE`]:
+    /// the numbers of the small decoder, and so its words, depend a little on
+    /// how many tokens it reads at once.
+    pub fn draft(&self, runtime: &Runtime, samples: &[f32]) -> Result<(), String> {
+        if self.large(runtime.provider) && !samples.is_empty() {
+            self.listen(runtime, samples)?;
+        }
+        Ok(())
+    }
+
+    /// Text of mono samples at [`mel::RATE`]; none when nobody spoke, or when
+    /// a newer recording came meanwhile.
     /// The model stays open for the next recording; without samples it is freed.
     pub fn listen(&self, runtime: &Runtime, samples: &[f32]) -> Result<Option<String>, String> {
+        let turn = self.newest.fetch_add(1, SeqCst) + 1;
+        let late = || self.newest.load(SeqCst) != turn;
+        if let Some(older) = lock(&self.encoding).as_ref() {
+            let _ = older.terminate();
+        }
         let mut slot = lock(&self.listener);
         let samples = &samples[..samples.len().min(mel::MAX_SAMPLES)];
         if samples.is_empty() {
             *slot = None;
+            if let Some(detector) = lock(&self.detector).as_mut() {
+                detector.forget();
+            }
+            return Ok(None);
+        }
+        if late() {
             return Ok(None);
         }
         if !self.heard(runtime, samples)?.speech {
@@ -335,25 +390,40 @@ impl Speech {
             Some(listener) => listener,
             None => self.open_listener(runtime)?,
         };
-        let encode = |listener: &mut Listener| {
-            listen::encode(&mut listener.encoder, listener.shape, samples)
-                .map_err(|error| self.without_gpu(listener.gpu, error))
-        };
-        let heard = match encode(&mut listener) {
-            Err(_) if listener.gpu && self.installed(&SMALL.files) => {
-                listener = self.open_listener(runtime)?;
-                encode(&mut listener)?
+        let mut heard = self.encode(&mut listener, samples, &late);
+        if heard.is_err() && late() {
+            *slot = Some(listener);
+            return Ok(None);
+        }
+        if let Err(error) = heard {
+            let error = self.without_gpu(listener.gpu, error);
+            if !listener.gpu || !self.installed(&SMALL.files) {
+                return Err(error);
             }
-            heard => heard?,
+            listener = self.open_listener(runtime)?;
+            heard = self.encode(&mut listener, samples, &late);
+        }
+        let heard = heard?;
+        let (sound, draft) = std::mem::take(&mut listener.before);
+        let draft = if listener.gpu && samples.starts_with(&sound) {
+            draft
+        } else {
+            Vec::new()
         };
-        let text = listen::transcribe(
+        let words = listen::transcribe(
             &mut listener.decoder,
             listener.shape,
-            &listener.vocabulary,
             &heard,
             samples.len(),
+            &draft,
+            &late,
         )?;
+        let text = listener.vocabulary.text(&words);
+        listener.before = (samples.to_vec(), words);
         *slot = Some(listener);
+        if late() {
+            return Ok(None);
+        }
         Ok(text.chars().any(char::is_alphanumeric).then_some(text))
     }
 }

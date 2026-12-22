@@ -5,9 +5,14 @@
 //! Recordings are 16-bit mono WAV files at 16 kHz with a plain 44-byte header.
 //! The models are used from, and downloaded to, `<models dir>/speech`. HighRes
 //! must be in `<models dir>`: the engine tries the graphics card with it.
+//!
+//! Each recording is recognized as a whole and then the way LilyDive does it,
+//! after drafts of its beginning. The text has to be the same.
 
 use lilyzono_engine::{Engine, Phase, Request, bytes_of};
 use std::{fs, sync::Arc, thread, time::Duration, time::Instant};
+
+const RATE: usize = 16_000;
 
 fn send(engine: &Arc<Engine>, method: &str, path: &str, query: &str, body: Vec<u8>) -> Vec<u8> {
     let started = Instant::now();
@@ -56,5 +61,14 @@ fn main() {
         println!("{}", String::from_utf8_lossy(&heard));
         let answer = send(&engine, "POST", "/speech/listen", "", bytes_of(&samples));
         println!("{path}: {}", String::from_utf8_lossy(&answer));
+        for seconds in 1..samples.len().div_ceil(RATE) {
+            let draft = bytes_of(&samples[..seconds * RATE]);
+            send(&engine, "POST", "/speech/draft", "", draft);
+        }
+        println!("after drafts:");
+        let again = send(&engine, "POST", "/speech/listen", "", bytes_of(&samples));
+        if again != answer {
+            println!("DIFFERENT: {}", String::from_utf8_lossy(&again));
+        }
     }
 }
