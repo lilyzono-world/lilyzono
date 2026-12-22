@@ -29,7 +29,7 @@
 .studio[data-app-mode="edit"] .inspector-tabs { gap: 0; padding-inline: 6px; }
 .studio[data-app-mode="edit"] .inspector-tabs button { min-width: 0; padding-inline: 9px; }
 .studio[data-app-mode="edit"] .inspector-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--desk-active); }
-.studio[data-app-mode="edit"] .canvas-toolrail { background: var(--studio-chrome); border-color: var(--line); box-shadow: none; }
+.studio[data-app-mode="edit"] :is(.canvas-toolrail, .canvas-compare-bar) { background: var(--studio-chrome); border-color: var(--line); box-shadow: none; }
 .studio[data-app-mode="edit"] .canvas-toolrail button[aria-pressed="true"] { background: var(--studio-selected); color: var(--desk-active); }
 .studio[data-app-mode="edit"] .canvas-welcome { width: min(100%, 410px); }
 .studio[data-app-mode="edit"] .dropzone { border-radius: 7px; box-shadow: none; }
@@ -170,7 +170,7 @@
 .is-studio-reading .desk-document-page:not([hidden]) { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0 0 3px; border: 0; border-radius: 99px; background: transparent; color: var(--ink); font-size: 1.15rem; line-height: 1; cursor: pointer; }
 .is-studio-reading .desk-document-page:hover:not(:disabled) { background: var(--muted-surface); }
 .is-studio-reading .desk-document-page:disabled { opacity: .35; cursor: default; }
-.studio.is-studio-reading :is(.header-actions, .project-tools, .site-footer, .page-dock, .inspector, .canvas-toolbar, .canvas-display-bar, .canvas-toolrail, .canvas-footer, .text-style-bar, .canvas-results .file-selection-head) { display: none !important; }
+.studio.is-studio-reading :is(.header-actions, .project-tools, .site-footer, .page-dock, .inspector, .canvas-toolbar, .canvas-display-bar, .canvas-toolrail, .canvas-compare-bar, .canvas-footer, .text-style-bar, .canvas-results .file-selection-head) { display: none !important; }
 .studio.is-studio-reading .workbench { grid-template-columns: minmax(0, 1fr); grid-template-areas: "canvas"; }
 /* The page is at most 900 px wide and scrolls; a zoomed page may use the whole width. */
 .studio.is-studio-reading .canvas-surface { align-items: start; padding: 0 max(0px, calc((100% - 900px) / 2)); background: #000; }

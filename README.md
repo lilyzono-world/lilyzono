@@ -111,7 +111,7 @@ Adjusting by hand in the Studio:
 - **Text style bar**, right under the selected box: font, size, colours, outline, direction, alignment and spacing.
 - **Text boxes** are moved and resized on the page, and the text follows its box.
 - **Layers**: the image layers, with brush, eraser and clone stamp.
-- **Compare**: the original and the result on one page, with a divider to drag.
+- **Compare**: the original and the result on one page, with a divider to drag, and a PNG of both to save.
 - **Read**: the pages full screen on black.
 
 ## Translators

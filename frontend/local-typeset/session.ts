@@ -38,6 +38,7 @@ import { readPageMask, restorePageMask, setupMaskEditor } from './mask-editor.js
 import { readPagePaint, restorePagePaint, setupPagePaint } from './page-paint.js';
 import { writeProject } from './project.js';
 import { writePsd } from './psd.js';
+import { comparePicture, type CompareLayout } from './compare-picture.js';
 import { setupCompareView } from './compare-view.js';
 import { completedStages, editorIssuePositions, hasVisibleTranslation, matchesLayoutSettings, type LayoutSettings, type PageQualitySnapshot } from './quality-check.js';
 import { captureSeriesStyle, type SeriesStylePreset } from './quality-presets.js';
@@ -117,6 +118,7 @@ export interface PageEditorHandle {
   moveCompare(key: string, large: boolean): boolean;
   /** Back to the result. False when the page is not being compared. */
   endCompare(): boolean;
+  saveComparison(layout: CompareLayout): Promise<void>;
   autoDetectMask(): Promise<void>;
   fillMaskFromBoxes(): boolean;
   setMaskOpacity(opacity: number): void;
@@ -1043,6 +1045,16 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         if (viewMode !== 'split') return false;
         applySyncView('rendered');
         return true;
+      },
+      async saveComparison(layout) {
+        const { percent } = compare;
+        await page.flush?.();
+        const picture = await comparePicture(page.image, await pngFor(page), layout, percent);
+        try {
+          download(await png(picture), `${stem}-${page.language}-compare.png`);
+        } finally {
+          releaseCanvas(picture);
+        }
       },
       setViewMode,
       setBoxesVisible(visible: boolean) {

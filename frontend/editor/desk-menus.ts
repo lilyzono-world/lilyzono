@@ -13,6 +13,7 @@ const commands: [string, string, Command[]][] = [
     ['Xuất PNG ZIP', 'Export PNG ZIP', '#local-typeset-exports:not([hidden]) [data-format="png"]'],
     ['Xuất PSD ZIP', 'Export PSD ZIP', '#local-typeset-exports:not([hidden]) [data-format="psd"]'],
     ['Xuất PDF', 'Export PDF', '#local-typeset-exports:not([hidden]) [data-format="pdf"]'],
+    ['Lưu ảnh so sánh', 'Save comparison picture', '#canvas-compare-bar [data-compare-save="side"]'],
     ['Tải văn bản', 'Download text', '#local-download-text:not([hidden])'],
     ['Bỏ tất cả trang…', 'Remove all pages…', '#file-selection:not([hidden]) #clear-files'],
   ]],

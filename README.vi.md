@@ -111,7 +111,7 @@ Chỉnh tay trong Studio:
 - **Thanh chỉnh chữ** hiện ngay dưới khung đang chọn: font, cỡ, màu, viền, hướng chữ, căn lề, khoảng cách.
 - **Khung chữ** kéo và đổi cỡ trên trang, chữ đi theo khung.
 - **Lớp**: các lớp ảnh, kèm cọ, tẩy và đóng dấu sao chép.
-- **So sánh**: bản gốc và thành phẩm trên cùng một trang, có vạch chia để kéo.
+- **So sánh**: bản gốc và thành phẩm trên cùng một trang, có vạch chia để kéo, và lưu được ảnh PNG gồm cả hai.
 - **Đọc**: xem trang toàn màn hình trên nền đen.
 
 ## Bộ dịch

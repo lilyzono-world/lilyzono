@@ -57,6 +57,7 @@ Press `?` for all keyboard shortcuts.
 ## Save and export
 
 - **File → Save LZP project** keeps the pictures, text boxes, masks and translation, so you can continue later. Studio also saves a draft while you work and offers it at the next start.
+- **File → Save comparison picture** writes the original and the result of the page side by side as one PNG, both at full size. While comparing, **Split at the line** saves one page that changes from the original to the result at the divider.
 - **File → Export** writes PNG (ZIP), PSD (ZIP) or PDF. The PSD files keep the cleaned picture and the lettering on separate layers. Export commands wait while a page is being processed.
 
 ## Several chapters

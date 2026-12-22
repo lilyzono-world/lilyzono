@@ -1,6 +1,8 @@
 import { connectStudioReading, isStudioReading, setStudioReading } from '../app-mode.js';
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
+import { type CompareLayout } from '../local-typeset/compare-picture.js';
 import { getPageEditor, type PageEditorHandle, type PageViewMode } from '../local-typeset/session.js';
+import { setStatus } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import { barPlace } from './bar-place.js';
 import { setupCanvasToolbar } from './canvas-toolbar.js';
@@ -59,6 +61,9 @@ export function setupWorkbench(
     maybeById('canvas-view-modes')?.querySelectorAll?.<HTMLButtonElement>('[data-view-mode]') ?? [],
   );
   const deskCompareBtn = maybeById<HTMLButtonElement>('desk-compare-btn');
+  const compareBar = maybeById('canvas-compare-bar');
+  const compareSaves = Array.from(compareBar?.querySelectorAll?.<HTMLButtonElement>('[data-compare-save]') ?? []);
+  let savingComparison = false;
   const toggleBoxesBtn = maybeById<HTMLButtonElement>('canvas-toggle-boxes');
   const fullscreenBtn = maybeById<HTMLButtonElement>('canvas-fullscreen');
   const maskBar = maybeById('canvas-mask-bar');
@@ -360,6 +365,8 @@ export function setupWorkbench(
       deskCompareBtn.setAttribute('aria-pressed', String(activeView === 'split'));
       deskCompareBtn.disabled = busy || maskActionBusy || !files.length;
     }
+    if (compareBar) compareBar.hidden = activeView !== 'split';
+    for (const btn of compareSaves) btn.disabled = busy || maskActionBusy || savingComparison || !editor;
     if (toggleBoxesBtn) {
       toggleBoxesBtn.setAttribute('aria-pressed', String(Boolean(editor?.boxesVisible)));
       toggleBoxesBtn.disabled =
@@ -437,6 +444,19 @@ export function setupWorkbench(
       syncDisplayBar();
     });
   });
+  maybeById('compare-close')?.addEventListener('click', () => getPageEditor(editedArticle)?.endCompare());
+  for (const btn of compareSaves) {
+    btn.addEventListener('click', () => {
+      savingComparison = true;
+      syncDisplayBar();
+      void getPageEditor(editedArticle)?.saveComparison(btn.dataset.compareSave as CompareLayout)
+        .catch(error => setStatus(error instanceof Error ? error.message : String(error), true))
+        .finally(() => {
+          savingComparison = false;
+          syncDisplayBar();
+        });
+    });
+  }
   toggleBoxesBtn?.addEventListener('click', () => {
     if (busy) return;
     void ensureEditablePage().then(editor => {

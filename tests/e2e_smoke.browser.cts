@@ -503,7 +503,7 @@ const { createHash } = require('node:crypto');
     assert.ok(lzpExport && lzpExport.hex.startsWith('504b0304') && lzpExport.size > 1000, `Invalid LZP export: ${JSON.stringify(lzpExport)}`);
 
     // Compare the page with its original through real key and mouse input: the divider follows
-    // both, and Escape and an edit end it.
+    // both, the pictures saved hold the two pages unchanged, and Escape and an edit end it.
     const press = async (key, code, held = 0) => {
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code });
       if (held) await new Promise(resolve => setTimeout(resolve, held));
@@ -520,6 +520,7 @@ const { createHash } = require('node:crypto');
         view: document.querySelector('#canvas-view-modes [aria-pressed="true"]').dataset.viewMode,
         shown: Boolean(layer && !layer.hidden), divider: Boolean(divider?.getClientRects().length),
         now: Number(divider?.getAttribute('aria-valuenow')), text: divider?.getAttribute('aria-valuetext'),
+        bar: !document.getElementById('canvas-compare-bar').hidden,
         page: [page.left, page.top, page.width, page.height],
       };
     })()`;
@@ -527,7 +528,7 @@ const { createHash } = require('node:crypto');
     const beforeCompare = await cdp.evaluate(compareState);
     await press('4', 'Digit4');
     const opened = await cdp.evaluate(compareState);
-    assert.deepEqual(opened, { ...beforeCompare, view: 'split', shown: true, divider: true, now: 50, text: '50% bản gốc' });
+    assert.deepEqual(opened, { ...beforeCompare, view: 'split', shown: true, divider: true, now: 50, text: '50% bản gốc', bar: true });
     const [left, top, width, height] = opened.page;
     const mouse = (type, at) => cdp.send('Input.dispatchMouseEvent',
       { type, x: left + width * at, y: top + Math.min(height / 2, 200), button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
@@ -537,8 +538,55 @@ const { createHash } = require('node:crypto');
     assert.equal((await cdp.evaluate(compareState)).now, 70);
     await press('ArrowLeft', 'ArrowLeft');
     assert.equal((await cdp.evaluate(compareState)).now, 69);
+    const pictures = await cdp.evaluate(`(async () => {
+      const saved = [];
+      const blobs = new Map();
+      const create = URL.createObjectURL;
+      const click = HTMLAnchorElement.prototype.click;
+      URL.createObjectURL = blob => { const url = create.call(URL, blob); blobs.set(url, blob); return url; };
+      HTMLAnchorElement.prototype.click = function () { saved.push({ name: this.download, blob: blobs.get(this.href) }); };
+      const pixels = async source => {
+        const image = await createImageBitmap(source);
+        const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(image, 0, 0);
+        return { width: image.width, height: image.height, part: (x, width) => context.getImageData(x, 0, width, image.height).data };
+      };
+      const differing = (a, b) => { let count = Math.abs(a.length - b.length); for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) count++; return count; };
+      try {
+        const frame = document.querySelector('#local-typeset-results .lettering-frame');
+        const [result, raw] = await Promise.all([':scope > img', '.split-compare-before'].map(name => pixels(frame.querySelector(name))));
+        const checks = [];
+        for (const layout of ['side', 'split']) {
+          const count = saved.length;
+          document.querySelector('#canvas-compare-bar [data-compare-save="' + layout + '"]').click();
+          const deadline = Date.now() + 10000;
+          while (saved.length === count && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+          const { name, blob } = saved[count];
+          const picture = await pixels(blob);
+          const { width } = raw;
+          const cut = Math.round(width * 0.69);
+          // The line covers a few pixels on both sides of the cut.
+          const clear = 12;
+          checks.push({ layout, name, type: blob.type, width: picture.width - (layout === 'side' ? 2 * width : width), height: picture.height - raw.height,
+            original: layout === 'side' ? differing(picture.part(0, width), raw.part(0, width)) : differing(picture.part(0, cut - clear), raw.part(0, cut - clear)),
+            result: layout === 'side' ? differing(picture.part(picture.width - width, width), result.part(0, width))
+              : differing(picture.part(cut + clear, width - cut - clear), result.part(cut + clear, width - cut - clear)) });
+        }
+        return { checks, sameSize: raw.width === result.width && raw.height === result.height, changed: differing(raw.part(0, raw.width), result.part(0, raw.width)) };
+      } finally {
+        URL.createObjectURL = create;
+        HTMLAnchorElement.prototype.click = click;
+      }
+    })()`);
+    assert.ok(pictures.sameSize && pictures.changed > 0, `The lettered page must differ from the original: ${JSON.stringify(pictures)}`);
+    for (const check of pictures.checks) {
+      assert.match(check.name, /-compare\.png$/);
+      assert.deepEqual([check.type, check.height, check.original, check.result], ['image/png', 0, 0, 0], JSON.stringify(check));
+      assert.ok(check.layout === 'side' ? check.width >= 8 : check.width === 0, JSON.stringify(check));
+    }
     await press('Escape', 'Escape');
-    assert.deepEqual(await cdp.evaluate(compareState), { ...opened, view: 'rendered', shown: false, divider: false, now: 69, text: '69% bản gốc' });
+    assert.deepEqual(await cdp.evaluate(compareState), { ...opened, view: 'rendered', shown: false, divider: false, now: 69, text: '69% bản gốc', bar: false });
     // Held, O covers the page with the original and gives it back; the view stays.
     const held = await press('o', 'KeyO', 400);
     assert.deepEqual([held.view, held.shown, held.divider], ['rendered', true, false]);
