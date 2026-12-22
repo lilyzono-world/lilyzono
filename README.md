@@ -75,7 +75,7 @@ How to use it, step by step: [user guide](docs/guides/user-guide.md). Changes in
 | --- | --- | --- |
 | ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with English dialogue](docs/images/example-lettered-en.webp) |
 
-**Remove SFX** is selected, so the sound effects are erased too. The first two images come from app 0.9.4. The third, and the recording at the top of this page, were made with the current Studio in a browser: the English lines were typed in, and the two captions on the drawing were given wider boxes by hand. The recording leaves out the waiting, about 4 minutes to detect and read and about 1 minute to clean on 4 CPU cores without the app's native engine. The page is shown with permission and is not covered by this repository's license.
+**Remove SFX** is selected, so the sound effects are erased too. The cleaned and lettered pages and the recording at the top of this page were made with the Studio in development after v0.9.9, in a browser: the English lines were typed in, and the two captions on the drawing were given wider boxes by hand. The recording leaves out the waiting, about 4 minutes to detect and read and about 1 minute to clean on 4 CPU cores without the app's native engine. The page is shown with permission and is not covered by this repository's license.
 
 Time for this page (1411 × 2000, 7 lines of dialogue, sound effects kept):
 
