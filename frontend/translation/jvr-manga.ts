@@ -48,25 +48,3 @@ export function detectJvrPronounDrift(
     ...(guide !== undefined ? { guide } : {}),
   }).drift;
 }
-
-export function buildJvrSystemPrompt(opts: {
-  panels: string;
-  sfxKeys: readonly string[];
-  sfxHints: readonly string[];
-  pronounLock: readonly string[];
-  jaCues?: readonly string[];
-  chapterGlossary: readonly string[];
-  guide?: string;
-  correction?: string;
-}): string {
-  return pageJson(requireEditorCore(), TranslationJsonOp.JVR_SYSTEM_PROMPT, {
-    panels: opts.panels,
-    sfxKeys: [...opts.sfxKeys],
-    sfxHints: [...opts.sfxHints],
-    pronounLock: [...opts.pronounLock],
-    ...(opts.jaCues ? { jaCues: [...opts.jaCues] } : {}),
-    chapterGlossary: [...opts.chapterGlossary],
-    ...(opts.guide !== undefined ? { guide: opts.guide } : {}),
-    ...(opts.correction !== undefined ? { correction: opts.correction } : {}),
-  }).prompt;
-}

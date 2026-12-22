@@ -70,13 +70,18 @@ Lilyzono dùng OCR và dàn chữ hiện có, prompt dịch JSON với ngữ c�
 ## Dùng JVR (Nhật → Việt chuyên manga)
 
 Trong mục **Bản dịch**, chọn tab **JVR**, chọn phiên bản phù hợp rồi bấm **Cài đặt JVR** để tải model một lần (lưu trong vùng dữ liệu của app) hoặc bấm **Dịch và dàn chữ** để tự tải và dịch ngay:
-- **JVR 9 Quality** ([Gemma 4 12B QAT, 4 phần GGUF](https://huggingface.co/surinatheworld/JVR/tree/cfb0cdcca07fdfe5741def2157f79281f1b2eb25/jvr9-quality), **~6,72 GB**, khuyến nghị **≥ 12 GB RAM**): dịch Nhật → Việt theo nhóm câu có đánh số, hỗ trợ từ điển tên riêng và cặp xưng hô. Giới hạn suy luận ở 768 token.
+- **JVR 9 Quality** ([Gemma 4 12B QAT, 4 phần GGUF](https://huggingface.co/surinatheworld/JVR/tree/cfb0cdcca07fdfe5741def2157f79281f1b2eb25/jvr9-quality), **~6,72 GB**, khuyến nghị **≥ 12 GB RAM**): nên chọn nếu máy đủ RAM, vì dịch tốt hơn JVR 7 Lite rõ rệt.
 - **JVR 7 Lite** (`gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf` từ [surinatheworld/JVR](https://huggingface.co/surinatheworld/JVR), **~4,2 GB**, khuyến nghị **≥ 8 GB RAM**): nhẹ, chạy ổn trên máy phổ thông.
 - **JVR 7** (`gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` từ [surinatheworld/JVR](https://huggingface.co/surinatheworld/JVR), **~15,8 GB**, khuyến nghị **≥ 24 GB RAM**): bản đầy đủ cho máy cấu hình mạnh.
 
 **Đã có JVR 9 Quality trên máy?** Chọn **Nhập GGUF từ máy** và chọn cùng lúc cả 4 phần hoặc tệp GGUF gốc 6,72 GB. Lilyzono kiểm tra SHA-256 và lưu vào vùng dữ liệu của app, không gửi tệp lên mạng. Nếu tải từ mạng bị gián đoạn, bấm **Cài đặt JVR** lần nữa để dùng lại các phần hoàn chỉnh và tải tiếp phần dở khi máy chủ hỗ trợ.
 
-JVR 7 và JVR 7 Lite đều khóa đích **Tiếng Việt**, áp dụng trực tiếp từ điển 105 SFX Nhật → Việt, bộ lọc chặn SFX romaji và tự động khóa cặp xưng hô qua lịch sử các trang trước theo [lilyzono-rs/JVR](https://github.com/lilyzono-rs/JVR).
+Cả ba phiên bản chỉ dịch sang **Tiếng Việt**:
+- Mỗi lượt gửi tối đa 12 bóng thoại đã đánh số.
+- JVR 9 Quality và JVR 7 suy luận trước khi dịch, tối đa 768 token mỗi lượt. JVR 7 Lite không suy luận dài: nó tóm tắt cảnh trong một câu và ghi ai nói với ai trước từng câu; chỉ phần lời thoại được dàn chữ.
+- Kèm theo là các câu gần nhất của những trang đã dịch trước đó, để giữ cách xưng hô và tên riêng. Hãy dịch các trang theo thứ tự truyện.
+- Hồ sơ nhân vật và từ điển tên riêng của bạn được ưu tiên hơn những gì model tự suy ra.
+- Hiệu ứng âm thanh có trong từ điển 105 SFX Nhật → Việt được gợi ý sẵn. Câu còn tiếng Anh, phiên âm romaji hoặc lặp từ được sửa hoặc dịch lại; nếu vẫn thiếu, Studio báo ô cần kiểm tra.
 
 ## Dùng API Key
 

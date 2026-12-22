@@ -5,11 +5,11 @@ use crate::{
         gemini_reply, normalize_vision_discovery, normalize_vision_regions,
     },
     jvr_manga::{
-        JvrPromptOptions, PageSummary, build_jvr_system_prompt, detect_jvr_ja_pronoun_cues,
-        detect_jvr_pronoun_drift, lookup_jvr_sfx_hints, summarize_jvr_pronoun_lock,
+        PageSummary, detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift, lookup_jvr_sfx_hints,
+        summarize_jvr_pronoun_lock,
     },
-    jvr9_quality::{Jvr9Row, build_jvr9_block_prompt, parse_jvr9_numbered, plan_jvr9},
-    page_lines::{PageContextRequest, PageReplyRequest, check_page_reply, page_context},
+    jvr_page::{JvrPageRequest, JvrPlan, JvrRow, build_jvr_prompt, check_jvr_reply, plan_jvr_page},
+    page_lines::{Lines, PageContextRequest, PageReplyRequest, check_page_reply, page_context},
     pronoun_memory::{
         ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox, TurnLineInput,
         compute_som_badge_rect, extract_structured_api_lines, format_chapter_memory_prompt,
@@ -48,23 +48,18 @@ struct JvrDriftReq {
 }
 
 #[derive(Deserialize)]
-struct Jvr9PlanReq {
-    src: Vec<(String, String)>,
-    sfx: Vec<String>,
-    guide: String,
+struct JvrPromptReq {
+    plan: JvrPlan,
+    start: usize,
+    end: usize,
+    done: Lines,
 }
 
 #[derive(Deserialize)]
-struct Jvr9BuildPromptReq {
-    rows: Vec<Jvr9Row>,
-    terms: Vec<(String, String)>,
-    directives: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct Jvr9ParseReq {
+struct JvrReplyReq {
     raw: String,
-    keys: Vec<String>,
+    rows: Vec<JvrRow>,
+    think: bool,
 }
 
 #[derive(Deserialize)]
@@ -180,42 +175,25 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
                 "drift": detect_jvr_pronoun_drift(&req.pages, &req.translations, &req.source, req.guide.as_deref())
             }))
         }
-        27 => {
-            let req: JvrPromptOptions = serde_json::from_value(value.clone()).ok()?;
-            Some(json!({ "prompt": build_jvr_system_prompt(&req) }))
-        }
         28 => {
-            let req: Jvr9PlanReq = serde_json::from_value(value.clone()).ok()?;
-            match plan_jvr9(&req.src, &req.sfx, &req.guide) {
-                Ok(plan) => Some(json!({
-                    "ok": true,
-                    "systemPrompt": plan.system_prompt,
-                    "fastSystemPrompt": plan.fast_system_prompt,
-                    "rows": plan.rows,
-                    "terms": plan.terms,
-                    "directives": plan.directives,
-                    "batches": plan.batches,
-                })),
-                Err(error) => Some(json!({ "ok": false, "error": error })),
-            }
+            let req: JvrPageRequest = serde_json::from_value(value.clone()).ok()?;
+            Some(match plan_jvr_page(&req) {
+                Ok(plan) => json!({ "ok": true, "plan": plan }),
+                Err(error) => json!({ "ok": false, "error": error }),
+            })
         }
         29 => {
-            let req: Jvr9BuildPromptReq = serde_json::from_value(value.clone()).ok()?;
-            match build_jvr9_block_prompt(&req.rows, &req.terms, &req.directives) {
-                Ok(prompt) => Some(json!({ "ok": true, "prompt": prompt })),
-                Err(error) => Some(json!({ "ok": false, "error": error })),
-            }
+            let req: JvrPromptReq = serde_json::from_value(value.clone()).ok()?;
+            Some(
+                match build_jvr_prompt(&req.plan, req.start, req.end, &req.done) {
+                    Ok(prompt) => json!({ "ok": true, "prompt": prompt }),
+                    Err(error) => json!({ "ok": false, "error": error }),
+                },
+            )
         }
         30 => {
-            let req: Jvr9ParseReq = serde_json::from_value(value.clone()).ok()?;
-            let lines = parse_jvr9_numbered(&req.raw, &req.keys).map(|pairs| {
-                let mut map = Map::with_capacity(pairs.len());
-                for (k, v) in pairs {
-                    map.insert(k, Value::String(v));
-                }
-                Value::Object(map)
-            });
-            Some(json!({ "lines": lines }))
+            let req: JvrReplyReq = serde_json::from_value(value.clone()).ok()?;
+            Some(serde_json::to_value(check_jvr_reply(&req.raw, &req.rows, req.think)).ok()?)
         }
         32 => {
             let req: PronounParseReq = serde_json::from_value(value.clone()).ok()?;

@@ -429,9 +429,9 @@ export const EN_MESSAGES: Record<string, string> = {
   'Hy-MT3 → Việt': 'Hy-MT3 → Vietnamese',
   '{0} trả bản dịch thiếu câu, lặp từ, còn {1} hoặc lặp trang trước. Bấm Dịch tiếp để thử lại.':
     '{0} skipped lines, repeated words, left {1} in place or repeated the previous page. Press Resume translation to try again.',
-  'JVR 9 Quality · thử nhanh {0}–{1}/{2}': 'JVR 9 Quality · quick pass {0}–{1}/{2}',
-  'JVR 9 Quality: thiếu bản dịch cho {0}. Hãy kiểm tra OCR.': 'JVR 9 Quality: no translation for {0}. Check the OCR text.',
-  'JVR 9 Quality: cần 1–620 ký tự mỗi bóng.': 'JVR 9 Quality: each balloon needs 1–620 characters.',
+  '{0} · thử lại {1}–{2}/{3}': '{0} · trying again {1}–{2}/{3}',
+  '{0}: thiếu bản dịch cho {1}. Hãy kiểm tra OCR.': '{0}: no translation for {1}. Check the OCR text.',
+  'JVR: cần 1–620 ký tự mỗi bóng.': 'JVR: each balloon needs 1–620 characters.',
   'Bảng tên hoặc hướng dẫn quá dài. Hãy rút gọn.': 'The name list or instructions are too long. Shorten them.',
   'Bảng tên bị trùng: {0}': 'The name list repeats: {0}',
   'Chưa đủ 4 phần JVR 9. Bấm Cài đặt JVR để tải tiếp.': 'Some of JVR 9’s 4 parts are missing. Press Install JVR to continue the download.',

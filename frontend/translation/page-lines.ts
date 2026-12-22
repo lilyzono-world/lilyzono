@@ -14,6 +14,12 @@ export function bubbleId(index: number): string {
   return 'B' + String(index + 1).padStart(3, '0');
 }
 
+export const pageEntries = (entries: readonly DetectedLayoutEntry[]) =>
+  entries.map(({ ja, kind, panel }) => ({ ja, kind, panel }));
+
+export const pageSummaries = (pages: readonly WasmPageSummary[]): WasmPageSummary[] =>
+  pages.map(page => ({ entries: page.entries.map(({ ja, translation }) => ({ ja, translation })) }));
+
 /** The page's numbered lines, panels, recurring names and the pages before it. */
 export function pageContext(
   entries: readonly DetectedLayoutEntry[],
@@ -21,8 +27,8 @@ export function pageContext(
   sourceLang: SourceLanguage,
 ): WasmPageContext {
   return pageJson(requireEditorCore(), TranslationJsonOp.PAGE_CONTEXT, {
-    entries: entries.map(({ ja, kind, panel }) => ({ ja, kind, panel })),
-    pages: pages.map(page => ({ entries: page.entries.map(({ ja, translation }) => ({ ja, translation })) })),
+    entries: pageEntries(entries),
+    pages: pageSummaries(pages),
     sourceLang,
   });
 }
