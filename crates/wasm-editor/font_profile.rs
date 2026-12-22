@@ -16,22 +16,32 @@ const FONTS: [(&str, &str, &str); 4] = [
     ("sfx", "MTO augie", "MTOaugie-Regular"),
 ];
 
-/// The WildWords among the fonts of this computer, for plain dialogue.
+/// Large text outside balloons. No entry has this as its role: the size of the
+/// print decides, see `is_display_lettering`.
+const DISPLAY: (&str, &str, &str) = ("display", "000 ObelixPro TB", "000ObelixProTB");
+
+/// The font among those of this computer whose name starts with `start`, for
+/// the font that the profile calls `profile`.
 ///
-/// It goes by several names, such as "000 Wildword" or "000 WildWords TB". Names
-/// without the 000 are left out: those fonts may lack the Vietnamese letters. The
-/// one that the profile names comes first, then upright faces, then version 2.
-fn wild_words<'a>(families: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+/// The same font goes by several names, such as "000 Wildword" or "000 WildWords
+/// TB". Names without the 000 are left out: those fonts may lack the Vietnamese
+/// letters. The one that the profile names comes first, then upright faces, then
+/// version 2.
+fn under_any_name<'a>(
+    families: impl Iterator<Item = &'a str>,
+    profile: &str,
+    start: &str,
+) -> Option<&'a str> {
     families
         .map(|family| {
             let name: String = family.chars().filter(|c| c.is_alphanumeric()).collect();
             (name.to_lowercase(), family)
         })
-        .filter(|(name, _)| name.starts_with("000wildword"))
+        .filter(|(name, _)| name.starts_with(start))
         .min_by_key(|(name, family)| {
             let styled = ["bold", "ital", "lower"].iter().any(|s| name.contains(s));
             (
-                !family.eq_ignore_ascii_case(FONTS[0].1),
+                !family.eq_ignore_ascii_case(profile),
                 styled,
                 !name.contains('2'),
                 name.len(),
@@ -41,18 +51,27 @@ fn wild_words<'a>(families: impl Iterator<Item = &'a str>) -> Option<&'a str> {
         .map(|(_, family)| family)
 }
 
-/// The font of each role. `families` names the fonts of this computer; the
-/// role of plain dialogue tells which of them is its `installed` font.
+/// The font of each role, then the one for large text outside balloons.
+/// `families` names the fonts of this computer; plain dialogue and that large
+/// text tell which of them is their `installed` font.
 pub fn definitions(value: &Value) -> Value {
-    let families = value["families"].as_array().into_iter().flatten();
-    let installed = wild_words(families.filter_map(Value::as_str));
+    let installed = |family: &str, start: &str| {
+        let families = value["families"].as_array().into_iter().flatten();
+        under_any_name(families.filter_map(Value::as_str), family, start)
+    };
     json!(
         FONTS
             .iter()
+            .chain([&DISPLAY])
             .map(|&(role, family, postscript)| {
                 let mut font = json!({ "role": role, "family": family, "postscript": postscript });
-                if let ("normal", Some(installed)) = (role, installed) {
-                    font["installed"] = json!(installed);
+                let found = match role {
+                    "normal" => installed(family, "000wildword"),
+                    "display" => installed(family, "000obelix"),
+                    _ => None,
+                };
+                if let Some(found) = found {
+                    font["installed"] = json!(found);
                 }
                 font
             })
@@ -67,8 +86,8 @@ pub fn postscript(family: &str) -> &str {
     if family == "Comic Neue" {
         return "ComicNeue-Bold";
     }
-    if family == "000 ObelixPro TB" {
-        return "000ObelixProTB";
+    if family == "Bangers" {
+        return "Bangers-Regular";
     }
     if family == "Shantell Sans" {
         return "ShantellSans-SemiBold";
@@ -78,6 +97,7 @@ pub fn postscript(family: &str) -> &str {
     }
     FONTS
         .iter()
+        .chain([&DISPLAY])
         .find(|(_, name, _)| *name == family)
         .map_or(family, |(_, _, ps)| *ps)
 }

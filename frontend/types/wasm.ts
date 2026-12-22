@@ -818,10 +818,11 @@ export interface BalloonContour {
 }
 
 export interface FontDefinition {
-  role: FontRole;
+  /** `display` is large text outside balloons; no entry has it as its role. */
+  role: FontRole | 'display';
   family: string;
   postscript: string;
-  /** Plain dialogue only: the font of `families` that is this one, under the name it has there. */
+  /** Plain dialogue and display only: the font of `families` that is this one, under the name it has there. */
   installed?: string;
 }
 

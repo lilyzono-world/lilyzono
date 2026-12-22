@@ -17,9 +17,10 @@ const studio = bundleFrontend(`
   export { renderPage } from './local-typeset/lettering.js';
   export { preparePresetFonts, importUserFonts } from './local-typeset/preset-fonts.js';
 `);
-function renderer(installed, { system = [], missing = [] } = {}) {
+function renderer(installed, { system = [], missing = [], web = [] } = {}) {
+  const fonts = Object.assign(new Set(), { load: async font => web.filter(family => font.includes(`"${family}"`)) });
   return runInNewContext(studio + ';frontend', {
-    __lilyzonoSystemFonts: system, TextEncoder, TextDecoder, Event, window: { location: { hostname: 'localhost' } },
+    __lilyzonoSystemFonts: system, TextEncoder, TextDecoder, Event, setTimeout, window: { location: { hostname: 'localhost' } },
     fetch: () => new Response(wasm, { headers: { 'Content-Type': 'application/wasm' } }),
     createImageBitmap: async image => ({ ...image, close() {} }),
     FontFace: class {
@@ -31,7 +32,7 @@ function renderer(installed, { system = [], missing = [] } = {}) {
         return this;
       }
     },
-    document: { fonts: new Set(), addEventListener() {}, createElement() {
+    document: { fonts, addEventListener() {}, createElement() {
       const canvas = { getContext: () => ctx, strokes: [] };
       const ctx = { canvas, save() {}, restore() {}, fillRect() {}, drawImage() {}, translate() {}, fillText() {},
         getImageData: (_x, _y, width, height) => ({ data: new Uint8ClampedArray(width * height * 4).fill(255), width, height }),
@@ -49,21 +50,31 @@ function renderer(installed, { system = [], missing = [] } = {}) {
 }
 
 test('Studio and editable PSD layers agree on display font, case and final-size white stroke', async () => {
-  for (const mode of ['local', 'missing', 'imported']) {
-    const api = renderer(mode === 'local');
-    assert.equal((await api.preparePresetFonts()).length, 4);
+  const modes = {
+    local: ['000 ObelixPro TB', DISPLAY_POSTSCRIPT],
+    imported: ['000 ObelixPro TB', DISPLAY_POSTSCRIPT],
+    renamed: ['000 Obelix Pro', '000 Obelix Pro'],
+    missing: ['Bangers', 'Bangers-Regular'],
+    offline: ['Arial', 'ArialMT'],
+  };
+  for (const [mode, [family, postscript]] of Object.entries(modes)) {
+    const api = renderer(mode === 'local', {
+      system: mode === 'renamed' ? ['Arial', '000 Obelix Pro'] : [], web: mode === 'offline' ? [] : ['Bangers'],
+    });
+    assert.equal((await api.preparePresetFonts()).length, 5);
     if (mode === 'imported') {
       await api.importUserFonts([{ name: `${DISPLAY_FONT}.ttf`, size: 1, arrayBuffer: async () => new ArrayBuffer(1) }]);
     }
     for (const [kind, width] of [['dialogue', 1000], ['free_text', 300], ['free_text', 3000]]) {
       const entry = { ...column, kind };
       const input = { image: { width, height: width * 1.5 }, entries: [entry], language: 'vi', cleanupStrategy: 'koharu' };
-      const { preview, children } = await api.renderPage(input, 'Arial', true);
+      const { preview, children, fonts } = await api.renderPage(input, 'Arial', true);
+      assert.equal(fonts[0], family);
       const layer = children.at(-1).children[0];
       const style = layer.text.style;
       const stroke = Math.max(2, Math.min(12, style.fontSize * .16));
-      const fallback = mode === 'missing';
-      assert.equal(style.font.name, fallback ? 'ArialMT' : DISPLAY_POSTSCRIPT);
+      const fallback = mode === 'offline';
+      assert.equal(style.font.name, postscript);
       assert.equal(style.fauxBold, fallback);
       assert.deepEqual(Object.values(style.fillColor), [0, 0, 0]);
       assert.equal(layer.text.text, 'BAM');
@@ -101,6 +112,16 @@ test('plain dialogue is drawn with the WildWords of this computer, whatever its 
     assert.deepEqual(await draw(api, language), ['000 WildWords TB', '000 WildWords TB']);
   }
   assert.equal(line.style, undefined);
+});
+
+test('a small effect is drawn in Bangers in every language when its own font is missing', async () => {
+  const place = box(.05, .03);
+  const effect = { kind: 'free_text', ja: 'てへ', translation: 'hihi', source: place, room: place };
+  for (const language of ['vi', 'en', 'fr']) {
+    const input = { image: { width: 1000, height: 1500 }, entries: [effect], language };
+    assert.equal((await renderer(true, { missing: ['MTO augie'], web: ['Bangers'] }).renderPage(input, 'Arial', true)).fonts[0], 'Bangers');
+    assert.equal((await renderer(true, { web: ['Bangers'] }).renderPage(input, 'Arial', true)).fonts[0], 'MTO augie');
+  }
 });
 
 test('explicit page or entry font bypasses automatic display lettering', async () => {

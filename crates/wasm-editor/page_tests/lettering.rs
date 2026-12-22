@@ -363,6 +363,7 @@ fn plain_dialogue_takes_the_wild_words_of_this_computer_under_any_name() {
         assert_eq!(fonts[0]["role"], "normal");
         assert_eq!(fonts[0]["family"], "000 WildWords2 TB");
         assert!(list(&fonts)[1..].iter().all(|f| f["installed"].is_null()));
+        assert_eq!(fonts[4]["family"], "000 ObelixPro TB");
         fonts[0]["installed"].as_str().map(str::to_owned)
     };
     for name in [
@@ -390,6 +391,27 @@ fn plain_dialogue_takes_the_wild_words_of_this_computer_under_any_name() {
         None
     );
     assert_eq!(installed(&[]), None);
+}
+
+#[test]
+fn large_text_outside_balloons_takes_the_obelix_of_this_computer_under_any_name() {
+    let installed = |families: &[&str]| {
+        let fonts = super::json(9, &json!({ "families": families }));
+        assert_eq!(fonts[4]["role"], "display");
+        assert!(list(&fonts)[..4].iter().all(|f| f["installed"].is_null()));
+        fonts[4]["installed"].as_str().map(str::to_owned)
+    };
+    for name in ["000 Obelix Pro", "000 ObelixPro TB", "000ObelixProTB"] {
+        assert_eq!(installed(&["Arial", name]).as_deref(), Some(name));
+    }
+    let all = [
+        "000 ObelixPro Italic TB",
+        "000 Obelix Pro",
+        "000 ObelixPro TB",
+    ];
+    assert_eq!(installed(&all).as_deref(), Some("000 ObelixPro TB"));
+    assert_eq!(installed(&all[..2]).as_deref(), Some("000 Obelix Pro"));
+    assert_eq!(installed(&["CC Obelix", "Obelix"]), None);
 }
 
 #[test]
