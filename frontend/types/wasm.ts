@@ -402,7 +402,6 @@ export interface EditorCoreExports
   plan_flat_paper_tolerance(keepScreentone: boolean | number): number;
   plan_remaining_paper_tolerance(isFreeText: boolean | number, keepScreentone: boolean | number): number;
   plan_window_inference_margin(winCount: number, artworkCount: number): number;
-  plan_linework_recovery_fits(left: number, top: number, right: number, bottom: number): WasmBool;
   plan_unclipped_extras(extrasCount: number, existingCount: number, pageW: number, pageH: number): number;
   plan_match_recovered_scene(
     left: number,
@@ -573,7 +572,6 @@ export interface EditorCoreExports
   studio_capture_reset(): void;
   studio_highres_best_match(el: number, et: number, er: number, eb: number, candidateCount: number): number;
   studio_scene_artwork_region_fits(left: number, top: number, right: number, bottom: number): WasmBool;
-  studio_scene_recover_linework_fits(left: number, top: number, right: number, bottom: number): WasmBool;
   studio_scene_context_neighbor(
     left: number,
     top: number,

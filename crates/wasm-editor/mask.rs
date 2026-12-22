@@ -1,21 +1,21 @@
-//! WebAssembly boundary for `paper-sample.ts`, `line-continuation.ts`, and
+//! WebAssembly boundary for `paper-sample.ts`, `speed-lines.ts`, and
 //! remaining pure helpers from `automatic-mask.ts`.
 
 use lilyzono_pipeline::cleanup::automatic_mask;
-use lilyzono_pipeline::cleanup::line_continuation::{self, LineContinuationPlan};
 use lilyzono_pipeline::cleanup::paper_sample;
+use lilyzono_pipeline::cleanup::speed_lines;
 use lilyzono_pipeline::cleanup::windows::Rect;
 use std::cell::RefCell;
 
 #[derive(Default)]
 struct MaskState {
     rgba: Vec<u8>,
-    alt_rgba: Vec<u8>,
     alpha: Vec<u8>,
     out_rgba: Vec<u8>,
     f64_in: Vec<f64>,
     f64_out: Vec<f64>,
-    line_plan: Option<LineContinuationPlan>,
+    /// The strokes last drawn, and the width of that picture.
+    strokes: (Vec<u8>, usize),
 }
 
 thread_local! {
@@ -30,17 +30,6 @@ pub extern "C" fn mask_prepare_rgba(pixels: usize) -> *mut u8 {
     STATE.with_borrow_mut(|s| {
         s.rgba.resize(len, 0);
         s.rgba.as_mut_ptr()
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn mask_prepare_alt_rgba(pixels: usize) -> *mut u8 {
-    let Some(len) = pixels.checked_mul(4) else {
-        return std::ptr::null_mut();
-    };
-    STATE.with_borrow_mut(|s| {
-        s.alt_rgba.resize(len, 0);
-        s.alt_rgba.as_mut_ptr()
     })
 }
 
@@ -113,99 +102,58 @@ pub extern "C" fn mask_white_dialogue_ink_mask(
     })
 }
 
-// --- line_continuation ---
+// --- speed_lines ---
 
+/// Splits the `count` boxes in `mask_prepare_f64` into patches to redraw strokes in. Writes eight
+/// numbers for each to `mask_f64_output`: the patch on the page, then the boxes' part of it.
 #[unsafe(no_mangle)]
-pub extern "C" fn mask_line_continuation_bounds(
-    canvas_width: f64,
-    canvas_height: f64,
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
-) -> bool {
-    let Some(bounds) = line_continuation::patch_bounds(
-        canvas_width,
-        canvas_height,
-        Rect::new(left, top, right, bottom),
-    ) else {
-        return false;
-    };
+pub extern "C" fn mask_stroke_patches(count: usize, width: usize, height: usize) -> usize {
     STATE.with_borrow_mut(|s| {
+        let boxes: Vec<[usize; 4]> = (s.f64_in.chunks_exact(4).take(count))
+            .map(|b| [b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize])
+            .collect();
+        let patches = speed_lines::patches(&boxes, width, height);
         s.f64_out.clear();
-        s.f64_out.extend([
-            bounds.left,
-            bounds.top,
-            bounds.width,
-            bounds.height,
-            bounds.box_left,
-            bounds.box_top,
-            bounds.box_right,
-            bounds.box_bottom,
-        ]);
-    });
-    true
-}
-
-/// Prepares speed-line continuation from `mask_prepare_rgba` (original) and
-/// `mask_prepare_alpha` (mask). Writes `[2*xy, xx-yy]` pairs for each active
-/// cell into `mask_f64_output` and returns the cell count.
-#[unsafe(no_mangle)]
-pub extern "C" fn mask_line_continuation_prepare(
-    width: usize,
-    height: usize,
-    box_left: usize,
-    box_top: usize,
-    box_right: usize,
-    box_bottom: usize,
-) -> usize {
-    STATE.with_borrow_mut(|s| {
-        s.line_plan = None;
-        s.f64_out.clear();
-        let Some(plan) = line_continuation::prepare_line_continuation(
-            &s.rgba,
-            &s.alpha,
-            width,
-            height,
-            [box_left, box_top, box_right, box_bottom],
-        ) else {
-            return 0;
-        };
-        let count = plan.cells.len();
-        if count == 0 {
-            return 0;
+        for patch in &patches {
+            s.f64_out
+                .extend(patch.page.iter().chain(&patch.inner).map(|&v| v as f64));
         }
-        s.f64_out.reserve(count * 2);
-        for cell in &plan.cells {
-            s.f64_out.push(cell.atan2_y);
-            s.f64_out.push(cell.atan2_x);
-        }
-        s.line_plan = Some(plan);
-        count
+        patches.len()
     })
 }
 
-/// Applies the prepared speed-line continuation using `[ax, ay]` unit axes
-/// written into `mask_prepare_f64`, updating `mask_prepare_alt_rgba` in place.
+/// Draws the ruled strokes under the mask from `mask_prepare_rgba` and `mask_prepare_alpha`, for
+/// the letters inside the box. Returns the layer to put over the patch, or null.
 #[unsafe(no_mangle)]
-pub extern "C" fn mask_line_continuation_apply() -> *const u8 {
+pub extern "C" fn mask_redraw_strokes(
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+) -> *const u8 {
     STATE.with_borrow_mut(|s| {
-        let Some(plan) = s.line_plan.take() else {
-            return std::ptr::null();
-        };
-        let expected = plan.cells.len().saturating_mul(2);
-        if s.f64_in.len() < expected {
-            return std::ptr::null();
+        let inner = [left, top, right, bottom];
+        match speed_lines::redraw(&s.rgba, &s.alpha, width, height, inner) {
+            Some(layer) => {
+                s.strokes = (layer, width);
+                s.strokes.0.as_ptr()
+            }
+            None => {
+                s.strokes = Default::default();
+                std::ptr::null()
+            }
         }
-        let axes: Vec<(f64, f64)> = s.f64_in[..expected]
-            .chunks_exact(2)
-            .map(|pair| (pair[0], pair[1]))
-            .collect();
-        if line_continuation::apply_line_continuation(&plan, &s.alpha, &axes, &mut s.alt_rgba) {
-            s.alt_rgba.as_ptr()
-        } else {
-            std::ptr::null()
-        }
+    })
+}
+
+/// Whether the strokes drawn last leave nothing of the mask open inside the box.
+#[unsafe(no_mangle)]
+pub extern "C" fn mask_strokes_cover(left: usize, top: usize, right: usize, bottom: usize) -> bool {
+    STATE.with_borrow(|s| {
+        let (layer, width) = &s.strokes;
+        speed_lines::covers(layer, &s.alpha, *width, [left, top, right, bottom])
     })
 }
 

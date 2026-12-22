@@ -653,10 +653,6 @@ pub fn scene_artwork_region_fits(box_: Rect) -> bool {
     w.max(h) >= 240.0 && w.min(h) >= 100.0
 }
 
-pub fn scene_recover_linework_fits(source_norm: Rect) -> bool {
-    (source_norm.right - source_norm.left) * (source_norm.bottom - source_norm.top) >= 0.30
-}
-
 pub fn scene_context_neighbor(box_: Rect, selected_boxes: &[Rect]) -> bool {
     selected_boxes.iter().any(|area| {
         box_.right > area.left - SCENE_CONTEXT_RADIUS

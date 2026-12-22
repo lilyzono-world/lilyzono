@@ -53,7 +53,6 @@ import {
   inkBoundsFits,
   isolatedDialogueRegion,
   koharuSourcePad,
-  lineworkRecoveryFits,
   marginFillEdges,
   matchRecoveredScene,
   needsContextualWindow,
@@ -110,7 +109,6 @@ import { inferenceWeights } from './inference-weights.js';
 import { allowLamaWindows, MODEL_URL } from './lama-shape.js';
 import { disableEngine, engineLama, engineReady } from '../translation/native-engine.js';
 import { completeLetterKeylines } from './letter-keylines.js';
-import { restoreParallelLines } from './line-continuation.js';
 import { isNonTextLineRegion } from './line-filter.js';
 import { maskedPatch } from './masked-patch.js';
 import { sampleAround, whiteDialogueInkMask } from './paper-sample.js';
@@ -127,6 +125,7 @@ import {
 } from './redraw-windows.js';
 import { captionInk, recoverSceneRegions, sceneVerifier } from './scene-recovery.js';
 import { completeSceneStrokes } from './scene-strokes.js';
+import { redrawStrokes, type Strokes } from './speed-lines.js';
 import { whiteInkView, whiteLetterMask } from './white-ink.js';
 
 let session: InferenceSession | undefined;
@@ -660,7 +659,6 @@ export async function inpaintMask(
     artworkRegions,
     balloonRegions,
     balloonFrames,
-    recoverLinework = false,
     cpuOnly = false,
   }: {
     image: Blob;
@@ -674,7 +672,6 @@ export async function inpaintMask(
     /** Masks of text inside balloons, which lies on plain paper. */
     balloonRegions?: PixelBox[];
     balloonFrames?: PixelBox[];
-    recoverLinework?: boolean;
     cpuOnly?: boolean;
   },
   progress: ProgressCallback,
@@ -797,8 +794,9 @@ export async function inpaintMask(
     }) as DrawMask,
   }));
 
-  const lamaPieces: typeof pieces = [];
+  let lamaPieces: typeof pieces = [];
   const balloonPatches: DrawMask[] = [];
+  const balloonPieces = new Set<(typeof pieces)[number]>();
   // Read the original edges before any fast fill. Composite last, since a
   // crossing note can also go through the tone, Telea or LaMa path.
   const outlines: DrawMask[] = [];
@@ -844,6 +842,7 @@ export async function inpaintMask(
         } else {
           // LaMa repairs the lines the letters touch; the paper then goes over the rest.
           balloonPatches.push(apply);
+          balloonPieces.add(piece);
           lamaPieces.push(piece);
         }
         continue;
@@ -868,6 +867,17 @@ export async function inpaintMask(
       continue;
     }
     lamaPieces.push(piece);
+  }
+
+  // Speed lines and frames can be drawn exactly from what shows around the letters.
+  const ruled = lamaPieces.filter(piece => !balloonPieces.has(piece));
+  let strokes: Strokes | undefined;
+  if (ruled.length) {
+    strokes = redrawStrokes(workCtx, ruled.map(piece => piece.box), target => { for (const piece of ruled) piece.binaryMask(target); });
+    strokes.draw(workCtx);
+    const done = new Set(ruled.filter((_, i) => strokes!.complete.has(i)));
+    lamaPieces = lamaPieces.filter(piece => !done.has(piece));
+    fastFilled += done.size;
   }
 
   const tile = new OffscreenCanvas(SIZE, SIZE);
@@ -941,13 +951,7 @@ export async function inpaintMask(
 
     for (const apply of balloonPatches) apply(layerCtx);
     await restoreLocalScreentone();
-    if (recoverLinework) {
-      for (const { box } of lamaPieces) {
-        if (lineworkRecoveryFits(box)) {
-          restoreParallelLines(workCtx, layerCtx, box, drawWholeMask);
-        }
-      }
-    }
+    strokes?.draw(layerCtx);
     for (const apply of outlines) apply(layerCtx);
     return {
       overlay: await layerCanvas.convertToBlob({ type: 'image/png' }),

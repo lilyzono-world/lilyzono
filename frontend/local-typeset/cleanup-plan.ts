@@ -148,10 +148,6 @@ export function windowInferenceMargin(
   return core.plan_window_inference_margin(winBoxes.length, artworkRegions.length);
 }
 
-export function lineworkRecoveryFits(box: PixelBox): boolean {
-  return Boolean(requireEditorCore().plan_linework_recovery_fits(box.left, box.top, box.right, box.bottom));
-}
-
 export function unclippedExtraIndices(
   extras: ReadonlyArray<PixelBox>,
   existingNorm: ReadonlyArray<RawBox>,

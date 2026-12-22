@@ -507,16 +507,6 @@ pub extern "C" fn studio_scene_artwork_region_fits(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn studio_scene_recover_linework_fits(
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
-) -> bool {
-    studio::scene_recover_linework_fits(Rect::new(left, top, right, bottom))
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn studio_scene_context_neighbor(
     left: f64,
     top: f64,

@@ -27,7 +27,6 @@ const UNCLIPPED_EXTRA_MIN_SIDE: f64 = 12.0;
 const RECOVERED_SCENE_MIN_OVERLAP: f64 = 0.72;
 const ISOLATED_DIALOGUE_MAX_PIXELS: f64 = 160_000.0;
 const CONTEXTUAL_WINDOW_MIN_SIDE: f64 = 160.0;
-const LINEWORK_RECOVERY_MIN_SIDE: f64 = 56.0;
 const SEAM_REVIEW_MIN_SCORE: f64 = 6.0;
 const SEAM_REVIEW_MAX_CANDIDATES: usize = 3;
 const SEAM_REVIEW_IMPROVE_RATIO: f64 = 0.88;
@@ -217,10 +216,6 @@ pub fn window_inference_margin(win_boxes: &[Rect], artwork_regions: &[Rect]) -> 
     } else {
         0.0
     }
-}
-
-pub fn linework_recovery_fits(box_: Rect) -> bool {
-    (box_.right - box_.left).max(box_.bottom - box_.top) >= LINEWORK_RECOVERY_MIN_SIDE
 }
 
 /// Selects up to 24 non-overlapping unclipped Koharu mask boxes (at least 12×12

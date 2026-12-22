@@ -209,16 +209,6 @@ pub extern "C" fn plan_window_inference_margin(win_count: usize, artwork_count: 
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn plan_linework_recovery_fits(
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
-) -> bool {
-    plan::linework_recovery_fits(Rect::new(left, top, right, bottom))
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn plan_unclipped_extras(
     extras_count: usize,
     existing_count: usize,
