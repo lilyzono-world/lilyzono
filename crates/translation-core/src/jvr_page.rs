@@ -4,7 +4,9 @@
 //! JVR 7 and JVR 9 Quality think first, up to the budget the model is loaded with. JVR 7 Lite
 //! gains nothing from it, so it writes the scene and the speakers into its reply instead.
 
-use crate::jvr_manga::{PageSummary, jvr_sfx_entry};
+use crate::jvr_manga::{
+    PageSummary, clean_jvr_translation_text, jvr_sfx_entry, repair_jvr_translation_text,
+};
 use crate::page_lines::{
     Lines, PageContextRequest, PageEntry, PageReply, PageReplyRequest, check_page_reply,
     page_context,
@@ -211,6 +213,11 @@ static GUIDE_PAIR: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid pattern")
 });
 
+const SOUND_EFFECT: &str = "sound effect";
+
+/// A sound effect longer than this is a loop of the model.
+const SOUND_EFFECT_CHARS: usize = 60;
+
 fn parse_bubble(key: String, value: &str, sfx: bool) -> Result<JvrRow, String> {
     let text = collapse_whitespace(value);
     let roles = ROLES.captures(&text);
@@ -225,8 +232,8 @@ fn parse_bubble(key: String, value: &str, sfx: bool) -> Result<JvrRow, String> {
     let known = |role: &str| !matches!(role, "" | "-");
     let label = if sfx || SFX.is_match(&text) {
         match jvr_sfx_entry(&source) {
-            Some(entry) => format!("sound effect, often \"{}\"", entry.vi),
-            None => "sound effect".to_string(),
+            Some(entry) => format!("{SOUND_EFFECT}, often \"{}\"", entry.vi),
+            None => SOUND_EFFECT.to_string(),
         }
     } else {
         match (known(speaker), known(listener)) {
@@ -426,6 +433,18 @@ pub fn build_jvr_prompt(
     Ok(format!("{}{title}{page}", head.join(gap)))
 }
 
+/// The text without the asterisks a model puts around a whole line as Markdown emphasis, mostly a
+/// sound effect (`*Cạch*`): they would be lettered on the page. Asterisks inside a line or in the
+/// Japanese are kept.
+fn without_emphasis<'a>(text: &'a str, source: &str) -> &'a str {
+    let inner = js_trim(text.trim_matches('*'));
+    let wrapped = text.starts_with('*') && text.ends_with('*');
+    if !wrapped || inner.is_empty() || inner.contains('*') || source.contains(['*', '＊']) {
+        return text;
+    }
+    inner
+}
+
 /// The lines of a reply when it holds exactly one numbered line for every row. Without thinking a
 /// line for the scene may come first, and every line names its speaker before the text.
 fn numbered_lines(raw: &str, rows: &[JvrRow], think: bool) -> Option<Lines> {
@@ -448,6 +467,7 @@ fn numbered_lines(raw: &str, rows: &[JvrRow], think: bool) -> Option<Lines> {
             None if !think => return None,
             _ => js_trim(&line[2]),
         };
+        let text = without_emphasis(text, &row.source);
         if line[1].parse() != Ok(number) || text.is_empty() || UNFINISHED_LINE.is_match(text) {
             return None;
         }
@@ -476,10 +496,24 @@ fn repeats_earlier(lines: &Lines, rows: &[JvrRow], earlier: &[(String, String)])
 /// Vietnamese page: no English, romaji or loops, and not the lines of the pages before.
 pub fn check_jvr_reply(plan: &JvrPlan, start: usize, end: usize, raw: &str) -> PageReply {
     let rows = plan.rows.get(start..end).unwrap_or_default();
-    let Some(lines) = numbered_lines(raw, rows, plan.think) else {
+    let Some(mut lines) = numbered_lines(raw, rows, plan.think) else {
         return PageReply::default();
     };
-    let checked = check_page_reply(&PageReplyRequest {
+    // A sound repeats its word on purpose ("Bộp bộp bộp bộp"), which the check for loops would cut
+    // to one. It is checked without the repeats, and lettered as the model wrote it.
+    let mut sounds = Lines::new();
+    for row in rows
+        .iter()
+        .filter(|row| row.label.starts_with(SOUND_EFFECT))
+    {
+        let text = clean_jvr_translation_text(lines[&row.key].as_str().unwrap_or_default());
+        if text.chars().count() <= SOUND_EFFECT_CHARS {
+            let once = repair_jvr_translation_text(&text, &row.source);
+            lines.insert(row.key.clone(), once.into());
+            sounds.insert(row.key.clone(), text.into());
+        }
+    }
+    let mut checked = check_page_reply(&PageReplyRequest {
         reply: Value::Object(lines).to_string(),
         source: (rows.iter())
             .map(|row| (row.key.clone(), row.source.as_str().into()))
@@ -490,6 +524,12 @@ pub fn check_jvr_reply(plan: &JvrPlan, start: usize, end: usize, raw: &str) -> P
         companion: false,
         previous: None,
     });
+    for lines in [&mut checked.lines, &mut checked.repaired]
+        .into_iter()
+        .flatten()
+    {
+        lines.extend(sounds.clone());
+    }
     let answer = checked.lines.as_ref().or(checked.repaired.as_ref());
     if answer.is_some_and(|lines| repeats_earlier(lines, rows, &plan.earlier)) {
         return PageReply {
@@ -702,6 +742,55 @@ mod tests {
         let line = |raw: &str| check_jvr_reply(&plan, 0, 1, raw).lines;
         assert_eq!(line("1| Chào em!").unwrap()["B001"], "Chào em!");
         assert_eq!(line("Scene| Hai chị em.\n1| Chào em!"), None);
+    }
+
+    #[test]
+    fn asterisks_around_a_whole_line_are_not_lettered() {
+        for (ja, text, lettered) in [
+            ("カチッ", "*Cạch*", "Cạch"),
+            ("バキッ", "** Rắc! **", "Rắc!"),
+            ("ドボン", "*Tõm... ùng ục...*", "Tõm... ùng ục..."),
+            ("くそっ", "Đ*t thật!", "Đ*t thật!"),
+            ("ドサッ", "*Bịch* rồi *bịch*", "*Bịch* rồi *bịch*"),
+            ("＊注意＊", "*Chú ý*", "*Chú ý*"),
+        ] {
+            for think in [false, true] {
+                let plan = plan_with(think, json!([{ "ja": ja }]), json!([]), "").unwrap();
+                let role = if think { "" } else { "SFX| " };
+                let lines = check_jvr_reply(&plan, 0, 1, &format!("1| {role}{text}")).lines;
+                assert_eq!(lines.unwrap()["B001"], lettered);
+            }
+        }
+    }
+
+    #[test]
+    fn a_sound_effect_keeps_its_repeats() {
+        let entries = json!([
+            { "ja": "パンッ　パンッ　ぱちぱちぱちぱちっ", "kind": "free_text" },
+            { "ja": "もう拍手はいいよ" },
+        ]);
+        for think in [false, true] {
+            let plan = plan_with(think, entries.clone(), json!([]), "").unwrap();
+            let role = if think { "" } else { "A → B| " };
+            let check = |sound: &str, text: &str| {
+                let reply =
+                    check_jvr_reply(&plan, 0, 2, &format!("1| {role}{sound}\n2| {role}{text}"));
+                reply.lines.or(reply.repaired).map(Value::Object)
+            };
+            let sound = "Bộp bộp bộp bộp bộp";
+            assert_eq!(
+                check(sound, "Đừng vỗ tay nữa."),
+                Some(json!({ "B001": sound, "B002": "Đừng vỗ tay nữa." }))
+            );
+            // Speech is still repaired, and an endless sound is still cut.
+            assert_eq!(
+                check(sound, "Tôi tôi tôi không biết"),
+                Some(json!({ "B001": sound, "B002": "Tôi không biết" }))
+            );
+            let endless = check(&"bộp ".repeat(40), "Đừng vỗ tay nữa.").unwrap();
+            assert_eq!(endless["B001"], "bộp");
+            assert_eq!(check("ドサッ", "Đừng vỗ tay nữa."), None);
+        }
     }
 
     #[test]

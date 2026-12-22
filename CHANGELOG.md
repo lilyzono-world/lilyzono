@@ -21,6 +21,7 @@
 - **JVR 9 Quality** is given the nearest lines of the pages already translated, so names and forms of address carry over from page to page. Until now it translated every page on its own.
 - **JVR 7** works out who speaks to whom before it writes, within a limit of 768 tokens, the way JVR 9 Quality already did. A page takes longer than before.
 - **JVR 7 Lite** no longer reasons at length before a page. It sums up the scene and names the speaker of every balloon instead, which took 3,998 tokens instead of 25,609 on 32 test pages, with translations of about the same quality.
+- Sound effects from the **JVR** models are lettered as written. A sound that repeats, such as "Bộp bộp bộp", used to be cut to one word, and some were lettered inside asterisks (`*Cạch*`).
 - Prompts for a translation into English no longer carry Vietnamese notes about the characters and the numbered boxes.
 - **Companion** has a fast flat-fill preview and an optional background restoration mode. It reuses matching views and lines within a session, sends a shorter text-only translation request, and retries only missing or invalid lines. Right-click the character for timings and reported token counts.
 - **Scan chapter** captures the selected area of another window without calling a translator. Scroll automatically or manually, or turn pages by hand. Studio can review cuts, split and join pages, and translate the newly imported pages only if requested.
