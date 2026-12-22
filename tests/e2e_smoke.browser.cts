@@ -1636,7 +1636,8 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     assert.deepEqual(await cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.activeElement === document.querySelector('.lily-dive input'),
       document.querySelector('.lily-dive p').textContent, document.getElementById('agent-command').disabled]`), ['idle', true, 'Bạn muốn làm gì?', true]);
     // At the top over the canvas, clear of the button that turns it off, whatever the width.
-    const orb = () => cdp.evaluate(`(() => {
+    const orb = () => cdp.evaluate(`(async () => {
+      for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
       const box = selector => document.querySelector(selector).getBoundingClientRect();
       const flower = box('.lily-dive-orb'), bar = box('.lily-dive-bar'), button = box('#lily-dive-toggle'), canvas = box('.canvas-board');
       return { x: flower.left + flower.width / 2, y: flower.top + flower.height / 2, off: Math.round(flower.left + flower.width / 2 - canvas.left - canvas.width / 2),
