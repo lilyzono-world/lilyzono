@@ -214,6 +214,9 @@ async function launchBrowser(profileDir, args = []) {
       '--disable-dev-shm-usage',
       '--password-store=basic',
       '--use-mock-keychain',
+      // The default size differs between Chromium versions. In a short window the
+      // text style bar covers the box handles the smoke test drags.
+      '--window-size=1280,900',
       // A first run follows the system language; the tests read the Vietnamese interface.
       '--accept-lang=vi-VN,vi',
       '--remote-debugging-port=0',
