@@ -168,23 +168,47 @@ header button{border:0;padding:2px 9px;color:var(--muted);font-size:15px}
 #windows button:is(:hover,:focus-visible){border-color:var(--a)}
 #windows canvas{width:100%;height:104px;object-fit:contain;background:#0d1422;border-radius:6px}
 #windows span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#preview{display:block;justify-self:center;max-width:100%;max-height:400px;border-radius:6px;cursor:crosshair;touch-action:none}
+#modes{display:flex;gap:4px;background:#10192a;padding:4px;border-radius:10px}
+#modes button{flex:1;border:0;font-weight:600;font-size:13px}
+#modes [aria-pressed=true]{color:var(--a);background:#263d58}
+#settings,#scan-settings,#scan-controls{display:grid;gap:8px}
+#settings label,#scan-controls footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#settings label,#scan-controls button{font-size:13px}
+#settings select,#settings input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+#settings input{width:82px}#stats{padding:6px 10px;white-space:pre-line}
+#scan-controls{width:300px;padding:12px}#scan-controls button{padding:6px 10px}#scan-cancel{color:#fda4af}
+#scan-progress{font-weight:600}#region{max-height:500px;overflow:auto;scrollbar-width:thin}
+#preview{display:block;justify-self:center;max-width:100%;max-height:248px;border-radius:6px;cursor:crosshair;touch-action:none}
 footer{display:flex;justify-content:flex-end;gap:8px}
 button.primary{color:#0b1830;font-weight:600;background:var(--a)}"#;
     let body = r#"<main id="companion">
 <section class="panel" id="menu" hidden><h1 id="title"></h1>
+<p class="sub" id="stats" hidden></p>
 <button id="pause"></button><button id="original"></button>
 <button id="again" data-vi="Chọn lại vùng" data-en="Change the area"></button>
 <button id="other" data-vi="Đổi cửa sổ" data-en="Choose another window"></button><hr>
 <button class="end" data-send="studio" data-vi="Dừng và mở Studio" data-en="Stop and open Studio"></button></section>
 <section class="panel" id="choose" hidden><header><div><h1 data-vi="Chọn cửa sổ đang mở truyện" data-en="Choose the window showing the comic"></h1>
-<p class="sub" data-vi="Lướt đến đâu, bản dịch hiện ngay trên cửa sổ đó." data-en="Wherever you scroll, the translation appears right on that window."></p></div>
-<button class="shut" data-vi="✕" data-en="✕" aria-label="✕"></button></header><div id="windows"></div><p class="sub" id="none" role="status" hidden></p></section>
-<section class="panel" id="region" hidden><header><div><h1 data-vi="Vùng dịch" data-en="Area to translate"></h1>
+<p class="sub" id="mode-help"></p></div>
+<button class="shut" data-vi="✕" data-en="✕" aria-label="✕"></button></header>
+<div id="modes"><button id="live" data-vi="Dịch trực tiếp" data-en="Live translation"></button>
+<button id="scan" data-vi="Quét chương" data-en="Scan chapter"></button></div>
+<div id="windows"></div><p class="sub" id="none" role="status" hidden></p></section>
+<section class="panel" id="region" hidden><header><div><h1 id="area-title"></h1>
 <p class="sub" data-vi="Kéo chuột trên ảnh để ôm sát trang truyện, hoặc để nguyên cả cửa sổ." data-en="Drag over the picture to mark the comic page, or keep the whole window."></p></div>
 <button class="shut" data-vi="✕" data-en="✕" aria-label="✕"></button></header><canvas id="preview"></canvas>
+<div id="settings">
+<label id="live-settings"><span data-vi="Hiển thị" data-en="Preview"></span><select id="quality"><option value="fast" data-vi="Nhanh · phủ màu nền" data-en="Fast · flat fill"></option><option value="quality" data-vi="Chất lượng · phục hồi nền" data-en="Quality · restore background"></option></select></label>
+<div id="scan-settings" hidden>
+<label><span data-vi="Cách quét" data-en="Capture"></span><select id="capture-mode"><option value="auto" data-vi="Tự cuộn" data-en="Auto-scroll"></option><option value="manual" data-vi="Tự cuộn bằng tay" data-en="Scroll manually"></option><option value="paged" data-vi="Lật trang bằng tay" data-en="Turn pages manually"></option></select></label>
+<label id="spread-row" hidden><span data-vi="Trang đôi" data-en="Spreads"></span><select id="spread"><option value="keep" data-vi="Giữ nguyên" data-en="Keep whole"></option><option value="rtl" data-vi="Tách từ phải sang trái" data-en="Split right to left"></option><option value="ltr" data-vi="Tách từ trái sang phải" data-en="Split left to right"></option></select></label>
+<label><span data-vi="Số lần chụp tối đa" data-en="Capture limit"></span><input id="scan-limit" type="number" value="60" min="1" max="300" required></label>
+<p class="sub" id="scan-hint"></p></div></div>
 <footer><button id="back" data-vi="Chọn cửa sổ khác" data-en="Choose another window"></button>
 <button class="primary" id="start" data-vi="Bắt đầu dịch" data-en="Start translating"></button></footer></section>
+<section class="panel" id="scan-controls" hidden>
+<p id="scan-progress" role="status"></p><p class="sub" id="scan-note"></p>
+<footer><button id="scan-cancel" data-vi="Hủy" data-en="Cancel"></button><button id="scan-toggle"></button><button class="primary" id="scan-finish" data-vi="Kết thúc" data-en="Finish"></button></footer></section>
 <p id="note" hidden></p>
 <div class="stand"><button id="pet"></button>
 <button id="pill" aria-haspopup="true" aria-expanded="false"><i class="dot"></i><span id="status" role="status"></span><span aria-hidden="true">⋯</span></button></div></main>"#;

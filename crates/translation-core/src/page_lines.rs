@@ -292,6 +292,9 @@ pub struct PageReplyRequest {
     pub strict: bool,
     /// Try to repair the loops of Japanese pages when the lines fail.
     pub repair: bool,
+    /// Keep valid lines independently so the live caller can retry just the rest.
+    #[serde(default)]
+    pub companion: bool,
     #[serde(default)]
     pub previous: Option<PreviousPage>,
 }
@@ -311,6 +314,31 @@ pub fn check_page_reply(req: &PageReplyRequest) -> PageReply {
     let Some(reply) = parse_json::<Lines>(&req.reply) else {
         return PageReply::default();
     };
+    if req.companion {
+        let lines = req
+            .source
+            .iter()
+            .filter_map(|(key, source)| {
+                let text = js_trim(line(&reply, key)?);
+                let source = source.as_str()?;
+                if KEY_LEAK.is_match(text) || text.chars().any(crate::api_key::is_cjk_han_char) {
+                    return None;
+                }
+                let cleaned = checked_line(text, source, req.strict, false, &req.source_lang)?;
+                if cleaned == source && source.chars().any(char::is_alphabetic)
+                    || !(req.strict && req.source_lang == "ja")
+                        && has_jvr_repetition_defect(&cleaned, source)
+                {
+                    return None;
+                }
+                Some((key.clone(), cleaned.into()))
+            })
+            .collect();
+        return PageReply {
+            lines: Some(lines),
+            ..Default::default()
+        };
+    }
     let lines = checked_lines(&reply, &req.source, req.strict, false, &req.source_lang);
     let failed = lines.is_none();
     let repaired = (failed && req.repair)
@@ -361,6 +389,43 @@ static KEY_LEAK: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+fn checked_line(
+    text: &str,
+    ja: &str,
+    strict: bool,
+    repair: bool,
+    source_lang: &str,
+) -> Option<String> {
+    let japanese = source_lang == "ja";
+    let has_han = |text: &str| text.chars().any(|ch| matches!(ch, '\u{4e00}'..='\u{9fff}'));
+    let untranslated = |text: &str| {
+        text.chars()
+            .any(|ch| is_kana_char(ch) || is_hangul_char(ch))
+    };
+    if text.is_empty()
+        || untranslated(text)
+        || (!japanese || strict) && KEY_LEAK.is_match(text)
+        || !japanese && (strict || matches!(source_lang, "zh" | "auto")) && has_han(text)
+    {
+        return None;
+    }
+    let cleaned = match (strict, repair && japanese) {
+        (false, _) => collapse_whitespace(text),
+        (true, false) => clean_jvr_translation_text(text),
+        (true, true) => repair_jvr_translation_text(text, ja),
+    };
+    let failed = strict
+        && (cleaned.is_empty()
+            || untranslated(&cleaned)
+            || has_han(&cleaned)
+            || japanese
+                && (has_jvr_english_leak(&cleaned)
+                    || has_jvr_romaji_dialogue_leak(&cleaned)
+                    || is_jvr_romaji_sfx_leak(&cleaned)
+                    || has_jvr_repetition_defect(&cleaned, ja)));
+    (!failed).then_some(cleaned)
+}
+
 /// One translated line for every line of the source, in its order, or nothing.
 fn checked_lines(
     reply: &Lines,
@@ -370,11 +435,6 @@ fn checked_lines(
     source_lang: &str,
 ) -> Option<Lines> {
     let japanese = source_lang == "ja";
-    let has_han = |text: &str| text.chars().any(|ch| matches!(ch, '\u{4e00}'..='\u{9fff}'));
-    let untranslated = |text: &str| {
-        text.chars()
-            .any(|ch| is_kana_char(ch) || is_hangul_char(ch))
-    };
     if reply.len() != source.len() {
         return None;
     }
@@ -382,30 +442,7 @@ fn checked_lines(
     for (key, ja) in source {
         let text = js_trim(line(reply, key)?);
         let ja = ja.as_str().unwrap_or_default();
-        if text.is_empty()
-            || untranslated(text)
-            || (!japanese || strict) && KEY_LEAK.is_match(text)
-            || !japanese && (strict || matches!(source_lang, "zh" | "auto")) && has_han(text)
-        {
-            return None;
-        }
-        let cleaned = match (strict, repair && japanese) {
-            (false, _) => collapse_whitespace(text),
-            (true, false) => clean_jvr_translation_text(text),
-            (true, true) => repair_jvr_translation_text(text, ja),
-        };
-        let failed = strict
-            && (cleaned.is_empty()
-                || untranslated(&cleaned)
-                || has_han(&cleaned)
-                || japanese
-                    && (has_jvr_english_leak(&cleaned)
-                        || has_jvr_romaji_dialogue_leak(&cleaned)
-                        || is_jvr_romaji_sfx_leak(&cleaned)
-                        || has_jvr_repetition_defect(&cleaned, ja)));
-        if failed {
-            return None;
-        }
+        let cleaned = checked_line(text, ja, strict, repair, source_lang)?;
         lines.insert(key.clone(), cleaned.into());
     }
     let pairs = |lines: &Lines| -> Vec<(String, String)> {
@@ -436,6 +473,7 @@ mod tests {
 
     fn check(reply: Value, source: Value, lang: &str, strict: bool) -> PageReply {
         check_page_reply(&PageReplyRequest {
+            companion: false,
             reply: reply.to_string(),
             source: lines(source),
             source_lang: lang.into(),
@@ -443,6 +481,16 @@ mod tests {
             repair: strict && lang == "ja",
             previous: None,
         })
+    }
+
+    #[test]
+    fn companion_keeps_only_valid_requested_lines() {
+        let result = crate::dispatch(21, &json!({
+            "source": {"B001": "来て", "B002": "誰", "B003": "何", "B004": "いい", "B005": "悪い", "B006": "はい"},
+            "reply": json!({"B001": " Come here ", "B002": "誰", "B003": " ", "B004": 4, "B005": "いい", "B999": "extra"}).to_string(),
+            "sourceLang": "ja", "strict": false, "repair": false, "companion": true,
+        })).unwrap();
+        assert_eq!(result["lines"], json!({"B001": "Come here"}));
     }
 
     #[test]
@@ -586,6 +634,7 @@ mod tests {
         );
         assert!(
             check_page_reply(&PageReplyRequest {
+                companion: false,
                 reply: "{bad".into(),
                 source: Lines::new(),
                 source_lang: "ja".into(),
@@ -638,6 +687,7 @@ mod tests {
     fn a_reply_that_repeats_the_page_before_is_noticed() {
         let repeats = |source: Value| {
             check_page_reply(&PageReplyRequest {
+                companion: false,
                 reply: json!({ "B001": "Một", "B002": "Hai", "B003": "Ba", "B004": "Khác" })
                     .to_string(),
                 source: lines(source),

@@ -5,6 +5,8 @@
 //! area has stayed still for [`STABLE_MS`], and a change cancels the work in
 //! progress. Job ids let the interface abort the matching `AbortController`.
 
+pub mod live;
+
 /// Time the area must stay unchanged before its frame is sent.
 pub const STABLE_MS: f64 = 240.0;
 /// A luma-grid difference above this counts as a scroll or page turn.

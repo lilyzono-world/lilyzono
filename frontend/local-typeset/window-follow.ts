@@ -12,6 +12,8 @@ export interface FollowStep {
   session: number;
   /** The area changed, so what was shown over it is gone. */
   moved: boolean;
+  mode?: 'fast' | 'quality' | 'auto' | 'manual' | 'paged';
+  chapter?: { session: number; review: boolean[] };
   cancel: number | null;
   start: number | null;
 }
@@ -41,8 +43,19 @@ export async function reportStep(session: number, job: number, step: 'reading' |
 }
 
 /** Ends a job. The picture is laid over the window; without one, nothing was found. */
-export async function finishFrame(session: number, job: number, picture?: ImageData): Promise<void> {
-  await ask('POST', '/finish', { session, job }, picture?.data as Uint8ClampedArray<ArrayBuffer> | undefined);
+export async function finishFrame(session: number, job: number, picture?: ImageData, stats?: string): Promise<void> {
+  await ask('POST', '/finish', { session, job, ...(stats ? { stats } : {}) }, picture?.data as Uint8ClampedArray<ArrayBuffer> | undefined);
+}
+
+export async function scanPage(session: number, index: number): Promise<File> {
+  const response = await ask('GET', '/scan-page', { session, index });
+  const blob = await response.blob();
+  if (!blob.size || blob.type !== 'image/png') throw new Error('Invalid scan page');
+  return new File([blob], `${String(index + 1).padStart(4, '0')}.png`, { type: 'image/png' });
+}
+
+export async function releaseScan(session: number): Promise<void> {
+  await ask('POST', '/scan-release', { session });
 }
 
 export async function failFrame(session: number, job: number, reason: string): Promise<void> {

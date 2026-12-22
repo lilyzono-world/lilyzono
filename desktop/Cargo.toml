@@ -30,7 +30,8 @@ lilyzono-engine = { path = "../crates/engine" }
 lilyzono-pipeline = { path = "../crates/pipeline" }
 # Pictures of another window, and the translation drawn over it.
 xcap = "0.10"
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"
 softbuffer = { version = "0.4", default-features = false }
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
 

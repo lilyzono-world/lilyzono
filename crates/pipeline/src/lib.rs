@@ -5,6 +5,8 @@
 //! runtime: callers pass pixels and model outputs in, and get results back.
 
 pub mod archive;
+#[cfg(not(target_family = "wasm"))]
+pub mod chapter_scan;
 pub mod cleanup;
 pub mod detections;
 pub mod evidence;

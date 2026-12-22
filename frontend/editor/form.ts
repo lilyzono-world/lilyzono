@@ -75,6 +75,16 @@ export async function openProjectFile(file: File, edit?: Parameters<typeof readP
   }
 }
 
+export const STUDIO_PAGE_LIMIT = 50;
+
+/** Keep the same array so existing Studio results and their undo history stay attached. */
+export function appendStudioPages(files: File[]): void {
+  state.files.push(...files);
+  renderFiles();
+  updateTranslateButton();
+  setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count: files.length }));
+}
+
 export function setupDropzone(
   openLayerFile?: (file: File) => Promise<boolean>,
 ): (fileList: FileList | File[] | null | undefined) => Promise<void> {
@@ -100,23 +110,18 @@ export function setupDropzone(
     setStudioReading(false);
     valid.sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
     if (!valid.length) return;
-    if (state.files.length + valid.length > 50) throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
+    if (state.files.length + valid.length > STUDIO_PAGE_LIMIT) throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
     const { files, strips, rough } = await splitLongStrips(valid, setStatus);
-    if (state.files.length + files.length > 50) {
+    if (state.files.length + files.length > STUDIO_PAGE_LIMIT) {
       throw new Error(tf('dyn.strip.max50', 'Sau khi tách trang, chương này cần {count} trang, còn Studio mở tối đa 50 trang một lần. Theo lô nhận tối đa 120 trang mỗi chương.', { count: state.files.length + files.length }));
     }
     const adding = state.files.length > 0;
     if (!adding) setFiles(files);
-    else {
-      state.files.push(...files);
-      renderFiles();
-      updateTranslateButton();
-    }
+    else appendStudioPages(files);
     const count = files.length;
     // Shown as an error because the edit view hides every other message, and these pages need a look.
     if (rough) setStatus(tf('dyn.strip.rough', 'Đã tách {strips} dải ảnh dài: thêm {count} trang. {rough} chỗ cắt không có khoảng trống giữa các khung nên đi qua tranh.', { strips, count, rough }), true);
     else if (strips) setStatus(tf('dyn.strip.done', 'Đã tách {strips} dải ảnh dài: thêm {count} trang.', { strips, count }));
-    else if (adding) setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count }));
   }
 
   async function importFiles(archives: File[], images: File[]): Promise<void> {
@@ -124,7 +129,7 @@ export function setupDropzone(
     try {
       const collected = [...images];
       for (const archive of archives) {
-        const remaining = 50 - state.files.length - collected.length;
+        const remaining = STUDIO_PAGE_LIMIT - state.files.length - collected.length;
         if (remaining <= 0) {
           throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
         }
@@ -395,6 +400,9 @@ function formatDraftTimestamp(ms: number): string {
   return `${hh}:${mm} ${dd}/${mo}`;
 }
 
+// A scan can arrive during startup, before the recovery banner has been populated.
+export let draftRecoveryReady = Promise.resolve();
+
 export function setupDraftRecovery(): void {
   const banner = maybeById('draft-recovery-banner');
   const text = maybeById('draft-recovery-text');
@@ -426,7 +434,7 @@ export function setupDraftRecovery(): void {
     banner.hidden = true;
   });
 
-  void peekDraft().then(summary => {
+  draftRecoveryReady = peekDraft().then(summary => {
     if (!summary || state.files.length || uploadTypeset.completed > 0) {
       return;
     }

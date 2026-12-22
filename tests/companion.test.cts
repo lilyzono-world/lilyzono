@@ -5,7 +5,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const bundle = bundleFrontend(
   "export { callCompanion } from './local-typeset/companion.js';",
-  ['../i18n.js', './window-follow.js', './window-translation.js'],
+  ['../i18n.js', './window-follow.js', './window-translation.js', '../editor/scan-import.js'],
 );
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
 
@@ -17,7 +17,10 @@ async function harness({ settingsError } = {}) {
     setTimeout: (go, ms) => { waits.push(ms); go(); },
     require: name => ({
       '../i18n.js': { t: key => key, localize: text => text, getUiLanguage: () => 'vi' },
+      '../editor/scan-import.js': { reviewScan: async (pages, review) => { calls.push(['review', ...pages, ...review]); } },
       './window-follow.js': {
+        scanPage: async (session, i) => `${session}/${i}`,
+        releaseScan: async session => { calls.push(['release', session]); },
         showCompanion: async lang => { calls.push(['show', lang]); },
         nextStep: session => {
           const step = { session, ...Promise.withResolvers() };
@@ -33,17 +36,18 @@ async function harness({ settingsError } = {}) {
           reports.push([report, sent.resolve]);
           return sent.promise;
         },
-        finishFrame: async (...args) => { calls.push(['finish', ...args]); },
+        finishFrame: async (session, job, frame, stats) => { calls.push(['finish', session, job, frame, ...(stats ? [stats] : [])]); },
         failFrame: async (...args) => { calls.push(['fail', ...args]); },
       },
       './window-translation.js': {
+        resetLiveSession() {},
         windowTranslator() {
           if (settingsError) throw new Error(settingsError);
           return { translationModel: 'local' };
         },
-        translateWindowFrame(frame, _settings, signal, report) {
+        translateWindowFrame(frame, _settings, signal, report, live) {
           const pending = Promise.withResolvers();
-          translations.push({ frame, signal, report, ...pending });
+          translations.push({ frame, signal, report, live, ...pending });
           return pending.promise;
         },
       },
@@ -131,4 +135,23 @@ test('an app that does not answer is asked again after a second', async () => {
   await settle();
   assert.deepEqual(ui.waits, [1000]);
   assert.equal(ui.steps.length, 2);
+});
+
+test('a chapter is handed to Studio in order without OCR, translation settings or live jobs', async () => {
+  const ui = await harness({ settingsError: 'must not read translator' });
+  await ui.step({ session: 7, mode: 'auto', start: 1 });
+  await ui.step({ session: 7, mode: 'auto', chapter: { session: 7, review: [false, true] } });
+  assert.deepEqual(ui.calls.slice(1), [['review', '7/0', '7/1', false, true], ['release', 7]]);
+  assert.equal(ui.translations.length, 0);
+});
+
+test('quality selection and actual token counts reach the companion', async () => {
+  const ui = await harness();
+  await ui.step({ start: 2, mode: 'quality' });
+  const { live, resolve } = ui.translations[0];
+  assert.equal(live.mode, 'quality');
+  live.onStats({ readMs: 10, translateMs: 20, renderMs: 30, reused: 4, input: 71, output: 18 });
+  resolve('result');
+  await settle();
+  assert.match(ui.calls.at(-1)[4], /71 \/ 18/);
 });

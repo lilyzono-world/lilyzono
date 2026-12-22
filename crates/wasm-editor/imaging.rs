@@ -29,6 +29,21 @@ pub(crate) fn with_rgba_and_mask_mut<T>(run: impl FnOnce(&mut [u8], &mut Vec<u8>
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn live_displacement(w: usize, h: usize) -> i32 {
+    with_page_and_mask(|previous, current| {
+        lilyzono_pipeline::window_frames::live::displacement(previous, current, w, h)
+            .unwrap_or(i32::MIN)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn live_paper(w: usize, h: usize, l: usize, t: usize, r: usize, b: usize) -> bool {
+    with_rgba_and_mask_mut(|page, layer| {
+        lilyzono_pipeline::window_frames::live::paper(page, layer, w, h, [l, t, r, b])
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn cleanup_balloon(
     w: usize,
     h: usize,

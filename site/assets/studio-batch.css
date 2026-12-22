@@ -1,3 +1,5 @@
+@import './studio-scan.css';
+
 .page-dock > #studio-batch-open {
   align-self: flex-start;
   min-height: 34px;

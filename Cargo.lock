@@ -1659,6 +1659,7 @@ dependencies = [
  "tao",
  "tar",
  "tauri-winres",
+ "tempfile",
  "ureq",
  "url",
  "webview2-com",
