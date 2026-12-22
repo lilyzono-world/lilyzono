@@ -14,6 +14,14 @@ fn event(method: &str, params: Value) -> Value {
     json!({"method":method,"params":params})
 }
 
+fn model(lowest_effort: Option<&'static str>) -> Model {
+    Model {
+        id: "gpt-next".into(),
+        name: "GPT Next".into(),
+        lowest_effort,
+    }
+}
+
 fn run_fixture<T>(
     rows: &[Value],
     work: impl FnOnce(&mut Rpc<Vec<u8>, &[u8]>) -> Result<T, Error>,
@@ -212,7 +220,7 @@ fn turns_require_matching_final_action_and_reject_requests_and_tools() {
     ]);
     let (plan, sent) = run_fixture(&fixture, |rpc| {
         rpc.chat::<Plan>(
-            "gpt-next",
+            &model(None),
             Path::new(r"C:\app\agent"),
             r#"{"command":"export","history":[]}"#,
         )
@@ -241,7 +249,7 @@ fn turns_require_matching_final_action_and_reject_requests_and_tools() {
         fixture.push(rejected);
         assert!(
             run_fixture(&fixture, |rpc| rpc.chat::<Plan>(
-                "gpt-next",
+                &model(None),
                 Path::new("unused"),
                 "{}"
             ))
@@ -277,7 +285,7 @@ fn announcements_and_reconnects_do_not_end_a_turn() {
             json!({"threadId":"t","turn":{"id":"u","status":"completed","error":null}}),
         ));
         run_fixture(&fixture, |rpc| {
-            rpc.chat::<Plan>("gpt", Path::new("unused"), "{}")
+            rpc.chat::<Plan>(&model(None), Path::new("unused"), "{}")
         })
         .0
     };
@@ -324,4 +332,204 @@ fn isolated_process_arguments_do_not_use_external_auth_home_or_shell() {
             .get_envs()
             .any(|(name, value)| name == "CODEX_HOME" && value == Some(profile.as_os_str()))
     );
+}
+
+#[test]
+fn only_steps_use_the_least_reasoning_the_model_lists() {
+    let listed = |efforts: &[&str]| {
+        lowest_effort(&json!(
+            efforts
+                .iter()
+                .map(|effort| json!({"reasoningEffort":effort,"description":""}))
+                .collect::<Vec<_>>()
+        ))
+    };
+    assert_eq!(listed(&["high", "low", "medium"]), Some("low"));
+    assert_eq!(listed(&["low", "none"]), Some("none"));
+    assert_eq!(listed(&["made-up", "xhigh"]), Some("xhigh"));
+    assert_eq!(listed(&["made-up"]), None);
+    assert_eq!(lowest_effort(&Value::Null), None);
+
+    let row = json!({"model":"gpt-next","displayName":"GPT Next","supportedReasoningEfforts":[{"reasoningEffort":"medium"},{"reasoningEffort":"low"}]});
+    let list = json!({"data":[row],"nextCursor":null});
+    let (models, _) = run_fixture(&[reply(1, list)], |rpc| rpc.model_list());
+    assert_eq!(models, Ok(vec![model(Some("low"))]));
+
+    fn turn<T: Answer>(effort: Option<&'static str>) -> Value {
+        let rows = [
+            reply(1, json!({"thread":{"id":"t"}})),
+            reply(2, json!({"turn":{"id":"u"}})),
+        ];
+        let (_, sent) = run_fixture(&rows, |rpc| {
+            rpc.chat::<T>(&model(effort), Path::new("unused"), "{}")
+        });
+        assert_eq!(sent[1]["method"], "turn/start");
+        sent[1]["params"].clone()
+    }
+    assert_eq!(turn::<dive::Steps>(Some("low"))["effort"], "low");
+    assert!(turn::<dive::Steps>(None).get("effort").is_none());
+    assert!(turn::<Plan>(Some("low")).get("effort").is_none());
+}
+
+/// Stands in for `codex app-server`. Its answer to a turn is a finish that names its process, the
+/// thread, the effort and the threads it was told to let go. A goal of "break" ends in a request
+/// for approval, except in the first thread of a process; "hang" is never answered, and before the
+/// answer to "flood N" come N lines of 1,000 characters.
+const STAND_IN: &str = r#"
+$threads = 0; $gone = ''
+function Send($value) { [Console]::Out.WriteLine((ConvertTo-Json $value -Compress -Depth 9)) }
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+    $m = ConvertFrom-Json $line
+    $result = @{}
+    switch ($m.method) {
+        'initialized' { continue }
+        'account/read' { $result = @{account=@{type='chatgpt'}} }
+        'model/list' { $result = @{data=@(@{model='gpt-next';displayName='GPT Next';supportedReasoningEfforts=@(@{reasoningEffort='low'},@{reasoningEffort='high'})});nextCursor=$null} }
+        'thread/start' { $threads++; $result = @{thread=@{id="t$threads"}} }
+        'thread/unsubscribe' { $gone += $m.params.threadId }
+        'turn/start' { $result = @{turn=@{id='u'}} }
+    }
+    if ($m.id) { Send @{id=$m.id;result=$result} }
+    if ($m.method -eq 'turn/start') {
+        $thread = $m.params.threadId; $text = $m.params.input[0].text
+        if ($text -match 'hang') { continue }
+        if ($text -match 'break' -and $threads -gt 1) { Send @{id=99;method='item/commandExecution/requestApproval'}; continue }
+        if ($text -match 'flood (\d+)') { $line = '{"method":"x","params":"' + ('y' * 1000) + '"}'; for ($i = 0; $i -lt [int]$Matches[1]; $i++) { [Console]::Out.WriteLine($line) } }
+        $answer = ConvertTo-Json -Compress -Depth 9 @{steps=@(@{action='finish';target=$null;text="$PID $thread $($m.params.effort) [$gone]"})}
+        Send @{method='item/completed';params=@{threadId=$thread;turnId='u';item=@{type='agentMessage';text=$answer}}}
+        Send @{method='turn/completed';params=@{threadId=$thread;turn=@{id='u';status='completed';error=$null}}}
+    }
+}"#;
+
+struct Fixture {
+    root: tempfile::TempDir,
+    kept: Kept<Planner>,
+    started: std::cell::Cell<usize>,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        Self {
+            root: tempfile::tempdir().unwrap(),
+            kept: Kept::new(IDLE),
+            started: Default::default(),
+        }
+    }
+
+    fn step(&self, goal: &str, job: &Job) -> Result<Vec<String>, Error> {
+        let request = ChatBody {
+            provider: Provider::Codex,
+            model: "gpt-next".into(),
+            command: goal.into(),
+            history: Vec::new(),
+        };
+        let steps: dive::Steps = ask(&request, job, &self.kept, || {
+            self.started.set(self.started.get() + 1);
+            let cwd = WorkingDir::create(self.root.path())?;
+            let args = ["-NoProfile", "-NonInteractive", "-Command", STAND_IN];
+            Server::spawn(
+                command(Path::new("powershell.exe"), &cwd.0, &args, true),
+                cwd,
+            )
+        })?;
+        let answer = serde_json::to_value(steps).unwrap();
+        let text = answer["steps"][0]["text"].as_str().unwrap();
+        Ok(text.split(' ').map(str::to_owned).collect())
+    }
+
+    /// The folders of running app-servers; a folder goes after its process.
+    fn folders(&self) -> usize {
+        fs::read_dir(self.root.path()).unwrap().count()
+    }
+}
+
+#[test]
+fn steps_share_an_app_server_but_no_thread() {
+    let fixture = Fixture::new();
+    let step = |goal| fixture.step(goal, &Job::new(PLAN_TIMEOUT)).unwrap();
+    let first = step("one");
+    assert_eq!(first[1..], ["t1", "low", "[]"]);
+    assert_eq!(step("two"), [&first[0], "t2", "low", "[t1]"]);
+    assert_eq!(step("three"), [&first[0], "t3", "low", "[t1t2]"]);
+    assert_eq!((fixture.started.get(), fixture.folders()), (1, 1));
+
+    // A request for approval is still an error. It ends the process, and a new one gets the step.
+    let fresh = step("break");
+    assert_ne!(fresh[0], first[0]);
+    assert_eq!(fresh[1..], ["t1", "low", "[]"]);
+    assert_eq!((fixture.started.get(), fixture.folders()), (2, 1));
+
+    // The same when the process has ended between two steps.
+    let mut planner = fixture.kept.take().unwrap();
+    planner.server.child.0.kill().unwrap();
+    planner.server.child.0.wait().unwrap();
+    fixture.kept.put(planner);
+    assert_ne!(step("four")[0], fresh[0]);
+    assert_eq!((fixture.started.get(), fixture.folders()), (3, 1));
+
+    drop(fixture.kept.take());
+    assert_eq!(fixture.folders(), 0);
+}
+
+#[test]
+fn a_cancel_or_timeout_ends_the_kept_app_server() {
+    let fixture = Fixture::new();
+    for cancel in [true, false] {
+        fixture.step("one", &Job::new(PLAN_TIMEOUT)).unwrap();
+        let started = fixture.started.get();
+        let job = Job::new(if cancel {
+            PLAN_TIMEOUT
+        } else {
+            Duration::from_millis(300)
+        });
+        let cancelled = Arc::clone(&job.cancelled);
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            cancelled.store(cancel, Ordering::Relaxed);
+        });
+        let error = if cancel {
+            Error::Cancelled
+        } else {
+            Error::Timeout
+        };
+        assert_eq!(fixture.step("hang", &job), Err(error));
+        assert!(fixture.kept.take().is_none());
+        assert_eq!(fixture.started.get(), started);
+        // The reading thread removes the folder once it sees that the process is gone.
+        let give_up = Instant::now() + CANCEL_WAIT;
+        while fixture.folders() > 0 && Instant::now() < give_up {
+            thread::sleep(POLL);
+        }
+        assert_eq!(fixture.folders(), 0);
+    }
+}
+
+#[test]
+fn each_step_may_read_as_much_as_a_request_of_its_own() {
+    let fixture = Fixture::new();
+    let lines = MAX_STDOUT / 1_000;
+    let step = |lines: usize| fixture.step(&format!("flood {lines}"), &Job::new(PLAN_TIMEOUT));
+    let first = step(lines * 2 / 3).unwrap();
+    assert_eq!(step(lines * 2 / 3).unwrap()[..2], [&first[0], "t2"]);
+    assert_eq!(step(lines + 1), Err(Error::Failed));
+    // Tried once more with a new process, and no more than that.
+    assert_eq!(fixture.started.get(), 2);
+    assert!(fixture.kept.take().is_none());
+}
+
+#[test]
+fn a_cancel_and_any_other_request_end_the_kept_app_server() {
+    let fixture = Fixture::new();
+    let agent = Agent::new(Path::new("unused-test-path"));
+    let job = Job::new(PLAN_TIMEOUT);
+    let stops: [&dyn Fn(); 2] = [&|| agent.cancel(), &|| {
+        assert_eq!(agent.handle(Call::Progress, &job), Err(Error::Invalid));
+    }];
+    for stop in stops {
+        fixture.step("one", &job).unwrap();
+        agent.codex.put(fixture.kept.take().unwrap());
+        assert_eq!(fixture.folders(), 1);
+        stop();
+        assert_eq!(fixture.folders(), 0);
+    }
 }

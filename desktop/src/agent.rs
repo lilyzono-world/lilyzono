@@ -1,8 +1,9 @@
 //! Studio sends chat text to the selected provider CLI, never the open project.
 //! The CLI proposes a reply or action; Studio runs actions. Managed policy still applies.
 //!
-//! LilyDive (`/dive`) also sends the names and values of the controls on screen, and gets one
-//! step back at a time. What a step may touch is decided in Studio, not here and not by the model.
+//! LilyDive (`/dive`) also sends the names and values of the controls on screen, and gets the next
+//! steps back, three at most. What a step may touch is decided in Studio, not here and not by the
+//! model.
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -50,6 +51,8 @@ const INSTALL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// How long a cancel request waits for the cancelled work to end.
 const CANCEL_WAIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
+/// How long the Codex app-server waits for LilyDive's next step.
+const IDLE: Duration = Duration::from_secs(120);
 const AUTH_ARGS: &[&str] = &["auth", "status", "--json"];
 const PLAN_ARGS: &[&str] = &[
     "-p",
@@ -251,6 +254,9 @@ impl Provider {
 struct Model {
     id: String,
     name: String,
+    /// The least reasoning the model offers, where its provider says so.
+    #[serde(skip)]
+    lowest_effort: Option<&'static str>,
 }
 
 fn valid_model_id(id: &str) -> bool {
@@ -365,11 +371,18 @@ impl DiveBody {
         {
             return Err(Error::Invalid);
         }
-        let command = json!({"goal": self.goal, "steps_done": self.steps, "screen": self.screen});
+        // In this order, as providers can reuse their work on what is the same as in the last
+        // request, up to the first difference.
+        let command = format!(
+            r#"{{"goal":{},"steps_done":{},"screen":{}}}"#,
+            json!(self.goal),
+            json!(self.steps),
+            json!(self.screen)
+        );
         Ok(ChatBody {
             provider: self.provider,
             model: self.model,
-            command: command.to_string(),
+            command,
             history: Vec::new(),
         })
     }
@@ -508,6 +521,9 @@ fn is_object(bytes: &[u8]) -> bool {
 /// What a provider is asked for: the rules it gets and the only shape its answer may have.
 trait Answer: Serialize + Send + Sized + 'static {
     const INSTRUCTIONS: &'static str;
+    /// LilyDive waits for an answer again and again, so it gets one with as little thinking as the
+    /// provider offers.
+    const QUICK: bool = false;
     fn schema() -> serde_json::Value;
     /// From a provider that was only told the shape.
     fn parse(output: &[u8]) -> Result<Self, Error>;
@@ -667,6 +683,20 @@ impl Drop for WorkingDir {
     }
 }
 
+/// Closing the app ends an app-server that was kept, but leaves its folder. Windows refuses to
+/// remove one that is still in use, and only empty ones go.
+fn remove_leftovers(root: &Path) {
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let parts = name.to_str().and_then(|name| name.split_once('-'));
+        if parts.is_some_and(|(process, next)| {
+            process.parse::<u32>().is_ok() && next.parse::<u64>().is_ok()
+        }) {
+            let _ = fs::remove_dir(entry.path());
+        }
+    }
+}
+
 fn env_path(name: &str) -> Option<PathBuf> {
     env::var_os(name)
         .map(PathBuf::from)
@@ -778,9 +808,50 @@ fn run_cli(
     }
 }
 
+/// The sender only tells, by being dropped, that the value was taken.
+type Slot<T> = Mutex<Option<(T, mpsc::Sender<()>)>>;
+
+/// What is costly to start and kept for the next step, until none came for a while.
+struct Kept<T> {
+    slot: Arc<Slot<T>>,
+    idle: Duration,
+}
+
+impl<T: Send + 'static> Kept<T> {
+    fn new(idle: Duration) -> Self {
+        Self {
+            slot: Arc::default(),
+            idle,
+        }
+    }
+
+    fn take(&self) -> Option<T> {
+        let kept = self
+            .slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        kept.map(|(value, _)| value)
+    }
+
+    fn put(&self, value: T) {
+        let (taken, wait) = mpsc::channel();
+        *self.slot.lock().unwrap_or_else(PoisonError::into_inner) = Some((value, taken));
+        let (slot, idle) = (Arc::clone(&self.slot), self.idle);
+        thread::spawn(move || {
+            if wait.recv_timeout(idle) == Err(mpsc::RecvTimeoutError::Timeout) {
+                slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+            }
+        });
+    }
+}
+
 pub struct Agent {
     root: PathBuf,
     active: Mutex<Option<Job>>,
+    codex: Kept<codex::Planner>,
+    /// When Claude's sign-in was last found to be in order.
+    claude: Mutex<Option<Instant>>,
 }
 
 struct Active {
@@ -796,9 +867,13 @@ impl Drop for Active {
 
 impl Agent {
     pub fn new(home: &Path) -> Arc<Self> {
+        let root = home.join("agent");
+        remove_leftovers(&root);
         Arc::new(Self {
-            root: home.join("agent"),
+            root,
             active: Mutex::new(None),
+            codex: Kept::new(IDLE),
+            claude: Mutex::new(None),
         })
     }
 
@@ -820,21 +895,22 @@ impl Agent {
     }
 
     /// Stop the current work and wait for it to end, so that the next request
-    /// is not refused as busy. Later work is never cancelled.
+    /// is not refused as busy. Later work is never cancelled. Nothing is kept for another step.
     fn cancel(&self) {
-        let Some(job) = self.current().clone() else {
-            return;
-        };
-        job.cancelled.store(true, Ordering::Relaxed);
-        let give_up = Instant::now() + CANCEL_WAIT;
-        while Instant::now() < give_up
-            && self
-                .current()
-                .as_ref()
-                .is_some_and(|now| Arc::ptr_eq(&now.cancelled, &job.cancelled))
-        {
-            thread::sleep(POLL);
+        let current = self.current().clone();
+        if let Some(job) = current {
+            job.cancelled.store(true, Ordering::Relaxed);
+            let give_up = Instant::now() + CANCEL_WAIT;
+            while Instant::now() < give_up
+                && self
+                    .current()
+                    .as_ref()
+                    .is_some_and(|now| Arc::ptr_eq(&now.cancelled, &job.cancelled))
+            {
+                thread::sleep(POLL);
+            }
         }
+        self.codex.take();
     }
 
     fn progress(&self) -> Option<u64> {
@@ -845,8 +921,8 @@ impl Agent {
 
     fn ask<T: Answer>(&self, chat: &ChatBody, job: &Job) -> Result<Vec<u8>, Error> {
         let reply: ChatReply<T> = match chat.provider {
-            Provider::Claude => claude::chat(&self.root, chat, job)?,
-            Provider::Codex => codex::chat(&self.root, chat, job)?,
+            Provider::Claude => claude::chat(&self.root, chat, job, &self.claude)?,
+            Provider::Codex => codex::chat(&self.root, chat, job, &self.codex)?,
             Provider::Gemini => gemini::chat(&self.root, chat, job)?,
             Provider::Ollama | Provider::Lmstudio => local::chat(chat, job)?,
         };
@@ -854,9 +930,14 @@ impl Agent {
     }
 
     fn handle(&self, call: Call, job: &Job) -> Result<Vec<u8>, Error> {
+        // Only a step goes on with the app-server of the one before. Signing out or installing
+        // needs it gone.
+        if !matches!(call, Call::Dive(_)) {
+            self.codex.take();
+        }
         match call {
             Call::Chat(chat) => self.ask::<Plan>(&chat, job),
-            Call::Dive(chat) => self.ask::<dive::Step>(&chat, job),
+            Call::Dive(chat) => self.ask::<dive::Steps>(&chat, job),
             Call::Limits => {
                 serde_json::to_vec(&codex::read_limits(&self.root, job)?).map_err(|_| Error::Failed)
             }

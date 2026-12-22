@@ -1,14 +1,17 @@
 import { USER_SAYS, type DiveStep } from './agent-commands.js';
 import type { DiveRule } from './lily-dive-rules.js';
 
-/** A control as the model sees it. `stale` tells whether it is still the same one. */
-export type DiveControl = { kind: string; name: string; rule: DiveRule; stale(): boolean };
+/**
+ * A control as the model sees it. `stale` tells whether it is still the same one, and `rule` what
+ * holds for it now: an earlier step may have made it stricter, never looser.
+ */
+export type DiveControl = { kind: string; name: string; on?: boolean; rule(): DiveRule; stale(): boolean };
 export type DiveScreen<C extends DiveControl> = { text: string; controls: ReadonlyMap<number, C> };
 export type DiveAction = Extract<DiveStep, { target: number }>;
 
 export interface DiveHost<C extends DiveControl> {
   look(): DiveScreen<C>;
-  ask(screen: string, steps: readonly string[]): Promise<DiveStep>;
+  ask(screen: string, steps: readonly string[]): Promise<DiveStep[]>;
   /** Waits while the user has the app. True if they took it since the last call. */
   ready(): Promise<boolean>;
   /** What the user said to LilyDive since the last call. */
@@ -17,7 +20,8 @@ export interface DiveHost<C extends DiveControl> {
   allow(control: C, step: DiveAction): Promise<boolean | 'spoke'>;
   /** Does the step. Returns why it did not work, or nothing. */
   act(control: C, step: DiveAction): Promise<string | undefined>;
-  settle(): Promise<void>;
+  /** Waits until Studio has done what the step asked for; longer for what may only be loading. */
+  settle(patient?: boolean): Promise<void>;
 }
 
 export const DIVE_STEPS = 40;
@@ -27,7 +31,7 @@ export const DIVE_STEPS = 40;
  * the same for "stop". No word allows a step: anyone in the room, or a video, could say it.
  */
 const SPOKEN = {
-  stop: ['dừng', 'dừng lại', 'dừng ngay', 'thôi', 'hủy', 'huỷ', 'stop', 'cancel'],
+  stop: ['dừng', 'dừng lại', 'dừng ngay', 'thôi', 'hủy', 'stop', 'cancel'],
   pause: ['tạm dừng', 'đợi đã', 'đợi chút', 'chờ chút', 'khoan', 'khoan đã', 'pause', 'wait', 'hold on'],
   resume: ['tiếp tục', 'tiếp đi', 'làm tiếp', 'làm tiếp đi', 'continue', 'go on', 'resume'],
   refuse: ['không', 'không được', 'đừng', 'no', 'don\'t'],
@@ -35,9 +39,42 @@ const SPOKEN = {
 } as const;
 export type SpokenCommand = keyof typeof SPOKEN;
 
+/** The words alone, in one spelling: also of "xoá" and "xóa". */
+const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/([ou])([aey])([\u0300\u0301\u0303\u0309\u0323])/gu, '$1$3$2')
+  .normalize('NFC').replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/ +/gu, ' ').trim();
+
 export function spokenCommand(text: string): SpokenCommand | undefined {
-  const words = text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/ +/gu, ' ').trim();
+  const words = plain(text);
   return (Object.keys(SPOKEN) as SpokenCommand[]).find(command => (SPOKEN[command] as readonly string[]).includes(words));
+}
+
+/** Words before and after the name of a button that change nothing about the request. */
+const BEFORE = ['mở', 'bấm', 'nhấn', 'ấn', 'chọn', 'vào', 'chuyển sang', 'sang', 'hãy', 'giúp tôi', 'cho tôi', 'nút', 'tab',
+  'open', 'click', 'click on', 'press', 'go to', 'switch to', 'show', 'please', 'the'];
+const AFTER = ['đi', 'nhé', 'nha', 'giúp tôi', 'cho tôi', 'please', 'button', 'tab'];
+/** Only true to the request while Studio works on the page shown. */
+const THIS_PAGE = ['trang này', 'trên trang này', 'this page', 'on this page'];
+
+/**
+ * The one button or tab that the request names, with nothing else in it. Pressing it needs no
+ * model. Whatever is not certain is for the model: two such names, a button that is already on and
+ * would go off, and everything that needs the user's own click.
+ */
+export function namedControl<C extends DiveControl>(request: string, controls: Iterable<C>, onlyThisPage: boolean): C | undefined {
+  const names = new Set<string>();
+  const after = onlyThisPage ? [...AFTER, ...THIS_PAGE] : AFTER;
+  const strip = (words: string) => {
+    if (names.has(words)) return;
+    names.add(words);
+    for (const word of BEFORE) if (words.startsWith(`${word} `)) strip(words.slice(word.length + 1));
+    for (const word of after) if (words.endsWith(` ${word}`)) strip(words.slice(0, -word.length - 1));
+  };
+  // The name of a control has 80 characters at most.
+  if (request.length > 200) return undefined;
+  strip(plain(request));
+  const [control, ...others] = Array.from(controls).filter(({ name }) => plain(name) && names.has(plain(name)));
+  const press = control?.kind === 'tab' || (control?.kind === 'button' && !control.on);
+  return press && !others.length && control.rule() === 'free' ? control : undefined;
 }
 
 /** The same step on the same screen: a third time will not change anything either. */
@@ -55,11 +92,12 @@ export const finishedRequest = (goal: string, reply: string) =>
 /** The same for a request that was stopped or failed. */
 export const brokenRequest = (goal: string) => `Earlier request, broken off before it was finished: "${clip(goal, 200)}"`;
 
-/** Looks, asks for one step, does it and looks again, until the model says it is finished. */
+/** Looks, asks for the next steps, does them and looks again, until the model says it is finished. */
 export async function runDive<C extends DiveControl>(host: DiveHost<C>, earlier: readonly string[] = []): Promise<string> {
   const steps = [...earlier];
   const seen = new Map<string, number>();
   let invalid = 0;
+  let count = 0;
   const ready = async () => {
     const taken = await host.ready();
     const said = host.said();
@@ -70,34 +108,51 @@ export async function runDive<C extends DiveControl>(host: DiveHost<C>, earlier:
     seen.clear();
     return true;
   };
-  for (let count = 0; count < DIVE_STEPS; count++) {
+  /** Does one step. Returns the screen after it, or nothing if the steps chosen with it no longer fit. */
+  const take = async (step: DiveAction, control: C | undefined, before: string): Promise<string | undefined> => {
+    if (!control || control.rule() === 'never') { steps.push(`${step.action} ${step.target}: there is no such control on the screen`); return; }
+    const done = clip(`${step.action} "${clip(control.name, 80)}"${'text' in step ? ` with "${clip(step.text, 120)}"` : ''}`, 230);
+    const changed = () => control.stale() || control.rule() === 'never';
+    if (changed()) { steps.push(`${done}: not done, the control has changed`); return; }
+    const allowed = control.rule() !== 'confirm' || await host.allow(control, step);
+    if (allowed !== true) { steps.push(`${done}: ${allowed ? 'not done, the user spoke instead of answering' : 'the user refused this'}`); return; }
+    if (changed()) { steps.push(`${done}: not done, the control has changed`); return; }
+    const problem = await host.act(control, step);
+    await host.settle();
+    let after = host.look().text;
+    // What the step opens may still be loading.
+    if (!problem && after === before) { await host.settle(true); after = host.look().text; }
+    steps.push(problem ? `${done}: ${clip(problem, 60)}` : after === before ? `${done}: nothing on the screen changed` : `${done}: done`);
+    return problem || after === before ? undefined : after;
+  };
+  while (count < DIVE_STEPS) {
     await ready();
     const screen = host.look();
-    let step: DiveStep;
-    try { step = await host.ask(screen.text, steps); }
+    let answer: DiveStep[];
+    try { answer = await host.ask(screen.text, steps); }
     catch (error) {
       // A small model may miss the format once. Twice in a row, it cannot do this.
       if (!(error instanceof Error) || error.message !== 'invalid' || ++invalid > 1) throw error;
+      count++;
       continue;
     }
     invalid = 0;
-    // The user changed something while the model was thinking, so its step is about an old screen.
-    if (await ready()) { steps.push('The user took over for a while. Look at the screen again.'); continue; }
-    if (step.action === 'finish') return step.text;
-    const same = `${JSON.stringify(step)}\n${screen.text}`;
-    const times = (seen.get(same) ?? 0) + 1;
-    seen.set(same, times);
-    if (times >= DIVE_REPEATS) throw new Error('stuck');
-    if (step.action === 'wait') { await host.settle(); steps.push('wait'); continue; }
-    const control = screen.controls.get(step.target);
-    if (!control || control.rule === 'never') { steps.push(`${step.action} ${step.target}: there is no such control on the screen`); continue; }
-    const done = clip(`${step.action} "${clip(control.name, 80)}"${'text' in step ? ` with "${clip(step.text, 120)}"` : ''}`, 230);
-    const allowed = control.rule !== 'confirm' || await host.allow(control, step);
-    if (allowed !== true) { steps.push(`${done}: ${allowed ? 'not done, the user spoke instead of answering' : 'the user refused this'}`); continue; }
-    if (control.stale()) { steps.push(`${done}: not done, the control has changed`); continue; }
-    const problem = await host.act(control, step);
-    await host.settle();
-    steps.push(problem ? `${done}: ${clip(problem, 60)}` : host.look().text === screen.text ? `${done}: nothing on the screen changed` : `${done}: done`);
+    let now: string | undefined = screen.text;
+    for (const step of answer) {
+      if (count++ >= DIVE_STEPS) throw new Error('steps');
+      // The user changed something meanwhile, so the step is about an old screen.
+      if (await ready()) { steps.push('The user took over for a while. Look at the screen again.'); break; }
+      // The steps before it in this answer have all been done.
+      if (step.action === 'finish') return step.text;
+      const control = 'target' in step ? screen.controls.get(step.target) : undefined;
+      const same = `${JSON.stringify(step)}\n${control?.name}\n${now}`;
+      const times = (seen.get(same) ?? 0) + 1;
+      seen.set(same, times);
+      if (times >= DIVE_REPEATS) throw new Error('stuck');
+      if (step.action === 'wait') { await host.settle(true); steps.push('wait'); break; }
+      now = await take(step, control, now);
+      if (now === undefined) break;
+    }
   }
   throw new Error('steps');
 }

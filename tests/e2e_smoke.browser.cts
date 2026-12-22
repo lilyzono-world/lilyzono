@@ -322,13 +322,15 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
       window.fetch = async (url, options) => {
         if (!String(url).startsWith('https://lilyzono-agent.localhost/')) return realFetch(url, options);
         if (String(url).endsWith('/cancel')) { test.cancels = (test.cancels ?? 0) + 1; return Response.json({}); }
-        const { screen, steps } = JSON.parse(options.body);
+        const { screen, steps: before } = JSON.parse(options.body);
         test.screens.push(screen);
-        test.steps.push(steps);
-        const { find, error, ...step } = test.plan.shift();
-        if (error) return Response.json({ error }, { status: 500 });
-        const line = find && screen.split('\\n').find(row => row.includes(find));
-        return Response.json({ plan: find ? { ...step, target: line ? Number(line.split(' ')[0]) : 9999 } : step, limits: null });
+        test.steps.push(before);
+        const steps = [test.plan.shift()].flat();
+        if (steps[0].error) return Response.json(steps[0], { status: 500 });
+        return Response.json({ plan: { steps: steps.map(({ find, ...step }) => {
+          const line = find && screen.split('\\n').find(row => row.includes(find));
+          return find ? { ...step, target: line ? Number(line.split(' ')[0]) : 9999 } : step;
+        }) }, limits: null });
       };
       test.close = async () => { test.controller?.abort(); await test.done; };
       /** Opens LilyDive and types the first request. */
@@ -403,23 +405,38 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await wheel();
     assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive').dataset.mode`), 'idle');
     // A request that fails is told, and the next one goes on.
-    await typeOnBar('Xóa chữ');
+    await typeOnBar('Làm sạch bóng thoại');
     await answers(4);
     await diveMode('idle');
     assert.match(await cdp.evaluate(`document.querySelector('.lily-dive p').textContent`), /^error timeout/);
     // The bar moves into a dialog that opens and out again, and the user goes on typing.
     await cdp.evaluate(`document.querySelector('.lily-dive input').focus()`);
-    for (const [text, change] of [['Dàn', 'showModal'], [' ', 'close']]) {
+    for (const [text, change] of [['Thử', 'showModal'], [' ', 'close']]) {
       await cdp.send('Input.insertText', { text });
       await cdp.evaluate(`(document.getElementById('confirm-clear-pages').closest('dialog')).${change}()`);
       await waitFor(() => cdp.evaluate(`!!document.querySelector('dialog .lily-dive') === ${change === 'showModal'}`), `the bar after ${change}`);
     }
-    await cdp.send('Input.insertText', { text: 'chữ' });
+    await cdp.send('Input.insertText', { text: 'lại' });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await answers(6);
     await diveMode('idle');
-    assert.deepEqual(await cdp.evaluate(`window.diveTest.chat`), ['user x', 'assistant Đã quét', 'user Xóa chữ', 'assistant error timeout', 'user Dàn chữ', 'assistant Đã dàn']);
+    assert.deepEqual(await cdp.evaluate(`window.diveTest.chat`), ['user x', 'assistant Đã quét', 'user Làm sạch bóng thoại', 'assistant error timeout', 'user Thử lại', 'assistant Đã dàn']);
     assert.deepEqual(await cdp.evaluate(`window.diveTest.steps.map(steps => steps.length)`), [0, 1, 2], 'The model is told of the requests before');
+    // Several steps of one answer: a dialog that the first one opens takes the page out of reach of the second.
+    await cdp.evaluate(`window.diveTest.start([[{ action: 'click', find: 'menu "Tệp"' }, { action: 'finish', text: 'Đã mở menu' }]])`);
+    assert.equal(await diveResult(), 'Đã mở menu');
+    await cdp.evaluate(`window.diveTest.steps = []; window.diveTest.start([[{ action: 'click', find: 'Bỏ tất cả trang' }, { action: 'click', find: 'tab "Cấu hình"' }], { action: 'finish', text: 'Dừng ở hộp thoại' }])`);
+    await diveMode('confirm');
+    await clickBar('Cho phép');
+    assert.equal(await diveResult(), 'Dừng ở hộp thoại');
+    assert.deepEqual(await cdp.evaluate(`window.diveTest.steps.at(-1)`), ['click "Bỏ tất cả trang…": done', 'click "Cấu hình": not done, the control has changed']);
+    assert.match(await cdp.evaluate(`window.diveTest.screens.at(-1)`), /a dialog is open/, 'The dialog a step opens is on the next screen');
+    await cdp.evaluate(`document.querySelector('dialog:modal').close()`);
+    // A request that only names a tab is done without the model.
+    const asked = await cdp.evaluate(`window.diveTest.screens.length`);
+    await typeOnBar('Mở cấu hình nhé');
+    await waitFor(() => cdp.evaluate(`window.diveTest.result === 'Đã bấm “Cấu hình”.'`), 'the named tab');
+    assert.deepEqual(await cdp.evaluate(`[window.diveTest.screens.length, document.getElementById('dock-settings').ariaSelected]`), [asked, 'true']);
     // Without a sign-in there is nothing to go on with.
     await cdp.evaluate(`window.diveTest.start([{ error: 'login' }])`);
     await waitFor(() => cdp.evaluate(`window.diveTest.ended === 'error login' && !document.querySelector('.lily-dive')`), 'LilyDive ends without a sign-in');
@@ -1479,16 +1496,24 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     const { identifier: appStub } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
       window.__lilyzonoAgent = true;
       const realFetch = window.fetch;
-      const app = window.appTest = { plan: [], words: [], goals: [], installs: 0, speech: { state: 'absent', bytes: 566758675 } };
+      const app = window.appTest = { plan: [], goals: [], installs: 0, speech: { state: 'absent', bytes: 566758675 } };
       window.fetch = async (url, options) => {
         const { hostname, pathname } = new URL(url, location.href);
         if (hostname === 'lilyzono-engine.localhost') {
           if (pathname === '/status') return Response.json({ engine: 'test', state: { phase: 'ready' }, highres: null, lama: null, speech: true });
           if (pathname === '/speech') return Response.json(app.speech);
           if (pathname === '/speech/install') { app.installs++; return Response.json(app.speech = { ...app.speech, state: 'downloading', done: 141689669 }); }
-          if (pathname === '/speech/heard') return Response.json({ speech: app.words.length > 0, quiet: 2 });
+          // Someone speaks while the test has a sentence for them, then says nothing for 'quiet' seconds, or for as many as each check hears.
+          if (pathname === '/speech/heard') {
+            const { saying } = app;
+            if (!saying) return Response.json({ speech: false, quiet: 0 });
+            const quiet = saying.quiet.length ? saying.quiet.shift() : saying.quiet;
+            if (quiet > 1 || saying.quiet.length === 0) app.saying = undefined;
+            app.said = saying.text;
+            return Response.json({ speech: true, quiet });
+          }
           if (pathname === '/speech/listen/open') return Response.json({});
-          if (pathname === '/speech/listen') return Response.json({ text: app.words.shift() ?? null });
+          if (pathname === '/speech/listen') return Response.json({ text: options.body.length || options.body.byteLength ? app.said : null });
           return new Response('', { status: 404 });
         }
         if (hostname !== 'lilyzono-agent.localhost') return realFetch(url, options);
@@ -1497,10 +1522,10 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
         const { goal, screen } = JSON.parse(options.body);
         app.goals.push(goal);
         app.screen = screen;
-        const step = app.plan.shift();
+        const steps = [app.plan.shift()].flat();
         // Without a step the model goes on thinking.
-        if (!step) return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)));
-        return step.error ? Response.json(step, { status: 500 }) : Response.json({ plan: step, limits: null });
+        if (!steps[0]) return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)));
+        return steps[0].error ? Response.json(steps[0], { status: 500 }) : Response.json({ plan: { steps }, limits: null });
       };
       // The sound of a silent source, through the app's own recorder.
       navigator.mediaDevices.getUserMedia = async () => {
@@ -1560,40 +1585,110 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await diveOn(true);
     assert.deepEqual(await cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.activeElement === document.querySelector('.lily-dive input'),
       document.querySelector('.lily-dive p').textContent, document.getElementById('agent-command').disabled]`), ['idle', true, 'Bạn muốn làm gì?', true]);
+    // At the top over the canvas, clear of the button that turns it off, whatever the width.
+    const orb = () => cdp.evaluate(`(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const flower = box('.lily-dive-orb'), bar = box('.lily-dive-bar'), button = box('#lily-dive-toggle'), canvas = box('.canvas-board');
+      return { x: flower.left + flower.width / 2, y: flower.top + flower.height / 2, off: Math.round(flower.left + flower.width / 2 - canvas.left - canvas.width / 2),
+        width: bar.width, inside: bar.left >= 0 && bar.top >= 0 && bar.right <= innerWidth && bar.bottom <= innerHeight, clear: flower.right <= button.left || flower.left >= button.right };
+    })()`);
+    const resize = width => cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 560, deviceScaleFactor: 1, mobile: false });
+    for (const width of [900, 1600, 780]) {
+      await resize(width);
+      const at = await waitFor(async () => { const now = await orb(); return now.inside && now.clear && (width === 780 || Math.abs(now.off) <= 1) && now; }, `the flower at ${width}`);
+      assert.ok(at.width <= 380 && at.y < 40, JSON.stringify(at));
+    }
+    const point = (type, x, y) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const pressOrb = async () => { const { x, y } = await orb(); await point('mousePressed', x, y); await point('mouseReleased', x, y); };
+    const unfolded = open => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive-orb').ariaExpanded === '${open}' && document.querySelector('.lily-dive input').checkVisibility() === ${open}`), `the row ${open ? 'unfolded' : 'folded'}`);
+    await unfolded(true);
     await barSays('Tải phần nghe (567 MB)');
     assert.equal(await cdp.evaluate(`appTest.installs`), 0, 'Nothing is downloaded before the user asks');
     // Typing works while the speech model downloads, and a failed request leaves LilyDive open.
     await clickBar('Tải phần nghe (567 MB)');
     await barSays('Đang tải phần nghe… 25%');
     await cdp.evaluate(`appTest.plan = [{ action: 'finish', text: 'Đã quét' }, { error: 'timeout' }]`);
-    await typeOnBar('Quét thoại');
+    await typeOnBar('Tìm thoại trên trang');
     await barSays('Đã quét');
-    await typeOnBar('Xóa chữ');
+    await typeOnBar('Bỏ chữ gốc');
     await barSays('Đã hết thời gian chờ');
     await diveMode('idle');
     assert.doesNotMatch(await cdp.evaluate(`appTest.screen`), /LilyDive|Agent/);
     // Once downloaded, the microphone goes on by itself; without it, LilyDive stays.
     await cdp.evaluate(`appTest.speech = { state: 'ready', bytes: 566758675 }`);
-    await barSays('Tắt micro');
-    await cdp.evaluate(`appTest.plan = [{ action: 'finish', text: 'Đã dàn' }]; appTest.words = ['Dàn chữ']`);
-    await barSays('Đã dàn');
+    await waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive-hears p')?.textContent.endsWith(' · Đang nghe…')`), 'the microphone is on');
+    // Then only the flower and its pill are left. A press unfolds the row and folds it, unless there are words in it.
+    await unfolded(false);
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive-more').checkVisibility()`), false);
+    assert.equal(await cdp.evaluate(`document.activeElement.className`), 'lily-dive-bar', 'the keys are still not for Studio');
+    await pressOrb();
+    await unfolded(true);
+    assert.equal(await cdp.evaluate(`document.activeElement === document.querySelector('.lily-dive input')`), true);
+    await cdp.send('Input.insertText', { text: 'dở' });
+    await pressOrb();
+    await unfolded(true);
+    await cdp.evaluate(`document.querySelector('.lily-dive input').value = ''`);
+    await pressOrb();
+    await unfolded(false);
+    // Typing goes on where it was folded away.
+    await cdp.evaluate(`document.querySelector('.lily-dive-bar').focus()`);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', text: 'a', windowsVirtualKeyCode: 65 });
+    await unfolded(true);
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive input').value`), 'a');
+    await cdp.evaluate(`document.querySelector('.lily-dive input').value = ''`);
+    await pressOrb();
+    await unfolded(false);
+    // Dragged, it stays inside the window and does not unfold.
+    const { x, y } = await orb();
+    await point('mousePressed', x, y);
+    await point('mouseMoved', x + 60, y + 150);
+    const dragged = await orb();
+    assert.ok(Math.abs(dragged.x - x - 60) <= 1 && Math.abs(dragged.y - y - 150) <= 1, JSON.stringify([x, y, dragged]));
+    await point('mouseMoved', -50, 900);
+    await point('mouseReleased', -50, 900);
+    assert.equal((await orb()).inside, true);
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive-orb').ariaExpanded`), 'false');
+    const corner = await orb();
+    // The words show while the user may still go on, and stay while the model thinks.
+    await cdp.evaluate(`appTest.saying = { text: 'Căn lại chữ', quiet: 0.3 }`);
+    await barSays('“Căn lại chữ”');
+    assert.deepEqual(await cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.querySelector('.lily-dive').dataset.motion, appTest.goals.length]`), ['listening', 'speaking', 2]);
+    await cdp.evaluate(`appTest.saying.quiet = 2`);
+    await barSays('“Căn lại chữ” · Đang xem màn hình');
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive').dataset.motion`), 'busy');
+    // A spoken stop counts at once.
+    await cdp.evaluate(`appTest.saying = { text: 'Dừng lại.', quiet: [0.3, 0.55] }; appTest.plan = [{ action: 'finish', text: 'Đã dàn' }]`);
+    await barSays('Đã dừng. · Đang nghe…');
+    await cdp.evaluate(`appTest.saying = { text: 'Căn chữ một lần nữa', quiet: 2 }`);
+    await barSays('Đã dàn · Đang nghe…');
+    // A spoken name of a tab needs no model.
+    await cdp.evaluate(`appTest.saying = { text: 'Mở cấu hình.', quiet: 2 }`);
+    await barSays('Đã bấm “Cấu hình”.');
+    assert.deepEqual(await cdp.evaluate(`[document.getElementById('dock-settings').ariaSelected, appTest.goals.length]`), ['true', 4]);
+    await pressOrb();
+    await unfolded(true);
     await clickBar('Tắt micro');
     await barSays('Bật micro');
     assert.deepEqual(await cdp.evaluate(`[appTest.stream.getTracks()[0].readyState, document.querySelector('.lily-dive').dataset.mode]`), ['ended', 'idle']);
     // Stop breaks off the request, and closes LilyDive when there is none.
-    await typeOnBar('Dịch');
-    await waitFor(() => cdp.evaluate(`appTest.goals.length === 4`), 'the model is asked');
+    await unfolded(true);
+    await typeOnBar('Dịch giúp');
+    await waitFor(() => cdp.evaluate(`appTest.goals.length === 5`), 'the model is asked');
     await clickBar('Dừng');
     await barSays('Đã dừng.');
     await diveMode('idle');
     await clickBar('Dừng');
     await diveOn(false);
-    assert.deepEqual(await cdp.evaluate(`[appTest.goals, [...document.querySelectorAll('.studio-agent-message p')].map(item => item.textContent)]`), [['Quét thoại', 'Xóa chữ', 'Dàn chữ', 'Dịch'],
-      ['Quét thoại', 'Đã quét', 'Xóa chữ', 'Đã hết thời gian chờ.', 'Dàn chữ', 'Đã dàn', 'Dịch', 'Đã dừng.']]);
+    assert.deepEqual(await cdp.evaluate(`[appTest.goals, [...document.querySelectorAll('.studio-agent-message p')].map(item => item.textContent)]`), [
+      ['Tìm thoại trên trang', 'Bỏ chữ gốc', 'Căn lại chữ', 'Căn chữ một lần nữa', 'Dịch giúp'],
+      ['Tìm thoại trên trang', 'Đã quét', 'Bỏ chữ gốc', 'Đã hết thời gian chờ.', 'Căn lại chữ', 'Đã dừng.', 'Căn chữ một lần nữa', 'Đã dàn', 'Mở cấu hình.', 'Đã bấm “Cấu hình”.', 'Dịch giúp', 'Đã dừng.']]);
     // The microphone is on from the start now, and a second press closes everything.
     await pressDive();
     await diveOn(true);
-    await barSays('Tắt micro');
+    await barSays('Đang nghe…');
+    await unfolded(false);
+    const again = await orb();
+    assert.ok(Math.abs(again.y - corner.y) <= 1, `it opens where the user left it: ${JSON.stringify([corner, again])}`);
     await pressDive();
     await diveOn(false);
     await waitFor(() => cdp.evaluate(`appTest.stream.getTracks()[0].readyState === 'ended'`), 'the microphone is off');

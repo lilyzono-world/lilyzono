@@ -29,8 +29,28 @@ pub(super) fn chat<T: Answer>(request: &ChatBody, job: &Job) -> Result<ChatReply
     if !catalog.iter().any(|model| model.id == request.model) {
         return Err(Error::Invalid);
     }
-    let body = payload::<T>(request).to_string();
-    parse_completion(&fetch(request.provider, Some(body), job)?)
+    ask(request, |body| {
+        fetch(request.provider, Some(body.to_string()), job)
+    })
+}
+
+fn ask<T: Answer>(
+    request: &ChatBody,
+    send: impl Fn(Value) -> Result<Vec<u8>, Error>,
+) -> Result<ChatReply<T>, Error> {
+    let body = payload::<T>(request);
+    // Ollama turns thinking off for this and takes it for models that do not think. LM Studio does
+    // not list such a field for this endpoint.
+    if T::QUICK && request.provider == Provider::Ollama {
+        let mut quick = body.clone();
+        quick["reasoning_effort"] = json!("none");
+        match send(quick) {
+            // Versions 0.11.5 to 0.12.3 know the field but refuse "none".
+            Err(Error::Failed) => {}
+            answer => return parse_completion(&answer?),
+        }
+    }
+    parse_completion(&send(body)?)
 }
 
 fn payload<T: Answer>(request: &ChatBody) -> Value {
@@ -189,6 +209,7 @@ fn parse_models(body: &[u8]) -> Result<Vec<Model>, Error> {
         // LM Studio lists embedding models too, under this prefix. They cannot chat.
         if valid_model_id(id) && !id.starts_with("text-embedding-") && seen.insert(id) {
             models.push(Model {
+                lowest_effort: None,
                 name: id.clone(),
                 id: id.clone(),
             });
@@ -254,7 +275,7 @@ fn parse_completion<T: Answer>(body: &[u8]) -> Result<ChatReply<T>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{INSTRUCTIONS, Plan, plan_schema};
+    use super::super::{INSTRUCTIONS, Plan, dive::Steps, plan_schema};
     use super::*;
 
     #[test]
@@ -376,5 +397,53 @@ mod tests {
                 ]
             })
         );
+    }
+
+    #[test]
+    fn only_steps_with_ollama_turn_thinking_off() {
+        fn sent<T: Answer>(
+            provider: &str,
+            answers: &[Result<&str, Error>],
+        ) -> (Option<Error>, Vec<Value>) {
+            let request: ChatBody = serde_json::from_value(
+                json!({"provider":provider,"model":"m","command":"current","history":[]}),
+            )
+            .unwrap();
+            let sent = std::cell::RefCell::new(Vec::new());
+            let reply = ask::<T>(&request, |body| {
+                sent.borrow_mut().push(body);
+                let mut answer = completion();
+                answers[sent.borrow().len() - 1].map(|content| {
+                    answer["choices"][0]["message"]["content"] = json!(content);
+                    answer.to_string().into_bytes()
+                })
+            });
+            (reply.err(), sent.into_inner())
+        }
+        let step = Ok(r#"{"steps":[{"action":"wait","target":null,"text":null}]}"#);
+        let plan = Ok(r#"{"action":"detect"}"#);
+
+        let (error, bodies) = sent::<Steps>("ollama", &[step]);
+        assert_eq!((error, bodies.len()), (None, 1));
+        assert_eq!(bodies[0]["reasoning_effort"], "none");
+        // The rules come first, as they are the same in every request.
+        assert_eq!(bodies[0]["messages"][0]["role"], "system");
+        assert_eq!(bodies[0]["messages"][0]["content"], Steps::INSTRUCTIONS);
+
+        let (error, bodies) = sent::<Steps>("ollama", &[Err(Error::Failed), step]);
+        assert_eq!((error, bodies.len()), (None, 2));
+        assert!(bodies[1].get("reasoning_effort").is_none());
+
+        for error in [Error::Cancelled, Error::Timeout, Error::Busy] {
+            let (answer, bodies) = sent::<Steps>("ollama", &[Err(error)]);
+            assert_eq!((answer, bodies.len()), (Some(error), 1));
+        }
+        for (error, bodies) in [
+            sent::<Steps>("lmstudio", &[step]),
+            sent::<Plan>("ollama", &[plan]),
+        ] {
+            assert_eq!((error, bodies.len()), (None, 1));
+            assert!(bodies[0].get("reasoning_effort").is_none());
+        }
     }
 }

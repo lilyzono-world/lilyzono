@@ -59,7 +59,7 @@ export function validateAgentPlan(value: unknown): AgentPlan {
   throw new Error('invalid');
 }
 
-export function validateDiveStep(value: unknown): DiveStep {
+function validateDiveStep(value: unknown): DiveStep {
   const step = record(value);
   const { action, target, text } = step;
   if (action === 'wait' && exact(step, 'action')) return { action };
@@ -70,6 +70,15 @@ export function validateDiveStep(value: unknown): DiveStep {
     return { action, target, text: action === 'write' && text === '' ? '' : textValue(text, 4000) };
   }
   throw new Error('invalid');
+}
+
+/** One to three steps in the order to do them. Only the last can wait or finish. */
+export function validateDiveSteps(value: unknown): DiveStep[] {
+  const plan = record(value);
+  if (!exact(plan, 'steps') || !Array.isArray(plan.steps) || !plan.steps.length || plan.steps.length > 3) throw new Error('invalid');
+  const steps = plan.steps.map(validateDiveStep);
+  if (steps.slice(0, -1).some(({ action }) => action === 'wait' || action === 'finish')) throw new Error('invalid');
+  return steps;
 }
 
 export function parseAgentCommand(input: string): AgentPlan {
@@ -140,13 +149,13 @@ function lastSteps(steps: readonly string[]): string[] {
   return steps.filter(step => excess <= 0 || step.startsWith(USER_SAYS) || !excess--).slice(-MAX_DIVE_STEPS);
 }
 
-/** Asks for the next step towards `goal`. The model gets the listed controls, never a picture. */
-export async function requestAgentStep(provider: AgentProvider, model: string, goal: string, screen: string,
-  steps: readonly string[], signal: AbortSignal): Promise<DiveStep> {
+/** Asks for the next steps towards `goal`. The model gets the listed controls, never a picture. */
+export async function requestAgentSteps(provider: AgentProvider, model: string, goal: string, screen: string,
+  steps: readonly string[], signal: AbortSignal): Promise<DiveStep[]> {
   if (!isAgentProvider(provider) || !validModel(provider, model)) throw new Error('invalid');
   const result = record(await postAgent('dive', signal, { provider, model, goal: agentCommand(goal), screen, steps: lastSteps(steps) }, answerTimeout(provider)));
   if (!exact(result, 'plan', 'limits')) throw new Error('invalid');
-  return validateDiveStep(result.plan);
+  return validateDiveSteps(result.plan);
 }
 
 export async function requestAgentChat(provider: AgentProvider, model: string, input: string,

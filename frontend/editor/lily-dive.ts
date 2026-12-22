@@ -1,9 +1,9 @@
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { engineInstallSpeech, engineSpeech, type EngineSpeech } from '../translation/native-engine.js';
 import { maybeById } from '../types/dom.js';
-import { requestAgentCancel, requestAgentStep, type AgentMessage, type AgentProvider } from './agent-commands.js';
-import { brokenRequest, finishedRequest, runDive, spokenCommand, type DiveAction, type DiveControl, type DiveScreen } from './lily-dive-run.js';
-import { diveRule } from './lily-dive-rules.js';
+import { requestAgentCancel, requestAgentSteps, type AgentMessage, type AgentProvider } from './agent-commands.js';
+import { brokenRequest, finishedRequest, namedControl, runDive, spokenCommand, type DiveAction, type DiveControl, type DiveScreen } from './lily-dive-run.js';
+import { diveRule, type DiveRule } from './lily-dive-rules.js';
 import { requestStopProcessing } from './process.js';
 import { editorState } from './state.js';
 import { listen, Microphone } from './voice.js';
@@ -12,7 +12,11 @@ const CONTROLS = 'button, a[href], input, select, textarea, summary, [role="butt
 const MAX_CONTROLS = 220;
 /** A little less than the app accepts. */
 const MAX_SCREEN = 22_000;
-const MOVE_MS = 380;
+const MOVE_MS = 180;
+/** Between the edge of the window and the bar. */
+const EDGE = 6;
+/** Moved less than this, the flower is pressed and not dragged. */
+const DRAG = 4;
 /** Without a touch for this long, the user who took over has finished. */
 const CALM_MS = 5000;
 /** Requests the model still knows of when the next one comes. */
@@ -27,6 +31,12 @@ function pressed(element: HTMLElement): Element | null {
   const selector = element.dataset.command;
   if (!selector) return element;
   return selector.startsWith('@') ? null : document.querySelector(selector);
+}
+
+/** The rule for what pressing the control really does. */
+function ruleOf(element: HTMLElement): DiveRule {
+  const real = pressed(element);
+  return !real || diveRule(element, editorState.translationMode) === 'never' ? 'never' : diveRule(real, editorState.translationMode);
 }
 
 /** The words of a label, without the options and values of the control inside it. */
@@ -80,9 +90,8 @@ export function readDiveScreen(): DiveScreen<Control> {
   let length = lines.join('\n').length;
   for (const element of (dialog ?? document).querySelectorAll<HTMLElement>(CONTROLS)) {
     if (controls.size >= MAX_CONTROLS) break;
-    const real = pressed(element);
-    const rule = real ? diveRule(real, editorState.translationMode) : 'never';
-    if (rule === 'never' || diveRule(element, editorState.translationMode) === 'never' || !usable(element)) continue;
+    const seen = ruleOf(element);
+    if (seen === 'never' || !usable(element)) continue;
     const name = nameOf(element);
     if (!name) continue;
     const { kind, state } = describe(element);
@@ -91,7 +100,12 @@ export function readDiveScreen(): DiveScreen<Control> {
     if (length + line.length + 1 > MAX_SCREEN) break;
     length += line.length + 1;
     lines.push(line);
-    controls.set(id, { element, kind, name, rule, stale: () => !usable(element) || nameOf(element) !== name });
+    controls.set(id, {
+      element, kind, name, on: state === 'on',
+      rule() { const now = ruleOf(element); return now === 'free' ? seen : now; },
+      // A dialog puts the rest of the page out of reach.
+      stale: () => !usable(element) || nameOf(element) !== name || openDialog()?.contains(element) === false,
+    });
   }
   return { text: lines.join('\n'), controls };
 }
@@ -123,11 +137,20 @@ type Mode = 'work' | 'paused' | 'confirm' | 'listening' | 'idle';
 const TAKES = ['pointerdown', 'wheel', 'keydown'];
 const INPUT = [...TAKES, 'pointermove', 'pointerup', 'pointercancel'];
 
-/** The bar and pointer over the app while LilyDive is on. They stay usable over an open dialog. */
+/** Where the user has dragged the bar to, its top centre. Kept while the app runs. */
+let place: { x: number; y: number } | undefined;
+
+/**
+ * The flower, its pill and the pointer over the app while LilyDive is on. They stay usable over an
+ * open dialog. With the microphone on, the row to type in is folded away.
+ */
 class DiveBar {
   readonly #labels: (() => void)[] = [];
   readonly #root = document.createElement('div');
   readonly #pointer = document.createElement('div');
+  readonly #bar = document.createElement('div');
+  readonly #orb = document.createElement('button');
+  readonly #more = document.createElement('div');
   readonly #text = document.createElement('p');
   readonly #field = document.createElement('input');
   readonly #allow = this.#button('btn-primary', () => t('dive.allow', 'Cho phép'));
@@ -137,6 +160,8 @@ class DiveBar {
   readonly #pause = this.#button('btn-secondary', () => t('dive.pause', 'Tạm dừng'));
   readonly #stop = this.#button('btn-ghost', () => t('studio.stop', 'Dừng'));
   readonly #offLanguage: () => void;
+  /** The bar keeps its place over the canvas, and inside the window, as either changes its size. */
+  readonly #sizes = new ResizeObserver(() => this.#put());
   /** Everything outside an open dialog is out of reach, so the bar moves into it and back out. */
   readonly #dialogs = new MutationObserver(() => { if (this.#root.parentElement !== barHost()) this.#render(); });
   #message = () => '';
@@ -146,10 +171,17 @@ class DiveBar {
   #held = false;
   #pressed = false;
   #calm: number | undefined;
+  /** Whether the user wants the row; without a choice of theirs it is there while the microphone is off. */
+  #unfolded: boolean | undefined;
+  #dragged = false;
   /** The user was typing on the bar when it had to move. */
   #typing = false;
   /** Aborted when the user turns the microphone off or the bar closes. */
   #microphone: AbortController | undefined;
+  /** The microphone is open, and hears the user. */
+  #hears = false;
+  /** The user is speaking, or their words are being recognized. */
+  #voice: 'speaking' | 'busy' | undefined;
   /** The optional speech model; nothing in an app without it, or while the engine starts. */
   #speech: EngineSpeech | undefined;
   #speechTimer: number | undefined;
@@ -169,15 +201,30 @@ class DiveBar {
     this.#root.popover = 'manual';
     this.#pointer.className = 'lily-dive-pointer';
     this.#pointer.hidden = true;
-    const bar = document.createElement('div');
-    bar.className = 'lily-dive-bar';
-    bar.setAttribute('role', 'region');
-    bar.setAttribute('aria-label', 'LilyDive');
-    const name = document.createElement('strong');
-    name.textContent = 'LilyDive';
+    this.#bar.className = 'lily-dive-bar';
+    this.#bar.setAttribute('role', 'region');
+    this.#bar.ariaLabel = this.#orb.ariaLabel = 'LilyDive';
+    const flower = document.createElement('span');
+    flower.className = 'lily-dive-petals';
+    flower.append(...Array.from({ length: 6 }, () => document.createElement('i')));
+    const lily = document.createElement('img');
+    lily.src = '/assets/icon.png';
+    lily.alt = '';
+    lily.draggable = false;
+    this.#orb.type = 'button';
+    this.#orb.className = 'lily-dive-orb';
+    this.#orb.append(flower, lily);
+    this.#labels.push(() => { this.#orb.title = t('dive.orb', 'Bấm để mở hoặc gấp ô nhắn, kéo để dời chỗ'); });
     this.#text.setAttribute('role', 'status');
-    bar.append(name, this.#text, this.#allow, this.#refuse, this.#resume, this.#field, this.#talk, this.#pause, this.#stop);
-    this.#root.append(this.#pointer, bar);
+    this.#stop.className = 'lily-dive-stop';
+    this.#labels.push(() => { this.#stop.title = this.#stop.textContent; });
+    const pill = document.createElement('div');
+    pill.className = 'lily-dive-pill';
+    pill.append(this.#text, this.#stop);
+    this.#more.className = 'lily-dive-more';
+    this.#more.append(this.#allow, this.#refuse, this.#resume, this.#field, this.#talk, this.#pause);
+    this.#bar.append(this.#orb, pill, this.#more);
+    this.#root.append(this.#pointer, this.#bar);
     // An open menu closes at a press outside it, and the step just allowed may be in that menu.
     // Nor are the keys pressed here for Studio.
     for (const type of ['pointerdown', 'click', 'keydown']) this.#root.addEventListener(type, event => event.stopPropagation());
@@ -205,11 +252,25 @@ class DiveBar {
       else void this.#install();
     });
     this.#stop.addEventListener('click', () => this.#quit());
+    this.#orb.addEventListener('pointerdown', event => this.#drag(event));
+    this.#orb.addEventListener('click', event => {
+      if (this.#dragged && event.detail) return;
+      this.#unfold(Boolean(this.#field.hidden) || this.#field.value !== '');
+    });
+    // Typing goes to the field even when the microphone has just folded it away.
+    this.#bar.tabIndex = -1;
+    this.#bar.addEventListener('keydown', event => {
+      if ((event.target === this.#bar || event.target === this.#orb) && event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.altKey && !event.metaKey) this.#unfold(true);
+    });
     for (const type of INPUT) window.addEventListener(type, this.#input, { capture: true, passive: true });
     this.#offLanguage = onUiLanguageChange(() => this.#render());
     this.#render();
     this.#field.focus();
     void this.#followSpeech();
+    this.#sizes.observe(this.#bar);
+    const canvas = document.querySelector('.canvas-board');
+    if (canvas) this.#sizes.observe(canvas);
+    window.addEventListener('resize', this.#put);
     this.#dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
   }
 
@@ -220,6 +281,47 @@ class DiveBar {
     this.#labels.push(() => { button.textContent = label(); });
     return button;
   }
+
+  /** The row to type in is there. It never goes away with words in it. */
+  get #open(): boolean { return this.#field.value !== '' || (this.#unfolded ?? !this.#microphone); }
+
+  #unfold(open: boolean) {
+    this.#unfolded = open;
+    this.#render();
+    if (this.#open) this.#field.focus();
+  }
+
+  #drag(event: PointerEvent) {
+    if (event.button) return;
+    const { left, top, width } = this.#bar.getBoundingClientRect();
+    this.#dragged = false;
+    const move = ({ clientX, clientY }: PointerEvent) => {
+      const x = clientX - event.clientX, y = clientY - event.clientY;
+      if (!this.#dragged && Math.hypot(x, y) < DRAG) return;
+      this.#dragged = true;
+      place = { x: Math.max(0, Math.min(left + width / 2 + x, innerWidth)), y: Math.max(0, Math.min(top + y, innerHeight)) };
+      this.#put();
+    };
+    this.#orb.setPointerCapture(event.pointerId);
+    this.#orb.addEventListener('pointermove', move);
+    this.#orb.addEventListener('lostpointercapture', () => this.#orb.removeEventListener('pointermove', move), { once: true });
+  }
+
+  /** Where the user dragged it, else at the top over the canvas, beside the button that turns LilyDive off. */
+  readonly #put = () => {
+    const { offsetWidth: width, offsetHeight: height } = this.#bar;
+    let { x, y } = place ?? { x: innerWidth / 2, y: EDGE };
+    if (!place) {
+      const canvas = document.querySelector('.canvas-board')?.getBoundingClientRect();
+      if (canvas?.width) x = canvas.left + canvas.width / 2;
+      const button = maybeById('lily-dive-toggle')?.getBoundingClientRect();
+      const reach = this.#orb.offsetWidth / 2 + EDGE;
+      if (button?.width && x + reach > button.left && x - reach < button.right) x = button.left - reach;
+    }
+    const inside = (at: number, size: number, room: number) => Math.round(Math.max(EDGE, Math.min(at, room - size - EDGE)));
+    this.#bar.style.left = `${inside(x - width / 2, width, innerWidth)}px`;
+    this.#bar.style.top = `${inside(y, height, innerHeight)}px`;
+  };
 
   readonly #input = (event: Event) => {
     if (!event.isTrusted) return;
@@ -304,20 +406,34 @@ class DiveBar {
     let microphone: Microphone | undefined;
     try {
       microphone = await Microphone.open(off.signal);
+      this.#hears = true;
+      this.#render();
       for (;;) {
         let before = this.#mode;
+        let words = '';
         const text = await listen(microphone, {
           signal: off.signal,
           begun: () => {
             before = this.#mode;
+            this.#voice = 'speaking';
             this.#notice = () => t('voice.listening', 'Đang nghe…');
             // A question stays on screen while the user speaks about it.
             if (before !== 'confirm') { this.#taken = true; this.#mode = 'listening'; }
             this.#render();
           },
-          ended: () => { this.#notice = () => t('voice.recognizing', 'Đang nhận ra lời nói…'); this.#render(); },
+          heard: text => { words = text; this.#notice = () => quoted(text); this.#render(); },
+          // Only where it means something: a “no” between two requests may be the start of one.
+          urgent: text => {
+            const command = spokenCommand(text);
+            return command === 'stop' || (command === 'pause' && !this.#next) || (command === 'refuse' && this.#mode === 'confirm');
+          },
+          ended: () => {
+            this.#voice = 'busy';
+            if (!words) this.#notice = () => t('voice.recognizing', 'Đang nhận ra lời nói…');
+            this.#render();
+          },
         });
-        this.#notice = undefined;
+        this.#voice = this.#notice = undefined;
         this.#hear(text, before);
       }
     } catch (error) {
@@ -331,7 +447,8 @@ class DiveBar {
       }
     } finally {
       microphone?.close();
-      if (this.#microphone === off) this.#microphone = undefined;
+      // Typing is what is left, so the row comes back.
+      if (this.#microphone === off) { this.#microphone = this.#unfolded = this.#voice = undefined; this.#hears = false; }
       // Turned off in the middle of a sentence: the user has the app until they let it go on.
       if (this.#mode === 'listening') { this.#mode = this.#next ? 'idle' : 'paused'; this.#held = true; }
       if (!this.#closed) this.#render();
@@ -340,9 +457,11 @@ class DiveBar {
 
   #hear(text: string | null, before: Mode) {
     const command = text === null ? undefined : spokenCommand(text);
-    if (command === 'stop') { this.#quit(); return; }
+    // The sentence is over, so what waits next must not take it for one still being said.
+    if (command === 'stop') { this.#mode = 'work'; this.#quit(); return; }
     if (this.#next) {
       const request = text !== null && !command;
+      this.#taken = false;
       this.#mode = request ? 'work' : 'idle';
       this.#render();
       if (request) this.#request(text);
@@ -392,10 +511,17 @@ class DiveBar {
     this.#root.dataset.mode = this.#mode;
     this.#allow.hidden = this.#refuse.hidden = this.#mode !== 'confirm';
     this.#resume.hidden = this.#mode !== 'paused';
-    this.#pause.hidden = this.#mode !== 'work' && (this.#mode !== 'paused' || this.#held);
-    this.#talk.hidden = !this.#speech;
+    const open = this.#open;
+    this.#orb.ariaExpanded = String(open);
+    // The keys pressed next are still not for Studio.
+    if (!open && [this.#field, this.#talk].some(item => item === document.activeElement)) this.#bar.focus();
+    this.#pause.hidden = this.#mode === 'paused' ? this.#held : this.#mode !== 'work' || !open;
+    this.#field.hidden = !open;
+    this.#talk.hidden = !open || !this.#speech;
     this.#talk.disabled = this.#speech?.state === 'downloading';
-    this.#root.classList.toggle('lily-dive-hears', Boolean(this.#microphone));
+    this.#more.hidden = Array.from(this.#more.children).every(item => (item as HTMLElement).hidden);
+    this.#root.classList.toggle('lily-dive-hears', this.#hears);
+    this.#root.dataset.motion = this.#voice ?? (this.#mode === 'work' ? 'busy' : 'still');
     const host = barHost();
     const moved = this.#root.parentElement !== host;
     if (moved) host.append(this.#root);
@@ -423,16 +549,17 @@ class DiveBar {
     return new Promise(resolve => { this.#answer = resolve; });
   }
 
-  /** Shows the message and waits for a request; none when the user closes LilyDive. */
-  async next(message: () => string): Promise<string | undefined> {
+  /** Shows the answer to the last request and waits for the next; none when the user closes LilyDive. */
+  async next(answer?: () => string): Promise<string | undefined> {
     window.clearTimeout(this.#calm);
     this.#waiting = [];
     this.#answer = undefined;
     this.#pointer.hidden = true;
+    this.#taken = false;
     const said = this.said();
     // The user may be in the middle of a sentence, which is then the request.
     if (this.#mode !== 'listening') { this.#mode = said ? 'work' : 'idle'; this.#notice = undefined; }
-    this.say(message);
+    this.say(() => [answer?.(), this.#hears ? t('voice.listening', 'Đang nghe…') : answer ? '' : t('dive.ask', 'Bạn muốn làm gì?')].filter(Boolean).join(' · '));
     return said ?? new Promise(resolve => { this.#next = resolve; });
   }
 
@@ -451,11 +578,15 @@ class DiveBar {
     window.clearTimeout(this.#calm);
     window.clearTimeout(this.#speechTimer);
     for (const type of INPUT) window.removeEventListener(type, this.#input, { capture: true });
+    window.removeEventListener('resize', this.#put);
+    this.#sizes.disconnect();
     this.#dialogs.disconnect();
     this.#offLanguage();
     this.#root.remove();
   }
 }
+
+const quoted = (words: string) => `“${tidy(words, 100)}”`;
 
 const labelOf = (step: DiveAction, name: string) => {
   const text = 'text' in step ? tidy(step.text, 60) : '';
@@ -464,20 +595,41 @@ const labelOf = (step: DiveAction, name: string) => {
       : tf('dive.write', 'Điền “{text}” vào “{name}”', { text, name });
 };
 
+const FIRST_MS = 60;
+const QUIET_MS = 100;
+/** Nothing has happened yet, and something may still come. */
+const PATIENT_MS = 350;
+
 /** Resolves once Studio has finished its work and the page has stopped changing. */
-async function settle(signal: AbortSignal): Promise<void> {
+async function settle(signal: AbortSignal, first = FIRST_MS): Promise<void> {
   const pause = (ms: number) => new Promise(resolve => { window.setTimeout(resolve, ms); });
-  await pause(250);
-  while (editorState.processing) { signal.throwIfAborted(); await pause(200); }
+  await pause(first);
   let changed = true;
   const observer = new MutationObserver(records => {
     changed ||= records.some(({ target }) => !(target instanceof Element && target.closest('.lily-dive, #dock-agent-panel')));
   });
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   try {
-    for (let i = 0; i < 10 && changed; i++) { changed = false; await pause(200); }
+    for (let windows = 0; windows < 20 && (changed || editorState.processing); ) {
+      signal.throwIfAborted();
+      changed = editorState.processing;
+      if (!changed) windows++;
+      await pause(QUIET_MS);
+    }
   } finally { observer.disconnect(); }
   signal.throwIfAborted();
+}
+
+/** Follows Studio's message line. The result is the error it has told of since, if any. */
+function watchErrors(): () => string | undefined {
+  const banner = maybeById('status-banner');
+  let told = false;
+  const observer = new MutationObserver(() => { told = true; });
+  if (banner) observer.observe(banner, { attributes: true, childList: true, characterData: true, subtree: true });
+  return () => {
+    observer.disconnect();
+    return told && banner && !banner.hidden && banner.classList.contains('error') ? tidy(banner.textContent, 300) : undefined;
+  };
 }
 
 /** What LilyDive tells the Agent panel: every request and answer, and in return what an error means. */
@@ -495,45 +647,61 @@ export async function lilyDive(provider: AgentProvider, model: string, closed: A
   let cancelled: Promise<unknown> | undefined;
   const bar = new DiveBar(() => running?.abort());
   closed.addEventListener('abort', () => { running?.abort(); bar.leave(); }, { once: true });
-  const thinking = () => t('dive.thinking', 'Đang xem màn hình và chọn bước tiếp theo…');
   const earlier: string[] = [];
 
   const work = async (goal: string, signal: AbortSignal) => {
-    bar.say(() => t('dive.busy', 'Đang chờ Studio làm xong việc đang chạy…'));
+    let words = goal;
+    const thinking = () => `${quoted(words)} · ${t('dive.thinking', 'Đang xem màn hình và chọn bước tiếp theo…')}`;
+    const act = async (control: Control, step: DiveAction) => {
+      signal.throwIfAborted();
+      bar.say(() => labelOf(step, control.name));
+      await bar.point(control.element);
+      // The pointer takes a moment, in which the user may have taken over.
+      if (await bar.ready()) return 'not done, the user took over';
+      signal.throwIfAborted();
+      if (control.stale()) return 'the control has changed';
+      return fill(control.element, step);
+    };
+    bar.say(editorState.processing ? () => `${quoted(words)} · ${t('dive.busy', 'Đang chờ Studio làm xong việc đang chạy…')}` : thinking);
     // The user may have started something in Studio, which is not for LilyDive to stop.
     if (editorState.processing) await settle(signal);
+    signal.throwIfAborted();
+    signal.addEventListener('abort', () => { if (editorState.processing) requestStopProcessing(); }, { once: true });
+    // What only names a button needs no model, unless the user has done or said more since.
+    if (!await bar.ready()) {
+      signal.throwIfAborted();
+      const allPages = maybeById('process-all-pages')?.getAttribute('aria-pressed') === 'true';
+      const control = namedControl(goal, readDiveScreen().controls.values(), !allPages);
+      if (control) {
+        const error = watchErrors();
+        const problem = await act(control, { action: 'click', target: 0 });
+        if (!problem) await settle(signal);
+        const told = error();
+        if (!problem) return told ?? tf('dive.clicked', 'Đã bấm “{name}”.', { name: control.name });
+      }
+    }
     // The app takes one request at a time.
     await cancelled;
     signal.throwIfAborted();
-    signal.addEventListener('abort', () => { if (editorState.processing) requestStopProcessing(); }, { once: true });
     return runDive<Control>({
       look: readDiveScreen,
       ready: () => bar.ready(),
-      said: () => bar.said(),
-      ask: (screen, steps) => { bar.say(thinking); return requestAgentStep(provider, model, goal, screen, steps, signal); },
+      said() { const said = bar.said(); words = said ?? words; return said; },
+      ask: (screen, steps) => { bar.say(thinking); return requestAgentSteps(provider, model, goal, screen, steps, signal); },
       allow: async (control, step) => {
         await bar.point(control.element);
         signal.throwIfAborted();
         return bar.ask(() => tf('dive.confirm', 'Cho phép việc này? {step}', { step: labelOf(step, control.name) }));
       },
-      act: async (control, step) => {
-        signal.throwIfAborted();
-        bar.say(() => labelOf(step, control.name));
-        await bar.point(control.element);
-        // The pointer takes a moment, in which the user may have taken over.
-        if (await bar.ready()) return 'not done, the user took over';
-        signal.throwIfAborted();
-        if (control.stale()) return 'the control has changed';
-        return fill(control.element, step);
-      },
-      settle: () => settle(signal),
+      act,
+      settle: patient => settle(signal, patient ? PATIENT_MS : FIRST_MS),
     }, earlier.slice(-EARLIER));
   };
 
-  let message = () => t('dive.ask', 'Bạn muốn làm gì?');
+  let last: (() => string) | undefined;
   try {
     while (!closed.aborted) {
-      const goal = await bar.next(message);
+      const goal = await bar.next(last);
       if (!goal) return;
       tell({ role: 'user', text: goal });
       const { signal } = running = new AbortController();
@@ -550,7 +718,9 @@ export async function lilyDive(provider: AgentProvider, model: string, closed: A
       }
       running = undefined;
       tell({ role: 'assistant', text: answer });
-      message = () => `${tidy(answer, 160)} · ${t('voice.next', 'Đang chờ yêu cầu tiếp theo…')}`;
+      // The chat has all of it.
+      const short = tidy(answer, 110);
+      last = () => short === tidy(answer, 111) ? short : `${short}…`;
     }
   } finally {
     bar.close();

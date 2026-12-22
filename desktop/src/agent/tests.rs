@@ -275,8 +275,13 @@ fn lily_dive_sends_a_goal_the_screen_and_its_steps_as_data() {
         data,
         json!({"goal":"Quét thoại","screen":"1 button Quét thoại","steps_done":["Bấm Quét thoại"]})
     );
+    // What changes least comes first.
+    assert_eq!(
+        chat.command,
+        r#"{"goal":"Quét thoại","steps_done":["Bấm Quét thoại"],"screen":"1 button Quét thoại"}"#
+    );
     assert!(chat.history.is_empty());
-    let input: Value = serde_json::from_str(&chat_input::<dive::Step>(&chat)).unwrap();
+    let input: Value = serde_json::from_str(&chat_input::<dive::Steps>(&chat)).unwrap();
     let rules = input["instructions"].as_str().unwrap();
     assert!(rules.contains("You are LilyDive"));
     let changes: [&dyn Fn(&mut Value); 8] = [
@@ -403,6 +408,47 @@ fn cancel_ends_the_running_cli_and_frees_the_slot() {
     assert_eq!(worker.join().unwrap(), Err(Error::Cancelled));
     let next = agent.acquire(STATUS_TIMEOUT).unwrap();
     assert!(next.job.time_left().is_ok());
+}
+
+#[test]
+fn what_is_kept_goes_when_taken_replaced_or_idle() {
+    let kept = Kept::new(Duration::from_millis(200));
+    let first = Arc::new(());
+    kept.put(Arc::clone(&first));
+    assert!(kept.take().is_some());
+    assert!(kept.take().is_none());
+    kept.put(Arc::clone(&first));
+    kept.put(Arc::new(()));
+    assert_eq!(Arc::strong_count(&first), 1);
+    // Taking it out and putting it back starts the time again.
+    for _ in 0..4 {
+        thread::sleep(Duration::from_millis(80));
+        kept.put(kept.take().unwrap());
+    }
+    kept.put(Arc::clone(&first));
+    let give_up = Instant::now() + CANCEL_WAIT;
+    while Arc::strong_count(&first) > 1 && Instant::now() < give_up {
+        thread::sleep(POLL);
+    }
+    assert_eq!(Arc::strong_count(&first), 1);
+    assert!(kept.take().is_none());
+}
+
+#[test]
+fn a_new_agent_removes_only_empty_working_folders() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("agent");
+    for name in ["12-0", "12-1", "chatgpt-profile", "codex-0", "12-x"] {
+        fs::create_dir_all(root.join(name)).unwrap();
+    }
+    fs::write(root.join("12-1").join("note"), "").unwrap();
+    Agent::new(home.path());
+    let mut left: Vec<_> = fs::read_dir(&root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["12-1", "12-x", "chatgpt-profile", "codex-0"]);
 }
 
 #[test]
