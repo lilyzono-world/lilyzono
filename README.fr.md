@@ -107,6 +107,7 @@ Ajustements à la main dans le Studio :
 - **Zones de texte** : elles se déplacent et se redimensionnent sur la page, et le texte suit sa zone.
 - **Layers** : les calques d'image, avec pinceau, gomme et tampon de duplication.
 - **Read** : les pages en plein écran sur fond noir.
+- **Compare** : l'original et le résultat sur la même page, avec un séparateur à faire glisser, et un PNG des deux à enregistrer.
 
 ## Traducteurs
 
