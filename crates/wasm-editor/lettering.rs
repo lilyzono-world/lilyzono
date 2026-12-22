@@ -99,7 +99,7 @@ fn lines(text: &str, size: u32, width: f64, shape: &str, region: usize) -> Optio
 
 /// Choose line breaks against the width of each band through the balloon.
 fn balloon_lines(
-    text: &str,
+    words: &[&str],
     size: u32,
     index: usize,
     height: f64,
@@ -108,14 +108,13 @@ fn balloon_lines(
     preferred_min: usize,
     joins: &[usize],
 ) -> Option<Vec<String>> {
-    let words: Vec<_> = text.split_whitespace().collect();
-    if text.contains('\n') || !(1..=128).contains(&words.len()) {
+    let count = words.len();
+    if !(1..=128).contains(&count) {
         return None;
     }
-    let count = words.len();
     let gap = advance(" ", size, index);
     let mut prefix = vec![0.0];
-    for word in &words {
+    for word in words {
         prefix.push(prefix.last()? + gap + advance(word, size, index));
     }
     let total = prefix[count];
@@ -219,24 +218,33 @@ fn fit(
             )
         })
     };
-    let kept = |size| {
+    // Joins count the words between spaces; elsewhere a mark set apart stays with its word.
+    let split: Vec<_> = match shape {
+        _ if text.contains('\n') => Vec::new(),
+        "balloon" => text.split_whitespace().collect(),
+        "ellipse" => words(text),
+        _ => Vec::new(),
+    };
+    let measured = |size, joins: &[usize]| {
         bounds
-            .filter(|_| shape == "balloon" && !joins.is_empty())
-            .and_then(|room| balloon_lines(text, size, index, h, style, room, 1, joins))
+            .and_then(|room| balloon_lines(&split, size, index, h, style, room, 1, joins))
             .filter(|rows| contains(rows, size))
     };
-    let wrap = |size| {
-        if shape == "balloon" {
-            kept(size)
-                .or_else(|| {
-                    bounds
-                        .and_then(|room| balloon_lines(text, size, index, h, style, room, 1, &[]))
-                        .filter(|rows| contains(rows, size))
-                })
-                .or_else(|| lines(text, size, w, "ellipse", index))
-        } else {
-            lines(text, size, w, shape, index)
-        }
+    let kept = |size| {
+        (shape == "balloon" && !joins.is_empty())
+            .then(|| measured(size, joins))
+            .flatten()
+    };
+    let wrap = |size| match shape {
+        "balloon" => kept(size)
+            .or_else(|| measured(size, &[]))
+            .or_else(|| lines(text, size, w, "ellipse", index)),
+        // These breaks assume the rows fill the balloon from top to bottom. A short
+        // text sits in the middle, where there is more width than they allow for.
+        "ellipse" => lines(text, size, w, shape, index)
+            .filter(|rows| contains(rows, size))
+            .or_else(|| measured(size, &[])),
+        _ => lines(text, size, w, shape, index),
     };
     let mut best = None;
     let mut lo = style.size.unwrap_or(5);
@@ -590,12 +598,12 @@ impl Lettering<'_> {
             return best;
         }
         let target = page_size.max(9).min(limit.floor() as u32);
-        if target as f64 >= (f64::from(size) * 1.10).max(5.0)
-            && let Some(fit) = self.hyphenated(frame, target, self.shape)
-        {
-            return Some(fit);
-        }
-        best
+        // A split word may need to be a little smaller than the rest of the page.
+        let smallest = (f64::from(size) * 1.10).max(5.0).ceil() as u32;
+        (smallest..=target)
+            .rev()
+            .find_map(|size| self.hyphenated(frame, size, self.shape))
+            .or(best)
     }
 }
 
@@ -1079,8 +1087,18 @@ fn layout_with(
             let extra = frame.height() > 1.55 * frame.width()
                 && text.split_whitespace().count() >= 2 * base.rows.len();
             let preferred = base.rows.len() + usize::from(extra);
+            let words: Vec<_> = text.split_whitespace().collect();
             let wrap = |n, joins: &[usize]| {
-                balloon_lines(text, size, index, height, style, (bounds, frame), n, joins)
+                balloon_lines(
+                    &words,
+                    size,
+                    index,
+                    height,
+                    style,
+                    (bounds, frame),
+                    n,
+                    joins,
+                )
             };
             let joins = &lettering.joins;
             if let Some(rows) = wrap(preferred, joins)
