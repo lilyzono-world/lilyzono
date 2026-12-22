@@ -201,6 +201,12 @@ test('a request that only names controls is done without the model', () => {
   assert.equal(ask(request, 'failed'), null);
   assert.equal(ask(known([step('Xa', away)])), null);
   assert.equal(ask(known([step('Xa', away, { next: () => undefined })])), null);
+  // Without a model there is then only the reason to give, if there is one.
+  assert.equal(known([settings]).stuck(), undefined);
+  request = known([settings, step('Dịch sang', away, { option: 'Tiếng Anh', next: () => undefined, lacks: () => 'Không có tiếng Anh.' })]);
+  ask(request);
+  assert.equal(ask(request, 'done'), null);
+  assert.deepEqual(plain(request.stuck()), [{ action: 'finish', text: 'Đã bấm “Cấu hình”. Không có tiếng Anh.' }]);
 
   // A step the user came before is done after all, and what they said meanwhile follows, or takes its place.
   request = known([settings]);

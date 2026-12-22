@@ -108,9 +108,9 @@ const BREAK: &str = ";";
 const BEFORE: &str = "mở | mở ra | bấm | bấm vào | nhấn | nhấn vào | ấn | ấn vào | chọn | vào | xem | \
      chuyển | chuyển sang | chuyển qua | chuyển đến | đổi | đổi sang | sang | qua | đến | \
      tới | hãy | bạn | lily | lily ơi | lilydive | ê | ơi | làm ơn | vui lòng | giờ | \
-     bây giờ | tôi muốn | mình muốn | giúp | giúp tôi | giúp mình | cho | cho tôi | \
+     bây giờ | dùng | sử dụng | tôi muốn | mình muốn | giúp | giúp tôi | giúp mình | cho | cho tôi | \
      cho mình | cho tôi xem | nút | tab | thẻ | mục | phần | menu | open | open up | click | \
-     click on | press | select | choose | go to | go back to | switch | switch to | change | \
+     click on | press | select | choose | use | go to | go back to | switch | switch to | change | \
      change to | set | show | show me | view | please | can you | could you | i want to | \
      now | the";
 const AFTER: &str = "đi | nhé | nha | nào | với | luôn | ngay | lại | lên | ra | giúp | giúp tôi | \
@@ -246,6 +246,10 @@ const ALSO: &[(&str, &str)] = &[
     ),
     ("theme-toggle", "đổi nền | đổi giao diện | theme"),
     (
+        "translator:free",
+        "google | google dịch | dịch google | google translate",
+    ),
+    (
         "export:pdf",
         "xuất pdf | lưu pdf | tải pdf | export pdf | save pdf | export a pdf",
     ),
@@ -278,11 +282,12 @@ const SIDES: &[(&str, bool, &str)] = &[
     ),
 ];
 
-const TARGETS: [&str; 4] = ["free-target", "api-target", "local-target", "file-target"];
+/// The list of languages to translate into. Every translator that offers any has its own.
+const TARGET: &str = "target";
 /// What goes before an option of these lists.
 const LISTS: &[(&[&str], &str)] = &[
     (
-        &TARGETS,
+        &[TARGET],
         "dịch sang | dịch ra | dịch thành | dịch qua | ngôn ngữ đích | translate to | \
          translate into | target language",
     ),
@@ -492,6 +497,8 @@ impl Book {
         let press = before.clone();
         before.retain(|word| sides.iter().all(|(side, _)| side != word));
         sides.retain(|(side, _)| !press.contains(side));
+        // And "dùng", use, is the same as "đừng", do not.
+        before.retain(|word| word != "dung");
         let pages = [(THIS_PAGE, Pages::This), (ALL_PAGES, Pages::All)];
         Self {
             write,
@@ -766,8 +773,10 @@ impl Screen<'_> {
             .iter()
             .filter(|(i, ..)| self.controls[*i].near)
             .collect();
-        if meant.is_empty() && later {
-            meant = found.iter().collect();
+        if meant.is_empty() {
+            // The language of another translator. Studio says that the one in use does not have it.
+            let target = |i: usize| self.controls[i].key == TARGET;
+            meant = found.iter().filter(|(i, ..)| later || target(*i)).collect();
         }
         let (i, option, side) = **meant.first()?;
         let key = self.controls[i].key;
@@ -829,8 +838,11 @@ impl Screen<'_> {
     fn work_in_language(&self, book: &Book, reading: &Reading, later: bool) -> Option<Part> {
         let mut words = book.in_language.iter();
         let (rest, language) = words.find_map(|w| reading.words.split_once(&format!(" {w} ")))?;
-        let (i, option) = TARGETS.iter().find_map(|key| {
-            let i = self.near(key)?;
+        let targets = |near| {
+            let all = self.controls.iter().enumerate();
+            all.filter(move |(_, c)| c.near == near && c.key == TARGET)
+        };
+        let (i, option) = targets(true).chain(targets(false)).find_map(|(i, _)| {
             let mut options = book.called[i].options.iter();
             Some((i, options.position(|(o, _)| book.same_option(o, language))?))
         })?;
@@ -898,6 +910,8 @@ mod tests {
             toggle("canvas-toggle-boxes", "Khung thoại", true),
             toggle("theme-toggle", "Đổi nền sáng / tối", false),
             button("studio-find-open", "Tìm và thay"),
+            toggle("translator:free", "Google Dịch", false),
+            toggle("translator:jvr-9-quality", "JVR 9 Quality", true),
             button("export:pdf", "Xuất PDF"),
             Control {
                 near: false,
@@ -907,10 +921,10 @@ mod tests {
             button("", "×"),
             list("sfx-mode", "SFX", &["Giữ SFX", "Xóa SFX"]),
             list("source-lang", "Từ", &["Tiếng Nhật", "Tiếng Hàn", "Tự động"]),
-            list("free-target", "Dịch sang", &["Tiếng Việt", "Tiếng Anh"]),
+            list(TARGET, "Dịch sang", &["Tiếng Việt", "Tiếng Anh"]),
             Control {
                 near: false,
-                ..list("api-target", "Dịch sang", &["Tiếng Việt", "Tiếng Anh"])
+                ..list(TARGET, "Dịch sang", &["Tiếng Việt", "Tiếng Anh"])
             },
             list(
                 "ui-language",
@@ -983,7 +997,7 @@ mod tests {
             ("Quét thoải", "detect-submit-btn"),
             ("xoa chu nhé", "clean-submit-btn"),
             ("Dich trang 2", "page:2, translate-submit-btn"),
-            ("Dich sang tieng Anh", "free-target=Tiếng Anh"),
+            ("Dich sang tieng Anh", "target=Tiếng Anh"),
             ("doi giao dien thanh English", "ui-language=English"),
             (
                 "mo lop roi chuyen sang giao dien toi",
@@ -991,7 +1005,7 @@ mod tests {
             ),
             (
                 "dich trang muoi hai sang tieng anh",
-                "free-target=Tiếng Anh, page:12, translate-submit-btn",
+                "target=Tiếng Anh, page:12, translate-submit-btn",
             ),
             ("tat khung thoai", "canvas-toggle-boxes"),
             ("trang cuoi", "page:12"),
@@ -1014,6 +1028,8 @@ mod tests {
             "×",
             "Không xóa chữ",
             "Đừng quét thoại",
+            "Đừng Google Dịch",
+            "dung google dich",
             "Quét thoại không",
             "Quét thoại trừ trang bìa",
             "Nếu xong thì quét thoại",
@@ -1095,19 +1111,60 @@ mod tests {
     fn options_are_chosen_with_the_name_of_their_list() {
         all(&[
             ("Xóa SFX", "sfx-mode=Xóa SFX"),
-            ("Dịch sang tiếng Anh", "free-target=Tiếng Anh"),
-            ("Translate to English", "free-target=Tiếng Anh"),
+            ("Dịch sang tiếng Anh", "target=Tiếng Anh"),
+            ("Translate to English", "target=Tiếng Anh"),
             ("Dịch từ tiếng Hàn", "source-lang=Tiếng Hàn"),
             ("Đổi giao diện sang tiếng Anh", "ui-language=English"),
             ("Change the interface to English", "ui-language=English"),
             (
                 "Dịch trang này sang tiếng Anh",
-                "free-target=Tiếng Anh, translate-submit-btn",
+                "target=Tiếng Anh, translate-submit-btn",
             ),
             (
                 "Dịch trang 2 sang tiếng Việt",
                 "page:2, translate-submit-btn",
             ),
+        ]);
+    }
+
+    #[test]
+    fn a_language_the_translator_does_not_have_is_still_understood() {
+        let mut controls = studio();
+        for control in &mut controls {
+            control.near &= control.key != TARGET;
+        }
+        let keys = |request| {
+            let acts = understand(request, &controls)?;
+            let text = |act: &Act| match act.option {
+                Some(option) => controls[act.control].options[option],
+                None => controls[act.control].key,
+            };
+            Some(acts.iter().map(text).collect::<Vec<_>>().join(", "))
+        };
+        for (request, wanted) in [
+            ("Dịch sang tiếng Anh", "Tiếng Anh"),
+            (
+                "Dịch trang 2 sang tiếng Anh rồi xuất PDF",
+                "Tiếng Anh, page:2, scope:page, translate-submit-btn, export:pdf",
+            ),
+            (
+                "Dùng Google Dịch rồi dịch sang tiếng Anh",
+                "translator:free, Tiếng Anh",
+            ),
+        ] {
+            assert_eq!(keys(request).as_deref(), Some(wanted), "{request}");
+        }
+        assert_eq!(keys("Dịch sang tiếng Lào"), None);
+    }
+
+    #[test]
+    fn a_translator_goes_by_its_name() {
+        all(&[
+            ("Dùng Google Dịch", "translator:free"),
+            ("doi sang google dich", "translator:free"),
+            ("Use Google Translate", "translator:free"),
+            ("Đổi sang Google Dịch đi", "translator:free"),
+            ("Chọn JVR 9 Quality", "(translator:jvr-9-quality)"),
         ]);
     }
 

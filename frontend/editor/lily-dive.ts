@@ -635,9 +635,11 @@ export async function lilyDive(connected: DiveModel, closed: AbortSignal, { tell
         async ask(screen, steps, last) {
           const next = known?.ask(controls, last);
           if (next) return next;
+          const stuck = known?.stuck();
           known = undefined;
           bar.say(thinking);
           const use = await connected();
+          if (!use && stuck) return stuck;
           if (!use) throw new Error('model');
           // The app takes one request at a time.
           await cancelled;

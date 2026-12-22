@@ -60,11 +60,14 @@ export function setupModelPicker(): void {
     const custom = choice?.value === CUSTOM_MODEL ? byId<HTMLInputElement>('api-model-custom').value.trim() : '';
     // "(recommended)" helps in the list, not once it is chosen.
     current.textContent = custom || choice?.name.replace(/\s*\([^)]*\)$/, '') || t('header.config', 'Cấu hình');
+    // LilyDive reads the list also while it is closed.
+    if (panel.hidden) render();
   }
 
   function close(restoreFocus = false): void {
     if (panel.hidden) return;
     panel.hidden = true;
+    search.value = '';
     toggle.setAttribute('aria-expanded', 'false');
     if (restoreFocus) toggle.focus();
   }
@@ -103,6 +106,7 @@ export function setupModelPicker(): void {
       section.append(heading, ...found.map(choice => {
         const button = document.createElement('button');
         button.type = 'button';
+        button.dataset.translator = choice.value ?? choice.mode;
         button.setAttribute('aria-pressed', String(isCurrent(choice)));
         const name = document.createElement('span');
         name.textContent = choice.name;

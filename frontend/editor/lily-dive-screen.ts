@@ -1,9 +1,11 @@
+import { tf } from '../i18n.js';
 import { pageJson, requireEditorCore } from '../local-typeset/wasm.js';
 import { maybeById } from '../types/dom.js';
 import { RequestJsonOp, type RequestControl, type SpokenCommand } from '../types/wasm-request.js';
 import type { KnownStep } from './lily-dive-known.js';
 import type { DiveControl, DiveScreen } from './lily-dive-run.js';
 import { diveRule, type DiveRule } from './lily-dive-rules.js';
+import { chosenTarget } from './process.js';
 import { editorState } from './state.js';
 
 const CONTROLS = 'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"]';
@@ -147,11 +149,13 @@ function wayTo(element: HTMLElement, hidden = new Map<HTMLElement, boolean>()): 
 
 /** The name of what a control does, in no language. A menu item has that of the control it presses. */
 function keyOf(real: HTMLElement): string | undefined {
-  const { viewMode, format, deskAction, scope } = real.dataset;
+  const { viewMode, format, deskAction, scope, translator } = real.dataset;
   if (viewMode) return `view:${viewMode}`;
   if (format) return `export:${format}`;
   if (deskAction) return deskAction;
   if (scope) return `scope:${scope}`;
+  if (translator) return `translator:${translator}`;
+  if (real.matches('#free-target, #api-target, #local-target, #file-target')) return 'target';
   if (/-(?:next|prev)-page$/u.test(real.id)) return real.id.includes('next') ? 'page:next' : 'page:previous';
   if (real.matches('.page-select')) return `page:${Array.from(document.querySelectorAll('.page-select')).indexOf(real) + 1}`;
   return real.id || undefined;
@@ -179,8 +183,10 @@ function namedControls(): NamedControl[] {
     const real = pressed(element);
     if (!real || ruleOf(element) === 'never' || element.matches(':disabled') || real.matches(':disabled')) continue;
     if (element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !['checkbox', 'radio'].includes(element.type))) continue;
-    // Inside a closed menu nothing has an innerText.
-    const name = nameOf(element) || tidy(element.textContent);
+    // Inside a closed menu nothing has an innerText. A translator has notes after its name, which
+    // the button of the list shows as well while that translator is chosen.
+    const name = element.dataset.translator ? tidy(element.querySelector('span')?.textContent)
+      : element.id === 'model-picker-toggle' ? tidy(element.title) : nameOf(element) || tidy(element.textContent);
     if (!name) continue;
     let key = keys.get(real);
     if (!key) keys.set(real, key = keyOf(real) ?? `other:${keys.size}`);
@@ -204,13 +210,17 @@ export function knownSteps(request: string): KnownStep[] | undefined {
   return acts?.map(({ control: index, option, on, aside }) => {
     const { element, key, name, options, light } = controls[index];
     // An earlier step may have brought the same control up in another place.
-    const place = () => wayTo(element) ? element : namedControls().find(control => control.key === key && control.near)?.element;
+    const wanted = option === null ? undefined : options?.[option];
+    const place = () => wayTo(element) ? element
+      : namedControls().find(control => control.key === key && control.near && (wanted === undefined || control.options?.includes(wanted)))?.element;
     return {
       // A page button also tells the size and state of the page.
       name: tidy(element.matches('.page-select') ? element.querySelector('strong')?.textContent : '') || name,
-      light, aside, option: option === null ? undefined : options?.[option],
+      light, aside, option: wanted,
       already() {
-        const at = place() ?? element;
+        const here = place(), at = here ?? element;
+        // Without a list the translator writes one language only.
+        if (key === 'target' && !here) return optionsOf(element as HTMLSelectElement)[option ?? -1]?.value === chosenTarget(editorState.translationMode);
         if (at instanceof HTMLSelectElement) return optionsOf(at).indexOf(at.selectedOptions[0]) === option;
         return on !== null && isOn(pressed(at) ?? at) === on;
       },
@@ -219,6 +229,8 @@ export function knownSteps(request: string): KnownStep[] | undefined {
         const next = at && wayTo(at);
         return next && { element: next, last: next === at };
       },
+      lacks: () => key === 'target' && !place() ? tf('dive.noLanguage', '{translator} không dịch sang “{language}”. Hãy thử “đổi sang Google Dịch” trước.',
+        { translator: tidy(maybeById('model-picker-name')?.textContent), language: wanted ?? '' }) : undefined,
     };
   });
 }

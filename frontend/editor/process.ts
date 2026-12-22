@@ -222,7 +222,7 @@ function layoutSettings() {
 }
 
 /** The language in "Translate to", in the settings of this translator. JVR offers no choice: its models write Vietnamese. */
-function chosenTarget(mode: TranslationMode): TargetLanguage {
+export function chosenTarget(mode: TranslationMode): TargetLanguage {
   return ((mode === 'jvr' ? '' : maybeById<HTMLSelectElement>(`${mode}-target`)?.value) || 'vi') as TargetLanguage;
 }
 

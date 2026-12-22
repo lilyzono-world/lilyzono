@@ -15,6 +15,8 @@ export type KnownStep = {
   light: boolean;
   /** The control to press next for it, which may be the menu or tab it is in. */
   next(): { element: object; last: boolean } | undefined;
+  /** Why Studio cannot do it as it is set now. A model may still find a way. */
+  lacks?(): string | undefined;
 };
 
 const doneText = ({ name, option }: KnownStep, already = false) => already
@@ -57,6 +59,12 @@ export class KnownRequest {
     this.#asked = true;
     const act: DiveStep = step.option === undefined ? { action: 'click', target } : { action: 'choose', target, text: step.option };
     return rest.length ? [act] : [act, ...this.#finish(doneText(step))];
+  }
+
+  /** What to say when there is no model to go on with, if Studio knows why it is needed. */
+  stuck(): DiveStep[] | undefined {
+    const why = this.steps[0]?.lacks?.();
+    return why ? this.#finish(why) : undefined;
   }
 
   #finish(...more: string[]): DiveStep[] { return [{ action: 'finish', text: [...this.#done, ...more].join(' ') }]; }

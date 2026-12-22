@@ -70,7 +70,7 @@ mod tests {
             "text": "Mở lớp rồi dịch sang tiếng Anh",
             "controls": [
                 { "key": "dock-layers", "name": "Lớp", "on": true, "near": true },
-                { "key": "free-target", "name": "Dịch sang", "options": ["Tiếng Việt", "Tiếng Anh"], "chosen": 0, "near": true },
+                { "key": "target", "name": "Dịch sang", "options": ["Tiếng Việt", "Tiếng Anh"], "chosen": 0, "near": true },
             ],
         });
         assert_eq!(

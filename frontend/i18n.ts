@@ -77,6 +77,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dive.chosen': 'Chose “{option}” in “{name}”.',
   'dive.already': '“{name}” is like that already.',
   'dive.alreadyChosen': '“{name}” is “{option}” already.',
+  'dive.noLanguage': '{translator} does not translate into “{language}”. Try “switch to Google Translate” first.',
   'dive.notAllowed': 'Stopped there, because you did not allow it.',
   'dive.stopped': 'Stopped.',
   'dive.busy': 'Waiting for Studio to finish its work…',
