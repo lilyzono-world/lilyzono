@@ -1,5 +1,6 @@
 const { assert, spawn, existsSync, mkdtempSync, readFileSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, waitFor, launchBrowser } = require('./helpers/browser-support.cts');
 const { createHash } = require('node:crypto');
+const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 (async () => {
   const browserBin = findBrowserExecutable();
@@ -312,6 +313,65 @@ const { createHash } = require('node:crypto');
       return true;
     })()`);
     assert.equal(agentCheck, true, 'Agent shows built-in chat on the web and blocks non-local translation');
+
+    // LilyDive on the real controls, with a model whose answers are fixed here.
+    await cdp.evaluate(`(() => {
+      ${bundleFrontend("export { lilyDive } from './editor/lily-dive.js';")}
+      const realFetch = window.fetch;
+      const test = window.diveTest = { screens: [], plan: [], restore() { window.fetch = realFetch; delete window.diveTest; } };
+      window.fetch = async (url, options) => {
+        if (!String(url).startsWith('https://lilyzono-agent.localhost/')) return realFetch(url, options);
+        const { screen } = JSON.parse(options.body);
+        test.screens.push(screen);
+        const { find, ...step } = test.plan.shift();
+        const line = find && screen.split('\\n').find(row => row.includes(find));
+        return Response.json({ plan: find ? { ...step, target: line ? Number(line.split(' ')[0]) : 9999 } : step, limits: null });
+      };
+      test.start = plan => {
+        test.plan = plan;
+        test.result = undefined;
+        test.controller = new AbortController();
+        frontend.lilyDive('ollama', 'test', 'x', test.controller).then(text => { test.result = text; }, error => { test.result = 'error ' + error.message; });
+      };
+    })()`);
+    const diveMode = mode => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive')?.dataset.mode === '${mode}'`), `LilyDive ${mode}`);
+    const diveResult = async () => (await waitFor(() => cdp.evaluate(`window.diveTest.result && { text: window.diveTest.result }`), 'LilyDive result')).text;
+    const clickBar = async text => {
+      const [x, y] = await cdp.evaluate(`(() => {
+        const button = [...document.querySelectorAll('.lily-dive button')].find(item => !item.hidden && item.textContent === '${text}');
+        const { left, top, width, height } = button.getBoundingClientRect();
+        return [left + width / 2, top + height / 2];
+      })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    };
+    // A menu item that removes pages: only the user's own click allows it, and the menu stays open for it.
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'menu "Tệp"' }, { action: 'click', find: 'Bỏ tất cả trang' }, { action: 'finish', text: 'Xong' }])`);
+    await diveMode('confirm');
+    await cdp.evaluate(`[...document.querySelectorAll('.lily-dive button')].find(item => item.textContent === 'Cho phép').click()`);
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive').dataset.mode`), 'confirm', 'A click by a script must not allow a step');
+    await clickBar('Cho phép');
+    assert.equal(await diveResult(), 'Xong');
+    assert.equal(await cdp.evaluate(`document.querySelector('dialog:modal')?.contains(document.getElementById('confirm-clear-pages'))`), true, 'The allowed step must open its dialog');
+    // In a dialog only its controls are listed, and the bar is inside it, where it can be clicked.
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Bỏ tất cả"' }, { action: 'finish', text: 'Không xóa' }])`);
+    await diveMode('confirm');
+    assert.equal(await cdp.evaluate(`!!document.querySelector('dialog:modal .lily-dive')`), true);
+    assert.match(await cdp.evaluate(`window.diveTest.screens.at(-1)`), /a dialog is open/);
+    await clickBar('Không');
+    assert.equal(await diveResult(), 'Không xóa');
+    assert.ok(await cdp.evaluate(`document.querySelectorAll('.page-select').length`) > 0, 'A refused step must not remove pages');
+    await cdp.evaluate(`document.querySelector('dialog:modal').close()`);
+    // A key press takes over at once, and Escape ends the run.
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'tab "Cấu hình"' }])`);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+    await diveMode('paused');
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    assert.match(await diveResult(), /^error /);
+    assert.match(await cdp.evaluate(`window.diveTest.screens.at(-1)`), /list "Dịch sang" = "Tiếng Việt"; options: Tiếng Việt \| Tiếng Anh/);
+    const seen = await cdp.evaluate(`window.diveTest.screens.join('\\n')`);
+    assert.deepEqual(seen.match(/.*(?:api-key|Giao cho|Ollama|LilyDive|Đồng hành).*/g), null, 'Secrets, other windows, Agent and LilyDive itself must never be listed');
+    assert.equal(await cdp.evaluate(`!!document.querySelector('.lily-dive')`), false, 'The bar must go away with the run');
+    await cdp.evaluate(`document.querySelector('#desk-menus details[open] summary')?.click(); window.diveTest.restore()`);
 
     // Clicking #dock-edit auto-opens the editable Koharu Studio canvas
     await cdp.evaluate(`document.getElementById('dock-edit').click()`);

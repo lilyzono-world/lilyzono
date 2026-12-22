@@ -1,7 +1,4 @@
-use super::{
-    ChatBody, ChatReply, Error, INSTRUCTIONS, Job, Model, Provider, parse_schema_plan, plan_schema,
-    valid_model_id,
-};
+use super::{Answer, ChatBody, ChatReply, Error, Job, Model, Provider, valid_model_id};
 use serde::de::{IgnoredAny, MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
@@ -24,7 +21,7 @@ fn catalog(provider: Provider, job: &Job) -> Result<Vec<Model>, Error> {
     parse_models(&fetch(provider, None, job)?)
 }
 
-pub(super) fn chat(request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
+pub(super) fn chat<T: Answer>(request: &ChatBody, job: &Job) -> Result<ChatReply<T>, Error> {
     if !valid_model_id(&request.model) {
         return Err(Error::Invalid);
     }
@@ -32,13 +29,13 @@ pub(super) fn chat(request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
     if !catalog.iter().any(|model| model.id == request.model) {
         return Err(Error::Invalid);
     }
-    let body = payload(request).to_string();
+    let body = payload::<T>(request).to_string();
     parse_completion(&fetch(request.provider, Some(body), job)?)
 }
 
-fn payload(request: &ChatBody) -> Value {
+fn payload<T: Answer>(request: &ChatBody) -> Value {
     let mut messages = Vec::with_capacity(2 + request.history.len());
-    messages.push(json!({"role": "system", "content": INSTRUCTIONS}));
+    messages.push(json!({"role": "system", "content": T::INSTRUCTIONS}));
     messages.extend(
         request
             .history
@@ -54,7 +51,7 @@ fn payload(request: &ChatBody) -> Value {
         // Small models rarely keep to JSON when only told to.
         "response_format": {
             "type": "json_schema",
-            "json_schema": {"name": "studio_plan", "strict": true, "schema": plan_schema()},
+            "json_schema": {"name": "studio_plan", "strict": true, "schema": T::schema()},
         },
     })
 }
@@ -224,7 +221,7 @@ struct AssistantMessage {
     refusal: Option<IgnoredAny>,
 }
 
-fn parse_completion(body: &[u8]) -> Result<ChatReply, Error> {
+fn parse_completion<T: Answer>(body: &[u8]) -> Result<ChatReply<T>, Error> {
     let Object(completion): Object<Completion> =
         serde_json::from_slice(body).map_err(|_| Error::Failed)?;
     let [Object(choice)] = completion.choices.as_slice() else {
@@ -250,13 +247,14 @@ fn parse_completion(body: &[u8]) -> Result<ChatReply, Error> {
         return Err(Error::Failed);
     }
     Ok(ChatReply {
-        plan: parse_schema_plan(&message.content)?,
+        plan: T::parse_schema(&message.content)?,
         limits: None,
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::{INSTRUCTIONS, Plan, plan_schema};
     use super::*;
 
     #[test]
@@ -302,7 +300,7 @@ mod tests {
 
     #[test]
     fn completion_is_a_single_strict_plan_without_usage() {
-        let reply = parse_completion(completion().to_string().as_bytes())
+        let reply = parse_completion::<Plan>(completion().to_string().as_bytes())
             .ok()
             .unwrap();
         assert_eq!(
@@ -319,7 +317,7 @@ mod tests {
         ] {
             let mut body = completion();
             body["choices"][0]["message"]["content"] = json!(content);
-            assert!(parse_completion(body.to_string().as_bytes()).is_err());
+            assert!(parse_completion::<Plan>(body.to_string().as_bytes()).is_err());
         }
     }
 
@@ -329,16 +327,16 @@ mod tests {
         let choice = base["choices"][0].clone();
         let mut body = base.clone();
         body["choices"] = json!([choice, choice]);
-        assert!(parse_completion(body.to_string().as_bytes()).is_err());
+        assert!(parse_completion::<Plan>(body.to_string().as_bytes()).is_err());
         body["choices"] = json!([]);
-        assert!(parse_completion(body.to_string().as_bytes()).is_err());
+        assert!(parse_completion::<Plan>(body.to_string().as_bytes()).is_err());
         body = base.clone();
         body["error"] = json!({"message": "failed"});
-        assert!(parse_completion(body.to_string().as_bytes()).is_err());
+        assert!(parse_completion::<Plan>(body.to_string().as_bytes()).is_err());
         for reason in ["length", "tool_calls", "content_filter"] {
             let mut body = base.clone();
             body["choices"][0]["finish_reason"] = json!(reason);
-            assert!(parse_completion(body.to_string().as_bytes()).is_err());
+            assert!(parse_completion::<Plan>(body.to_string().as_bytes()).is_err());
         }
         for (field, value) in [
             ("role", json!("user")),
@@ -350,7 +348,7 @@ mod tests {
         ] {
             let mut body = base.clone();
             body["choices"][0]["message"][field] = value;
-            assert!(parse_completion(body.to_string().as_bytes()).is_err());
+            assert!(parse_completion::<Plan>(body.to_string().as_bytes()).is_err());
         }
     }
 
@@ -362,7 +360,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(
-            payload(&request),
+            payload::<Plan>(&request),
             json!({
                 "model":"llama3.2:latest",
                 "stream":false,

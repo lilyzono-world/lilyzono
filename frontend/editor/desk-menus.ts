@@ -64,7 +64,7 @@ export function setupDeskMenus(): void {
       const pop = document.createElement('div');
       pop.className = 'desk-menu-commands';
       const buttons = items.map(([v, e, selector]) => {
-        const b = document.createElement('button'); b.type = 'button'; b.textContent = local(v, e);
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = local(v, e); b.dataset.command = selector;
         b.onclick = () => {
           if (selector === '@licenses') {
             close(true);

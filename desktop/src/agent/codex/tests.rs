@@ -211,7 +211,7 @@ fn turns_require_matching_final_action_and_reject_requests_and_tools() {
         complete("completed"),
     ]);
     let (plan, sent) = run_fixture(&fixture, |rpc| {
-        rpc.chat(
+        rpc.chat::<Plan>(
             "gpt-next",
             Path::new(r"C:\app\agent"),
             r#"{"command":"export","history":[]}"#,
@@ -240,7 +240,7 @@ fn turns_require_matching_final_action_and_reject_requests_and_tools() {
         let mut fixture = thread_and_turn.to_vec();
         fixture.push(rejected);
         assert!(
-            run_fixture(&fixture, |rpc| rpc.chat(
+            run_fixture(&fixture, |rpc| rpc.chat::<Plan>(
                 "gpt-next",
                 Path::new("unused"),
                 "{}"
@@ -276,7 +276,10 @@ fn announcements_and_reconnects_do_not_end_a_turn() {
             "turn/completed",
             json!({"threadId":"t","turn":{"id":"u","status":"completed","error":null}}),
         ));
-        run_fixture(&fixture, |rpc| rpc.chat("gpt", Path::new("unused"), "{}")).0
+        run_fixture(&fixture, |rpc| {
+            rpc.chat::<Plan>("gpt", Path::new("unused"), "{}")
+        })
+        .0
     };
     let answer = item("final_answer", r#"{"action":"detect","text":null}"#);
     assert_eq!(

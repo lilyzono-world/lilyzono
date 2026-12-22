@@ -1,7 +1,11 @@
 use super::*;
 use serde_json::Value;
 
-pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
+pub(super) fn chat<T: Answer>(
+    root: &Path,
+    request: &ChatBody,
+    job: &Job,
+) -> Result<ChatReply<T>, Error> {
     let executable = claude_executable()?;
     {
         let cwd = WorkingDir::create(root)?;
@@ -20,7 +24,7 @@ pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatRep
     if let Some(model) = request.provider.model(&request.model)? {
         child.args(["--model", model]);
     }
-    let (exit, output) = run_cli(child, Some(chat_input(request)), job)?;
+    let (exit, output) = run_cli(child, Some(chat_input::<T>(request)), job)?;
     if exit != Some(0) {
         return Err(Error::Failed);
     }
@@ -52,7 +56,7 @@ fn merge_usage(info: &Value, limits: &mut Limits) {
     }
 }
 
-pub(super) fn parse(output: &[u8]) -> Result<ChatReply, Error> {
+pub(super) fn parse<T: Answer>(output: &[u8]) -> Result<ChatReply<T>, Error> {
     let mut limits = Limits::default();
     let mut final_result = None;
     for line in output
@@ -67,7 +71,7 @@ pub(super) fn parse(output: &[u8]) -> Result<ChatReply, Error> {
                     && event["subtype"] == "success"
                     && event["is_error"] == false =>
             {
-                final_result = Some(parse_plan(
+                final_result = Some(T::parse(
                     event["result"].as_str().ok_or(Error::Failed)?.as_bytes(),
                 )?);
             }

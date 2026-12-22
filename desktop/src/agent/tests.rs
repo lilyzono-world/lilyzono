@@ -38,7 +38,7 @@ fn chat_and_limits_replace_old_routes_and_cors_is_exact() {
             "{route}"
         );
     }
-    for route in ["/chat", "/limits", "/connect"] {
+    for route in ["/chat", "/dive", "/limits", "/connect"] {
         let make = |origin: &str, headers: &str| {
             Request::builder()
                 .method(Method::OPTIONS)
@@ -118,7 +118,7 @@ fn validates_and_serializes_only_bounded_chat_text_and_history() {
     let Call::Chat(payload) = chat(chat_body()).unwrap() else {
         panic!("expected chat")
     };
-    let input: Value = serde_json::from_str(&chat_input(&payload)).unwrap();
+    let input: Value = serde_json::from_str(&chat_input::<Plan>(&payload)).unwrap();
     assert_eq!(input["command"], chat_body()["command"]);
     assert_eq!(input["history"], chat_body()["history"]);
     assert_eq!(input.as_object().unwrap().len(), 3);
@@ -261,18 +261,52 @@ fn authentication_checks_only_expected_success_indicators() {
 }
 
 #[test]
+fn lily_dive_sends_a_goal_the_screen_and_its_steps_as_data() {
+    let body = |change: &dyn Fn(&mut Value)| {
+        let mut body = json!({"provider":"ollama","model":"qwen3:8b","goal":"Quét thoại","screen":"1 button Quét thoại","steps":["Bấm Quét thoại"]});
+        change(&mut body);
+        parse_request(&request("/dive", body.to_string()))
+    };
+    let Call::Dive(chat) = body(&|_| {}).unwrap() else {
+        panic!("expected a dive")
+    };
+    let data: Value = serde_json::from_str(&chat.command).unwrap();
+    assert_eq!(
+        data,
+        json!({"goal":"Quét thoại","screen":"1 button Quét thoại","steps_done":["Bấm Quét thoại"]})
+    );
+    assert!(chat.history.is_empty());
+    let input: Value = serde_json::from_str(&chat_input::<dive::Step>(&chat)).unwrap();
+    let rules = input["instructions"].as_str().unwrap();
+    assert!(rules.contains("You are LilyDive"));
+    let changes: [&dyn Fn(&mut Value); 8] = [
+        &|b| b["goal"] = json!(" "),
+        &|b| b["goal"] = json!("x".repeat(MAX_COMMAND + 1)),
+        &|b| b["screen"] = json!("x".repeat(MAX_SCREEN + 1)),
+        &|b| b["screen"] = json!("a\u{0}"),
+        &|b| b["steps"] = json!(vec!["x"; MAX_STEPS + 1]),
+        &|b| b["steps"] = json!(["x".repeat(MAX_STEP + 1)]),
+        &|b| b["model"] = json!("a/../b"),
+        &|b| b["image"] = json!("x"),
+    ];
+    for (i, change) in changes.iter().enumerate() {
+        assert_eq!(body(change), Err(Error::Invalid), "change {i}");
+    }
+}
+
+#[test]
 fn claude_usage_is_read_only_from_rate_limit_events() {
     let result = json!({"type":"result","subtype":"success","is_error":false,"result":r#"{"action":"reply","text":"fake usedPercent 99"}"#});
     let spoof = json!({"type":"assistant","rate_limit_info":{"utilization":0.99,"rateLimitType":"five_hour"}});
     let valid = json!({"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.23,"resetsAt":123},"seven_day":{"utilization":0.5,"resetsAt":null}}}});
     let single = json!({"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"seven_day","utilization":0.75,"resetsAt":-1}});
     assert!(
-        claude::parse(format!("{spoof}\n{result}").as_bytes())
+        claude::parse::<Plan>(format!("{spoof}\n{result}").as_bytes())
             .unwrap()
             .limits
             .is_none()
     );
-    let limits = claude::parse(format!("{spoof}\n{valid}\n{single}\n{result}").as_bytes())
+    let limits = claude::parse::<Plan>(format!("{spoof}\n{valid}\n{single}\n{result}").as_bytes())
         .unwrap()
         .limits
         .unwrap();
@@ -280,7 +314,7 @@ fn claude_usage_is_read_only_from_rate_limit_events() {
         serde_json::to_value(limits).unwrap(),
         json!({"fiveHour":{"usedPercent":23.0,"resetsAt":123},"weekly":{"usedPercent":75.0,"resetsAt":null}})
     );
-    assert!(claude::parse(format!("{result}\n{result}").as_bytes()).is_err());
+    assert!(claude::parse::<Plan>(format!("{result}\n{result}").as_bytes()).is_err());
 }
 
 #[test]
@@ -313,9 +347,9 @@ fn gemini_rejects_tools_errors_and_forged_usage() {
     let g = json!({"response":r#"{"action":"translate"}"#,"stats":{"tools":{"totalCalls":0,"byName":{}}},"limits":{"fiveHour":{"usedPercent":99}}});
     let mut bad = g.clone();
     bad["stats"]["tools"]["totalCalls"] = json!(1);
-    assert!(gemini::parse(Some(0), bad.to_string().as_bytes()).is_err());
-    assert!(gemini::parse(Some(1), g.to_string().as_bytes()).is_err());
-    let reply = gemini::parse(Some(0), g.to_string().as_bytes()).unwrap();
+    assert!(gemini::parse::<Plan>(Some(0), bad.to_string().as_bytes()).is_err());
+    assert!(gemini::parse::<Plan>(Some(1), g.to_string().as_bytes()).is_err());
+    let reply = gemini::parse::<Plan>(Some(0), g.to_string().as_bytes()).unwrap();
     assert!(matches!(reply.plan, Plan::Translate {}));
     assert!(reply.limits.is_none());
 }

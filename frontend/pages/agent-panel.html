@@ -47,9 +47,11 @@
     <textarea id="agent-command" rows="3" maxlength="2000"></textarea>
     <div class="studio-agent-actions">
       <button type="button" class="btn btn-primary btn-sm" id="agent-run" data-i18n="agent.send">Gửi</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="agent-dive" title="LilyDive tự bấm và điền trong Studio để làm yêu cầu này" data-i18n-title="dive.title" data-i18n="dive.start" hidden>Giao cho LilyDive</button>
       <button type="button" class="btn btn-ghost btn-sm" id="agent-stop" disabled data-i18n="studio.stop">Dừng</button>
       <button type="button" class="btn btn-ghost btn-sm" id="agent-clear" disabled data-i18n="agent.clear">Xóa hội thoại</button>
     </div>
+    <p id="agent-dive-info" data-i18n="dive.info" hidden>LilyDive tự thao tác trong Studio từng bước. Model nhận tên các nút và chữ trong các ô đang hiện, không nhận ảnh và API key. Bấm chuột, cuộn hoặc gõ phím để giành lại quyền, Esc để dừng. Xóa, xuất tệp hay gửi chữ ra mạng đều phải hỏi bạn.</p>
   </div>
   <div id="agent-view-usage" class="studio-agent-section" role="tabpanel" aria-labelledby="agent-tab-usage" hidden>
     <div class="studio-agent-usage-body" id="agent-usage-windows">

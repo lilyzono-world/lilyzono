@@ -6,6 +6,7 @@ import {
   requireAgentLocalTranslator, saveAgentChoice, type AgentLimits, type AgentMessage,
   type AgentPlan, type AgentProvider, type AgentWindow, type Connection, type ConnectOperation,
 } from './agent-commands.js';
+import { lilyDive } from './lily-dive.js';
 import { onStudioProcessingChange, setProcessing, uploadTypeset } from './form.js';
 import { requestStopProcessing, runEditorProcess } from './process.js';
 import { editorState } from './state.js';
@@ -26,6 +27,8 @@ const errors: Record<string, string> = {
   translator: 'Chọn bộ dịch trên máy (JVR, Index hoặc Hy-MT3) trong Cấu hình.',
   pages: 'Chưa có trang để xử lý hoặc xuất.',
   changed: 'Các trang đang mở đã thay đổi. Hãy gửi lại yêu cầu.',
+  stuck: 'LilyDive lặp lại một bước mà không có gì thay đổi nên đã dừng.',
+  steps: 'LilyDive đã làm 40 bước mà chưa xong nên đã dừng. Hãy chia nhỏ yêu cầu.',
 };
 
 type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect'; operation?: ConnectOperation; percent?: number };
@@ -41,6 +44,8 @@ export function setupStudioAgent(): void {
   const command = byId<HTMLTextAreaElement>('agent-command');
   const run = byId<HTMLButtonElement>('agent-run');
   const stop = byId<HTMLButtonElement>('agent-stop');
+  const dive = byId<HTMLButtonElement>('agent-dive');
+  const diveInfo = byId('agent-dive-info');
   const clear = byId<HTMLButtonElement>('agent-clear');
   const status = byId('agent-status');
   const chat = byId('agent-chat');
@@ -208,6 +213,8 @@ export function setupStudioAgent(): void {
       : t('agent.chatNotice', 'Model nhận tin nhắn và ngữ cảnh gần đây, không nhận ảnh. Không gửi thông tin bí mật.');
     for (const control of [provider, model, primary, install, check, logout, modelRefresh]) control.disabled = busy;
     run.disabled = busy || !canChat;
+    dive.hidden = diveInfo.hidden = !current;
+    dive.disabled = busy || !canChat;
     openChat.disabled = busy || !canChat;
     command.disabled = job?.kind === 'chat' || !canChat;
     stop.disabled = !job || job.kind !== 'chat' || job.controller.signal.aborted;
@@ -280,11 +287,12 @@ export function setupStudioAgent(): void {
     } finally { processingPages = false; }
   }
 
-  async function send() {
+  /** Sends the message to the chat, or gives it to LilyDive to carry out in Studio. */
+  async function send(byDive = false) {
     if (job || editorState.processing) return;
     const current = selected();
     const chosen = selectedModel();
-    if (current ? !chosen : provider.value !== 'local') return;
+    if (current ? !chosen : byDive || provider.value !== 'local') return;
     let message: AgentMessage;
     try { message = { role: 'user', text: agentCommand(command.value) }; }
     catch (error) { fail(error); return; }
@@ -297,6 +305,14 @@ export function setupStudioAgent(): void {
     append(message);
     report('planning', 'Đang chờ Agent…');
     try {
+      if (current && byDive) {
+        const reply: AgentMessage = { role: 'assistant', text: await lilyDive(current, currentModel, message.text, controller) };
+        append(reply);
+        history.push(message, reply);
+        if (history.length > 6) history.splice(0, history.length - 6);
+        note = undefined;
+        return;
+      }
       const response = current ? await requestAgentChat(current, currentModel, message.text, history, signal)
         : { plan: parseAgentCommand(message.text), limits: null };
       signal.throwIfAborted();
@@ -477,6 +493,7 @@ export function setupStudioAgent(): void {
   refresh.addEventListener('click', () => void refreshUsage());
   command.addEventListener('input', render);
   run.addEventListener('click', () => void send());
+  dive.addEventListener('click', () => void send(true));
   clear.addEventListener('click', () => { if (!job && !editorState.processing) resetChat(); });
   stop.addEventListener('click', () => {
     if (!job || job.kind !== 'chat' || job.controller.signal.aborted) return;

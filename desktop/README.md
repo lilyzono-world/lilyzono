@@ -27,6 +27,13 @@ Open **Agent** next to **Settings**. Select a provider, open **Connect**, then p
 
 Chat sends the message and recent conversation, not artwork or project files. Do not include secrets. A model can answer a question or request one supported Studio action for the open pages: detect dialogue, remove text, translate, or export PNG ZIP. Agent does not open links or fetch chapters. Choose an on-device translator in **Settings** separately for translation work.
 
+**Give to LilyDive** hands the message to the selected provider's model, which then works in Studio itself: it gets a list of the controls on screen, names one step, Studio does it, and the model looks again, for up to 40 steps. It works with models that cannot read images. What it may do is decided in Studio, not by the model:
+
+- The model gets the names of controls, the text in fields (including the dialogue) and Studio's messages. It never gets images, API keys, file pickers, links, the Companion or the Agent panel.
+- Changing views and fields, detecting, removing text, typesetting and translating on this computer run without asking. Every other button, such as removing pages, exporting or translating with Google or an API key, waits for your own click on **Allow**.
+- A click, scroll or key press takes over at once, and LilyDive looks again when you let it go on. **Esc** or **Stop** ends it and stops the work it started.
+- It controls Studio only, no other window or program.
+
 ## Build from source
 
 Use stable Rust for `x86_64-pc-windows-msvc` (1.92 or later), Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. The build needs Node.js 22.18+ on `PATH` and the `wasm32-unknown-unknown` target for Studio. From the repository root:

@@ -5,9 +5,9 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
 const panel = bundleFrontend('export { setupStudioAgent } from "./editor/agent.js";', [
-  '../i18n.js', '../types/dom.js', './form.js', './process.js', './state.js',
+  '../i18n.js', '../types/dom.js', './form.js', './process.js', './state.js', './lily-dive.js',
 ]);
-const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, ...globals });
+const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, Error, ...globals });
 const plain = value => JSON.parse(JSON.stringify(value));
 const signal = () => new AbortController().signal;
 const reply = text => ({ plan: { action: 'reply', text }, limits: null });
@@ -106,6 +106,7 @@ function fixture(stored = new Map()) {
   get('agent-provider').options = ['local', 'codex', 'ollama', 'lmstudio', 'gemini', 'claude'].map(value => ({ value }));
   get('agent-chat').append(get('agent-examples'));
   const state = { files: [{}], processing: false, translationMode: 'local' };
+  let dive = async () => 'Đã quét xong.';
   const calls = [], stages = [], timers = new Map();
   let clock = 0;
   const catalog = [{ id: 'provider-new-model', name: 'Dynamic model' }, { id: 'another:model', name: 'Another model' }];
@@ -117,6 +118,7 @@ function fixture(stored = new Map()) {
     './form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
     './process.js': { requestStopProcessing() {}, async runEditorProcess({ stage }) { stages.push(stage); } },
     './state.js': { editorState: state },
+    './lily-dive.js': { lilyDive: (...args) => dive(...args) },
   };
   load(panel, {
     __lilyzonoAgent: true, document: { documentElement: { dataset: { shell: 'desktop' } }, createElement: mockElement },
@@ -131,7 +133,7 @@ function fixture(stored = new Map()) {
     localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
   }).setupStudioAgent();
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  return { get, state, calls, stages, settle, use(fn) { handler = fn; },
+  return { get, state, calls, stages, settle, use(fn) { handler = fn; }, useDive(fn) { dive = fn; },
     choice(id, value) { get(id).value = value; get(id).fire('change'); },
     async send(text) { get('agent-command').value = text; get('agent-run').fire('click'); await settle(); },
     async click(id) { if (!get(id).disabled) get(id).fire('click'); await settle(); },
@@ -216,6 +218,34 @@ test('pending actions are not run after cancellation or an open-page change', as
     assert.equal(f.calls.at(-1)[0], cause === 'stop' ? 'cancel' : 'chat');
     assert.equal(f.get('agent-run').disabled, false);
   }
+});
+
+test('LilyDive needs a model, gets the message as its goal and can be stopped', async () => {
+  const f = fixture();
+  f.choice('agent-provider', 'local');
+  assert.equal(f.get('agent-dive').hidden, true);
+  f.choice('agent-provider', 'codex');
+  assert.equal(f.get('agent-dive').hidden, false);
+  assert.equal(f.get('agent-dive').disabled, true);
+  await f.click('agent-connect-check');
+  const goals = [];
+  f.useDive(async (provider, model, goal) => { goals.push([provider, model, goal]); return 'Đã quét xong.'; });
+  f.get('agent-command').value = 'Quét trang này';
+  await f.click('agent-dive');
+  assert.deepEqual(goals, [['codex', 'provider-new-model', 'Quét trang này']]);
+  assert.equal(f.get('agent-chat').children.at(-1).children[1].textContent, 'Đã quét xong.');
+  assert.deepEqual(f.calls.map(([route]) => route), ['connect']);
+  f.useDive((_p, _m, _g, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))));
+  f.get('agent-command').value = 'Quét trang này';
+  await f.click('agent-dive');
+  assert.equal(f.get('agent-dive').disabled, true);
+  await f.click('agent-stop');
+  assert.match(f.get('agent-status').textContent, /Đã dừng/);
+  assert.equal(f.calls.at(-1)[0], 'cancel');
+  f.useDive(async () => { throw new Error('stuck'); });
+  f.get('agent-command').value = 'Quét trang này';
+  await f.click('agent-dive');
+  assert.match(f.get('agent-status').textContent, /lặp lại một bước/);
 });
 
 test('ChatGPT runtime install and isolated login need separate explicit actions', async () => {

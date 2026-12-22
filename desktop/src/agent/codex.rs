@@ -173,7 +173,11 @@ pub(super) fn connect(root: &Path, operation: Operation, job: &Job) -> Result<Co
     })
 }
 
-pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
+pub(super) fn chat<T: Answer>(
+    root: &Path,
+    request: &ChatBody,
+    job: &Job,
+) -> Result<ChatReply<T>, Error> {
     let exe = executable(root)?;
     let model = request.model.clone();
     let text = json!({"command":request.command,"history":request.history}).to_string();
@@ -406,16 +410,16 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
         Err(Error::Failed)
     }
 
-    fn chat(&mut self, model: &str, cwd: &Path, text: &str) -> Result<Plan, Error> {
+    fn chat<T: Answer>(&mut self, model: &str, cwd: &Path, text: &str) -> Result<T, Error> {
         let start = self.call("thread/start", Some(json!({
             "model":model,"cwd":cwd,"ephemeral":true,"sandbox":"read-only","approvalPolicy":"never",
-            "developerInstructions":INSTRUCTIONS
+            "developerInstructions":T::INSTRUCTIONS
         })))?;
         let thread = event_id(&start["thread"]["id"])?;
         let start = self.call(
             "turn/start",
             Some(
-                json!({"threadId":thread,"input":[{"type":"text","text":text,"text_elements":[]}],"outputSchema":plan_schema()}),
+                json!({"threadId":thread,"input":[{"type":"text","text":text,"text_elements":[]}],"outputSchema":T::schema()}),
             ),
         )?;
         let turn = event_id(&start["turn"]["id"])?;
@@ -438,7 +442,7 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
                             if plan.is_some() {
                                 return Err(Error::Invalid);
                             }
-                            plan = Some(parse_schema_plan(
+                            plan = Some(T::parse_schema(
                                 item["text"].as_str().ok_or(Error::Failed)?,
                             )?);
                         }
