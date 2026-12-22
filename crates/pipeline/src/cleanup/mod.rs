@@ -22,6 +22,7 @@ pub mod plan;
 pub mod probes;
 pub mod regions;
 pub mod review;
+pub mod shifts;
 pub mod speed_lines;
 pub mod spread;
 pub mod telea;
