@@ -546,6 +546,24 @@ const { createHash } = require('node:crypto');
       return { box, size, x: handle.left + handle.width / 2, y: handle.top + handle.height / 2,
         dx: image.width * box[2] * 0.25 / 100, dy: image.height * box[3] * 0.1 / 100 };
     })()`);
+    // The style bar leaves the corners of the box free, in a short window too.
+    for (const height of [380, undefined]) {
+      await (height
+        ? cdp.send('Emulation.setDeviceMetricsOverride', { width: 780, height, deviceScaleFactor: 1, mobile: false })
+        : cdp.send('Emulation.clearDeviceMetricsOverride'));
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const corners = await cdp.evaluate(`(() => {
+        const view = document.querySelector('.canvas-surface').getBoundingClientRect();
+        const seen = [...${frameQuery}.querySelectorAll('.lettering-handle')].map(handle => {
+          const r = handle.getBoundingClientRect();
+          return { corner: handle.dataset.corner, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        }).filter(({ x, y }) => x > view.left && x < view.right && y > view.top && y < view.bottom);
+        return { bar: document.querySelector('.text-style-bar').offsetHeight, seen: seen.length,
+          hidden: seen.filter(({ x, y }) => document.elementFromPoint(x, y)?.closest('.text-style-bar')).map(c => c.corner) };
+      })()`);
+      assert.ok(corners.bar > 0 && corners.seen === 4, `The style bar and all corners show (${JSON.stringify(corners)})`);
+      assert.deepEqual(corners.hidden, [], `The style bar covers no corner (${JSON.stringify(corners)})`);
+    }
     const resizeFrom = async (before, modifiers) => {
       const dragEvent = (type, x, y, button, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button, buttons, modifiers, clickCount: 1 });
       await dragEvent('mousePressed', before.x, before.y, 'left', 1);

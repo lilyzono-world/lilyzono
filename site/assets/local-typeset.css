@@ -306,6 +306,12 @@
   .canvas-board > .text-style-bar .text-style-group :is(button, select, .text-style-toggle > span) { height: 34px; min-width: 34px; }
   .text-style-group.is-font { width: 180px; }
 }
+/* One row that scrolls: in a short window two or three leave no room beside the selected box. */
+@media (min-width: 761px) and (max-height: 560px) {
+  .canvas-board > .text-style-bar > .text-style-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .canvas-board > .text-style-bar .text-style-group { flex: none; }
+  .text-style-group.is-font { width: 160px; }
+}
 .koharu-style-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .koharu-style-presets .koharu-preset-btn { min-height: 28px; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: .74rem; }
 .koharu-custom-presets {

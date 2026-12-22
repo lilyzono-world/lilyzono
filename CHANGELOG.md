@@ -24,6 +24,7 @@
 - Prompts for a translation into English no longer carry Vietnamese notes about the characters and the numbered boxes.
 - **Companion** has a fast flat-fill preview and an optional background restoration mode. It reuses matching views and lines within a session, sends a shorter text-only translation request, and retries only missing or invalid lines. Right-click the character for timings and reported token counts.
 - **Scan chapter** captures the selected area of another window without calling a translator. Scroll automatically or manually, or turn pages by hand. Studio can review cuts, split and join pages, and translate the newly imported pages only if requested.
+- The bar with font, size and colour no longer covers the corners of the selected box. It goes under the box, above it, or beside it where there is room, and is a single row that scrolls in a window less than 560 px tall. ([#78](https://github.com/lilyzono-world/lilyzono/issues/78))
 
 ## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports
 
