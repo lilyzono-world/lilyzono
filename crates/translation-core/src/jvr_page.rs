@@ -197,6 +197,12 @@ static UNFINISHED_LINE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid pattern")
 });
 
+/// `-san` and the like, which a Vietnamese line says with its forms of address.
+static HONORIFIC: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)([a-z\u{c0}-\u{1ef9}])[-‐‑–](?:san|kun|chan|sama)(?-u:\b)")
+        .expect("valid pattern")
+});
+
 /// `source = target`, `source → target` or `source -> target`.
 static GUIDE_PAIR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
@@ -468,10 +474,11 @@ fn numbered_lines(raw: &str, rows: &[JvrRow], think: bool) -> Option<Lines> {
             _ => js_trim(&line[2]),
         };
         let text = without_emphasis(text, &row.source);
-        if line[1].parse() != Ok(number) || text.is_empty() || UNFINISHED_LINE.is_match(text) {
+        let text = HONORIFIC.replace_all(text, "$1");
+        if line[1].parse() != Ok(number) || text.is_empty() || UNFINISHED_LINE.is_match(&text) {
             return None;
         }
-        lines.insert(row.key.clone(), text.into());
+        lines.insert(row.key.clone(), text.into_owned().into());
     }
     Some(lines)
 }
@@ -742,6 +749,20 @@ mod tests {
         let line = |raw: &str| check_jvr_reply(&plan, 0, 1, raw).lines;
         assert_eq!(line("1| Chào em!").unwrap()["B001"], "Chào em!");
         assert_eq!(line("Scene| Hai chị em.\n1| Chào em!"), None);
+    }
+
+    #[test]
+    fn japanese_honorifics_are_not_lettered() {
+        let plan = plan_with(true, json!([{ "ja": "おはよう" }]), json!([]), "").unwrap();
+        for (text, lettered) in [
+            ("Chào Mio-san!", "Chào Mio!"),
+            ("Ken-kun và Bé Na-chan đâu rồi?", "Ken và Bé Na đâu rồi?"),
+            ("Thưa Hime-sama...", "Thưa Hime..."),
+            ("Đ-Đâu phải! Ở Tây-Sanh cơ.", "Đ-Đâu phải! Ở Tây-Sanh cơ."),
+        ] {
+            let lines = check_jvr_reply(&plan, 0, 1, &format!("1| {text}")).lines;
+            assert_eq!(lines.unwrap()["B001"], lettered);
+        }
     }
 
     #[test]

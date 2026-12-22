@@ -28,6 +28,7 @@
 - **JVR 7** works out who speaks to whom before it writes, within a limit of 768 tokens, the way JVR 9 Quality already did. A page takes longer than before.
 - **JVR 7** downloads 12.7 GB instead of 16.9 GB (shown as 15.8 GB until now), and Studio suggests 20 GB of RAM for it instead of 24. It is the same model, Gemma 4 26B A4B, stored with fewer bits. On 60 invented manga scenes with 464 bubbles, translated outside the app and graded blind by one AI grader, the smaller file scored 8.79 out of 10, the larger one 8.97 and JVR 9 Quality 8.29. If the larger file is already saved, Studio goes on using it; to change, press **Clear cached model** and install JVR 7 again.
 - **JVR 7** can be downloaded in the Windows app. WebView2 never reports more than 10 GiB free, whatever the disk has, and Studio took that for the real figure and refused the 12.7 GB file every time.
+- The JVR models no longer letter Japanese honorifics such as `-san` or `-chan` when they slip into a Vietnamese line.
 - **JVR 7 Lite** no longer reasons at length before a page. It sums up the scene and names the speaker of every balloon instead, which took 3,998 tokens instead of 25,609 on 32 test pages, with translations of about the same quality.
 - Sound effects from the **JVR** models are lettered as written. A sound that repeats, such as "Bộp bộp bộp", used to be cut to one word, and some were lettered inside asterisks (`*Cạch*`).
 - Prompts for a translation into English no longer carry Vietnamese notes about the characters and the numbered boxes.
