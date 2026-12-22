@@ -10,11 +10,12 @@
 
 mod artwork;
 mod recovery;
+mod strokes;
 
 use super::fit::{Mask, glyph_mask};
 use crate::cleanup::windows;
 use crate::reading_order;
-use image::RgbImage;
+use image::{GrayImage, RgbImage};
 use std::collections::{HashMap, HashSet};
 
 /// The model's input side.
@@ -1011,6 +1012,8 @@ pub struct Text {
     /// Recovered from weak evidence or strengthened by it: its mask is
     /// completed with the lettering's light keylines afterwards.
     pub assisted: bool,
+    /// The mask follows the strokes and their white rim, so nothing is added to it afterwards.
+    pub exact: bool,
 }
 
 /// The page's lettering and every balloon, in the model's order.
@@ -1028,7 +1031,8 @@ impl Layout {
     /// Studio from the WASM core and from the app's engine. Numbers: text
     /// count, balloon count, each balloon's edges, then for each text its
     /// label, score, edges, then a flag and edges for its balloon, its
-    /// panel and its mask, then whether it is assisted; unset edges are 0.
+    /// panel and its mask, then 2 for an exact mask or 1 for an assisted
+    /// text; unset edges are 0.
     /// Bytes: every text's mask pixels, one after another.
     pub fn encode(&self) -> (Vec<f64>, Vec<u8>) {
         let edges = |rect: Option<Rect>| {
@@ -1059,7 +1063,11 @@ impl Layout {
             numbers.extend(edges(text.balloon));
             numbers.extend(edges(text.panel));
             numbers.extend(edges(text.mask.as_ref().map(InstanceMask::rect)));
-            numbers.push(f64::from(u8::from(text.assisted)));
+            numbers.push(if text.exact {
+                2.0
+            } else {
+                f64::from(u8::from(text.assisted))
+            });
             if let Some(mask) = &text.mask {
                 masks.extend_from_slice(&mask.pixels);
             }
@@ -1187,6 +1195,17 @@ impl Plan {
             return Err("Ảnh trang không khớp kích thước.");
         }
         let projected = |query: &u32| masks.get(query).ok_or("Không đọc được mask HighRes.");
+        // The lettering as the model saw it, before the steps below fit and grow the masks.
+        let mut seen = GrayImage::new(width, height);
+        for query in (detections
+            .iter()
+            .filter(|d| d.label < BALLOON)
+            .map(|d| d.query))
+        .chain(support.values().flatten().copied())
+        .chain(probes.iter().flat_map(|p| [p.candidate.query, p.witness]))
+        {
+            strokes::mark(&mut seen, projected(&query)?);
+        }
         for d in &mut detections {
             d.mask = projected(&d.query)?.clone();
             if let Some(support) = support.get(&d.query).filter(|s| !s.is_empty()) {
@@ -1383,6 +1402,12 @@ impl Plan {
             if d.label == EFFECT && d.rect.area() >= f64::from(width) * f64::from(height) * 0.30 {
                 fill_outlined_counters(&mut grown, page);
             }
+            // Inside a balloon the repair is flat paper, however wide the mask is.
+            let narrowed = (balloon.is_none())
+                .then(|| strokes::keep_to_strokes(&grown, &seen, page, d.label == DIALOGUE))
+                .flatten();
+            let exact = narrowed.is_some();
+            let grown = narrowed.unwrap_or(grown);
             result.push(Text {
                 label: d.label,
                 score: d.score,
@@ -1395,6 +1420,7 @@ impl Plan {
                     && !(d.label == DIALOGUE && artwork::miniature_balloon(page, d.rect)))
                 .then_some(grown),
                 assisted,
+                exact,
             });
         }
         // One line can run on through the mask of the next effect.
@@ -1828,6 +1854,7 @@ mod tests {
                 panel: Some(r),
                 mask: Some(mask(1, 2, 3, 3, &[255, 0])),
                 assisted: true,
+                exact: false,
             }],
             balloons: vec![r],
         };

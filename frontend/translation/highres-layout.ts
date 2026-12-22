@@ -19,6 +19,8 @@ interface HighResText {
   mask?: { box: PixelBox; pixels: Uint8Array };
   /** Recovered or strengthened from weak evidence: complete its keylines. */
   assisted: boolean;
+  /** The mask already follows the strokes and their white rim. */
+  exact: boolean;
 }
 
 export interface HighResLayout {
@@ -91,7 +93,7 @@ function decodeHighResLayout(numbers: Float64Array, masks: Uint8Array): HighResL
   const balloons = Array.from({ length: numbers[1] }, (_, i) => rect(2 + i * 4));
   let offset = 0;
   const texts = textRecords(numbers).map((record): HighResText => {
-    const text: HighResText = { label: numbers[record], score: numbers[record + 1], box: rect(record + 2), assisted: numbers[record + 21] === 1 };
+    const text: HighResText = { label: numbers[record], score: numbers[record + 1], box: rect(record + 2), assisted: numbers[record + 21] === 1, exact: numbers[record + 21] === 2 };
     if (numbers[record + 6] === 1) text.balloon = rect(record + 7);
     if (numbers[record + 11] === 1) text.panel = rect(record + 12);
     const size = maskSize(numbers, record);

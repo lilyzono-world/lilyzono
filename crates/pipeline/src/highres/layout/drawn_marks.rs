@@ -506,12 +506,17 @@ fn an_open_arc_or_roomy_balloon_is_not_a_miniature() {
 }
 
 #[test]
-fn a_caption_on_plain_paper_keeps_its_whole_mask() {
+fn a_caption_on_plain_paper_is_covered_whole_and_no_wider() {
     let mut p = page();
     lettering(&mut p, 300, 200, 0);
     let result = layout(&p, &[(DIALOGUE, [294, 195, 321, 272])]);
     let mask = result.texts[0].mask.as_ref().unwrap();
-    assert_ne!(mask.at(286, 190), 0);
+    for (x, y, pixel) in p.enumerate_pixels() {
+        if pixel.0[0] < 128 {
+            assert_ne!(mask.at(i64::from(x), i64::from(y)), 0, "letter {x},{y}");
+        }
+    }
+    assert_eq!(mask.at(286, 190), 0);
 }
 
 // Exercise the stored masks from Plan::finish, not a hand-painted repair mask.

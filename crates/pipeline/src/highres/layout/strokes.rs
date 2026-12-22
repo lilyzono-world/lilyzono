@@ -1,0 +1,792 @@
+//! Narrows a mask to the strokes of its letters and their white rim.
+//!
+//! The steps before this one join strokes into patches and grow them, which takes in the art that
+//! shows between the strokes. That art is the original and better than any repair, so it stays.
+//! What is lettering is read from the model's own masks: they follow the strokes closely but are
+//! coarse, so they only tell which ink on the page is meant.
+
+use super::InstanceMask;
+use image::{GrayImage, Luma, Rgb, RgbImage};
+
+/// Darker than this is ink, and lighter than that is paper.
+pub(super) const INK: u8 = 112;
+pub(super) const PAPER: u8 = 235;
+/// Small print is thinner than a pixel in places, so its ink is not black.
+const SMALL_INK: u8 = 150;
+pub(super) const FAINT: u8 = 205;
+/// The page around the mask that is looked at.
+const PAD: i64 = 64;
+/// The widest rim that is looked for, in pixels.
+const MAX_RIM: usize = 12;
+/// Letters on plain paper: nothing this close to them can be harmed.
+const PLAIN_RIM: f32 = 3.0;
+/// The soft edge of a stroke or of its rim.
+const SOFT: f32 = 1.5;
+/// How much lighter a pixel that is part of the rim is than the picture after it.
+const BLEND: u8 = 8;
+/// Ink thinner than this part of a letter's stroke is not its body.
+const BODY: f32 = 0.6;
+/// How far a stroke may bend where it is followed out of the mask, as a cosine.
+const STRAIGHT: f32 = 0.94;
+/// A screentone has at least this many dots, each narrower than so many pixels.
+const MIN_DOTS: usize = 24;
+const DOT: usize = 9;
+/// A white speck beside the letters that is no part of the drawing.
+const SPECK: usize = 14;
+
+struct Patch {
+    w: usize,
+    h: usize,
+    gray: Vec<u8>,
+    mask: Vec<bool>,
+    ink: Vec<bool>,
+    /// Where the model saw letters, and the same with a cell of its mask around it.
+    seen: Vec<bool>,
+    close: Vec<bool>,
+}
+
+impl Patch {
+    /// Pixels the model saw as letters, for the greater part.
+    fn lettering(&self, pixels: &[usize]) -> bool {
+        pixels.iter().filter(|&&i| self.close[i]).count() * 2 >= pixels.len()
+    }
+
+    /// A spot as small and compact as a dot of screentone, which the model did not see as a letter.
+    fn dot(&self, pixels: &[usize]) -> bool {
+        let extent = |at: fn(usize, usize) -> usize| {
+            let at = pixels.iter().map(|&i| at(i, self.w));
+            at.clone().max().unwrap_or(0) - at.min().unwrap_or(0)
+        };
+        pixels.iter().filter(|&&i| self.seen[i]).count() * 2 < pixels.len()
+            && extent(|i, w| i % w) < DOT
+            && extent(|i, w| i / w) < DOT
+    }
+
+    /// Distance of every pixel to the nearest one in `set`.
+    fn from(&self, set: &[bool]) -> Vec<f32> {
+        spread(
+            (set.iter().map(|&s| if s { 0.0 } else { f32::INFINITY })).collect(),
+            self.w,
+            self.h,
+        )
+    }
+
+    fn parts(&self, set: &[bool], corners: bool) -> Vec<Vec<usize>> {
+        parts(set, self.w, self.h, corners)
+    }
+}
+
+/// Distance to the nearest pixel that is not set, by steps to the eight neighbours.
+fn depth(set: &[bool], w: usize, h: usize) -> Vec<f32> {
+    let start: Vec<f32> = (set.iter().map(|&s| if s { f32::INFINITY } else { 0.0 })).collect();
+    spread(start, w, h)
+}
+
+/// Lowers every value to that of a neighbour plus the way from there.
+pub(super) fn spread(mut field: Vec<f32>, w: usize, h: usize) -> Vec<f32> {
+    const SLANT: f32 = std::f32::consts::SQRT_2;
+    let step = |field: &mut [f32], x: usize, y: usize, back: bool| {
+        let mut best = field[y * w + x];
+        let sides: [(isize, isize, f32); 4] =
+            [(-1, 0, 1.0), (0, -1, 1.0), (-1, -1, SLANT), (1, -1, SLANT)];
+        for (dx, dy, way) in sides {
+            let (dx, dy) = if back { (-dx, -dy) } else { (dx, dy) };
+            let (nx, ny) = (x.wrapping_add_signed(dx), y.wrapping_add_signed(dy));
+            if nx < w && ny < h {
+                best = best.min(field[ny * w + nx] + way);
+            }
+        }
+        field[y * w + x] = best;
+    };
+    for y in 0..h {
+        for x in 0..w {
+            step(&mut field, x, y, false);
+        }
+    }
+    for y in (0..h).rev() {
+        for x in (0..w).rev() {
+            step(&mut field, x, y, true);
+        }
+    }
+    field
+}
+
+/// Pixels of `set` that hang together, each part as a list.
+pub(super) fn parts(set: &[bool], w: usize, h: usize, corners: bool) -> Vec<Vec<usize>> {
+    let mut seen = vec![false; set.len()];
+    let mut found = Vec::new();
+    for start in 0..set.len() {
+        if !set[start] || seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        let mut part = vec![start];
+        let mut next = 0;
+        while next < part.len() {
+            let (x, y) = (part[next] % w, part[next] / w);
+            next += 1;
+            for dy in -1isize..=1 {
+                for dx in -1isize..=1 {
+                    if (dx == 0) == (dy == 0) && (!corners || dx == 0) {
+                        continue;
+                    }
+                    let (nx, ny) = (x.wrapping_add_signed(dx), y.wrapping_add_signed(dy));
+                    if nx < w && ny < h && set[ny * w + nx] && !seen[ny * w + nx] {
+                        seen[ny * w + nx] = true;
+                        part.push(ny * w + nx);
+                    }
+                }
+            }
+        }
+        found.push(part);
+    }
+    found
+}
+
+/// Half the width of the letters' strokes.
+fn stroke(patch: &Patch) -> f32 {
+    let depth = depth(&patch.ink, patch.w, patch.h);
+    let (w, h) = (patch.w, patch.h);
+    let mut ridge: Vec<f32> = Vec::new();
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            let i = y * w + x;
+            if patch.mask[i]
+                && patch.ink[i]
+                && patch.close[i]
+                && [
+                    i - 1,
+                    i + 1,
+                    i - w,
+                    i + w,
+                    i - w - 1,
+                    i - w + 1,
+                    i + w - 1,
+                    i + w + 1,
+                ]
+                .iter()
+                .all(|&j| depth[j] <= depth[i])
+            {
+                ridge.push(depth[i]);
+            }
+        }
+    }
+    ridge.sort_by(f32::total_cmp);
+    let total: f32 = ridge.iter().map(|d| d * d).sum();
+    let mut sum = 0.0;
+    for &d in &ridge {
+        sum += d * d;
+        if sum >= total * 0.5 {
+            return d;
+        }
+    }
+    0.0
+}
+
+/// Ink that is as thick as the letters, and the thinner ends of it that the model saw as well;
+/// then ink that is as thick but goes past the letters. On a `screen` single dots are not ink.
+fn body(patch: &Patch, half: f32, screen: bool) -> (Vec<bool>, Vec<bool>) {
+    let depth = depth(&patch.ink, patch.w, patch.h);
+    let least = (half * BODY).max(1.0);
+    let start = (0..depth.len())
+        .map(|i| {
+            if patch.mask[i] && patch.ink[i] && depth[i] >= least {
+                -depth[i]
+            } else {
+                f32::INFINITY
+            }
+        })
+        .collect();
+    let reach = spread(start, patch.w, patch.h);
+    let thick: Vec<bool> = (0..depth.len())
+        .map(|i| patch.ink[i] && patch.mask[i] && reach[i] <= 1.0)
+        .collect();
+    let mut beyond = vec![0; depth.len()];
+    for part in patch.parts(&patch.ink, true) {
+        let outside = part.iter().filter(|&&i| !patch.mask[i]).count();
+        part.into_iter().for_each(|i| beyond[i] = outside);
+    }
+    let mut letters = vec![false; depth.len()];
+    let mut art = vec![false; depth.len()];
+    for part in patch.parts(&thick, true) {
+        let seen = part.iter().filter(|&&i| patch.seen[i]).count() * 100 / part.len();
+        // An outline that a letter touches goes on without it, and the model sees less of it.
+        let runs_by = beyond[part[0]] * 2 > part.len() && seen < 65;
+        let set = if runs_by {
+            &mut art
+        } else if patch.lettering(&part) && !(screen && patch.dot(&part)) {
+            &mut letters
+        } else {
+            continue;
+        };
+        part.into_iter().for_each(|i| set[i] = true);
+    }
+    let near = patch.from(&letters);
+    let thin: Vec<bool> = (0..depth.len())
+        .map(|i| patch.ink[i] && patch.mask[i] && patch.seen[i] && !letters[i] && !art[i])
+        .collect();
+    for part in patch.parts(&thin, true) {
+        if part.iter().any(|&i| near[i] <= SOFT) {
+            part.into_iter().for_each(|i| letters[i] = true);
+        }
+    }
+    (letters, art)
+}
+
+/// Readings beside the letters: small, alone on white, and grey at this size. The model does not
+/// see all of them. The others are told by their shape, since they are printed about half as
+/// large as the letters and in proportion to them; dots of a screentone lie closer together.
+fn readings(patch: &Patch, near: &[f32], half: f32, screen: bool) -> Vec<usize> {
+    let faint: Vec<bool> = (0..near.len())
+        .map(|i| patch.gray[i] < FAINT && near[i] > SOFT + 1.0)
+        .collect();
+    let gap = patch.from(&faint);
+    let pieces = |within: f32| {
+        let close: Vec<bool> = gap.iter().map(|&d| d <= within).collect();
+        patch.parts(&close, false).into_iter().filter(|part| {
+            part.iter().all(|&i| patch.mask[i] || !faint[i])
+                && part.iter().filter(|&&i| patch.gray[i] < SMALL_INK).count() >= 6
+        })
+    };
+    let seen = pieces(1.0).filter(|part| patch.lettering(part) && !(screen && patch.dot(part)));
+    let shaped = pieces(2.5).filter(|part| {
+        let ink = || part.iter().filter(|&&i| faint[i]);
+        let extent = |at: fn(usize, usize) -> usize| {
+            let at = ink().map(|&i| at(i, patch.w));
+            (at.clone().max().unwrap_or(0) - at.min().unwrap_or(0) + 1) as f32
+        };
+        let size = extent(|i, w| i % w).max(extent(|i, w| i / w));
+        size <= half * 5.0 && size >= half * 2.0 && ink().count() as f32 >= size * half * 0.4
+    });
+    seen.chain(shaped).flatten().filter(|&i| faint[i]).collect()
+}
+
+/// Where a letter's stroke leaves the mask, the ink that carries it on: as wide as before and
+/// straight, with a white rim on a grey picture, up to its end or to the line it runs into. On
+/// white paper there is no telling a stroke from a drawn line.
+fn runs_on(patch: &Patch, letters: &[bool], half: f32) -> Vec<usize> {
+    let (w, h) = (patch.w as f32, patch.h as f32);
+    let index = |x: f32, y: f32| {
+        let inside = x >= 0.0 && y >= 0.0 && x < w - 0.5 && y < h - 0.5;
+        inside.then(|| y.round() as usize * patch.w + x.round() as usize)
+    };
+    let ink = |x: f32, y: f32| index(x, y).is_some_and(|i| patch.ink[i]);
+    let near = patch.from(letters);
+    let leaving: Vec<bool> = (0..near.len())
+        .map(|i| patch.ink[i] && !patch.mask[i] && near[i] <= SOFT)
+        .collect();
+    let middle = |pixels: &mut dyn Iterator<Item = usize>| {
+        let (mut x, mut y, mut n) = (0.0, 0.0, 0.0f32);
+        pixels.for_each(|i| {
+            (x, y, n) = (x + (i % patch.w) as f32, y + (i / patch.w) as f32, n + 1.0);
+        });
+        (x / n.max(1.0), y / n.max(1.0))
+    };
+    let mut found = Vec::new();
+    for exit in patch.parts(&leaving, true) {
+        let mut at = middle(&mut exit.into_iter());
+        let ahead = half * 4.0 + 4.0;
+        let to = middle(&mut (0..letters.len()).filter(|&i| {
+            let (dx, dy) = ((i % patch.w) as f32 - at.0, (i / patch.w) as f32 - at.1);
+            patch.ink[i] && !patch.mask[i] && dx * dx + dy * dy <= ahead * ahead
+        }));
+        let unit = |x: f32, y: f32| {
+            let length = (x * x + y * y).sqrt().max(1e-3);
+            (x / length, y / length)
+        };
+        let mut along = unit(to.0 - at.0, to.1 - at.1);
+        // A line of the drawing ends at the side of a stroke, which then goes on both ways.
+        let meets_a_side = (1..=ahead as usize).any(|back| {
+            let back = back as f32;
+            let (x, y) = (at.0 - along.0 * back, at.1 - along.1 * back);
+            let runs = |sign: f32| {
+                (0..=(half * 3.0 + 2.0) as usize)
+                    .all(|d| ink(x - along.1 * sign * d as f32, y + along.0 * sign * d as f32))
+            };
+            runs(1.0) && runs(-1.0)
+        });
+        if meets_a_side {
+            continue;
+        }
+        let mut stretch = Vec::new();
+        let mut start = along;
+        let (mut steps, mut rim, mut tone) = (0, 0, 0);
+        let ended = loop {
+            let across = (-along.1, along.0);
+            let side = |sign: f32| {
+                let mut d = 0.0;
+                while d <= half * 4.0 + 2.0
+                    && ink(at.0 + across.0 * sign * d, at.1 + across.1 * sign * d)
+                {
+                    d += 0.5;
+                }
+                d
+            };
+            if index(at.0, at.1).is_none()
+                || (steps > 16 && along.0 * start.0 + along.1 * start.1 < STRAIGHT)
+            {
+                break false;
+            }
+            if !ink(at.0, at.1) {
+                break true;
+            }
+            let (right, left) = (side(1.0), side(-1.0));
+            let width = right + left;
+            if width > half * 3.2 + 1.0 {
+                break true;
+            }
+            if width < half {
+                break steps > 0;
+            }
+            for (sign, edge) in [(1.0, right), (-1.0, left)] {
+                let shade = |d: f32| {
+                    let d = sign * (edge + d);
+                    index(at.0 + across.0 * d, at.1 + across.1 * d).map_or(0, |i| patch.gray[i])
+                };
+                rim += usize::from(shade(1.5) >= FAINT);
+                tone += usize::from((INK..FAINT).contains(&shade(5.0)));
+            }
+            let mut d = -left;
+            while d <= right {
+                stretch.extend(index(at.0 + across.0 * d, at.1 + across.1 * d));
+                d += 0.5;
+            }
+            let shift = (right - left) / 2.0;
+            let turn = shift * 0.1;
+            along = unit(along.0 + across.0 * turn, along.1 + across.1 * turn);
+            at = (
+                at.0 + along.0 * 0.5 + across.0 * shift * 0.3,
+                at.1 + along.1 * 0.5 + across.1 * shift * 0.3,
+            );
+            steps += 1;
+            // The first steps still find the middle of the stroke.
+            if steps == 16 {
+                start = along;
+            }
+            if steps > 2 * (patch.w + patch.h) {
+                break false;
+            }
+        };
+        // Of the two sides of every step.
+        if ended && rim * 4 >= steps * 6 && tone * 3 >= steps {
+            found.extend(stretch.into_iter().filter(|&i| patch.ink[i]));
+        }
+    }
+    found
+}
+
+/// White letters on black: light where the model saw them, and dark just outside. They are
+/// measured in negative.
+fn light(patch: &Patch) -> bool {
+    let around = patch.from(&patch.close);
+    let share = |of: &dyn Fn(usize) -> bool, bright: bool| {
+        let of = (0..patch.gray.len()).filter(|&i| of(i));
+        let (hits, all) = of.fold((0, 0), |(hits, all), i| {
+            (
+                hits + usize::from((patch.gray[i] >= 128) == bright),
+                all + 1,
+            )
+        });
+        hits * 2 > all
+    };
+    share(&|i| patch.mask[i] && patch.seen[i], true)
+        && share(&|i| around[i] > 0.0 && around[i] <= MAX_RIM as f32, false)
+}
+
+/// How far the white rim reaches around the letters, or `None` on plain paper. What the letters
+/// enclose does not count.
+fn rim(patch: &Patch, near: &[f32], enclosed: &[bool]) -> Option<f32> {
+    let mut white = [0usize; MAX_RIM + 6];
+    let mut all = [0usize; MAX_RIM + 6];
+    for (i, &d) in near.iter().enumerate() {
+        if d > 0.0 && (d as usize) < all.len() && !enclosed[i] {
+            all[d as usize] += 1;
+            white[d as usize] += usize::from(patch.gray[i] >= PAPER);
+        }
+    }
+    let share = |from: usize, to: usize| {
+        let all = all[from..to].iter().sum::<usize>().max(1);
+        white[from..to].iter().sum::<usize>() as f32 / all as f32
+    };
+    let beyond = share(MAX_RIM, MAX_RIM + 6);
+    if beyond >= 0.9 {
+        return None;
+    }
+    let needed = ((1.0 + beyond) / 2.0).max(0.6);
+    // The first pixel is the letters' own soft edge.
+    let end = (2..MAX_RIM)
+        .find(|&d| share(d, d + 1) < needed)
+        .unwrap_or(MAX_RIM);
+    Some((end - 1) as f32)
+}
+
+/// The letters' ink with everything printed on them, or `None` where it cannot be told from
+/// the art.
+fn lettering(patch: &Patch, typeset: bool) -> Option<Vec<bool>> {
+    let marked = patch.mask.iter().filter(|&&m| m).count();
+    let dark = (0..patch.ink.len())
+        .filter(|&i| patch.mask[i] && patch.ink[i])
+        .count();
+    // Without paper in sight, a stroke has no edge to measure to.
+    if dark < 24 || dark * 12 < marked || patch.ink.iter().all(|&ink| ink) {
+        return None;
+    }
+    let half = stroke(patch);
+    let dots = (patch.parts(&patch.ink, true).iter())
+        .filter(|part| patch.dot(part) && !part.iter().any(|&i| patch.close[i]))
+        .count();
+    let screen = dots >= MIN_DOTS;
+    let (mut letters, art) = body(patch, half, screen);
+    let near = patch.from(&letters);
+    let rest: Vec<bool> = (0..letters.len())
+        .map(|i| patch.ink[i] && !letters[i] && !art[i])
+        .collect();
+    for part in patch.parts(&rest, true) {
+        if patch.lettering(&part) && !(screen && patch.dot(&part)) {
+            part.into_iter()
+                .filter(|&i| patch.mask[i])
+                .for_each(|i| letters[i] = true);
+        }
+    }
+    if typeset {
+        readings(patch, &near, half, screen)
+            .into_iter()
+            .for_each(|i| letters[i] = true);
+    }
+    runs_on(patch, &letters, half)
+        .into_iter()
+        .for_each(|i| letters[i] = true);
+    let missed =
+        |i: usize| patch.ink[i] && patch.mask[i] && patch.seen[i] && !letters[i] && !art[i];
+    let missed = (0..letters.len()).filter(|&i| missed(i)).count();
+    let found = letters.iter().filter(|&&l| l).count();
+    (found > 0 && missed * 4 <= found).then_some(letters)
+}
+
+pub(super) fn gray(pixel: &Rgb<u8>) -> u8 {
+    let [r, g, b] = pixel.0.map(u32::from);
+    ((77 * r + 150 * g + 29 * b) >> 8) as u8
+}
+
+/// Adds the pixels of `mask` to `seen`.
+pub fn mark(seen: &mut GrayImage, mask: &InstanceMask) {
+    for y in mask.top.max(0)..mask.bottom.min(i64::from(seen.height())) {
+        for x in mask.left.max(0)..mask.right.min(i64::from(seen.width())) {
+            if mask.at(x, y) != 0 {
+                seen.put_pixel(x as u32, y as u32, Luma([255]));
+            }
+        }
+    }
+}
+
+/// `mask` narrowed to the letters that the model has `seen` in it, or `None` where they cannot
+/// be told from the art and the mask should stay as it is. Only `typeset` text has readings.
+pub fn keep_to_strokes(
+    mask: &InstanceMask,
+    seen: &GrayImage,
+    page: &RgbImage,
+    typeset: bool,
+) -> Option<InstanceMask> {
+    let (left, top) = ((mask.left - PAD).max(0), (mask.top - PAD).max(0));
+    let right = (mask.right + PAD).min(i64::from(page.width()));
+    let bottom = (mask.bottom + PAD).min(i64::from(page.height()));
+    if right - left < 8 || bottom - top < 8 {
+        return None;
+    }
+    let (w, h) = ((right - left) as usize, (bottom - top) as usize);
+    let at = |i: usize| (left + (i % w) as i64, top + (i / w) as i64);
+    let gray = |i: usize| {
+        let (x, y) = at(i);
+        self::gray(page.get_pixel(x as u32, y as u32))
+    };
+    let mut patch = Patch {
+        w,
+        h,
+        gray: (0..w * h).map(gray).collect(),
+        mask: (0..w * h)
+            .map(at)
+            .map(|(x, y)| mask.at(x, y) != 0)
+            .collect(),
+        ink: Vec::new(),
+        seen: (0..w * h)
+            .map(at)
+            .map(|(x, y)| seen.get_pixel(x as u32, y as u32).0[0] != 0)
+            .collect(),
+        close: Vec::new(),
+    };
+    let cell = page.width().max(page.height()) as f32 / super::MASK_SIDE as f32;
+    patch.close = patch
+        .from(&patch.seen)
+        .iter()
+        .map(|&d| d <= cell + 0.5)
+        .collect();
+    if light(&patch) {
+        patch.gray.iter_mut().for_each(|v| *v = 255 - *v);
+    }
+    patch.ink = patch.gray.iter().map(|&v| v < INK).collect();
+    let letters = lettering(&patch, typeset)?;
+    // The inside of an outlined letter belongs to it where the model saw it as one; otherwise
+    // the art shows through there.
+    let open: Vec<bool> = letters.iter().map(|&l| !l).collect();
+    let mut enclosed = vec![false; w * h];
+    for part in patch.parts(&open, false) {
+        if part.iter().all(|&i| patch.mask[i]) && patch.lettering(&part) {
+            part.into_iter().for_each(|i| enclosed[i] = true);
+        }
+    }
+    let near = patch.from(&letters);
+    let rim = rim(&patch, &near, &enclosed);
+    let reach = rim.unwrap_or(PLAIN_RIM) + SOFT;
+    let mut kept: Vec<bool> = (0..w * h)
+        .map(|i| {
+            enclosed[i]
+                || near[i] <= SOFT
+                || near[i] <= reach && (patch.mask[i] || patch.gray[i] >= FAINT)
+        })
+        .collect();
+    // A line of the drawing that comes this close to the letters has no rim over it.
+    let art: Vec<bool> = (0..w * h).map(|i| patch.ink[i] && !letters[i]).collect();
+    for part in patch.parts(&art, true) {
+        if part.iter().filter(|&&i| near[i] > reach).count() * 3 >= part.len() {
+            part.into_iter()
+                .filter(|&i| near[i] > SOFT + 1.0 && !enclosed[i])
+                .for_each(|i| kept[i] = false);
+        }
+    }
+    // The outer pixel of a rim is part white, part picture: lighter than what comes after it. Left
+    // on the page, it shows as a bright thread, and the repair draws it on.
+    if rim.is_some() {
+        let white: Vec<bool> = (0..w * h)
+            .map(|i| kept[i] && patch.gray[i] >= FAINT)
+            .collect();
+        let edge: Vec<usize> = (patch.from(&white).iter().enumerate())
+            .filter(|&(i, &d)| d <= SOFT && !kept[i] && !patch.ink[i] && near[i] <= reach + SOFT)
+            .map(|(i, _)| i)
+            .collect();
+        for i in edge {
+            let (x, y) = (i % w, i / w);
+            let after = (y.saturating_sub(1)..(y + 2).min(h))
+                .flat_map(|y| (x.saturating_sub(1)..(x + 2).min(w)).map(move |x| y * w + x))
+                .filter(|&j| near[j] > near[i])
+                .map(|j| patch.gray[j])
+                .min();
+            if after.is_some_and(|after| after.saturating_add(BLEND) <= patch.gray[i]) {
+                kept[i] = true;
+            }
+        }
+    }
+    // Corners of the rim reach farther than its sides and would stay as white specks.
+    let white: Vec<bool> = (0..w * h)
+        .map(|i| patch.gray[i] >= PAPER && !kept[i])
+        .collect();
+    let covered = patch.from(&kept);
+    for part in patch.parts(&white, true) {
+        if part.len() <= SPECK && part.iter().any(|&i| covered[i] <= SOFT) {
+            part.into_iter().for_each(|i| kept[i] = true);
+        }
+    }
+    let used = |i: &usize| kept[*i];
+    let columns = (0..w * h).filter(used).map(|i| i % w);
+    let (x0, x1) = (columns.clone().min()?, columns.max()? + 1);
+    let (y0, y1) = ((0..w * h).find(used)? / w, (0..w * h).rfind(used)? / w + 1);
+    let pixels = (y0..y1)
+        .flat_map(|y| (x0..x1).map(move |x| y * w + x))
+        .map(|i| if kept[i] { 255 } else { 0 })
+        .collect();
+    let edge = |v: usize, from: i64| from + v as i64;
+    Some(InstanceMask::new(
+        edge(x0, left),
+        edge(y0, top),
+        edge(x1, left),
+        edge(y1, top),
+        pixels,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const W: u32 = 200;
+    const H: u32 = 160;
+
+    fn paint(page: &mut RgbImage, area: [u32; 4], gray: u8) {
+        for y in area[1]..area[3] {
+            for x in area[0]..area[2] {
+                page.put_pixel(x, y, Rgb([gray; 3]));
+            }
+        }
+    }
+
+    /// The mask over `area` narrowed to what lies in the boxes that the model has seen.
+    fn narrowed(page: &RgbImage, area: [i64; 4], seen: &[[i64; 4]]) -> Option<InstanceMask> {
+        let all = |[l, t, r, b]: [i64; 4]| {
+            InstanceMask::new(l, t, r, b, vec![255; ((r - l) * (b - t)) as usize])
+        };
+        let mut marks = GrayImage::new(page.width(), page.height());
+        seen.iter().for_each(|&area| mark(&mut marks, &all(area)));
+        keep_to_strokes(&all(area), &marks, page, true)
+    }
+
+    /// Two upright strokes with a rim on a grey picture.
+    fn strokes(picture: u8) -> RgbImage {
+        let mut page = RgbImage::from_pixel(W, H, Rgb([picture; 3]));
+        for x in [60, 100] {
+            paint(&mut page, [x - 3, 37, x + 13, 103], 255);
+            paint(&mut page, [x, 40, x + 10, 100], 0);
+        }
+        page
+    }
+    const STROKES: [[i64; 4]; 2] = [[60, 40, 70, 100], [100, 40, 110, 100]];
+
+    #[test]
+    fn the_picture_between_two_strokes_stays() {
+        let mut page = strokes(180);
+        paint(&mut page, [20, 70, 57, 72], 0);
+        paint(&mut page, [73, 70, 97, 72], 0);
+        paint(&mut page, [113, 70, 160, 72], 0);
+        let mask = narrowed(&page, [40, 30, 130, 110], &STROKES).unwrap();
+        for y in 0..i64::from(H) {
+            for x in 0..i64::from(W) {
+                let near = |[l, t, r, b]: [i64; 4], by: i64| {
+                    (l - by..r + by).contains(&x) && (t - by..b + by).contains(&y)
+                };
+                if STROKES.iter().any(|&s| near(s, 2)) {
+                    assert_ne!(mask.at(x, y), 0, "stroke or rim at {x},{y}");
+                } else if !STROKES.iter().any(|&s| near(s, 5)) {
+                    assert_eq!(mask.at(x, y), 0, "picture at {x},{y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_soft_outer_edge_of_a_rim_goes_with_it() {
+        let mut page = strokes(180);
+        for x in [60, 100] {
+            for (at, gray) in [(x - 4, 200), (x + 13, 200)] {
+                paint(&mut page, [at, 37, at + 1, 103], gray);
+            }
+        }
+        // As light, but a line of its own and not a passage into the picture.
+        paint(&mut page, [84, 20, 86, 140], 200);
+        let mask = narrowed(&page, [40, 30, 130, 110], &STROKES).unwrap();
+        for x in [56, 73, 96, 113] {
+            assert_ne!(mask.at(x, 70), 0, "edge {x}");
+        }
+        for x in [54, 75, 84, 85, 94, 115] {
+            assert_eq!(mask.at(x, 70), 0, "picture {x}");
+        }
+    }
+
+    #[test]
+    fn an_outline_and_dots_beside_a_letter_stay() {
+        let mut page = RgbImage::from_pixel(W, H, Rgb([255; 3]));
+        for y in (2..H - 6).step_by(9) {
+            for x in (2..58).step_by(9) {
+                paint(&mut page, [x, y, x + 4, y + 4], 0);
+            }
+        }
+        for [l, t, r, b] in STROKES {
+            paint(
+                &mut page,
+                [l as u32 - 4, t as u32 - 4, r as u32 + 4, b as u32 + 4],
+                255,
+            );
+            paint(&mut page, [l as u32, t as u32, r as u32, b as u32], 0);
+        }
+        // As thick as the letters, and half of it inside the mask was taken for one.
+        paint(&mut page, [120, 0, 126, H], 0);
+        let seen = [STROKES[0], STROKES[1], [120, 40, 126, 80]];
+        let mask = narrowed(&page, [40, 30, 130, 110], &seen).unwrap();
+        assert_ne!(mask.at(62, 70), 0);
+        assert_ne!(mask.at(108, 70), 0);
+        assert_eq!(mask.at(122, 70), 0, "outline");
+        for y in (38..100).step_by(9) {
+            assert_eq!(mask.at(49, y + 2), 0, "dot {y}");
+        }
+    }
+
+    #[test]
+    fn white_letters_on_black_are_followed_too() {
+        let mut page = RgbImage::from_pixel(W, H, Rgb([10; 3]));
+        for [l, t, r, b] in STROKES {
+            paint(&mut page, [l as u32, t as u32, r as u32, b as u32], 250);
+        }
+        paint(&mut page, [84, 60, 87, 63], 250); // A star.
+        let mask = narrowed(&page, [40, 30, 130, 110], &STROKES).unwrap();
+        assert_ne!(mask.at(65, 70), 0);
+        assert_ne!(mask.at(61, 99), 0);
+        assert_eq!(mask.at(85, 61), 0);
+        assert_eq!(mask.at(78, 90), 0);
+    }
+
+    #[test]
+    fn the_inside_of_an_outlined_letter_goes_where_the_model_saw_it() {
+        let mut page = RgbImage::from_pixel(W, H, Rgb([180; 3]));
+        paint(&mut page, [50, 30, 120, 110], 0);
+        paint(&mut page, [56, 36, 114, 104], 255);
+        let area = [40, 20, 130, 120];
+        let whole = narrowed(&page, area, &[[50, 30, 120, 110]]).unwrap();
+        assert_ne!(whole.at(85, 70), 0);
+        let sides = [
+            [50, 30, 120, 36],
+            [50, 104, 120, 110],
+            [50, 30, 56, 110],
+            [114, 30, 120, 110],
+        ];
+        let outline = narrowed(&page, area, &sides).unwrap();
+        assert_ne!(outline.at(52, 70), 0);
+        assert_eq!(outline.at(85, 70), 0);
+    }
+
+    #[test]
+    fn a_reading_goes_with_its_letters() {
+        let mut page = strokes(255);
+        // Half as large as the letters, and missed by the model.
+        paint(&mut page, [118, 50, 120, 62], 90);
+        paint(&mut page, [118, 60, 128, 62], 90);
+        paint(&mut page, [118, 55, 128, 57], 90);
+        // A drawn line as thin as this is not one.
+        paint(&mut page, [80, 45, 81, 90], 90);
+        let mask = narrowed(&page, [40, 30, 140, 110], &STROKES).unwrap();
+        assert_ne!(mask.at(119, 58), 0);
+        assert_ne!(mask.at(126, 61), 0);
+        assert_eq!(mask.at(80, 70), 0);
+    }
+
+    #[test]
+    fn a_stroke_is_followed_out_of_the_mask_on_a_grey_picture() {
+        for (picture, followed) in [(180, true), (255, false)] {
+            let mut page = strokes(picture);
+            paint(&mut page, [97, 100, 113, 140], 255);
+            paint(&mut page, [100, 100, 110, 140], 0);
+            paint(&mut page, [0, 140, W, 143], 0); // The frame it runs into.
+            let mask = narrowed(&page, [40, 30, 130, 104], &STROKES).unwrap();
+            assert_eq!(mask.at(105, 130) != 0, followed);
+            assert_eq!(mask.at(20, 141), 0);
+        }
+    }
+
+    #[test]
+    fn letters_that_cannot_be_told_from_the_picture_keep_their_mask() {
+        let area = [40, 30, 130, 110];
+        let blank = RgbImage::from_pixel(W, H, Rgb([255; 3]));
+        assert_eq!(narrowed(&blank, area, &STROKES), None);
+
+        // White on a colour that counts as ink next to it.
+        let mut orange = RgbImage::from_pixel(W, H, Rgb([245, 125, 30]));
+        for [l, t, r, b] in STROKES {
+            paint(&mut orange, [l as u32, t as u32, r as u32, b as u32], 255);
+        }
+        assert_eq!(narrowed(&orange, area, &STROKES), None);
+
+        // Fine lines that run on past them, where the model saw more letters than the stroke.
+        let mut lines = RgbImage::from_pixel(W, H, Rgb([255; 3]));
+        (40..100)
+            .step_by(5)
+            .for_each(|y| paint(&mut lines, [0, y, W, y + 1], 0));
+        paint(&mut lines, [60, 40, 66, 80], 0);
+        assert_eq!(narrowed(&lines, area, &[[60, 40, 110, 100]]), None);
+    }
+}

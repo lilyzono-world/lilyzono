@@ -156,7 +156,7 @@ async function detectPage(data: HighResRequest): Promise<void> {
         patch.width = patch.height = 0;
       } else entry.layoutMask = { box: b, blob: await mask.convertToBlob({ type: 'image/png' }) };
       mask.width = mask.height = 0;
-      if (!d.balloon) entry.layoutMask = await includeOutline(ctx, entry.layoutMask);
+      if (!d.balloon && !d.exact) entry.layoutMask = await includeOutline(ctx, entry.layoutMask);
     }
     const info = device?.adapterInfo;
     const totalMs = performance.now() - began;

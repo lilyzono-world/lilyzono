@@ -26,6 +26,7 @@
 - **Scan chapter** captures the selected area of another window without calling a translator. Scroll automatically or manually, or turn pages by hand. Studio can review cuts, split and join pages, and translate the newly imported pages only if requested.
 - The bar with font, size and colour no longer covers the corners of the selected box. It goes under the box, above it, or beside it where there is room, and is a single row that scrolls in a window less than 560 px tall. ([#78](https://github.com/lilyzono-world/lilyzono/issues/78))
 - **Remove text** redraws the speed lines, focus lines and panel frames behind a sound effect as straight strokes with clean edges that end in a point. They used to come out grey, stepped or broken off.
+- **Remove text** covers only the strokes of words on art and their white rim, instead of a wide band around them, so more of the drawing stays exactly as it was. On the sample page 24% fewer pixels are redrawn, and the arc of the sword slash behind the sound effect stays as drawn. A page scanned before the update has to be scanned again.
 
 ## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports
 
