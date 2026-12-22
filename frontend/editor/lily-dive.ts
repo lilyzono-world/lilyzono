@@ -24,6 +24,11 @@ const EARLIER = 3;
 
 type Control = DiveControl & { element: HTMLElement };
 
+const AUTO_KEY = 'lilyzono.dive.auto';
+/** Whether the user has turned Auto on. Kept until they turn it off. */
+let auto = false;
+try { auto = localStorage.getItem(AUTO_KEY) === 'on'; } catch { /* Off without storage. */ }
+
 const tidy = (text: string | null | undefined, max = 80) => Array.from((text ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim()).slice(0, max).join('');
 
 /** A menu item stands for the control it presses. */
@@ -34,9 +39,10 @@ function pressed(element: HTMLElement): Element | null {
 }
 
 /** The rule for what pressing the control really does. */
-function ruleOf(element: HTMLElement): DiveRule {
+function ruleOf(element: HTMLElement, withAuto = auto): DiveRule {
   const real = pressed(element);
-  return !real || diveRule(element, editorState.translationMode) === 'never' ? 'never' : diveRule(real, editorState.translationMode);
+  const rule = (item: Element) => diveRule(item, editorState.translationMode, withAuto);
+  return !real || rule(element) === 'never' ? 'never' : rule(real);
 }
 
 /** The words of a label, without the options and values of the control inside it. */
@@ -90,8 +96,8 @@ export function readDiveScreen(): DiveScreen<Control> {
   let length = lines.join('\n').length;
   for (const element of (dialog ?? document).querySelectorAll<HTMLElement>(CONTROLS)) {
     if (controls.size >= MAX_CONTROLS) break;
-    const seen = ruleOf(element);
-    if (seen === 'never' || !usable(element)) continue;
+    const seen = { off: ruleOf(element, false), on: ruleOf(element, true) };
+    if (seen.off === 'never' || !usable(element)) continue;
     const name = nameOf(element);
     if (!name) continue;
     const { kind, state } = describe(element);
@@ -102,7 +108,7 @@ export function readDiveScreen(): DiveScreen<Control> {
     lines.push(line);
     controls.set(id, {
       element, kind, name, on: state === 'on',
-      rule() { const now = ruleOf(element); return now === 'free' ? seen : now; },
+      rule() { const now = ruleOf(element); return now === 'free' ? seen[auto ? 'on' : 'off'] : now; },
       // A dialog puts the rest of the page out of reach.
       stale: () => !usable(element) || nameOf(element) !== name || openDialog()?.contains(element) === false,
     });
@@ -158,6 +164,9 @@ class DiveBar {
   readonly #resume = this.#button('btn-primary', () => t('dive.resume', 'Để LilyDive làm tiếp'));
   readonly #talk = this.#button('btn-secondary', () => this.#talkLabel());
   readonly #pause = this.#button('btn-secondary', () => t('dive.pause', 'Tạm dừng'));
+  readonly #auto = this.#button('btn-secondary', () => t('dive.auto', 'Auto'));
+  /** Tells that Auto is on, also while the row is folded away. */
+  readonly #sign = document.createElement('b');
   readonly #stop = this.#button('btn-ghost', () => t('studio.stop', 'Dừng'));
   readonly #offLanguage: () => void;
   /** The bar keeps its place over the canvas, and inside the window, as either changes its size. */
@@ -191,6 +200,8 @@ class DiveBar {
   readonly #said: string[] = [];
   #closed = false;
   #answer: ((allowed: boolean | 'spoke') => void) | undefined;
+  /** Auto would do the step in question without asking. */
+  #autoAllows = () => false;
   #waiting: (() => void)[] = [];
   /** There while LilyDive waits for a request. */
   #next: ((request?: string) => void) | undefined;
@@ -220,9 +231,14 @@ class DiveBar {
     this.#labels.push(() => { this.#stop.title = this.#stop.textContent; });
     const pill = document.createElement('div');
     pill.className = 'lily-dive-pill';
-    pill.append(this.#text, this.#stop);
+    this.#sign.className = 'lily-dive-auto';
+    this.#labels.push(() => {
+      this.#sign.textContent = this.#auto.textContent;
+      this.#auto.title = t('dive.autoInfo', 'Bật thì LilyDive tự dịch qua mạng, xuất tệp và sửa trang mà không hỏi. Bỏ trang, xóa hay ghi đè dữ liệu đã lưu, tải gói lớn và chọn tệp vẫn hỏi.');
+    });
+    pill.append(this.#sign, this.#text, this.#stop);
     this.#more.className = 'lily-dive-more';
-    this.#more.append(this.#allow, this.#refuse, this.#resume, this.#field, this.#talk, this.#pause);
+    this.#more.append(this.#allow, this.#refuse, this.#resume, this.#field, this.#talk, this.#pause, this.#auto);
     this.#bar.append(this.#orb, pill, this.#more);
     this.#root.append(this.#pointer, this.#bar);
     // An open menu closes at a press outside it, and the step just allowed may be in that menu.
@@ -245,6 +261,14 @@ class DiveBar {
     this.#refuse.addEventListener('click', event => { if (event.isTrusted) this.#decide(false); });
     this.#resume.addEventListener('click', event => { if (event.isTrusted) this.#release(); });
     this.#pause.addEventListener('click', () => this.#take(true));
+    this.#auto.addEventListener('click', event => {
+      if (!event.isTrusted) return;
+      auto = !auto;
+      try { localStorage.setItem(AUTO_KEY, auto ? 'on' : 'off'); } catch { /* It then holds until the app closes. */ }
+      // Turned on at a question, it answers that one, too.
+      if (auto && this.#mode === 'confirm' && this.#autoAllows()) this.#decide(true);
+      else this.#render();
+    });
     this.#talk.addEventListener('click', event => {
       if (!event.isTrusted) return;
       if (this.#microphone) this.#microphone.abort();
@@ -514,11 +538,14 @@ class DiveBar {
     const open = this.#open;
     this.#orb.ariaExpanded = String(open);
     // The keys pressed next are still not for Studio.
-    if (!open && [this.#field, this.#talk].some(item => item === document.activeElement)) this.#bar.focus();
+    if (!open && [this.#field, this.#talk, this.#auto].some(item => item === document.activeElement)) this.#bar.focus();
     this.#pause.hidden = this.#mode === 'paused' ? this.#held : this.#mode !== 'work' || !open;
     this.#field.hidden = !open;
     this.#talk.hidden = !open || !this.#speech;
     this.#talk.disabled = this.#speech?.state === 'downloading';
+    this.#auto.hidden = !open && !(this.#mode === 'confirm' && !auto && this.#autoAllows());
+    this.#auto.ariaPressed = String(auto);
+    this.#sign.hidden = !auto;
     this.#more.hidden = Array.from(this.#more.children).every(item => (item as HTMLElement).hidden);
     this.#root.classList.toggle('lily-dive-hears', this.#hears);
     this.#root.dataset.motion = this.#voice ?? (this.#mode === 'work' ? 'busy' : 'still');
@@ -541,10 +568,11 @@ class DiveBar {
   /** What the user said since the last call. */
   said(): string | undefined { return this.#said.splice(0).join(' ') || undefined; }
 
-  ask(message: () => string): Promise<boolean | 'spoke'> {
+  ask(message: () => string, autoAllows: () => boolean): Promise<boolean | 'spoke'> {
     // The user may have taken over just before; the question then waits for them all the same.
     this.#release();
     this.#mode = 'confirm';
+    this.#autoAllows = autoAllows;
     this.say(message);
     return new Promise(resolve => { this.#answer = resolve; });
   }
@@ -691,7 +719,8 @@ export async function lilyDive(provider: AgentProvider, model: string, closed: A
       allow: async (control, step) => {
         await bar.point(control.element);
         signal.throwIfAborted();
-        return bar.ask(() => tf('dive.confirm', 'Cho phép việc này? {step}', { step: labelOf(step, control.name) }));
+        return bar.ask(() => tf('dive.confirm', 'Cho phép việc này? {step}', { step: labelOf(step, control.name) }),
+          () => ruleOf(control.element, true) === 'free');
       },
       act,
       settle: patient => settle(signal, patient ? PATIENT_MS : FIRST_MS),

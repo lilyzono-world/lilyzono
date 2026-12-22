@@ -432,6 +432,29 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     assert.deepEqual(await cdp.evaluate(`window.diveTest.steps.at(-1)`), ['click "Bỏ tất cả trang…": done', 'click "Cấu hình": not done, the control has changed']);
     assert.match(await cdp.evaluate(`window.diveTest.screens.at(-1)`), /a dialog is open/, 'The dialog a step opens is on the next screen');
     await cdp.evaluate(`document.querySelector('dialog:modal').close()`);
+    // Auto is off at first. Only the user's own click turns it on, and at a question it answers that one, too.
+    const barAuto = () => cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.querySelector('.lily-dive-auto').checkVisibility(), localStorage.getItem('lilyzono.dive.auto')]`);
+    const tool = name => cdp.evaluate(`document.querySelector('[data-page-tool="${name}"]').ariaPressed`);
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Cọ vẽ"' }, { action: 'wait' }, { action: 'click', find: 'button "Tẩy nét vẽ"' }, { action: 'wait' }, { action: 'finish', text: 'Đã chọn tẩy' }])`);
+    await diveMode('confirm');
+    await cdp.evaluate(`[...document.querySelectorAll('.lily-dive button')].find(item => item.textContent === 'Auto').click()`);
+    assert.deepEqual(await barAuto(), ['confirm', false, null], 'A click by a script must not turn Auto on');
+    await clickBar('Auto');
+    assert.equal(await diveResult(), 'Đã chọn tẩy');
+    assert.deepEqual([await tool('erase'), await barAuto()], ['true', ['idle', true, 'on']]);
+    // Removing pages is asked about all the same.
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Tẩy nét vẽ"' }, { action: 'click', find: 'menu "Tệp"' }, { action: 'click', find: 'Bỏ tất cả trang' }, { action: 'finish', text: 'Vẫn hỏi' }])`);
+    await diveMode('confirm');
+    assert.equal(await tool('erase'), 'false');
+    await clickBar('Không');
+    assert.equal(await diveResult(), 'Vẫn hỏi');
+    await clickBar('Auto');
+    assert.deepEqual(await barAuto(), ['idle', false, 'off']);
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Cọ vẽ"' }, { action: 'finish', text: 'Lại hỏi' }])`);
+    await diveMode('confirm');
+    await clickBar('Không');
+    assert.equal(await diveResult(), 'Lại hỏi');
+    assert.equal(await tool('brush'), 'false');
     // A request that only names a tab is done without the model.
     const asked = await cdp.evaluate(`window.diveTest.screens.length`);
     await typeOnBar('Mở cấu hình nhé');

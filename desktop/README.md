@@ -31,6 +31,7 @@ Chat sends the message and recent conversation, not artwork or project files. Do
 
 - The model gets the names of controls, the text in fields (including the dialogue) and Studio's messages. It never gets images, API keys, file pickers, links, the Companion or the Agent panel.
 - Changing views and fields, detecting, removing text, typesetting and translating on this computer run without asking. Every other button, such as removing pages, exporting or translating with Google or an API key, waits for your own click on **Allow**.
+- **Auto**, beside the message field, does without that click what can be undone in Studio, writes a new file, or sends text to the translator you have chosen, which may cost money with an API key. It is off at first. Once on, it stays on until you turn it off, also after a restart, and the word Auto stands in the status line. At a question it answers that one, too. Removing pages, deleting or replacing saved data, large downloads and choosing files still wait for **Allow**. Exported files go to the Downloads folder.
 - A click, scroll or key press takes over at once. LilyDive looks again and goes on 5 seconds after your last input. After **Pause** it waits until you let it go on.
 - **Esc** or **Stop** breaks off the request and stops the work it started. Pressed again, it closes LilyDive.
 - What you type in the message field while it works is passed on as a further request. It never counts as **Allow**.

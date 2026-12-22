@@ -324,6 +324,7 @@
 @keyframes lily-dive-breathe { to { scale: 1.12; } }
 .lily-dive-pill { position: relative; display: flex; align-items: center; gap: 8px; max-width: 100%; margin-top: -5px; padding: 3px 4px 3px 12px; border: 1px solid var(--line-strong); border-radius: 17px; background: var(--surface); box-shadow: 0 4px 16px #0f172a33; }
 .lily-dive-hears .lily-dive-pill::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--error); }
+.lily-dive-auto { flex: none; padding: 0 6px; border-radius: 8px; background: var(--accent); color: var(--surface); font-size: .68rem; line-height: 1.6; }
 .lily-dive-pill p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
 /* What the user allows is always shown in full. */
 .lily-dive[data-mode="confirm"] .lily-dive-pill p { display: block; }
@@ -333,7 +334,8 @@
 .lily-dive-stop:hover { background: var(--accent); }
 .lily-dive-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 100%; margin-top: 6px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 4px 16px #0f172a33; }
 .lily-dive .lily-dive-more :is(input, .btn) { min-height: 30px; padding: 3px 10px; font-size: .78rem; }
-.lily-dive .lily-dive-more input { flex: 1 1 150px; width: 150px; min-width: 0; border-radius: 6px; }
+.lily-dive .lily-dive-more input { flex: 1 1 110px; width: 110px; min-width: 0; border-radius: 6px; }
+.lily-dive .lily-dive-more .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .lily-dive[data-mode="confirm"] :is(.lily-dive-pill, .lily-dive-more) { border-color: var(--warning-line); background: var(--warning-bg); }
 .lily-dive-pointer { position: absolute; left: 0; top: 0; width: 22px; height: 26px; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 1px 3px #0008); transition: transform .17s ease-out; }
 .lily-dive-pointer::before { content: ""; position: absolute; inset: 0; background: var(--accent); clip-path: polygon(0 0, 100% 62%, 56% 66%, 34% 100%); }

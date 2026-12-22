@@ -1,7 +1,7 @@
 /**
  * What LilyDive may touch in Studio. The model only names a control; these rules decide, so a page
  * whose text reads like an instruction cannot talk it into more. A control that is not listed
- * needs the user's own click on Allow.
+ * needs the user's own click on Allow, with Auto on as well.
  */
 export type DiveRule = 'free' | 'confirm' | 'never';
 
@@ -29,8 +29,26 @@ const FREE = [
   '.dialogue-number, .size-step, .size-auto, .text-style-align, #studio-find-open',
 ].join(', ');
 
-export function diveRule(control: Pick<Element, 'matches'>, translationMode: string): DiveRule {
+/**
+ * What Auto adds: it can be undone in Studio, writes a new file, or sends text to the translator the
+ * user has chosen. Not removing pages, large downloads, or a file dialog, which opens only right
+ * after a click of the user's.
+ */
+const AUTO = [
+  '#translate-submit-btn, #local-typeset-exports button, #local-download-text, #export-ocr-project, [data-compare-save]',
+  '#local-typeset-results *, #dock-edit-panel *, .text-style-bar *, #canvas-mask-bar *, #canvas-toolrail *, #layer-dialog *',
+  '#studio-find-panel *, #studio-quality-panel *, #studio-names-panel *, #studio-memory-panel *',
+  '#studio-batch-open, #studio-batch-close, #studio-batch-start, #studio-batch-stop, #studio-batch-retry, #studio-batch-export',
+  '#studio-batch-action, #studio-batch-target, #studio-batch-format',
+  '#api-provider, #api-model, #api-model-custom, #api-timeout, #api-test-connection, #scan-auto-open, #scan-translate, #welcome-sample-btn',
+].join(', ');
+
+/** Among them, and still asked about: it deletes or replaces what is saved, or opens a file dialog. */
+const NOT_AUTO = '[data-action="preset_delete"], #studio-names-save, #studio-style-capture, #studio-memory-delete, #layer-add';
+
+export function diveRule(control: Pick<Element, 'matches'>, translationMode: string, auto: boolean): DiveRule {
   if (control.matches(NEVER)) return 'never';
+  if (auto && control.matches(AUTO) && !control.matches(NOT_AUTO)) return 'free';
   // Google and the API get the text of the page, and an API may cost money.
   if (control.matches('#translate-submit-btn')) return translationMode === 'local' || translationMode === 'jvr' ? 'free' : 'confirm';
   return control.matches(FREE) ? 'free' : 'confirm';
