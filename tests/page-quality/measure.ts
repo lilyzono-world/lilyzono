@@ -70,7 +70,9 @@ export async function measurePage(name: string, raw: Blob, art: Blob, lines: Lin
   const repairs = (await session.exportPages())[0].clean;
   if (!repairs) throw new Error(`${name}: Studio returned no cleaned page`);
 
-  const [{ pixels: before }, { pixels: truth }, { pixels: after, canvas }] = await Promise.all([draw(raw), draw(art), draw(raw, repairs)]);
+  const [{ pixels: before }, { pixels: truth }, { pixels: patch }, { pixels: after, canvas }] = await Promise.all([
+    draw(raw), draw(art), draw(repairs), draw(raw, repairs),
+  ]);
   const { width, height } = before;
   const text = new Uint8Array(width * height);
   const near = new Uint8Array(width * height);
@@ -109,7 +111,8 @@ export async function measurePage(name: string, raw: Blob, art: Blob, lines: Lin
         if (!text[i]) continue;
         count++;
         if (own.some(({ box: [l, t, r, b] }) => x >= l - 4 && x < r + 4 && y >= t - 4 && y < b + 4)) inside++;
-        if (Math.abs(after.data[i * 4] - before.data[i * 4]) <= CHANGED) leftover++;
+        // A repainted pixel can come out as dark as the letter was, where a line of the drawing passes.
+        if (patch.data[i * 4 + 3] < 128 && Math.abs(after.data[i * 4] - before.data[i * 4]) <= CHANGED) leftover++;
       }
     }
     const expected = reading(line.text);
