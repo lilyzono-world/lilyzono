@@ -225,7 +225,7 @@ test('JVR 7 loads the verified Gemma 4 26B A4B GGUF revision and translates dire
     browserLoad(url, options) { loads.push({ url, context: options.n_ctx }); },
     async browserCompletion(request) {
       requests.push(request);
-      return { choices: [{ finish_reason: 'stop', message: { content: '1| em → chị (em–chị)| Cảm ơn chị!' } }] };
+      return { choices: [{ finish_reason: 'stop', message: { content: '1| Cảm ơn chị!' } }] };
     },
   });
   const entries = [{ ja: 'ありがとう' }];
@@ -239,9 +239,9 @@ test('JVR 7 loads the verified Gemma 4 26B A4B GGUF revision and translates dire
     url: 'https://huggingface.co/surinatheworld/JVR/resolve/e5167e5aec341e13883a89b2c84c8891be22680c/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf',
     context: 4096,
   }]);
-  assert.equal(requests[0].chat_template_kwargs?.enable_thinking, false);
+  assert.equal(requests[0].chat_template_kwargs?.enable_thinking, true);
   assert.match(requests[0].messages[0].content, /Japanese-to-Vietnamese manga translator/);
-  assert.match(requests[0].messages[1].content, /\n1: ありがとう$/);
+  assert.match(requests[0].messages[1].content, /\n1 \[role unspecified\]: ありがとう$/);
 });
 
 test('hy-mt3-vi translates JA->EN via Hy-MT3 then EN->VI locally and preserves English chapter history', async () => {
@@ -347,15 +347,21 @@ test('inspectBrowserModels recommends hy-mt3-vi on <=8GB devices and clearBrowse
   assert.ok(exits >= 0);
 });
 
+/** The numbered lines of a JVR reply: JVR 7 Lite writes the scene and the speakers before the text. */
+const jvrReply = (model, ...lines) => (model === 'jvr-lite' ? ['Scene| Hai người nói chuyện.'] : [])
+  .concat(lines.map((line, i) => `${i + 1}| ${model === 'jvr-lite' ? 'em → chị (em–chị)| ' : ''}${line}`))
+  .join('\n');
+
 test('JVR models reject images before loading and send only numbered text to inference', async () => {
   const requests = [];
+  let translationModel;
   const { app } = loadFrontend({
     async browserCompletion(request) {
       requests.push(request);
-      return { choices: [{ finish_reason: 'stop', message: { content: 'Scene| Em chào chị.\n1| em → chị (em–chị)| Chào chị!' } }] };
+      return { choices: [{ finish_reason: 'stop', message: { content: jvrReply(translationModel, 'Chào chị!') } }] };
     },
   });
-  for (const translationModel of ['jvr', 'jvr-lite', 'jvr-9-quality']) {
+  for (translationModel of ['jvr', 'jvr-lite', 'jvr-9-quality']) {
     await assert.rejects(app.browserChat(translationModel, {
       messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } }] }],
     }, () => assert.fail('must not start loading')), /chỉ dịch văn bản/);
@@ -369,12 +375,12 @@ test('JVR models reject images before loading and send only numbered text to inf
     assert.equal(requests.length, count + 1);
     const request = requests.at(-1);
     assert.ok(request.messages.every(m => typeof m.content === 'string'));
-    assert.match(request.messages.at(-1).content, /Bubbles to translate:\n1: お姉ちゃんおはよう$/);
+    assert.match(request.messages.at(-1).content, /\n1(?: \[role unspecified\])?: お姉ちゃんおはよう$/);
     assert.doesNotMatch(JSON.stringify(request), /private-pixels/);
   }
 });
 
-test('every JVR model names the speakers instead of thinking and is told of the pages before', async () => {
+test('JVR 7 Lite names the speakers, the larger models think, and all are told of the pages before', async () => {
   const previous = { entries: [{ ja: 'お姉ちゃん、待って！', translation: 'Chị ơi, đợi em với!' }] };
   for (const translationModel of ['jvr', 'jvr-lite', 'jvr-9-quality']) {
     const requests = [];
@@ -383,7 +389,7 @@ test('every JVR model names the speakers instead of thinking and is told of the 
       browserLoad(_url, options) { loads.push(options); },
       async browserCompletion(request) {
         requests.push(request);
-        return { choices: [{ finish_reason: 'stop', message: { content: 'Scene| Chị hỏi thăm em.\n1| chị → em (chị–em)| Em sao rồi?\n2| SFX| THÌNH THỊCH' } }] };
+        return { choices: [{ finish_reason: 'stop', message: { content: jvrReply(translationModel, 'Em sao rồi?', 'THÌNH THỊCH') } }] };
       },
     });
     const page = await app.translateIndexPage(
@@ -392,12 +398,13 @@ test('every JVR model names the speakers instead of thinking and is told of the 
     );
     assert.deepEqual(Array.from(page.entries, e => e.translation), ['Em sao rồi?', 'THÌNH THỊCH']);
     assert.equal(requests.length, 1);
-    assert.equal(requests[0].chat_template_kwargs.enable_thinking, false);
-    assert.equal(loads[0].reasoning_budget_tokens, 0);
+    const thinks = translationModel !== 'jvr-lite';
+    assert.equal(requests[0].chat_template_kwargs.enable_thinking, thinks);
+    assert.equal(loads[0].reasoning_budget_tokens, thinks ? 768 : 0);
     const { content } = requests[0].messages[1];
     assert.match(content, /お姉ちゃん、待って！ => Chị ơi, đợi em với!/);
     assert.match(content, /Style and address guide: Hai chị em/);
-    assert.match(content, /1: そっちは？\n2 \[sound effect, often "THÌNH THỊCH"\]: ドキッ$/);
+    assert.match(content, /\n1(?: \[role unspecified\])?: そっちは？\n2 \[sound effect, often "THÌNH THỊCH"\]: ドキッ$/);
   }
 });
 
@@ -406,8 +413,8 @@ test('a second request of a long page carries the lines of the first', async () 
   const { app } = loadFrontend({
     async browserCompletion(request) {
       requests.push(request);
-      const count = Number(/then exactly (\d+) lines/.exec(request.messages[1].content)[1]);
-      const lines = Array.from({ length: count }, (_, i) => `${i + 1}| A → B| Lượt ${requests.length} câu ${i + 1}.`);
+      const count = Number(/exactly (\d+) numbered/.exec(request.messages[1].content)[1]);
+      const lines = Array.from({ length: count }, (_, i) => `${i + 1}| Lượt ${requests.length} câu ${i + 1}.`);
       return { choices: [{ finish_reason: 'stop', message: { content: lines.join('\n') } }] };
     },
   });
@@ -419,7 +426,7 @@ test('a second request of a long page carries the lines of the first', async () 
 });
 
 test('JVR keeps a line whose loop could be removed and asks again for English', async () => {
-  const replies = ['1| A → B| Tôi tôi tôi không biết', '1| A → B| Wait, are you there?', '1| A → B| Khoan, cậu có đó không?'];
+  const replies = ['1| Tôi tôi tôi không biết', '1| Wait, are you there?', '1| Khoan, cậu có đó không?'];
   const requests = [];
   const { app } = loadFrontend({
     async browserCompletion(request) {
@@ -434,7 +441,7 @@ test('JVR keeps a line whose loop could be removed and asks again for English', 
 
   const english = await app.translateIndexPage([{ ja: '待って、いるの？' }], options);
   assert.equal(english.entries[0].translation, 'Khoan, cậu có đó không?');
-  assert.deepEqual(requests.map(r => r.temperature), [0, 0, 0.4]);
+  assert.deepEqual(requests.map(r => r.chat_template_kwargs.enable_thinking), [true, true, false]);
 });
 
 test('a form of address that does not fit the Japanese is reported', () => {
@@ -751,12 +758,12 @@ test('JVR 9 Quality (~6.7 GB 12B QAT) loads its shards, keeps the names of the g
     async browserCompletion(request) {
       requests.push(request);
       if (requests.length === 1) {
-        return { choices: [{ finish_reason: 'stop', message: { content: '1| em → anh (em–anh)| Anh chưa ngủ à?\n2| anh → em (anh–em)| Haruka đang chờ đấy.' } }] };
+        return { choices: [{ finish_reason: 'stop', message: { content: '<think>check roles</think>\n1| Anh chưa ngủ à?\n2| Haruka đang chờ đấy.' } }] };
       }
       if (requests.length === 2) {
-        return { choices: [{ finish_reason: 'length', message: { content: '1| A → B| bị cắt' } }] };
+        return { choices: [{ finish_reason: 'length', message: { content: '1| bị cắt' } }] };
       }
-      return { choices: [{ finish_reason: 'stop', message: { content: '1| A → B| Lượt thứ hai.' } }] };
+      return { choices: [{ finish_reason: 'stop', message: { content: '1| Lượt thứ hai.' } }] };
     },
   });
 
@@ -798,5 +805,5 @@ test('JVR 9 Quality (~6.7 GB 12B QAT) loads its shards, keeps the names of the g
     progress() {},
   });
   assert.equal(secondTry.entries[0].translation, 'Lượt thứ hai.');
-  assert.equal(requests.length, 3);
+  assert.deepEqual(requests.slice(1).map(r => r.chat_template_kwargs.enable_thinking), [true, false]);
 });

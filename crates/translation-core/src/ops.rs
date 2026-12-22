@@ -59,6 +59,7 @@ struct JvrPromptReq {
 struct JvrReplyReq {
     raw: String,
     rows: Vec<JvrRow>,
+    think: bool,
 }
 
 #[derive(Deserialize)]
@@ -192,7 +193,7 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         }
         30 => {
             let req: JvrReplyReq = serde_json::from_value(value.clone()).ok()?;
-            Some(serde_json::to_value(check_jvr_reply(&req.raw, &req.rows)).ok()?)
+            Some(serde_json::to_value(check_jvr_reply(&req.raw, &req.rows, req.think)).ok()?)
         }
         32 => {
             let req: PronounParseReq = serde_json::from_value(value.clone()).ok()?;

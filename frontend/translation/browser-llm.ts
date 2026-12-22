@@ -7,6 +7,8 @@ export type JvrModel = 'jvr' | 'jvr-lite' | 'jvr-9-quality';
 export type BrowserTranslationModel = 'hy-mt3' | JvrModel | 'index-translate-9b';
 export const isJvr = (model: string): model is JvrModel =>
   model === 'jvr' || model === 'jvr-lite' || model === 'jvr-9-quality';
+/** JVR 7 Lite translates no better after thinking, and it would think even when told not to. */
+export const jvrThinks = (model: JvrModel): boolean => model !== 'jvr-lite';
 // Pin weights as well as the WASM version: a cached model must not change underneath a chapter.
 export const BROWSER_MODELS = {
   'hy-mt3': {
@@ -213,8 +215,15 @@ async function load(model: BrowserTranslationModel, progress: ProgressCallback):
       signal: controller.signal,
       n_ctx: spec.nCtx,
       ...(isJvr(model)
-        // The reply names the scene and the speakers itself; JVR 7 Lite would also think when told not to.
-        ? { reasoning_budget_tokens: 0, reasoning_format: 'deepseek' as const }
+        ? {
+            reasoning_format: 'deepseek' as const,
+            ...(jvrThinks(model)
+              ? {
+                  reasoning_budget_tokens: 768,
+                  reasoning_budget_message: '\nDone thinking. Output ONLY the numbered Vietnamese lines now.',
+                }
+              : { reasoning_budget_tokens: 0 }),
+          }
         : {}),
       ...(model === 'jvr-9-quality'
         ? {

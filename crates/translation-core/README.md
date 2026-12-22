@@ -5,7 +5,7 @@ Lilyzono's translation rules, as plain functions over text, detections and saved
 | Modules | What they do |
 | --- | --- |
 | `api_key` | Prompts for the API and Vision requests, the JSON in a reply, boxes and text of a Vision reply, which learned names the page supports |
-| `jvr_page` | The exchange with every JVR model: the numbered bubbles of a page with roles, names and the pages before, and the check of the numbered reply |
+| `jvr_page` | The exchange with the JVR models: the numbered bubbles of a page with roles, names and the lines before it, in a form for models that think and one for JVR 7 Lite; the check of the numbered reply |
 | `jvr_manga` | Vietnamese manga rules shared by JVR and the API translators: sound effects, leftover English or romaji, repetition, forms of address |
 | `page_lines` | The numbered lines of a page, its panels, recurring names and the pages before it; the checks of the lines a model returns |
 | `pronoun_memory` | Characters, forms of address and recent dialogue kept across pages |

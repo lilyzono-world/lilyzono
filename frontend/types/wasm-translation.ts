@@ -60,8 +60,17 @@ interface WasmJvrRow {
   label: string;
 }
 
-interface WasmJvrPlan {
+export interface WasmJvrAttempt {
   systemPrompt: string;
+  think: boolean;
+  temperature: number;
+  maxTokens: number;
+}
+
+interface WasmJvrPlan {
+  think: boolean;
+  /** How to ask for a block, in turn, until a reply is complete. */
+  attempts: WasmJvrAttempt[];
   rows: WasmJvrRow[];
   names: Array<[string, string]>;
   directives: string[];
@@ -116,6 +125,7 @@ export interface TranslationJsonContract {
       entries: ReadonlyArray<{ ja: string; kind?: string; panel?: NormalizedBox }>;
       pages: WasmPageSummary[];
       guide: string;
+      think: boolean;
     };
     res: { ok: true; plan: WasmJvrPlan } | { ok: false; error: string };
   };
@@ -124,7 +134,7 @@ export interface TranslationJsonContract {
     res: { ok: true; prompt: string } | { ok: false; error: string };
   };
   30: {
-    req: { raw: string; rows: WasmJvrRow[] };
+    req: { raw: string; rows: WasmJvrRow[]; think: boolean };
     res: WasmPageReply;
   };
   32: {
