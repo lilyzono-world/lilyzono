@@ -395,6 +395,33 @@ fn lettering(p: &mut RgbImage, x: u32, y: u32, edge: u32) {
 }
 
 #[test]
+fn a_stroke_that_the_box_missed_goes_with_its_letter() {
+    let mut p = page();
+    lettering(&mut p, 300, 200, 4);
+    // The left stroke of a letter such as ほ, then a line of the drawing and dots of a tone, all
+    // left of the box.
+    black(&mut p, 290, 225, 5, 16);
+    black(&mut p, 287, 150, 3, 60);
+    for y in [252, 258, 264] {
+        black(&mut p, 290, y, 3, 3);
+    }
+    let result = layout(
+        &p,
+        &[
+            (BALLOON, [240, 130, 380, 340]),
+            (DIALOGUE, [297, 195, 321, 272]),
+        ],
+    );
+    let mask = result.texts[0].mask.as_ref().unwrap();
+    for (x, y) in [(290, 225), (294, 240), (292, 232)] {
+        assert_ne!(mask.at(x, y), 0, "left behind {x},{y}");
+    }
+    for (x, y) in [(288, 200), (291, 253), (291, 265)] {
+        assert_eq!(mask.at(x, y), 0, "{x},{y} is not a letter");
+    }
+}
+
+#[test]
 fn stairs_beside_a_caption_keep_every_tread_up_to_its_white_edge() {
     let mut p = page();
     for x in 260..400 {
