@@ -33,6 +33,7 @@
 - **Fullscreen** fills the window with the page again. In a window wider than 760 px it kept the columns of the side panels, which left the page about 30 px wide.
 - **Compare** works on a zoomed page: the divider and its handle stay in view while you scroll, and it moves by mouse, by touch and with the arrow keys. Escape, an edit or another page ends it. Before, the handle could be scrolled out of reach, and only the handle could be dragged. The original and the result of a page can be saved as one PNG at full size, side by side or split at the divider. Holding `O` shows the original until you let go; a tap still switches to it and back.
 - **Remove text** spends less time on text over art: after the model has drawn a window, matching it to the page took about 1 second and takes 0.13, and continuing dot patterns takes a quarter of the time. The cleaned page is the same.
+- **Find and replace** in the Dialogue tab, or Ctrl+F, searches the translations of all open pages, the original text, or both. Every match is listed with its page and line. Click one to go to it, replace it alone, or replace all of them; one undo takes a replacement back on every page, except on pages edited since then. **Match case** and **Whole word** know Vietnamese letters, and a word is found whether its marks are composed or decomposed. It takes the place of the two fields under **Tools**, which replaced without showing the matches and had to be undone page by page.
 
 ## [v0.9.9](https://github.com/lilyzono-world/lilyzono/tree/v0.9.9) — Reliable Studio exports
 

@@ -26,6 +26,7 @@ export const EN_MESSAGES: Record<string, string> = {
   'Di chuyển (pan) vùng trang': 'Pan the page',
   'Hoàn tác chỉnh sửa thoại / khung': 'Undo a text or box edit',
   'Làm lại thao tác vừa hoàn tác': 'Redo what was undone',
+  'Tìm và thay trong lời thoại của mọi trang đang mở': 'Find and replace in the dialogue of every open page',
   'Trang trước': 'Previous page',
   'Trang sau': 'Next page',
   'Phóng to, thu nhỏ, đặt lại 100%': 'Zoom in, zoom out, reset to 100%',

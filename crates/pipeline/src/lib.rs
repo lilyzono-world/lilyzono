@@ -11,6 +11,7 @@ pub mod cleanup;
 mod components;
 pub mod detections;
 pub mod evidence;
+pub mod find;
 pub mod font_names;
 pub mod highres;
 pub mod lettering;

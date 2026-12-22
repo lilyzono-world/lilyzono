@@ -30,6 +30,7 @@
   font: inherit;
   white-space: normal;
 }
+.studio-quality-bar .btn[aria-expanded="true"] { border-color: var(--info-line); }
 .studio-quality-summary, .studio-quality-hint {
   margin: 0;
   color: var(--muted);
@@ -73,9 +74,43 @@
 }
 .studio-quality-issue:hover { background: var(--studio-selected, var(--subtle-surface)); }
 .studio-quality-issue small { color: var(--muted); }
+.studio-quality-issue[aria-current="true"] { border-color: var(--info-line); }
+.studio-lines-panel { max-height: min(62dvh, 32rem); padding-top: 6px; }
+.studio-find-field { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); align-items: center; gap: 6px; margin-block-end: 5px; }
+.studio-find-field > span { color: var(--muted); }
+.studio-quality-tools .studio-find-field :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink);
+  background-color: var(--subtle-surface);
+  font: inherit;
+}
+.studio-find-options { gap: 6px 14px; min-height: 24px; }
+.studio-find-options label { display: inline-flex; align-items: center; gap: 6px; }
+.studio-find-options input { margin: 0; accent-color: var(--accent); }
+.studio-find-actions { margin-block: 6px; }
+.studio-find-actions > p { flex: 1 1 8rem; }
+/* The place of a match and its button share the first row; the line has the full width below. */
+.studio-find-match { position: relative; }
+.studio-find-match > .btn { position: absolute; inset: 4px 4px auto auto; min-height: 24px; padding: 2px 7px; font: inherit; }
+.studio-find-match strong { padding-inline-end: 60px; }
+.studio-find-match mark { border-radius: 2px; background: var(--studio-selected, var(--subtle-surface)); color: inherit; font-weight: 700; }
+.studio-find-match mark:has(+ ins) { color: var(--muted); font-weight: inherit; text-decoration: line-through; }
+.studio-find-match ins { margin-inline-start: 2px; color: var(--accent); font-weight: 700; text-decoration: none; }
 .studio-quality-tools :is(button, summary, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The smallest app window: two buttons fit beside each other, and the results get the height. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .studio-quality-bar { gap: 4px; padding: 4px 8px; }
+  .studio-quality-bar .btn { padding-inline: 5px; }
+  .studio-find-field { grid-template-columns: 5.2rem minmax(0, 1fr); }
+  .studio-find-field, .studio-find-actions, .studio-find-options { margin-block: 0 4px; }
+}
 @media (max-width: 760px) {
-  .studio-quality-panel { max-height: none; }
+  .studio-quality-panel, .studio-lines-panel { max-height: none; }
   .studio-quality-actions .btn, .studio-quality-bar .btn, .studio-quality-presets > summary { min-height: 44px; }
-  .studio-quality-series :is(input, textarea) { min-height: 44px; font-size: 1rem; }
+  .studio-quality-series :is(input, textarea), .studio-quality-tools .studio-find-field :is(input, select) { min-height: 44px; font-size: 1rem; }
 }

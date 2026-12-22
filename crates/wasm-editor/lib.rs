@@ -207,6 +207,7 @@ mod comic_layout;
 mod detection;
 mod enclosed_paper;
 mod evidence;
+mod find;
 mod font_names;
 mod font_profile;
 mod glyph_groups;

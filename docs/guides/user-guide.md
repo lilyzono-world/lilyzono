@@ -43,6 +43,16 @@ Open **Dialogue → Names and terms** and write one `original = translation` per
 
 The list is saved in the LZP project. To use it again for the next chapter, type a series name and choose **Save for this series**, then **Add the saved list** in the other project. Those lists stay on this computer.
 
+## Find and replace
+
+Press `Ctrl+F` or open **Dialogue → Find and replace**. It searches the dialogue of every open page: the translations, the original text, or both, as set in **Search in**. The matches are listed with their page and line, and with the new text once you type one in **Replace with**.
+
+- Click a match to go to its line with the text selected. `Enter` and `Shift+Enter` in the **Find** field step through the matches.
+- **Replace** changes one match and goes on to the next. **Replace all** changes every match and draws the pages again.
+- **Match case** tells `Anh` from `anh`. **Whole word** finds `anh` but not `Thanh`; next to Japanese, Chinese and Korean letters it needs no space.
+- `e` does not find `ế`: a letter with its marks is a letter of its own.
+- One **Undo** (`Ctrl+Z`) takes **Replace all** back on all pages. A page edited after it keeps the replaced text, and Studio says how many did. Undo the newer edits on that page first.
+
 ## Adjust a page
 
 - **Dialogue** lists the source text and the translation of every balloon. The numbers match the boxes on the page. Double-click a balloon to edit it in place.

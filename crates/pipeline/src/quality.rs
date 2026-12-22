@@ -114,7 +114,7 @@ fn is_letter(ch: char) -> bool {
 }
 
 #[inline]
-fn is_word_char(ch: char) -> bool {
+pub(crate) fn is_word_char(ch: char) -> bool {
     let gc = category(ch);
     GeneralCategoryGroup::Letter.contains(gc)
         || GeneralCategoryGroup::Mark.contains(gc)
@@ -122,7 +122,7 @@ fn is_word_char(ch: char) -> bool {
 }
 
 #[inline]
-fn is_cjk(ch: char) -> bool {
+pub(crate) fn is_cjk(ch: char) -> bool {
     matches!(
         script(ch),
         Script::Han | Script::Hiragana | Script::Katakana | Script::Hangul

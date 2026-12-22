@@ -20,7 +20,7 @@ const commands: [string, string, Command[]][] = [
   ['Chỉnh sửa', 'Edit', [
     ['Áp dụng cho tất cả trang', 'Apply to all pages', '#process-all-pages'], ['Quét thoại', 'Detect dialogue', '#detect-submit-btn'],
     ['Xóa chữ', 'Clean text', '#clean-submit-btn'], ['Dàn chữ', 'Typeset', '#submit-btn'],
-    ['Lời thoại', 'Dialogue', '#dock-edit:not([hidden])'], ['Công cụ của trang', 'Page commands', '@page'],
+    ['Lời thoại', 'Dialogue', '#dock-edit:not([hidden])'], ['Tìm và thay', 'Find and replace', '#studio-find-open'], ['Công cụ của trang', 'Page commands', '@page'],
   ]],
   ['Hiển thị', 'View', [
     ['Thành phẩm', 'Rendered', '#canvas-view-modes [data-view-mode="rendered"]'], ['Bản sạch', 'Clean', '#canvas-view-modes [data-view-mode="clean"]'],

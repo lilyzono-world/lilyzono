@@ -8,6 +8,8 @@ export const QualityJsonOp = {
   REVIEW_FREE_TEXT_OCR: 63,
   COMPLETED_STAGES: 64,
   READ_GLOSSARY: 75,
+  FIND_TEXT: 76,
+  REPLACE_TEXT: 77,
 } as const;
 
 export type QualityJsonOpCode = (typeof QualityJsonOp)[keyof typeof QualityJsonOp];
@@ -45,6 +47,22 @@ export interface WasmPositionEntry {
 interface WasmVisibleEntry {
   visible?: boolean;
   translation?: string;
+}
+
+export interface TextSearch {
+  text: string;
+  matchCase: boolean;
+  wholeWord: boolean;
+}
+
+/** One match in `lines[line]`. Positions count UTF-16 units, like a textarea's selection. */
+export interface TextMatch {
+  line: number;
+  start: number;
+  end: number;
+  before: string;
+  text: string;
+  after: string;
 }
 
 export interface QualityJsonContract {
@@ -87,5 +105,14 @@ export interface QualityJsonContract {
   75: {
     req: { text: string };
     res: { terms: Array<[string, string]>; ignored: number[] };
+  };
+  76: {
+    req: { search: TextSearch; lines: string[] };
+    res: TextMatch[];
+  };
+  77: {
+    /** `start` replaces only the match at that position of a line. */
+    req: { search: TextSearch; lines: string[]; replacement: string; start?: number };
+    res: Array<{ line: number; text: string; count: number }>;
   };
 }

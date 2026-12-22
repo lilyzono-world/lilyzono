@@ -93,14 +93,19 @@ const uiBundle = bundleFrontend(`
   export { setUiLanguage } from './i18n.js';
   export { editorState } from './editor/state.js';
   export { setGlossary, setupGlossary } from './editor/glossary.js';
+  export { setupFindReplace } from './local-typeset/find-replace.js';
 `, ['../editor/workbench.js', './session.js']);
 
 function harness({ preloadCore = true, fetch: customFetch } = {}) {
   let focused;
   class Node {
-    children = []; dataset = {}; attrs = {}; listeners = {}; textContent = ''; className = ''; hidden = false; disabled = false; value = '';
+    children = []; dataset = {}; attrs = {}; listeners = {}; textContent = ''; className = ''; hidden = false; disabled = false; checked = false; value = '';
     constructor(tag, id = '') { this.tag = tag; this.id = id; }
-    append(...children) { children.forEach(child => { child.parentElement = this; }); this.children.push(...children); }
+    append(...added) {
+      const children = added.map(child => typeof child === 'string' ? Object.assign(new Node('#text'), { textContent: child }) : child);
+      children.forEach(child => { child.parentElement = this; });
+      this.children.push(...children);
+    }
     insertBefore(child, target) { child.parentElement = this; this.children.splice(this.children.indexOf(target), 0, child); }
     replaceChildren(...children) { this.children.forEach(child => { child.parentElement = null; }); this.children = []; this.append(...children); }
     setAttribute(key, value) { this.attrs[key] = value; }
@@ -108,6 +113,7 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
     fire(key, event = { target: this }) { for (const cb of this.listeners[key] ?? []) cb(event); }
     click() { if (!this.disabled) this.fire('click'); }
     focus() { focused = this; }
+    get lastElementChild() { return this.children.at(-1) ?? null; }
     flat() { return [this, ...this.children.flatMap(n => n.flat())]; }
     get classList() { return { contains: value => this.className.split(/\s+/).includes(value) }; }
     querySelectorAll(selector) {
@@ -150,6 +156,16 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
       index, file: selection.files[index],
       getQualitySnapshot: () => snapshot,
       get dialogueEntries() { return snapshot.entries; },
+      get unplacedLines() { return snapshot.unplaced; },
+      selectDialogueText: (field, start, end) => calls.push(`text:${index}:${field}:${start}-${end}`),
+      editLines(edits, label, group) {
+        calls.push(['edit', index, plain(edits), Boolean(group)]);
+        for (const { field, index: line, text } of edits) {
+          if (field === 'unplaced') snapshot.unplaced[line] = text;
+          else snapshot.entries[line] = { ...snapshot.entries[line], [field]: text };
+        }
+      },
+      undoGroup(group) { calls.push(['undo', index, group]); return { changed: 2, later: 1 }; },
       selectDialogue: line => calls.push(`line:${index}:${line}`),
       selectUnplacedLine: line => calls.push(`unplaced:${index}:${line}`),
       captureSeriesStyle() { calls.push(`capture:${index}`); return { font: 'Lora', style: { uppercase: true, fill: [10, 20, 30] } }; },
@@ -162,12 +178,15 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
     '../editor/workbench.js': {
       getWorkbenchSelection: () => selection,
     },
-    './session.js': { getPageEditor: article => handles.get(article) },
+    './session.js': {
+      getPageEditor: article => handles.get(article),
+      groupMessage: (name, changed, later) => `${name} ${changed}/${later}`,
+    },
   };
   const storage = memoryStorage();
   const ui = runInNewContext(`${uiBundle}; frontend`, {
     document: doc, localStorage: storage, window: { location: { href: 'https://example.test/' } },
-    TextEncoder, TextDecoder, WebAssembly, Response, crypto,
+    TextEncoder, TextDecoder, WebAssembly, Response, crypto, setTimeout, clearTimeout,
     require: path => { assert.ok(modules[path], `unexpected module ${path}`); return modules[path]; },
     fetch: customFetch ?? (() => { assert.fail('quality tools must not fetch'); }),
   });
@@ -318,4 +337,119 @@ test('names and terms show what is used, keep edits in the project, and merge a 
   h.ids('studio-names-save').click();
   const saved = JSON.parse(h.storage.getItem('lilyzono.glossary.presets'));
   assert.deepEqual(saved.map(({ id, name, content }) => [id, name, content]), [['old', 'frieren', '凪 = Nagi']]);
+});
+
+test('find and replace lists every match with its page and line, and opens it', async () => {
+  const h = harness();
+  h.addHandle(h.local, 0, edited([entry('凪、急げ！', 'Nagi, nhanh lên!'), entry('東口', 'Lối ra')]));
+  h.addHandle(h.local, 1, edited([entry('遅いよ', 'Muộn rồi, NAGI\nơi. Nagisa đâu?')], { unplaced: ['Nagi, tớ ở đây!'] }));
+  h.ui.setupQualityTools();
+  h.ui.setupFindReplace();
+  h.ui.setupFindReplace();
+  h.ui.setUiLanguage('en', h.doc);
+  assert.equal(h.dom.flat().filter(n => n.id === 'studio-find-panel').length, 1);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const type = async (id, value, event = 'input') => {
+    h.ids(id).value = value;
+    h.ids(id).fire(event);
+    await settle();
+  };
+  const listed = () => h.ids('studio-find-matches').children.map(row => row.children[0].children[0].textContent);
+  const status = () => h.ids('studio-find-status').textContent;
+
+  h.ids('studio-find-open').click();
+  await settle();
+  assert.equal(h.focused(), h.ids('studio-find-text'));
+  // The third page has no lines yet.
+  assert.equal(status(), 'Searches the dialogue of 2 open pages.');
+  assert.equal(h.ids('studio-find-replace-all').disabled, true);
+
+  await type('studio-find-text', 'nagi');
+  assert.deepEqual(listed(), ['Page 1 · Line 1', 'Page 2 · Line 1', 'Page 2 · Line 1', 'Page 2 · Unplaced line 1']);
+  assert.equal(status(), '4 matches in 3 lines on 2 pages.');
+  const text = h.ids('studio-find-matches').children[1].children[0].children[1];
+  assert.deepEqual(text.children.map(n => [n.tag, n.textContent]),
+    [['#text', 'Muộn rồi, '], ['mark', 'NAGI'], ['#text', ' ơi. Nagisa đâu?']]);
+
+  h.ids('studio-find-matches').children[1].children[0].click();
+  assert.deepEqual(h.calls, ['page:1', 'dialogue', 'line:1:0', 'text:1:translation:10-14']);
+  h.ids('studio-find-matches').children[3].children[0].click();
+  assert.equal(h.calls.at(-1), 'unplaced:1:0');
+
+  // Enter goes on from the match shown last, and wraps around.
+  h.calls.length = 0;
+  h.ids('studio-find-text').fire('keydown', { key: 'Enter', preventDefault() {} });
+  assert.deepEqual(h.calls, ['page:0', 'dialogue', 'line:0:0']);
+  assert.equal(h.ids('studio-find-matches').children[0].children[0].attrs['aria-current'], 'true');
+
+  h.ids('studio-find-word').checked = true;
+  h.ids('studio-find-word').fire('change');
+  await settle();
+  assert.equal(listed().length, 3);
+  h.ids('studio-find-case').checked = true;
+  h.ids('studio-find-case').fire('change');
+  await settle();
+  assert.deepEqual(listed(), []);
+  await type('studio-find-text', 'Nagi');
+  assert.deepEqual(listed(), ['Page 1 · Line 1', 'Page 2 · Unplaced line 1']);
+
+  await type('studio-find-scope', 'both', 'change');
+  await type('studio-find-text', '凪');
+  assert.deepEqual(listed(), ['Page 1 · Line 1 · Original']);
+  await type('studio-find-text', 'Rei');
+  assert.equal(status(), 'Not found on 2 open pages.');
+});
+
+test('find and replace changes one match or all of them, and offers one undo for all pages', async () => {
+  const h = harness();
+  const first = edited([entry('凪、急げ！', 'Nagi, Nagi ơi!'), entry('東口', 'Lối ra')]);
+  const second = edited([entry('遅いよ', 'Chào Nagi.')], { unplaced: ['Nagi!'] });
+  const third = edited([entry('はい', 'Ừ.')]);
+  [first, second, third].forEach((snapshot, i) => h.addHandle(h.local, i, snapshot));
+  h.ui.setupQualityTools();
+  h.ui.setupFindReplace();
+  h.ui.setUiLanguage('en', h.doc);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  h.ids('studio-find-open').click();
+  h.ids('studio-find-text').value = 'nagi';
+  h.ids('studio-find-text').fire('input');
+  h.ids('studio-find-replacement').value = 'Nagisa';
+  await settle();
+  const rows = () => h.ids('studio-find-matches').children;
+  const edits = () => h.calls.filter(call => call[0] === 'edit');
+
+  rows()[1].children[1].click();
+  await settle();
+  assert.deepEqual(edits(), [['edit', 0, [{ field: 'translation', index: 0, text: 'Nagi, Nagisa ơi!' }], false]]);
+  // It goes on to the match after the new text, not to the one inside it.
+  assert.equal(h.focused(), rows()[2].children[1]);
+
+  // While a page is being processed nothing is replaced.
+  h.ui.editorState.processing = true;
+  h.ids('studio-find-replace-all').click();
+  await settle();
+  assert.equal(edits().length, 1);
+  h.ui.editorState.processing = false;
+
+  h.selection.index = 2;
+  h.calls.length = 0;
+  h.ids('studio-find-replace-all').click();
+  await settle();
+  assert.deepEqual(edits(), [
+    ['edit', 0, [{ field: 'translation', index: 0, text: 'Nagisa, Nagisasa ơi!' }], true],
+    ['edit', 1, [{ field: 'translation', index: 0, text: 'Chào Nagisa.' }, { field: 'unplaced', index: 0, text: 'Nagisa!' }], true],
+    // The page on screen, so that undo works from there too.
+    ['edit', 2, [], true],
+  ]);
+  assert.equal(h.ids('studio-find-status').textContent, 'Replaced 4 matches in 3 lines on 2 pages.');
+  // “Nagisa” holds “nagi”: the list stays empty, so a second press cannot make it “Nagisasa”.
+  assert.equal(rows().length, 0);
+  assert.equal(h.ids('studio-find-replace-all').disabled, true);
+  assert.equal(h.focused(), h.ids('studio-find-undo'));
+
+  h.ids('studio-find-undo').click();
+  await settle();
+  assert.equal(h.calls.filter(call => call[0] === 'undo').length, 1);
+  assert.equal(h.ids('studio-find-status').textContent, 'undo 2/1');
+  assert.equal(h.ids('studio-find-undo').hidden, true);
 });

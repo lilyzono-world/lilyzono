@@ -39,6 +39,7 @@ pub extern "C" fn page_json(operation: u32) -> usize {
                 72 => super::project_ops::legacy_regions(&value),
                 73 => super::project_ops::filter_image_archive(&value),
                 74 => super::project_ops::name_image_archive(&value),
+                76..=77 => super::find::dispatch(operation, &value),
                 _ => None,
             });
         if let Some(value) = result {

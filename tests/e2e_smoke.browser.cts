@@ -601,27 +601,38 @@ const { createHash } = require('node:crypto');
     assert.equal((await cdp.evaluate(compareState)).view, 'rendered');
 
     const studioEnBtn = await cdp.evaluate(`(() => {
-      // Test Studio Duplicate Bubble + Chapter Find & Replace
       const dupBtn = document.querySelector('button[data-action="dialogue_duplicate"]');
       dupBtn.click();
       const countAfterDup = document.querySelectorAll('.dialogue-list li').length;
-      const findBox = document.querySelector('.dialogue-find-replace');
-      const inputs = findBox.querySelectorAll('input[type="text"]');
-      inputs[0].value = 'Koharu';
-      inputs[1].value = 'Lilyzono';
-      document.querySelector('button[data-action="dialogue_replace_all"]').click();
-      const replacedText = document.querySelector('.dialogue-list textarea[lang="vi"]')?.value || '';
       document.getElementById('ui-lang-toggle').click();
       const text = document.querySelector('#local-typeset-results button[data-action="page_compare"]')?.textContent;
       const cleanupLabels = ['koharu', 'medium'].map(value =>
         document.querySelector('#cleanup-strategy option[value="' + value + '"]')?.textContent.trim());
       document.getElementById('ui-lang-toggle').click();
-      return { text, cleanupLabels, countAfterDup, replacedText };
+      return { text, cleanupLabels, countAfterDup };
     })()`);
     assert.equal(studioEnBtn.text, 'View original');
     assert.deepEqual(studioEnBtn.cleanupLabels, ['With NVIDIA', 'Without NVIDIA']);
     assert.equal(studioEnBtn.countAfterDup, 2);
-    assert.match(studioEnBtn.replacedText, /Lilyzono/);
+
+    // Find and replace: Ctrl+F, one step for every line, one undo.
+    const translations = () => cdp.evaluate(`[...document.querySelectorAll('.dialogue-list textarea[lang="vi"]')].map(line => line.value)`);
+    const beforeReplacing = await translations();
+    assert.ok(beforeReplacing.every(line => line.includes('Koharu')), JSON.stringify(beforeReplacing));
+    await cdp.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))`);
+    await cdp.evaluate(`(() => {
+      for (const [id, value] of [['studio-find-text', 'koharu'], ['studio-find-replacement', 'Lilyzono']]) {
+        const input = document.getElementById(id);
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    })()`);
+    await waitFor(() => cdp.evaluate(`document.querySelectorAll('#studio-find-matches li').length >= 2`), 'matches in both lines');
+    await cdp.evaluate(`document.getElementById('studio-find-replace-all').click()`);
+    await waitFor(async () => (await translations()).every(line => line.includes('Lilyzono') && !line.includes('Koharu')), 'every line replaced');
+    await cdp.evaluate(`document.getElementById('studio-find-undo').click()`);
+    await waitFor(async () => JSON.stringify(await translations()) === JSON.stringify(beforeReplacing), 'one undo for the replacement');
+    await cdp.evaluate(`document.getElementById('studio-find-open').click()`);
 
     // Drag a real corner through Chromium input so pointer capture and modifier
     // keys work exactly as they do with a mouse.

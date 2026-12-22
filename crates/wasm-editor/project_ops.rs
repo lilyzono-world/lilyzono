@@ -273,7 +273,7 @@ fn validated_history(value: Option<&Value>) -> Option<Value> {
                 .filter(|v| v.is_string())
                 .cloned()
                 .collect();
-            out.push(json!({
+            let mut snapshot = json!({
                 "index": index,
                 "label": project::truncate_history_label(label),
                 "state": {
@@ -281,17 +281,32 @@ fn validated_history(value: Option<&Value>) -> Option<Value> {
                     "font": project::truncate_history_font(font),
                     "unplaced": unplaced,
                 },
-            }));
+            });
+            if let Some(group) = history_group(obj.get("group")) {
+                snapshot["group"] = json!(group);
+            }
+            out.push(snapshot);
         }
         Ok(out)
     };
     let past = parse_snapshots("past").ok()?;
     let future = parse_snapshots("future").ok()?;
-    Some(json!({
+    let mut history = json!({
         "current": project::truncate_history_label(current),
         "past": past,
         "future": future,
-    }))
+    });
+    if let Some(group) = history_group(record.get("currentGroup")) {
+        history["currentGroup"] = json!(group);
+    }
+    Some(history)
+}
+
+/// The id that steps made on several pages at once share, a UUID.
+fn history_group(value: Option<&Value>) -> Option<&str> {
+    value?
+        .as_str()
+        .filter(|id| id.len() == 36 && id.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-'))
 }
 
 fn validate_studio_frames(value: Option<&Value>) -> Vec<Value> {
@@ -855,6 +870,38 @@ mod tests {
             .shift_remove("unplaced");
         let res_missing_unplaced = validate_manifest(&missing_unplaced).unwrap();
         assert!(res_missing_unplaced["pages"][0]["history"].is_null());
+    }
+
+    #[test]
+    fn a_step_made_on_several_pages_stays_one_step_after_reopening() {
+        let group = "0f8c1d5e-93f1-4a55-9d0e-6a1f4a3a2b77";
+        let state = json!({ "entries": [], "font": "", "unplaced": [] });
+        let mut manifest = build_manifest(&json!({ "pages": [{
+            "raw": "pages/0/raw.png", "name": "p1.png", "entries": [],
+            "history": {
+                "current": "Later edit",
+                "currentGroup": group,
+                "past": [
+                    { "index": -1, "label": "First", "state": state },
+                    { "index": -1, "label": "Replace", "group": group, "state": state },
+                ],
+                "future": [],
+            },
+        }] }))
+        .unwrap();
+        let history = validate_manifest(&manifest).unwrap()["pages"][0]["history"].clone();
+        assert_eq!(history["currentGroup"], group);
+        assert!(history["past"][0].get("group").is_none());
+        assert_eq!(history["past"][1]["group"], group);
+
+        for wrong in [json!(7), json!(""), json!("<b>"), json!("x".repeat(36))] {
+            manifest["pages"][0]["history"]["currentGroup"] = wrong.clone();
+            manifest["pages"][0]["history"]["past"][1]["group"] = wrong;
+            let history = validate_manifest(&manifest).unwrap()["pages"][0]["history"].clone();
+            assert_eq!(history["past"].as_array().unwrap().len(), 2);
+            assert!(history.get("currentGroup").is_none());
+            assert!(history["past"][1].get("group").is_none());
+        }
     }
 
     #[test]

@@ -88,10 +88,16 @@ export interface PageEditorHandle {
   readonly tool: PageTool;
   readonly entryCount: number;
   readonly dialogueEntries: ReadonlyArray<Readonly<DialogueEntry>>;
+  /** Lines of a loaded translation that have no box yet. */
+  readonly unplacedLines: ReadonlyArray<string>;
   readonly selectedDialogue: number;
   readonly hasPaintLayer: boolean;
-  selectDialogue(index: number): void;
+  selectDialogue(index: number, focus?: boolean): void;
+  selectDialogueText: DialogueInspectorHandle['selectText'];
   selectUnplacedLine(index: number): void;
+  editLines: DialogueInspectorHandle['editLines'];
+  /** Takes back what `editLines` did under this group, on every page that has nothing newer. */
+  undoGroup(group: string): { changed: number; later: number };
   getQualitySnapshot(): PageQualitySnapshot;
   captureSeriesStyle(): SeriesStylePreset;
   applySeriesStyle(preset: SeriesStylePreset): void;
@@ -144,6 +150,16 @@ function rememberCleanedPage(page: PageState): void {
 }
 export const getPageEditor = (entry?: HTMLElement | null): PageEditorHandle | undefined =>
   entry ? pageEditors.get(entry) : undefined;
+
+/** What undo or redo did to a step made on several pages at once. */
+export function groupMessage(name: 'undo' | 'redo', changed: number, later: number): string {
+  const done = name === 'undo'
+    ? tf('dyn.session.groupUndone', 'Đã hoàn tác trên {count} trang.', { count: changed })
+    : tf('dyn.session.groupRedone', 'Đã làm lại trên {count} trang.', { count: changed });
+  return later
+    ? `${done} ${tf('dyn.session.groupLater', '{count} trang đã sửa thêm nên giữ nguyên, hãy hoàn tác riêng trên trang đó.', { count: later })}`
+    : done;
+}
 
 function status(element: HTMLElement, message: string, error = false): void {
   element.textContent = localize(message);
@@ -492,6 +508,23 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     for (const page of pages) page.refreshFonts?.();
   });
 
+  let drawing: Promise<void> = Promise.resolve();
+  /** Pages out of sight are drawn one at a time. A change to a whole chapter would keep the pictures of all of them in memory. */
+  function drawInTurn(draw: () => Promise<void>): Promise<void> {
+    const drawn = drawing.then(draw);
+    drawing = drawn.catch(() => {});
+    return drawn;
+  }
+
+  /** Undoes or redoes a step that was made on several pages at once, wherever nothing was edited after it. */
+  function travelGroup(name: 'undo' | 'redo', group: string): { changed: number; later: number } {
+    const results = pages.map(page => pageInspectors.get(page)?.travelGroup(name, group));
+    return {
+      changed: results.filter(result => result === 'moved').length,
+      later: results.filter(result => result === 'later').length,
+    };
+  }
+
   function useUrl(blob: Blob): string {
     const url = URL.createObjectURL(blob);
     objectUrls.add(url);
@@ -640,37 +673,6 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
       return updated;
     };
-    const findReplaceChapter = (find: string, replaceWith: string, caseSensitive: boolean) => {
-      let updatedPages = 0;
-      let total = 0;
-      const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp(escaped, caseSensitive ? 'g' : 'gi');
-      for (const p of pages) {
-        const insp = pageInspectors.get(p);
-        if (insp) {
-          const n = insp.replaceText(find, replaceWith, caseSensitive);
-          if (n > 0) {
-            updatedPages++;
-            total += n;
-          }
-        } else {
-          let pageCount = 0;
-          p.entries = p.entries.map(item => {
-            if (!item.translation) return item;
-            const m = item.translation.match(re);
-            if (!m?.length) return item;
-            pageCount += m.length;
-            return { ...item, translation: item.translation.replace(re, replaceWith) };
-          });
-          if (pageCount > 0) {
-            updatedPages++;
-            total += pageCount;
-            void p.flush?.();
-          }
-        }
-      }
-      return { pages: updatedPages, replacements: total };
-    };
     const sampleBoxesContrast = async (boxes: ReadonlyArray<NormalizedBox>): Promise<Array<{ dark: boolean; luma: number }> | null> => {
       if (!boxes.length) return [];
       const source = page.clean ?? page.image;
@@ -724,7 +726,12 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
             (await activeRetranslate([current], pages, message => notify(message), extraInstruction, page.image))[0] ?? ''
         : undefined,
       onApplyChapterStyle: applyChapterStyle,
-      onFindReplaceChapter: findReplaceChapter,
+      onGroupTravel(name, group) {
+        const before = panel.entries;
+        const { changed, later } = travelGroup(name, group);
+        if (panel.entries !== before && changed === 1 && !later) return;
+        void page.flush?.().then(() => notify(groupMessage(name, changed, later)));
+      },
       async onAutoContrast(entryItem) {
         const results = await sampleBoxesContrast([entryItem.room || entryItem.source]);
         return results?.[0] ?? null;
@@ -960,11 +967,15 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         return panel.entries.length;
       },
       get dialogueEntries() { return panel.entries; },
+      get unplacedLines() { return panel.unplaced; },
       get selectedDialogue() { return panel.selected; },
       get hasPaintLayer() { return paint.hasLayer; },
-      selectDialogue(i) {
-        if (panel.entries[i]) panel.choose(i, true);
+      selectDialogue(i, focus = true) {
+        if (panel.entries[i]) panel.choose(i, focus);
       },
+      selectDialogueText: panel.selectText,
+      editLines: panel.editLines,
+      undoGroup: group => travelGroup('undo', group),
       selectUnplacedLine(i) {
         const remaining = panel.wrapper.querySelector?.<HTMLDetailsElement>('.dialogue-unplaced');
         const control = remaining?.querySelectorAll?.('button')?.[i];
@@ -1453,7 +1464,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     }
     page.flush = () => {
       clearTimeout(previewTimer);
-      rendering = rendering.catch(() => {}).then(commitPreview);
+      rendering = rendering.catch(() => {}).then(() => entry.hidden ? drawInTurn(commitPreview) : commitPreview());
       void rendering.then(() => image.decode?.()).catch(() => {}).then(() => {
         if (page.entries === panel.entries || previewEntries === panel.entries) editor.settle();
       });

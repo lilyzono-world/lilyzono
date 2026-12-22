@@ -108,6 +108,7 @@ Chỉnh tay trong Studio:
 
 - **Lời thoại**: chữ gốc và bản dịch của từng câu, số thứ tự khớp với khung trên trang.
 - **Tên và thuật ngữ**: cách viết tên trong bộ truyện này, mỗi dòng một tên. Google Dịch, API Key và model trên máy đều dịch theo danh sách; danh sách lưu cùng dự án.
+- **Tìm và thay** (Ctrl+F): liệt kê mọi chỗ khớp trên các trang đang mở, thay từng chỗ hoặc tất cả, hoàn tác một lần là xong.
 - **Thanh chỉnh chữ** hiện ngay dưới khung đang chọn: font, cỡ, màu, viền, hướng chữ, căn lề, khoảng cách.
 - **Khung chữ** kéo và đổi cỡ trên trang, chữ đi theo khung.
 - **Lớp**: các lớp ảnh, kèm cọ, tẩy và đóng dấu sao chép.
