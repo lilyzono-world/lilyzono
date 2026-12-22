@@ -6,6 +6,11 @@ use super::page::{Page, REACH};
 
 /// An edge that would have to bend further than this, in pixels, was not understood.
 pub(super) const MAX_BEND: f64 = 5.0;
+/// By how many pixels an edge may be off where it reaches one that cannot be measured.
+const MAX_ASTRAY: f64 = 2.0;
+/// A stroke that grows wider than this, as a share of its width where it is seen, is no stroke:
+/// its two edges belong to different lines.
+const MAX_WIDENING: f64 = 1.5;
 
 /// How the end of an ink run is joined with the beginning of one.
 #[derive(Clone, Copy, Debug)]
@@ -184,6 +189,7 @@ pub(super) fn through(page: &Page, a: &Edge, b: &Edge) -> Option<Match> {
     if far < 1.0 || !(a.measured || b.measured) {
         return None;
     }
+    let astray = |edge: &Edge| far * (0.012 + 2.0 * edge.spread);
     let miss = |edge: &Edge, to: Point| -> Option<f64> {
         if !edge.measured {
             return Some(0.5);
@@ -193,10 +199,7 @@ pub(super) fn through(page: &Page, a: &Edge, b: &Edge) -> Option<Match> {
             return None;
         }
         let curve = edge.bend * ahead * ahead / 2.0;
-        Some(
-            (cross(edge.dir, to) - curve).abs()
-                / (1.1 + far * (0.012 + 2.0 * edge.spread) + 0.3 * curve.abs()),
-        )
+        Some((cross(edge.dir, to) - curve).abs() / (1.1 + astray(edge) + 0.3 * curve.abs()))
     };
     let cost = miss(a, v)?.max(miss(b, (-v.0, -v.1))?);
     if cost > 1.6 || under(page, a.p, b.p) < 0.86 {
@@ -207,7 +210,12 @@ pub(super) fn through(page: &Page, a: &Edge, b: &Edge) -> Option<Match> {
         begin: 0,
         join: Join::Through,
         cost,
-        bend: 0.0,
+        // The end of a short or curved edge leads anywhere when the other one does not confirm it.
+        bend: if a.measured && b.measured || astray(a).min(astray(b)) <= MAX_ASTRAY {
+            0.0
+        } else {
+            far
+        },
     })
 }
 
@@ -248,12 +256,16 @@ pub(super) fn tip(page: &Page, a: &Edge, b: &Edge, walls: &[(Point, Point)]) -> 
         });
     }
     if ways.iter().all(|way| way.1.is_finite()) {
+        let (at, from) = (along(a.p, a.dir, ways[0].1), along(b.p, b.dir, ways[1].1));
+        // Across the stroke, so that a slanting end counts as no wider.
+        let width = |from: Point, to: Point| cross(sub(to, from), bearing).abs();
+        let wider = width(at, from) > width(a.p, b.p) * MAX_WIDENING + 2.0;
         return Some(Match {
             end: 0,
             begin: 0,
-            join: Join::Stop(along(a.p, a.dir, ways[0].1), along(b.p, b.dir, ways[1].1)),
+            join: Join::Stop(at, from),
             cost: 2.2,
-            bend: 0.0,
+            bend: if wider { f64::INFINITY } else { 0.0 },
         });
     }
     // Nothing shows on the far side, so it has to end before that. How badly the edges have to

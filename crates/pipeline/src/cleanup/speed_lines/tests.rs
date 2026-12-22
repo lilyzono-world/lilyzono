@@ -195,6 +195,50 @@ fn keeps_a_line_it_cannot_follow_out_of_the_certain_part() {
 }
 
 #[test]
+fn two_lines_that_draw_apart_are_no_stroke() {
+    let mut drawing = Drawing::new(WHITE);
+    drawing.stroke((150.0, -5.0), (150.0, 205.0), (6.0, 6.0), BLACK);
+    for y in [58.0, 82.0, 154.0] {
+        drawing.stroke((-5.0, y), (150.0, y), (4.0, 4.0), BLACK);
+    }
+    // Hair and the outline of a balloon meet at the letters like this.
+    drawing.stroke((60.0, 118.0), (170.0, 118.0), (1.0, 22.0), BLACK);
+    let mask = boxed(100, 40, 200, 170);
+    let (_, layer) = restore(&drawing, &mask).expect("the other strokes are drawn");
+    assert!(layer[(118 * W + 140) * 4 + 3] < 255);
+    assert_eq!(layer[(58 * W + 120) * 4 + 3], 255);
+}
+
+#[test]
+fn an_edge_that_is_seen_too_briefly_does_not_lead_to_another() {
+    let page = Page {
+        w: W,
+        h: H,
+        gray: vec![255.0; W * H],
+        rgb: vec![WHITE; W * H],
+        covered: vec![true; W * H],
+        grown: vec![true; W * H],
+    };
+    let edge = |x: f64, measured: bool, spread: f64| Edge {
+        outline: 0,
+        at: 0.0,
+        p: (x, 100.0),
+        begins: !measured,
+        dir: (1.0, 0.0),
+        spread,
+        bend: 0.0,
+        measured,
+        border: false,
+    };
+    let bend = |spread: f64| {
+        let found = joins::through(&page, &edge(50.0, true, spread), &edge(100.0, false, 1.0));
+        found.expect("they lie on one line").bend
+    };
+    assert_eq!(bend(0.001), 0.0);
+    assert!(bend(0.02) > MAX_BEND);
+}
+
+#[test]
 fn refuses_pictures_of_the_wrong_size() {
     assert!(redraw(&[0; 16], &[255; 16], 3, 3, [0, 0, 3, 3]).is_none());
     assert!(redraw(&[], &[], 0, 0, [0; 4]).is_none());
