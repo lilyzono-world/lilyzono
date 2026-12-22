@@ -242,7 +242,7 @@ impl Pack {
     }
 }
 
-fn installed(dir: &Path, id: &str, parts: &[Part]) -> bool {
+pub(crate) fn installed(dir: &Path, id: &str, parts: &[Part]) -> bool {
     fs::read_to_string(dir.join(MARKER)).is_ok_and(|m| m.trim() == id)
         && parts
             .iter()

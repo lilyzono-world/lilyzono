@@ -24,6 +24,16 @@ export interface EngineStatus {
   layout?: boolean;
   /** Has the /speech routes; absent in app 0.9.9 and earlier. */
   speech?: boolean;
+  /** Runs JVR models with llama.cpp (/jvr); absent in app 0.9.9 and earlier. */
+  jvr?: boolean;
+}
+
+/** A JVR model of the engine: `done` of `bytes` while it downloads. */
+export interface EngineJvr {
+  state: 'absent' | 'downloading' | 'ready' | 'failed';
+  bytes: number;
+  done?: number;
+  error?: string;
 }
 
 /** An optional speech model: `done` of `bytes` while it downloads. */
@@ -143,6 +153,36 @@ export async function engineHeard(samples: Float32Array): Promise<{ speech: bool
 /** What was said in these samples, or null when nobody spoke. No samples free the model. */
 export async function engineListen(samples: Float32Array): Promise<string | null> {
   return ((await (await post('/speech/listen', owned(samples))).json()) as { text: string | null }).text;
+}
+
+/** The JVR models the engine can run, by their name in Studio, or nothing when it has none. */
+export async function engineJvr(): Promise<Record<string, EngineJvr> | undefined> {
+  if (!(await engineStatus())?.jvr) return undefined;
+  const response = await fetch(`${ENGINE_ORIGIN}/jvr`, { cache: 'no-store' });
+  return response.ok ? response.json() as Promise<Record<string, EngineJvr>> : undefined;
+}
+
+/**
+ * install downloads a model; stop breaks off a download or a translation; close also
+ * frees the graphics card; remove deletes the models.
+ */
+export async function engineJvrDo(action: 'install' | 'stop' | 'close' | 'remove', model = ''): Promise<void> {
+  await post(`/jvr/${action}?model=${encodeURIComponent(model)}`, '');
+}
+
+/** One chat completion. The app cannot see an aborted fetch, so an abort is sent on its own. */
+export async function engineJvrChat(model: string, request: object, signal?: AbortSignal): Promise<unknown> {
+  signal?.throwIfAborted();
+  const stop = () => { engineJvrDo('stop').catch(() => {}); };
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    return await (await post(`/jvr/chat?model=${encodeURIComponent(model)}`, JSON.stringify(request))).json();
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
 }
 
 /** Stops using the engine in this context after an error; the browser path takes over. */

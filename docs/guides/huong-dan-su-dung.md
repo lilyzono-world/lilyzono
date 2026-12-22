@@ -78,6 +78,8 @@ Trong mục **Bản dịch**, chọn tab **JVR**, chọn phiên bản phù hợp
 - **JVR 7 Lite** (`gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf` từ [surinatheworld/JVR](https://huggingface.co/surinatheworld/JVR), **~4,2 GB**, khuyến nghị **≥ 8 GB RAM**): nhẹ hơn, dành cho máy có dưới 12 GB RAM.
 - **JVR 7** (`gemma-4-26B-A4B-it-UD-Q3_K_M.gguf` từ [unsloth/gemma-4-26B-A4B-it-GGUF](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/tree/c099eb48e663fd284577b04978a94ffccb261841), **~12,7 GB**, khuyến nghị **≥ 20 GB RAM**): dịch tốt nhất trong ba bản, dành cho máy nhiều RAM. Máy đã cài tệp cũ 16,9 GB thì app dùng tiếp tệp đó; muốn đổi sang tệp nhẹ hơn, bấm **Xóa model đã lưu** rồi cài lại.
 
+JVR 7 và JVR 9 Quality chạy bằng [llama.cpp](https://github.com/ggml-org/llama.cpp) ngay trong app Windows, không qua WebView2. Lần cài đầu tiên app tải thêm bản llama.cpp chính thức (31 MB) và kiểm tra SHA-256. Model được chia giữa card đồ họa và CPU theo bộ nhớ còn trống, tự đóng sau 10 phút không dùng. Model đã lưu từ bản app cũ vẫn chạy trong WebView2 như trước; muốn đổi, bấm **Xóa model đã lưu** rồi cài lại.
+
 **Đã có JVR 9 Quality trên máy?** Chọn **Nhập GGUF từ máy** và chọn cùng lúc cả 4 phần hoặc tệp GGUF gốc 6,72 GB. Lilyzono kiểm tra SHA-256 và lưu vào vùng dữ liệu của app, không gửi tệp lên mạng. Nếu tải từ mạng bị gián đoạn, bấm **Cài đặt JVR** lần nữa để dùng lại các phần hoàn chỉnh và tải tiếp phần dở khi máy chủ hỗ trợ.
 
 Cả ba phiên bản chỉ dịch sang **Tiếng Việt**:

@@ -34,7 +34,7 @@ An image taller than 3,000 px and more than 2.5 times as tall as it is wide is s
 
 - **Google Translate** needs no key. It receives the text.
 - **API key** works with Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude and any OpenAI-compatible server. Choose the provider, press **Get API Key**, paste the key and press **Test connection**. A model that can read pictures also receives the page picture; DeepSeek receives only text. Tick **Session only** if the app should forget the key when it closes. Check the provider's prices before you translate many pages.
-- **On this computer**: Index-Translate 9B, Hy-MT3 and JVR download once and then run offline. The [README](../../README.md#translators) lists their size and the memory they need. If the graphics driver stops during a translation, Studio tries the page again on the processor, which is slower.
+- **On this computer**: Index-Translate 9B, Hy-MT3 and JVR download once and then run offline. The [README](../../README.md#translators) lists their size and the memory they need. JVR 7 and JVR 9 Quality run with llama.cpp in the app itself, which shares the model between the graphics card and the processor; the others run in WebView2. If the graphics driver stops during a translation there, Studio tries the page again on the processor, which is slower.
 - **Your own translation**: load a TXT, DOCX or XLSX file, or paste one line per balloon.
 
 ### Names and terms

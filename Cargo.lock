@@ -1675,6 +1675,7 @@ name = "lilyzono-engine"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "getrandom",
  "image",
  "lilyzono-pipeline",
  "ort",

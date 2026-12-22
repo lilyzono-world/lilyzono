@@ -418,6 +418,7 @@ export const EN_MESSAGES: Record<string, string> = {
   'Đang chuẩn bị tải {0} ({1}) về thiết bị…': 'Preparing to download {0} ({1})…',
   'Đang hoàn tất lưu {0} trên thiết bị…': 'Finishing saving {0} on this device…',
   'Không tải được {0}. Kiểm tra mạng và dung lượng trống trên thiết bị. {1}': 'Could not download {0}. Check the connection and free storage. {1}',
+  'Không chạy được {0} trên máy này. {1}': 'Could not run {0} on this computer. {1}',
   'JVR chỉ dịch văn bản. Hãy nhận diện chữ bằng OCR của Lilyzono trước.': 'JVR translates text only. Read the page with Lilyzono’s OCR first.',
   '{0} đang dịch trên CPU của thiết bị…': '{0} is translating on this device’s CPU…',
   '{0} đang dịch trên thiết bị này…': '{0} is translating on this device…',

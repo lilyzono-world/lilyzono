@@ -31,9 +31,16 @@
 //!   `{"text": ...}`, null when nobody spoke. `POST /speech/listen/open` loads
 //!   the model ahead of it. It stays loaded until an empty body frees it. `POST /speech/heard`
 //!   takes the samples so far and returns `{"speech": bool, "quiet": seconds}`.
+//! - `GET /jvr` tells which JVR models are downloaded, and `POST
+//!   /jvr/install?model=` downloads one with the llama.cpp that runs it.
+//!   `/status` reports `"jvr": true` in apps that have these. `POST
+//!   /jvr/chat?model=` takes a chat completion request and returns the whole
+//!   reply; `/jvr/stop` breaks that or a download off, `/jvr/close` also frees
+//!   the graphics card and `/jvr/remove` deletes the models.
 
 pub mod files;
 mod highres_ov;
+mod jvr;
 pub mod lama_dml;
 mod lama_shape;
 mod onnx_edit;
@@ -156,6 +163,8 @@ pub struct Engine {
     /// opened and while a page runs: Studio waits 3 seconds for /status.
     loaded: [OnceLock<&'static str>; 2],
     speech: Arc<speech::Speech>,
+    /// The JVR models on llama.cpp, when the app manages its packs.
+    jvr: Option<Arc<jvr::Jvr>>,
 }
 
 /// The optional runtimes (see [`packs`]), in order of preference.
@@ -286,6 +295,7 @@ impl Engine {
             packs_dir: None,
             active: None,
             installs: Default::default(),
+            jvr: None,
         }
     }
 
@@ -304,6 +314,7 @@ impl Engine {
             packs_dir.join(pack.dir).join("onnxruntime.dll")
         });
         let mut engine = Self::raw(runtime, models_dir, [files::HIGHRES, files::LAMA]);
+        engine.jvr = Some(Arc::new(jvr::Jvr::new(&packs_dir, &engine.models_dir)));
         engine.packs_dir = Some(packs_dir);
         engine.active = active;
         Arc::new(engine)
@@ -611,6 +622,8 @@ impl Engine {
             "layout": true,
             // The same for the /speech routes.
             "speech": true,
+            // And for /jvr.
+            "jvr": self.jvr.is_some(),
         })
     }
 
@@ -657,6 +670,34 @@ impl Engine {
             }
             _ => Err("No such speech request".into()),
         }
+    }
+
+    fn handle_jvr(&self, request: &Request) -> Result<(Vec<u8>, &'static str), String> {
+        let jvr = self.jvr.as_ref().ok_or("No JVR models in this build")?;
+        let model = param(&request.query, "model").unwrap_or_default();
+        let action = request.path.trim_start_matches("/jvr");
+        let answer = match (request.method.as_str(), action) {
+            ("GET", "") => jvr.status(),
+            ("POST", "/install") => {
+                jvr.install(model)?;
+                jvr.status()
+            }
+            ("POST", "/chat") => jvr.chat(model, &request.body)?,
+            ("POST", "/stop") => {
+                jvr.stop();
+                jvr.status()
+            }
+            ("POST", "/close") => {
+                jvr.close();
+                jvr.status()
+            }
+            ("POST", "/remove") => {
+                jvr.remove()?;
+                jvr.status()
+            }
+            _ => return Err("No such JVR request".into()),
+        };
+        Ok((answer.to_string().into_bytes(), "application/json"))
     }
 
     /// Runs HighRes: class logits then boxes, what `keep` takes from those and
@@ -951,6 +992,9 @@ impl Engine {
                             }),
                         _ => Err("Expected ?width= and ?height=".into()),
                     }
+                }
+                (_, path) if path == "/jvr" || path.starts_with("/jvr/") => {
+                    self.handle_jvr(&request)
                 }
                 (_, path) if path == "/speech" || path.starts_with("/speech/") => {
                     self.handle_speech(&request)

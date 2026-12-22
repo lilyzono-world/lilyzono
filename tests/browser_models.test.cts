@@ -900,3 +900,70 @@ test('JVR 9 Quality (~6.7 GB 12B QAT) loads its shards, keeps the names of the g
   assert.equal(secondTry.entries[0].translation, 'Lượt thứ hai.');
   assert.deepEqual(requests.slice(1).map(r => r.chat_template_kwargs.enable_thinking), [true, false]);
 });
+
+test('In the Windows app, JVR downloads into the engine and is run by it', async () => {
+  const requests = [];
+  const messages = [];
+  let model = { state: 'absent', bytes: 6_716_357_248 };
+  let reply = () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: '1| Chào.' } }] });
+  let cached = [];
+  const { app } = loadFrontend({
+    location: { search: '?engine=1' },
+    performance,
+    CacheManager: class { async list() { return cached; } async clear() { cached = []; } },
+    ModelManager: class { async getModelOrDownload() { throw new Error('WebView2 must not download it'); } },
+    async browserLoad(url) { requests.push(url); },
+    async browserCompletion() { return { choices: [] }; },
+    async fetch(url, options = {}) {
+      const { pathname, search } = new URL(url);
+      if (pathname === '/status') return Response.json({ engine: '1', state: { phase: 'ready' }, highres: null, lama: null, jvr: true });
+      if (pathname === '/jvr') {
+        const now = model;
+        if (model.state === 'downloading') model = { ...model, state: 'ready' };
+        return Response.json({ 'jvr-9-quality': now });
+      }
+      requests.push(`${options.method} ${pathname}${search}`);
+      if (pathname === '/jvr/install') model = { ...model, state: 'downloading', done: 3_358_178_624 };
+      if (pathname === '/jvr/remove') model = { ...model, state: 'absent' };
+      if (pathname === '/jvr/chat') return reply(JSON.parse(options.body));
+      return Response.json({});
+    },
+  });
+  const id = 'jvr-9-quality';
+  await app.installBrowserModel(id, message => messages.push(message));
+  assert.deepEqual(requests.splice(0), [`POST /jvr/install?model=${id}`]);
+  assert.ok(messages.some(message => /Đang tải JVR 9 Quality: 3\.36 \/ 6\.72 GB \(50%\)/.test(message)));
+  const info = await app.inspectBrowserModels();
+  assert.deepEqual([...info.cachedModels], [id]);
+  assert.equal(info.totalBytes, 6_716_357_248);
+
+  let asked;
+  const answer = reply;
+  reply = body => { asked = body; return answer(); };
+  const result = await app.browserChat(id, { messages: [{ role: 'user', content: '1: やあ' }], max_tokens: 9 }, () => {});
+  assert.equal(result.choices[0].message.content, '1| Chào.');
+  assert.deepEqual(requests.splice(0), [`POST /jvr/chat?model=${id}`]);
+  assert.equal(asked.reasoning_budget_tokens, 768);
+  assert.equal(asked.max_tokens, 9);
+
+  reply = () => new Response('llama.cpp stopped', { status: 500 });
+  await assert.rejects(app.browserChat(id, { messages: [] }, () => {}), /Không chạy được JVR 9 Quality trên máy này\. llama\.cpp stopped/);
+  const abort = new AbortController();
+  reply = () => { abort.abort(); return new Response('Stopped', { status: 500 }); };
+  requests.length = 0;
+  await assert.rejects(app.browserChat(id, { messages: [], abortSignal: abort.signal }, () => {}), { name: 'AbortError' });
+  assert.deepEqual(requests.splice(0), [`POST /jvr/chat?model=${id}`, 'POST /jvr/stop?model=']);
+
+  // Another model needs the graphics card that llama.cpp holds.
+  await app.browserChat('hy-mt3', { messages: [] }, () => {});
+  assert.deepEqual(requests.splice(0), ['POST /jvr/close?model=', app.BROWSER_MODELS['hy-mt3'].url]);
+
+  await app.clearBrowserModelCache();
+  assert.deepEqual(requests.splice(0), ['POST /jvr/remove?model=']);
+
+  // Saved in WebView2 by an earlier version: it goes on there.
+  const legacy = 'https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/980b060c40a8539ac159e0501a3e0f66a6365af3/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf';
+  cached = [{ name: 'x', size: 6_716_356_800, metadata: { originalURL: legacy, originalSize: 6_716_356_800 } }];
+  await app.browserChat(id, { messages: [] }, () => {});
+  assert.deepEqual(requests, ['POST /jvr/close?model=', legacy]);
+});

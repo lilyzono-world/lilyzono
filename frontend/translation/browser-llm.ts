@@ -1,7 +1,8 @@
-import { CacheManager, ModelManager, Wllama, type ChatCompletionParams } from '@wllama/wllama';
+import { CacheManager, ModelManager, Wllama, type ChatCompletionParams, type ChatCompletionResponse } from '@wllama/wllama';
 import type { LocalTranslationMode, ProgressCallback } from '../types/domain.js';
 import { jvr9Shards, jvr9Cache, fetchJvr9, freeStorageBytes, importJvr9, transferMeter } from './jvr9-storage.js';
 import { BERGAMOT_CACHE_NAME } from './bergamot-models.js';
+import { engineJvr, engineJvrChat, engineJvrDo } from './native-engine.js';
 
 export type JvrModel = 'jvr' | 'jvr-lite' | 'jvr-9-quality';
 export type BrowserTranslationModel = 'hy-mt3' | JvrModel | 'index-translate-9b';
@@ -9,6 +10,15 @@ export const isJvr = (model: string): model is JvrModel =>
   model === 'jvr' || model === 'jvr-lite' || model === 'jvr-9-quality';
 /** JVR 7 Lite translates no better after thinking, and it would think even when told not to. */
 export const jvrThinks = (model: JvrModel): boolean => model !== 'jvr-lite';
+const jvrReasoning = (model: JvrModel) => ({
+  reasoning_format: 'deepseek' as const,
+  ...(jvrThinks(model)
+    ? {
+        reasoning_budget_tokens: 768,
+        reasoning_budget_message: '\nDone thinking. Output ONLY the numbered Vietnamese lines now.',
+      }
+    : { reasoning_budget_tokens: 0 }),
+});
 // Pin weights as well as the WASM version: a cached model must not change underneath a chapter.
 export const BROWSER_MODELS = {
   'hy-mt3': {
@@ -61,6 +71,8 @@ export interface BrowserModelStorageInfo {
   freeBytes: number | null;
   totalBytes: number;
   cachedModels: BrowserTranslationModel[];
+  /** JVR models saved by the Windows app, which runs them with llama.cpp instead of WebView2. */
+  engineModels: BrowserTranslationModel[];
   /** Set when JVR 7 is saved in its larger file. */
   jvr7Url?: string;
   jvr9Url?: string;
@@ -108,6 +120,29 @@ async function prepareJvr9(url: string, signal: AbortSignal, progress: ProgressC
   await fetchJvr9(cache, signal, progress);
 }
 
+const engineModelsNow = async () => (await engineJvr().catch(() => undefined)) ?? {};
+
+/** Downloads a JVR model into the Windows app's own folder and waits for it. */
+async function installInEngine(model: BrowserTranslationModel, signal: AbortSignal, progress: ProgressCallback) {
+  const { label } = BROWSER_MODELS[model];
+  const meter = transferMeter(amount => `Đang tải ${label}: ${amount}`, progress);
+  const stop = () => { engineJvrDo('stop').catch(() => {}); };
+  await engineJvrDo('install', model);
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      const now = (await engineModelsNow())[model];
+      if (now?.state === 'ready') return;
+      if (now?.state !== 'downloading') throw new Error(now?.error ?? '');
+      meter({ loaded: now.done ?? 0, total: now.bytes });
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
+}
+
 export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
   const rawMem = (navigator as { deviceMemory?: unknown }).deviceMemory;
   const deviceMemoryGb = typeof rawMem === 'number' && Number.isFinite(rawMem) ? rawMem : null;
@@ -143,6 +178,14 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
     }
   }
 
+  const engineModels: BrowserTranslationModel[] = [];
+  for (const [model, { state, bytes }] of Object.entries(await engineModelsNow())) {
+    if (state !== 'ready' || !isJvr(model)) continue;
+    engineModels.push(model);
+    totalBytes += bytes;
+    if (!cachedModels.includes(model)) cachedModels.push(model);
+  }
+
   const recommended: LocalTranslationMode =
     (deviceMemoryGb !== null && deviceMemoryGb <= 8) || (freeBytes !== null && freeBytes < 6.5e9)
       ? 'hy-mt3-vi'
@@ -155,6 +198,7 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
     freeBytes,
     totalBytes,
     cachedModels,
+    engineModels,
     jvr7Url,
     jvr9Url,
     jvr9SavedBytes,
@@ -165,11 +209,9 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
 export async function clearBrowserModelCache(): Promise<void> {
   abortBrowserModelDownload();
   const cleanup = queue.then(async () => {
-    await engine?.exit().catch(() => {});
-    engine = undefined;
-    loadedModel = undefined;
-    loadedUrl = undefined;
+    await leaveBrowserModel();
     cpuModels.clear();
+    if (await engineJvr().catch(() => undefined)) await engineJvrDo('remove');
     if (typeof CacheManager === 'function') {
       await new CacheManager().clear().catch(() => {});
     }
@@ -201,16 +243,22 @@ async function ensureBrowserStorageReady(model: BrowserTranslationModel, require
   return spec;
 }
 
+async function leaveBrowserModel(): Promise<void> {
+  await engine?.exit().catch(() => {});
+  engine = undefined;
+  loadedModel = undefined;
+  loadedUrl = undefined;
+}
+
 async function load(model: BrowserTranslationModel, progress: ProgressCallback): Promise<Wllama> {
   const spec = await ensureBrowserStorageReady(model, true);
   if (engine && (loadedModel === model || (loadedUrl === spec.url && !cpuModels.has(model) && loadedModel !== 'jvr-9-quality' && model !== 'jvr-9-quality'))) {
     loadedModel = model;
     return engine;
   }
-  await engine?.exit();
-  engine = undefined;
-  loadedModel = undefined;
-  loadedUrl = undefined;
+  await leaveBrowserModel();
+  // Both would want the graphics card.
+  if (await engineJvr().catch(() => undefined)) await engineJvrDo('close').catch(() => {});
   progress(`Đang chuẩn bị ${spec.label} trên thiết bị này…`);
   const instance = new Wllama({ default: '/assets/wllama/4.0.0/wllama.wasm' }, {
     allowOffline: true,
@@ -227,17 +275,7 @@ async function load(model: BrowserTranslationModel, progress: ProgressCallback):
     await instance.loadModelFromUrl(spec.url, {
       signal: controller.signal,
       n_ctx: spec.nCtx,
-      ...(isJvr(model)
-        ? {
-            reasoning_format: 'deepseek' as const,
-            ...(jvrThinks(model)
-              ? {
-                  reasoning_budget_tokens: 768,
-                  reasoning_budget_message: '\nDone thinking. Output ONLY the numbered Vietnamese lines now.',
-                }
-              : { reasoning_budget_tokens: 0 }),
-          }
-        : {}),
+      ...(isJvr(model) ? jvrReasoning(model) : {}),
       ...(model === 'jvr-9-quality'
         ? {
             flash_attn: true,
@@ -275,48 +313,56 @@ async function load(model: BrowserTranslationModel, progress: ProgressCallback):
 }
 
 // Download weights directly into OPFS without spinning up WASM/WebGPU RAM during installation.
+// The Windows app downloads the JVR models it can run itself into its own folder.
 export function installBrowserModel(model: BrowserTranslationModel, progress: ProgressCallback): Promise<void> {
-  const task = queue.then(async () => {
-    if (typeof ModelManager !== 'function') {
-      await load(model, progress);
-      return;
-    }
-    const spec = await ensureBrowserStorageReady(model, false);
-    progress(`Đang chuẩn bị tải ${spec.label} (${spec.sizeLabel}) về thiết bị…`);
-    const manager = new ModelManager({
-      allowOffline: true,
-      logger: { debug() {}, log() {}, warn() {}, error() {} },
-    });
-    const controller = new AbortController();
-    activeDownload = controller;
-    notifyDownloadState();
-    try {
-      await prepareJvr9(spec.url, controller.signal, progress);
-      const meter = transferMeter(amount => `Đang tải ${spec.label}: ${amount}`, progress);
-      await manager.getModelOrDownload(
-        { url: spec.url },
-        {
-          signal: controller.signal,
-          progressCallback: ({ loaded, total }) => total > 0 && loaded < total
-            ? meter({ loaded, total })
-            : progress(`Đang hoàn tất lưu ${spec.label} trên thiết bị…`),
-        },
-      );
-    } catch (error) {
-      if (controller.signal.aborted) {
-        throw new Error(`Đã hủy tải ${spec.label}.`);
-      }
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`Không tải được ${spec.label}. Kiểm tra mạng và dung lượng trống trên thiết bị. ${detail}`);
-    } finally {
-      if (activeDownload === controller) {
-        activeDownload = undefined;
-        notifyDownloadState();
-      }
-    }
-  });
+  const task = queue.then(() => install(model, progress));
   queue = task.catch(() => {});
   return task;
+}
+
+async function install(model: BrowserTranslationModel, progress: ProgressCallback): Promise<void> {
+  const native = Boolean((await engineModelsNow())[model]);
+  if (!native && typeof ModelManager !== 'function') {
+    await load(model, progress);
+    return;
+  }
+  const spec = native ? BROWSER_MODELS[model] : await ensureBrowserStorageReady(model, false);
+  progress(`Đang chuẩn bị tải ${spec.label} (${spec.sizeLabel}) về thiết bị…`);
+  const manager = new ModelManager({
+    allowOffline: true,
+    logger: { debug() {}, log() {}, warn() {}, error() {} },
+  });
+  const controller = new AbortController();
+  activeDownload = controller;
+  notifyDownloadState();
+  try {
+    if (native) {
+      await installInEngine(model, controller.signal, progress);
+      return;
+    }
+    await prepareJvr9(spec.url, controller.signal, progress);
+    const meter = transferMeter(amount => `Đang tải ${spec.label}: ${amount}`, progress);
+    await manager.getModelOrDownload(
+      { url: spec.url },
+      {
+        signal: controller.signal,
+        progressCallback: ({ loaded, total }) => total > 0 && loaded < total
+          ? meter({ loaded, total })
+          : progress(`Đang hoàn tất lưu ${spec.label} trên thiết bị…`),
+      },
+    );
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(`Đã hủy tải ${spec.label}.`);
+    }
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Không tải được ${spec.label}. Kiểm tra mạng và dung lượng trống trên thiết bị. ${detail}`);
+  } finally {
+    if (activeDownload === controller) {
+      activeDownload = undefined;
+      notifyDownloadState();
+    }
+  }
 }
 
 export function importJvr9Model(files: File[], progress: ProgressCallback): Promise<void> {
@@ -341,6 +387,31 @@ export function importJvr9Model(files: File[], progress: ProgressCallback): Prom
   return task;
 }
 
+/** Translates with llama.cpp in the Windows app; nothing where the model is WebView2's to run. */
+async function engineChat(
+  model: JvrModel,
+  { abortSignal, ...params }: ChatCompletionParams,
+  progress: ProgressCallback,
+): Promise<ChatCompletionResponse | undefined> {
+  const native = (await engineModelsNow())[model];
+  if (!native) return undefined;
+  if (native.state !== 'ready') {
+    // Saved in WebView2 by an earlier version: it goes on there.
+    if ((await inspectBrowserModels()).cachedModels.includes(model)) return undefined;
+    await install(model, progress);
+  }
+  await leaveBrowserModel();
+  abortSignal?.throwIfAborted();
+  const { label } = BROWSER_MODELS[model];
+  progress(`${label} đang dịch trên thiết bị này…`);
+  try {
+    return await engineJvrChat(model, { ...params, ...jvrReasoning(model), cache_prompt: false }, abortSignal) as ChatCompletionResponse;
+  } catch (error) {
+    abortSignal?.throwIfAborted();
+    throw new Error(`Không chạy được ${label} trên máy này. ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 // One resident model and one generation at a time, including raw chapter jobs.
 // A rejected job must not poison subsequent requests.
 export function browserChat(model: BrowserTranslationModel, params: ChatCompletionParams, progress: ProgressCallback) {
@@ -348,6 +419,10 @@ export function browserChat(model: BrowserTranslationModel, params: ChatCompleti
     // Reject multimodal requests before allocating memory or downloading JVR weights.
     if (isJvr(model) && params.messages.some(message => typeof message.content !== 'string')) {
       throw new Error('JVR chỉ dịch văn bản. Hãy nhận diện chữ bằng OCR của Lilyzono trước.');
+    }
+    if (isJvr(model)) {
+      const reply = await engineChat(model, params, progress);
+      if (reply) return reply;
     }
     for (;;) {
       params.abortSignal?.throwIfAborted();
@@ -361,10 +436,7 @@ export function browserChat(model: BrowserTranslationModel, params: ChatCompleti
         params.abortSignal?.throwIfAborted();
         // Some WebGPU drivers abort during KV readback on long pages. Keep the same
         // weights and retry once on CPU, rather than returning an opaque '(ABORT)'.
-        await instance.exit().catch(() => {});
-        engine = undefined;
-        loadedModel = undefined;
-        loadedUrl = undefined;
+        await leaveBrowserModel();
         const runtimeCrash = typeof error === 'object' && error !== null && 'name' in error && error.name === 'RuntimeError';
         if (!cpuModels.has(model) && runtimeCrash) {
           cpuModels.add(model);
