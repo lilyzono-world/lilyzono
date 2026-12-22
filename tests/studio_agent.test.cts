@@ -5,9 +5,9 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
 const panel = bundleFrontend('export { setupStudioAgent } from "./editor/agent.js";', [
-  '../i18n.js', '../types/dom.js', './form.js', './process.js', './state.js',
+  '../i18n.js', '../types/dom.js', './form.js', './process.js', './state.js', './lily-dive.js',
 ]);
-const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, ...globals });
+const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, Error, ...globals });
 const plain = value => JSON.parse(JSON.stringify(value));
 const signal = () => new AbortController().signal;
 const reply = text => ({ plan: { action: 'reply', text }, limits: null });
@@ -89,14 +89,15 @@ function mockElement() {
   return {
     value: '', dataset: {}, hidden: false, children: [], classList: { toggle() {}, contains() { return false; } },
     setAttribute(name, value) { this[name] = value; },
-    addEventListener(event, fn) { handlers.set(event, fn); },
-    fire(event, data = {}) { handlers.get(event)?.({ target: this, ...data }); },
+    addEventListener(event, fn) { handlers.set(event, [...handlers.get(event) ?? [], fn]); },
+    fire(event, data = {}) { for (const fn of handlers.get(event) ?? []) fn({ target: this, ...data }); },
     replaceChildren(...children) { this.children = []; this.append(...children); },
     append(...children) {
       for (const child of children) child.remove = () => { this.children.splice(this.children.indexOf(child), 1); };
       this.children.push(...children);
     },
     focus() {},
+    click() { this.fire('click'); },
   };
 }
 
@@ -106,6 +107,7 @@ function fixture(stored = new Map()) {
   get('agent-provider').options = ['local', 'codex', 'ollama', 'lmstudio', 'gemini', 'claude'].map(value => ({ value }));
   get('agent-chat').append(get('agent-examples'));
   const state = { files: [{}], processing: false, translationMode: 'local' };
+  let dive = async () => undefined;
   const calls = [], stages = [], timers = new Map();
   let clock = 0;
   const catalog = [{ id: 'provider-new-model', name: 'Dynamic model' }, { id: 'another:model', name: 'Another model' }];
@@ -117,6 +119,7 @@ function fixture(stored = new Map()) {
     './form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
     './process.js': { requestStopProcessing() {}, async runEditorProcess({ stage }) { stages.push(stage); } },
     './state.js': { editorState: state },
+    './lily-dive.js': { lilyDive: (...args) => dive(...args) },
   };
   load(panel, {
     __lilyzonoAgent: true, document: { documentElement: { dataset: { shell: 'desktop' } }, createElement: mockElement },
@@ -131,7 +134,7 @@ function fixture(stored = new Map()) {
     localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
   }).setupStudioAgent();
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  return { get, state, calls, stages, settle, use(fn) { handler = fn; },
+  return { get, state, calls, stages, settle, use(fn) { handler = fn; }, useDive(fn) { dive = fn; },
     choice(id, value) { get(id).value = value; get(id).fire('change'); },
     async send(text) { get('agent-command').value = text; get('agent-run').fire('click'); await settle(); },
     async click(id) { if (!get(id).disabled) get(id).fire('click'); await settle(); },
@@ -216,6 +219,97 @@ test('pending actions are not run after cancellation or an open-page change', as
     assert.equal(f.calls.at(-1)[0], cause === 'stop' ? 'cancel' : 'chat');
     assert.equal(f.get('agent-run').disabled, false);
   }
+});
+
+/** LilyDive as it runs until it is closed. */
+const session = f => {
+  const dives = [];
+  f.useDive((provider, model, closed, listener) => {
+    dives.push({ provider, model, ...listener });
+    return new Promise((resolve, reject) => { closed.addEventListener('abort', () => resolve()); dives.at(-1).fail = reject; });
+  });
+  return dives;
+};
+const pressed = f => f.get('lily-dive-toggle').ariaPressed;
+
+test('one button turns LilyDive on and off, and the chat waits meanwhile', async () => {
+  const f = fixture();
+  assert.equal(f.get('lily-dive-toggle').hidden, false);
+  await f.click('agent-connect-check');
+  const dives = session(f);
+  // Studio may be working; LilyDive waits for it by itself.
+  f.state.processing = true;
+  await f.click('lily-dive-toggle');
+  f.state.processing = false;
+  assert.deepEqual([dives.length, dives[0].provider, dives[0].model, pressed(f)], [1, 'codex', 'provider-new-model', 'true']);
+  for (const id of ['agent-command', 'agent-run', 'agent-provider', 'agent-model', 'agent-stop']) assert.equal(f.get(id).disabled, true, id);
+  await f.click('lily-dive-toggle');
+  assert.deepEqual([dives.length, pressed(f), f.get('agent-status').textContent], [1, 'false', '']);
+  for (const id of ['agent-command', 'agent-run', 'agent-provider', 'agent-model']) assert.equal(f.get(id).disabled, false, id);
+  let answer;
+  f.use(() => new Promise(resolve => { answer = resolve; }));
+  await f.send('Chào');
+  assert.equal(f.get('lily-dive-toggle').disabled, true, 'the app answers one request at a time');
+  answer(Response.json(reply('Xin chào')));
+  await f.settle(); await f.settle();
+  assert.equal(f.get('lily-dive-toggle').disabled, false);
+});
+
+test('LilyDive connects the model of last time by itself, and otherwise asks for one', async () => {
+  const stored = new Map();
+  let f = fixture(stored);
+  let dives = session(f);
+  let opened = 0;
+  f.get('dock-agent').addEventListener('click', () => { opened++; });
+  await f.click('lily-dive-toggle');
+  assert.deepEqual([dives.length, opened, f.calls.length, pressed(f)], [0, 1, 0, 'false']);
+  assert.match(f.get('agent-status').textContent, /cần một model đã kết nối/);
+  assert.equal(f.get('agent-tab-connect')['aria-selected'], 'true');
+  await f.click('agent-connect-check');
+  f = fixture(stored);
+  dives = session(f);
+  await f.click('lily-dive-toggle');
+  await f.settle();
+  assert.deepEqual(f.calls, [['connect', { provider: 'codex', operation: 'status' }]]);
+  assert.deepEqual([dives.length, dives[0]?.model, pressed(f)], [1, 'provider-new-model', 'true']);
+  f = fixture(stored);
+  dives = session(f);
+  f.use(async () => Response.json({ state: 'ready', models: [] }));
+  await f.click('lily-dive-toggle');
+  await f.settle();
+  assert.equal(dives.length, 0);
+  assert.match(f.get('agent-status').textContent, /cần một model đã kết nối/);
+});
+
+test('each request of LilyDive is in the chat with its answer, and Studio hears of both later', async () => {
+  const f = fixture();
+  await f.click('agent-connect-check');
+  const dives = session(f);
+  await f.click('lily-dive-toggle');
+  const [{ tell, explain }] = dives;
+  assert.match(explain(new Error('stuck')), /lặp lại một bước/);
+  assert.match(explain(new Error('something else')), /Không thực hiện được/);
+  const said = ['Quét thoại', 'Đã quét.', 'Xóa chữ', explain(new Error('stuck'))];
+  said.forEach((text, index) => tell({ role: index % 2 ? 'assistant' : 'user', text }));
+  assert.deepEqual(f.get('agent-chat').children.slice(-4).map(row => row.children[1].textContent), said);
+  assert.equal(pressed(f), 'true', 'a failed request does not end it');
+  await f.click('lily-dive-toggle');
+  await f.send('Còn gì nữa không?');
+  assert.deepEqual(f.calls.at(-1)[1].history.map(({ text }) => text), said);
+});
+
+test('LilyDive ends at Connect when the sign-in or the service is gone', async () => {
+  const f = fixture();
+  await f.click('agent-connect-check');
+  await f.click('agent-start-chat');
+  const dives = session(f);
+  let opened = 0;
+  f.get('dock-agent').addEventListener('click', () => { opened++; });
+  await f.click('lily-dive-toggle');
+  dives[0].fail(new Error('login'));
+  await f.settle();
+  assert.deepEqual([opened, pressed(f), f.get('agent-tab-connect')['aria-selected'], f.get('agent-run').disabled], [1, 'false', 'true', true]);
+  assert.match(f.get('agent-status').textContent, /đăng nhập trong Connect/);
 });
 
 test('ChatGPT runtime install and isolated login need separate explicit actions', async () => {

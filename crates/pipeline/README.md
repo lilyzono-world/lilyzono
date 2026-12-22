@@ -19,6 +19,7 @@ Both get the same results because they run the same code. Nothing here touches t
 - `detections`: the light comic detector's overlapping views, which small sound effects to trust, and the balloon around a line of dialogue.
 - `evidence`: checking whether OCR readings across views confirm Japanese dialogue, sound effects, white lettering or numeric captions.
 - `lettering`: Vietnamese two-syllable compound gap detection and phrase balancing for manga balloons.
+- `find`: finding and replacing text in dialogue lines. It compares NFC and treats a letter with its marks as one letter, so composed and decomposed Vietnamese match.
 - `studio`: balloon contour extraction, display-lettering checks, SFX room lane geometry, region contrast sampling, room snapping, layer-editor transform/paint bounds, block-ownership capture/extraction, and scene worker/project validation.
 
 Browser DOM/Canvas drawing, model execution, and storage stay in TypeScript (`frontend/`).

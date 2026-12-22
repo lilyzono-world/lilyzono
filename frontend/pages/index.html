@@ -34,6 +34,7 @@
         <input type="file" id="font-file" accept=".ttf,.otf,.woff2" multiple hidden />
       </div>
       <div class="header-actions">
+        <button id="lily-dive-toggle" class="btn btn-ghost" hidden type="button" aria-pressed="false" title="Bật hoặc tắt LilyDive: gõ hoặc nói yêu cầu, LilyDive tự làm trong Studio" data-i18n-title="dive.title">LilyDive</button>
         <button id="window-translate" class="btn btn-ghost" hidden type="button" title="Gọi bạn đồng hành ra màn hình để dịch truyện đang mở ở cửa sổ khác, lướt đến đâu dịch đến đấy" data-i18n-title="window.call" data-i18n="window.title">Đồng hành</button>
         <div id="model-picker" class="model-picker">
           <button type="button" id="model-picker-toggle" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-picker-panel" title="Chọn model dịch" data-i18n-title="studio.pickerTitle">
@@ -132,11 +133,13 @@
       <div><dt><kbd>Space</kbd> + <span data-i18n>kéo chuột</span></dt><dd data-i18n>Di chuyển (pan) vùng trang</dd></div>
       <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd data-i18n>Hoàn tác chỉnh sửa thoại / khung</dd></div>
       <div><dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd></dt><dd data-i18n>Làm lại thao tác vừa hoàn tác</dd></div>
+      <div><dt><kbd>Ctrl</kbd> + <kbd>F</kbd></dt><dd data-i18n>Tìm và thay trong lời thoại của mọi trang đang mở</dd></div>
       <div><dt><kbd>[</kbd> / <kbd>PageUp</kbd></dt><dd data-i18n>Trang trước</dd></div>
-      <div><dt><kbd>]</kbd> / <kbd>PageDown</kbd></dt><dd>Trang sau</dd></div>
+      <div><dt><kbd>]</kbd> / <kbd>PageDown</kbd></dt><dd data-i18n>Trang sau</dd></div>
       <div><dt><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></dt><dd data-i18n>Phóng to, thu nhỏ, đặt lại 100%</dd></div>
-      <div><dt><kbd>O</kbd></dt><dd data-i18n>Bật / tắt xem ảnh gốc</dd></div>
+      <div><dt><kbd>O</kbd></dt><dd data-i18n>Bấm để bật / tắt ảnh gốc, giữ để xem tạm</dd></div>
       <div><dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd data-i18n="dialog.shortcutViewLayers">Đổi màn hiển thị: Thành phẩm / Bản sạch / Bản gốc / So sánh / Lớp Mask</dd></div>
+      <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd data-i18n="dialog.shortcutCompare">Khi so sánh: dời vạch chia (giữ Shift để đi nhanh)</dd></div>
       <div><dt><kbd>M</kbd> / <kbd>X</kbd> / <kbd>K</kbd></dt><dd data-i18n="dialog.shortcutMaskTools">Cọ tô Mask / Tẩy Mask / Kéo khung Mask (giữ Shift nối thẳng)</dd></div>
       <div><dt><kbd>,</kbd> / <kbd>.</kbd></dt><dd data-i18n="dialog.shortcutBrushSize">Giảm / tăng cỡ cọ nhanh (hoặc Shift + lăn chuột)</dd></div>
       <div><dt><kbd>H</kbd></dt><dd data-i18n="dialog.shortcutToggleBoxes">Hiện / ẩn lớp khung thoại trên ảnh</dd></div>
@@ -145,7 +148,7 @@
       <div><dt><kbd>Tab</kbd></dt><dd data-i18n="dialog.shortcutCycleBox">Chuyển qua lại các vùng thoại trên trang</dd></div>
       <div><dt><kbd>R</kbd> / <kbd>B</kbd> / <kbd>E</kbd> / <kbd>S</kbd></dt><dd data-i18n="dialog.shortcutCanvasTools">Công cụ khung chữ / bút che / tẩy che / Clone Stamp</dd></div>
       <div><dt><kbd>Alt + Click</kbd> / <kbd>Shift + Click</kbd></dt><dd data-i18n="dialog.shortcutPaintPro">Hút màu / Vẽ đường thẳng bằng cọ</dd></div>
-      <div><dt><kbd>Esc</kbd></dt><dd data-i18n>Thoát công cụ đang chọn, hoặc từ màn Đọc về Chỉnh sửa</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd data-i18n>Đóng so sánh, thoát công cụ đang chọn, hoặc từ màn Đọc về Chỉnh sửa</dd></div>
       <div><dt><kbd>?</kbd></dt><dd data-i18n>Mở / đóng bảng phím tắt này</dd></div>
     </dl>
   </dialog>

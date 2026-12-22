@@ -102,83 +102,111 @@
 }
 .koharu-mask-rect-preview[hidden] { display: none; }
 .lettering-outline { z-index: 3; }
-.split-compare-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  overflow: hidden;
-  --split-pct: 50%;
+.tool-compare-side { width: 17px; height: 13px; }
+.tool-compare-side::before, .tool-compare-side::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 7px; border: 1.5px solid currentColor; border-radius: 1px; }
+.tool-compare-side::after { inset: 0 0 0 auto; }
+.tool-compare-split { width: 17px; height: 13px; border: 1.5px solid currentColor; border-radius: 1px; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+
+/* The original over the result, cut at --split-pct. `clip` and not `hidden`: the labels and
+   the knob stick to the view of the canvas, which a scroll container in between would prevent. */
+.split-compare-layer { position: absolute; inset: 0; z-index: 3; overflow: clip; cursor: ew-resize; user-select: none; }
+.split-compare-layer.is-peek { cursor: default; }
+.canvas-surface.panning .split-compare-layer { cursor: inherit; }
+.lettering-frame:has(> .split-compare-layer.is-peek) .koharu-mask-overlay { visibility: hidden; }
+.split-compare-layer[hidden], .split-compare-layer.is-peek :is(.split-compare-side.is-after, .split-compare-divider) { display: none; }
+.split-compare-side { position: absolute; inset: 0; display: flex; align-items: end; padding: 10px; }
+.split-compare-side.is-before { clip-path: inset(0 calc(100% - var(--split-pct)) 0 0); }
+.split-compare-side.is-after { clip-path: inset(0 0 0 var(--split-pct)); }
+.split-compare-layer.is-peek .split-compare-side.is-before { clip-path: none; }
+.split-compare-before { position: absolute; inset: 0; }
+.split-compare-badge {
+  position: sticky; bottom: 10px; left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .82);
+  color: #f8fafc;
+  font: 600 11px/1.35 var(--sans);
 }
-.split-compare-layer[hidden] { display: none; }
-.split-compare-before {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  clip-path: inset(0 calc(100% - var(--split-pct, 50%)) 0 0);
-  pointer-events: none;
-  user-select: none;
-}
+.split-compare-side.is-after .split-compare-badge { left: auto; right: 10px; margin-inline-start: auto; }
 .split-compare-divider {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--split-pct, 50%);
+  position: absolute; inset-block: 0; left: var(--split-pct);
   width: 24px;
   transform: translateX(-50%);
-  pointer-events: auto;
-  cursor: ew-resize;
   touch-action: none;
-  outline: none;
 }
 .split-compare-divider::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
+  content: ''; position: absolute; inset-block: 0; left: 50%;
   width: 2px;
   transform: translateX(-50%);
-  background: var(--accent, #2563eb);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .8);
 }
 .split-compare-knob {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 30px;
-  height: 30px;
+  --knob: 32px;
+  position: sticky; top: calc(50% - var(--knob) / 2);
+  display: block;
+  width: var(--knob); height: var(--knob);
+  margin-inline: calc(50% - var(--knob) / 2);
+  border: 2px solid #fff;
   border-radius: 999px;
-  display: grid;
-  place-items: center;
-  background: var(--accent, #2563eb);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
 }
-.split-compare-divider:focus-visible .split-compare-knob {
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 0 0 5px var(--accent, #2563eb);
+.split-compare-knob::before, .split-compare-knob::after {
+  content: ''; position: absolute; top: 50%; left: 50%;
+  width: 6px; height: 6px;
+  border: solid currentColor; border-width: 0 0 2px 2px;
+  transform: translate(calc(-50% - 5px), -50%) rotate(45deg);
 }
-.split-compare-badge {
-  position: absolute;
-  top: 10px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.8);
-  color: #f8fafc;
-  font: 700 11px/1.3 inherit;
-  pointer-events: none;
+.split-compare-knob::after { transform: translate(calc(-50% + 5px), -50%) rotate(225deg); }
+.studio[data-app-mode] .split-compare-divider:focus-visible { outline: none; }
+.split-compare-divider:focus-visible .split-compare-knob { box-shadow: 0 0 0 3px var(--accent), 0 0 0 5px #fff; }
+
+/* What can be done with the comparison, beside the page like the tool rail on the other side. */
+.canvas-compare-bar {
+  position: absolute; z-index: 4;
+  top: var(--rail-inset); right: var(--rail-inset);
+  display: grid; gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px var(--studio-shadow);
 }
-.split-compare-badge.is-before { left: 10px; }
-.split-compare-badge.is-after { right: 10px; }
+.canvas-compare-bar[hidden] { display: none; }
+.compare-caption { padding: 4px 8px 2px; color: var(--muted); font-size: .68rem; }
+.canvas-compare-bar button {
+  display: flex; align-items: center; gap: 9px;
+  min-height: 32px;
+  padding: 0 10px 0 8px;
+  border: 0; border-radius: 7px;
+  background: transparent; color: var(--ink);
+  font: 500 .76rem/1.2 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.canvas-compare-bar button:hover:not(:disabled) { background: var(--muted-surface); }
+.canvas-compare-bar button:disabled { opacity: .42; cursor: not-allowed; }
+.canvas-compare-bar :focus-visible { outline-offset: -2px; }
+.canvas-compare-bar .tool-glyph { flex: none; }
+.canvas-compare-bar .compare-close { margin-top: 3px; border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; color: var(--muted); }
+.compare-close .tool-glyph { width: 17px; font-size: 1.3rem; line-height: 1; text-align: center; }
+.is-canvas-fullscreen .canvas-compare-bar { top: 56px; }
+.is-canvas-chrome-hidden .canvas-compare-bar { display: none; }
 
 @media (pointer: coarse) {
-  .split-compare-divider { width: 38px; }
-  .split-compare-knob { width: 38px; height: 38px; font-size: 16px; }
+  .split-compare-divider { width: 44px; }
+  .split-compare-knob { --knob: 40px; }
+}
+
+/* In a small window the page takes the room of the words. */
+@media (max-width: 1100px) {
+  .canvas-compare-bar { width: var(--rail-width); }
+  .canvas-compare-bar button { justify-content: center; padding: 0; }
+  .compare-caption, .canvas-compare-bar button > :last-child {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; padding: 0; overflow: hidden; white-space: nowrap;
+  }
 }
 
 @media (max-width: 760px) {
@@ -201,6 +229,9 @@
     box-shadow: none;
   }
   .canvas-toolrail button { flex: 0 0 auto; width: 40px; height: 42px; }
+  /* Below the tools, which are a row above the page here. */
+  .canvas-compare-bar { top: 58px; right: 8px; }
+  .canvas-compare-bar button { min-height: 42px; }
   .canvas-zoom-tools, .canvas-brush-options {
     display: flex;
     align-items: center;

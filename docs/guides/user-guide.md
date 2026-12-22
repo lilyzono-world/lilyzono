@@ -43,13 +43,35 @@ Open **Dialogue → Names and terms** and write one `original = translation` per
 
 The list is saved in the LZP project. To use it again for the next chapter, type a series name and choose **Save for this series**, then **Add the saved list** in the other project. Those lists stay on this computer.
 
+## Find and replace
+
+Press `Ctrl+F` or open **Dialogue → Find and replace**. It searches the dialogue of every open page: the translations, the original text, or both, as set in **Search in**. The matches are listed with their page and line, and with the new text once you type one in **Replace with**.
+
+- Click a match to go to its line with the text selected. `Enter` and `Shift+Enter` in the **Find** field step through the matches.
+- **Replace** changes one match and goes on to the next. **Replace all** changes every match and draws the pages again.
+- **Match case** tells `Anh` from `anh`. **Whole word** finds `anh` but not `Thanh`; next to Japanese, Chinese and Korean letters it needs no space.
+- `e` does not find `ế`: a letter with its marks is a letter of its own.
+- One **Undo** (`Ctrl+Z`) takes **Replace all** back on all pages. A page edited after it keeps the replaced text, and Studio says how many did. Undo the newer edits on that page first.
+
+## Past lines of a series
+
+A catchphrase or a sound effect should read the same in every chapter. Open **Dialogue → Past lines**, type the series name and press **Keep these lines** when the open pages are finished. Their originals and translations are kept on this computer.
+
+In a later chapter, open **Past lines** and choose the series again. Every line with the same original but another translation, or none, is listed with its earlier one, and the button shows how many there are. **Use** takes it for that line and **Use all** for every line in the list; one **Undo** takes that back. Nothing is changed until you press one of them.
+
+- The original has to be the same, apart from spaces around it. Lines without words, such as `……`, and hidden lines are left out.
+- Each language you translate into has its own lines.
+- A line keeps its three latest translations. `×` forgets one of them, and **Delete** removes everything kept for the series.
+- Up to 5,000 lines are kept per series, for up to 50 series. When a series is full, the lines not seen for the longest time go first.
+- The lines are not part of the LZP project.
+
 ## Adjust a page
 
 - **Dialogue** lists the source text and the translation of every balloon. The numbers match the boxes on the page. Double-click a balloon to edit it in place.
 - **The style bar** under the selected box changes font, size, colours, outline, alignment and spacing. Drag a box to move it, or its corner to resize it together with its text.
 - **Edit text boxes** changes the area the letters may fill. **Brush** paints on a layer of its own, and **Eraser** removes only that paint.
 - **Mask** (key `5`) shows what **Clean text** removes. Paint or erase the mask, then clean the page again.
-- **Compare** (key `4`) puts the original next to the result.
+- **Compare** (key `4`) shows the original left of a divider and the result right of it. Drag the divider, or move it with `←` and `→` (`Shift` for bigger steps). On a zoomed page it stays within the view while you scroll. `Escape`, an edit or another page ends it. Hold `O` to see the original for a moment in any view.
 - **Edit layers** opens the layer editor, which also reads PSD and PSB files. It works in 8-bit RGB; some effects and clipping layers may look different from Photoshop.
 
 Press `?` for all keyboard shortcuts.
@@ -57,6 +79,7 @@ Press `?` for all keyboard shortcuts.
 ## Save and export
 
 - **File → Save LZP project** keeps the pictures, text boxes, masks and translation, so you can continue later. Studio also saves a draft while you work and offers it at the next start.
+- **File → Save comparison picture** writes the original and the result of the page side by side as one PNG, both at full size. While comparing, **Split at the line** saves one page that changes from the original to the result at the divider.
 - **File → Export** writes PNG (ZIP), PSD (ZIP) or PDF. The PSD files keep the cleaned picture and the lettering on separate layers. Export commands wait while a page is being processed.
 
 ## Several chapters

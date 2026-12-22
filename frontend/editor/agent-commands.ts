@@ -11,6 +11,9 @@ export type ConnectOperation = 'status' | 'install' | 'login' | 'logout' | 'mode
 export type Connection = { state: 'missing' | 'ready' | 'connected'; models: AgentModel[] };
 export type AgentMessage = { role: 'user' | 'assistant'; text: string };
 export type AgentPlan = { action: 'reply'; text: string } | { action: 'translate' | 'detect' | 'cleanup' | 'export' };
+/** One step of LilyDive. A target is the number of a control on the screen it was sent. */
+export type DiveStep = { action: 'click'; target: number } | { action: 'write' | 'choose'; target: number; text: string }
+  | { action: 'wait' } | { action: 'finish'; text: string };
 export type AgentWindow = { usedPercent: number; resetsAt: number | null };
 export type AgentLimits = { fiveHour: AgentWindow | null; weekly: AgentWindow | null };
 
@@ -56,6 +59,28 @@ export function validateAgentPlan(value: unknown): AgentPlan {
   throw new Error('invalid');
 }
 
+function validateDiveStep(value: unknown): DiveStep {
+  const step = record(value);
+  const { action, target, text } = step;
+  if (action === 'wait' && exact(step, 'action')) return { action };
+  if (action === 'finish' && exact(step, 'action', 'text')) return { action, text: textValue(text, 4000) };
+  if (typeof target !== 'number' || !Number.isSafeInteger(target) || target < 0) throw new Error('invalid');
+  if (action === 'click' && exact(step, 'action', 'target')) return { action, target };
+  if ((action === 'write' || action === 'choose') && exact(step, 'action', 'target', 'text')) {
+    return { action, target, text: action === 'write' && text === '' ? '' : textValue(text, 4000) };
+  }
+  throw new Error('invalid');
+}
+
+/** One to three steps in the order to do them. Only the last can wait or finish. */
+export function validateDiveSteps(value: unknown): DiveStep[] {
+  const plan = record(value);
+  if (!exact(plan, 'steps') || !Array.isArray(plan.steps) || !plan.steps.length || plan.steps.length > 3) throw new Error('invalid');
+  const steps = plan.steps.map(validateDiveStep);
+  if (steps.slice(0, -1).some(({ action }) => action === 'wait' || action === 'finish')) throw new Error('invalid');
+  return steps;
+}
+
 export function parseAgentCommand(input: string): AgentPlan {
   const command = agentCommand(input).normalize('NFC');
   if (/^(?:dịch tất cả|translate all)$/iu.test(command)) return { action: 'translate' };
@@ -87,7 +112,7 @@ function validateLimits(value: unknown): AgentLimits {
 
 const nativeErrors = ['missing', 'login', 'busy', 'timeout', 'failed', 'invalid', 'cancelled'] as const;
 
-async function postAgent(route: 'chat' | 'limits' | 'connect' | 'cancel' | 'progress', signal: AbortSignal, body: object, timeout: number): Promise<unknown> {
+async function postAgent(route: 'chat' | 'dive' | 'limits' | 'connect' | 'cancel' | 'progress', signal: AbortSignal, body: object, timeout: number): Promise<unknown> {
   const combined = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
   let response: Response;
   let result: unknown;
@@ -110,6 +135,29 @@ async function postAgent(route: 'chat' | 'limits' | 'connect' | 'cancel' | 'prog
   return result;
 }
 
+// A little longer than the app's own limits, so its answer arrives first.
+const answerTimeout = (provider: AgentProvider) => provider === 'ollama' || provider === 'lmstudio' ? 310_000 : 100_000;
+
+/** The app takes no more. What the user says while LilyDive works adds to its own 40 steps. */
+const MAX_DIVE_STEPS = 40;
+/** How a step tells what the user said. */
+export const USER_SAYS = 'The user says: ';
+
+/** The last steps, and before them what the user said rather than what LilyDive did. */
+function lastSteps(steps: readonly string[]): string[] {
+  let excess = steps.length - MAX_DIVE_STEPS;
+  return steps.filter(step => excess <= 0 || step.startsWith(USER_SAYS) || !excess--).slice(-MAX_DIVE_STEPS);
+}
+
+/** Asks for the next steps towards `goal`. The model gets the listed controls, never a picture. */
+export async function requestAgentSteps(provider: AgentProvider, model: string, goal: string, screen: string,
+  steps: readonly string[], signal: AbortSignal): Promise<DiveStep[]> {
+  if (!isAgentProvider(provider) || !validModel(provider, model)) throw new Error('invalid');
+  const result = record(await postAgent('dive', signal, { provider, model, goal: agentCommand(goal), screen, steps: lastSteps(steps) }, answerTimeout(provider)));
+  if (!exact(result, 'plan', 'limits')) throw new Error('invalid');
+  return validateDiveSteps(result.plan);
+}
+
 export async function requestAgentChat(provider: AgentProvider, model: string, input: string,
   history: readonly AgentMessage[], signal: AbortSignal): Promise<{ plan: AgentPlan; limits: AgentLimits | null }> {
   if (!isAgentProvider(provider) || !validModel(provider, model) || history.length > 6) throw new Error('invalid');
@@ -118,9 +166,7 @@ export async function requestAgentChat(provider: AgentProvider, model: string, i
     if (!exact(message, 'role', 'text') || (message.role !== 'user' && message.role !== 'assistant')) throw new Error('invalid');
     return { role: message.role, text: textValue(message.text, 4000) };
   });
-  // A little longer than the app's own limits, so its answer arrives first.
-  const timeout = provider === 'ollama' || provider === 'lmstudio' ? 310_000 : 100_000;
-  const result = record(await postAgent('chat', signal, { provider, model, command: agentCommand(input), history: messages }, timeout));
+  const result = record(await postAgent('chat', signal, { provider, model, command: agentCommand(input), history: messages }, answerTimeout(provider)));
   if (!exact(result, 'plan', 'limits')) throw new Error('invalid');
   const plan = validateAgentPlan(result.plan);
   let limits: AgentLimits | null = null;

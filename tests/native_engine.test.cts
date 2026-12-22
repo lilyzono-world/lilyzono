@@ -68,3 +68,42 @@ test('an app without the engine, or a failing engine, falls back to the browser'
   failing.api.disableEngine('test');
   assert.equal(await failing.api.engineReady('lama'),false);
 });
+
+test('speech goes to its own routes, and only in an app that has them',async()=>{
+  const parts={state:'absent',bytes:566758675};
+  const sent:any={};
+  const keep=(name:string,reply:any)=>(init:any)=>{sent[name]=init.body;return reply;};
+  const {api,calls}=context('?engine=1',{
+    '/status':()=>({body:{...ready,speech:true}}),
+    '/speech':()=>({body:parts}),
+    '/speech/install':()=>({body:{...parts,state:'downloading',done:0}}),
+    '/speech/listen/open':()=>({body:parts}),
+    '/speech/heard':keep('heard',{body:{speech:true,quiet:0.5}}),
+    '/speech/listen':keep('listen',{body:{text:'Mở cài đặt'}}),
+  });
+  assert.deepEqual(await api.engineSpeech(),parts);
+  assert.equal((await api.engineInstallSpeech()).state,'downloading');
+  await api.engineOpenListening();
+  const samples=new Float32Array([0.25,1]);
+  assert.deepEqual(await api.engineHeard(samples),{speech:true,quiet:0.5});
+  assert.equal(await api.engineListen(samples),'Mở cài đặt');
+  assert.deepEqual([[...sent.heard],[...sent.listen]],[[0.25,1],[0.25,1]]);
+  assert.deepEqual(calls.map(call=>call.replace('https://lilyzono-engine.localhost','')),['GET /status','GET /speech','POST /speech/install',
+    'POST /speech/listen/open','POST /speech/heard','POST /speech/listen']);
+});
+
+test('speech is not asked for without its routes or before the engine has started, and errors reach the caller',async()=>{
+  for(const status of [ready,{...ready,speech:true,state:{phase:'loading'}}]){
+    const {api,calls}=context('?engine=1',{'/status':()=>({body:status}),'/speech':()=>({body:{}})});
+    assert.equal(await api.engineSpeech(),undefined);
+    assert.equal(calls.length,1);
+  }
+  // Without a usable page model the engine still has the small speech model.
+  const slow=context('?engine=1',{'/status':()=>({body:{...ready,speech:true,state:{phase:'failed'}}}),'/speech':()=>({body:'parts'})});
+  assert.equal(await slow.api.engineSpeech(),'parts');
+  const fail=()=>({status:500,body:'The speech model is not downloaded'});
+  const {api}=context('?engine=1',{'/speech/listen':fail,'/speech/listen/open':fail,'/speech/heard':fail,'/speech/install':fail});
+  const samples=new Float32Array(1);
+  for(const call of [()=>api.engineListen(samples),()=>api.engineOpenListening(),()=>api.engineHeard(samples),()=>api.engineInstallSpeech()])
+    await assert.rejects(call(),/not downloaded/);
+});

@@ -37,6 +37,7 @@ import {
   installedDialogueFont,
   MANGA_DIALOGUE_FONT,
   withRoleFonts,
+  prepareComicCapitals,
   prepareDisplayFont,
   prepareEnglishDialogueFont,
   preparePresetFonts,
@@ -373,14 +374,16 @@ export async function renderPage(
       );
       const usesFallback = (entry: DialogueEntry): boolean =>
         entry.kind === 'dialogue' && Boolean(entry.style?.font && fallbackFor.has(entry.style.font));
-      if (printable.some(usesFallback)) {
-        const fallback = await prepareEnglishDialogueFont();
-        if (fallback) {
-          printable = printable.map(entry =>
-            usesFallback(entry) ? { ...entry, style: { ...entry.style, font: fallback } } : entry,
-          );
-        }
-      }
+      const effectFont = presets.find(({ role, family: presetFamily }) => role === 'sfx' && !hasPresetFont(presetFamily))?.family;
+      const isEffect = (entry: DialogueEntry): boolean => Boolean(effectFont) && entry.style?.font === effectFont;
+      const [dialogue, capitals] = await Promise.all([
+        printable.some(usesFallback) ? prepareEnglishDialogueFont() : null,
+        printable.some(isEffect) ? prepareComicCapitals() : null,
+      ]);
+      printable = printable.map(entry => {
+        const fallback = usesFallback(entry) ? dialogue : isEffect(entry) ? capitals : null;
+        return fallback ? { ...entry, style: { ...entry.style, font: fallback } } : entry;
+      });
     } else {
       const missingRoles = new Map(
         presets

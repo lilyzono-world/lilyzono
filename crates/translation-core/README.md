@@ -1,6 +1,6 @@
 # lilyzono-translation
 
-Lilyzono's translation rules, as plain functions over text, detections and saved notes. No DOM, storage, `fetch` or model runtime. Studio runs it in the browser through [`crates/wasm-editor`](../wasm-editor/), which passes operations 20–44 to `ops::dispatch`.
+Lilyzono's translation rules, as plain functions over text, detections and saved notes. No DOM, storage, `fetch` or model runtime. Studio runs it in the browser through [`crates/wasm-editor`](../wasm-editor/), which passes operations 20–48 to `ops::dispatch`.
 
 | Modules | What they do |
 | --- | --- |
@@ -9,6 +9,7 @@ Lilyzono's translation rules, as plain functions over text, detections and saved
 | `jvr_manga` | Vietnamese manga rules shared by JVR and the API translators: sound effects, leftover English or romaji, repetition, forms of address |
 | `page_lines` | The numbered lines of a page, its panels, recurring names and the pages before it; the checks of the lines a model returns |
 | `pronoun_memory` | Characters, forms of address and recent dialogue kept across pages |
+| `series_memory` | Lines already translated in a series: which to keep, and what to offer when the same original comes up again |
 
 The rules were written as JavaScript regular expressions. `regex-lite` limits `\s` to ASCII, so patterns that need JavaScript's whitespace or `.` use `js_space!` and `js_dot!`. Trim, UTF-16 lengths and rounding come from [`crates/js-text`](../js-text/).
 

@@ -68,7 +68,7 @@ Comment l'utiliser, étape par étape : [guide d'utilisation](docs/guides/user-g
 | --- | --- | --- |
 | ![Page originale avec des dialogues en japonais](docs/images/example-raw.webp) | ![La même page avec le texte retiré](docs/images/example-clean.webp) | ![La même page avec des dialogues en anglais](docs/images/example-lettered-en.webp) |
 
-**Remove SFX** est sélectionné, donc les effets sonores sont aussi effacés. Les deux premières images viennent de l'application 0.9.4. La troisième image et l'enregistrement en haut de cette page ont été faits avec le Studio actuel dans un navigateur : les répliques anglaises ont été saisies au clavier, et les zones des deux légendes placées sur le dessin ont été élargies à la main. L'attente est coupée dans l'enregistrement : environ 4 minutes pour détecter et lire et environ 1 minute pour nettoyer sur 4 cœurs CPU sans le moteur natif de l'application. La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.
+**Remove SFX** est sélectionné, donc les effets sonores sont aussi effacés. La page nettoyée, la page lettrée et l'enregistrement en haut de cette page ont été faits avec le Studio en développement après la v0.9.9, dans un navigateur : les répliques anglaises ont été saisies au clavier et tracées avec des polices fournies avec l'application, et les zones des deux légendes placées sur le dessin ont été élargies à la main. L'attente est coupée dans l'enregistrement : environ 4 minutes pour détecter et lire et environ 1 minute pour nettoyer sur 4 cœurs CPU sans le moteur natif de l'application. La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.
 
 Temps pour cette page (1411 × 2000, 7 répliques de dialogue, effets sonores gardés) :
 
@@ -101,10 +101,13 @@ Ajustements à la main dans le Studio :
 
 - **Dialogue** : le texte source et la traduction de chaque réplique, avec des numéros qui correspondent aux zones sur la page.
 - **Names and terms** : comment les noms s'écrivent dans cette série, un par ligne. Google Translate, une clé API et les modèles sur votre ordinateur suivent la liste, et elle est enregistrée avec le projet.
+- **Find and replace** (Ctrl+F) : liste chaque occurrence sur toutes les pages ouvertes, en remplace une ou toutes, et une seule annulation rétablit le texte.
+- **Past lines** : garde sur votre ordinateur les répliques traduites d'une série et les propose quand le même texte source revient dans un chapitre suivant.
 - **Barre de style du texte**, juste sous la zone sélectionnée : police, taille, couleurs, contour, direction, alignement et espacement.
 - **Zones de texte** : elles se déplacent et se redimensionnent sur la page, et le texte suit sa zone.
 - **Layers** : les calques d'image, avec pinceau, gomme et tampon de duplication.
 - **Read** : les pages en plein écran sur fond noir.
+- **Compare** : l'original et le résultat sur la même page, avec un séparateur à faire glisser, et un PNG des deux à enregistrer.
 
 ## Traducteurs
 

@@ -33,13 +33,14 @@ const NOT_TRANSLATED = [
   { file: 'frontend/local-typeset/preset-fonts.ts', text: /^(?:ÁáẢảÃãẠạĂăĐđ|Á)$/u }, // letters a font is tested with
   { file: 'frontend/local-typeset/providers.ts', text: /^Google Dịch trả lỗi HTTP $/u }, // compared with an error, not shown
   { file: 'frontend/translation/pronoun-memory.ts', text: /^\S+ – \S+(?: \S+)?$/u }, // pairs of Vietnamese pronouns
+  { file: 'frontend/editor/lily-dive-run.ts', text: /^\p{Ll}[\p{Ll} ]*$/u }, // words the user may say to LilyDive
   // Instructions to a translation model.
   { file: 'frontend/local-typeset/dialogue-inspector.ts', text: /^BẮT BUỘC dịch lại/u },
   { file: 'frontend/translation/api-key.ts', text: /\[Correction\]/u },
   { file: 'frontend/translation/index-page.ts', text: /^(?:Lần dịch trước bị sai ngôn ngữ|KHÔNG lặp từ|Không lặp lại câu thoại từ trang trước)/u },
 ];
 // These files keep both languages side by side in their own tables.
-const BILINGUAL = /^frontend\/(?:onboarding|editor\/(?:desk-menus|batch|glossary)|local-typeset\/quality)\.ts$/u;
+const BILINGUAL = /^frontend\/(?:onboarding|editor\/(?:desk-menus|batch|glossary)|local-typeset\/(?:quality|find-replace|studio-pages|studio-panel|series-memory))\.ts$/u;
 // `t('key', '…')`, `tf('key', '…')` and tables that pair a key with its Vietnamese.
 const KEYED = /"((?:[a-z]\w*)(?:\.\w+)+)",\s*(?:(?:viLabel|text):\s*)?$/u;
 // app-shell.ts: `offer: ['Offer', '…']` under `key: 'appShell.cuda'`.

@@ -12,6 +12,8 @@ import { setupDeskMenus } from './editor/desk-menus.js';
 import { setupModelPicker } from './editor/model-picker.js';
 import { setupSharedTranslationSettings } from './editor/shared-settings.js';
 import { setupPresetFonts } from './local-typeset/preset-fonts.js';
+import { setupFindReplace } from './local-typeset/find-replace.js';
+import { setupSeriesMemory } from './local-typeset/series-memory.js';
 import { setupQualityTools } from './local-typeset/quality.js';
 import { setStatus } from './status.js';
 import { maybeById } from './types/dom.js';
@@ -50,6 +52,8 @@ function bootstrap(): void {
     // Without a page open, saving would delete the draft that Studio offers to restore.
     if (uploadTypeset.completed) saveStudioDraft();
   });
+  setupFindReplace();
+  setupSeriesMemory();
 
   setupDeskMenus();
   setupModelPicker();

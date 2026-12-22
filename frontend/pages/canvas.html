@@ -84,6 +84,12 @@
         <button type="button" id="canvas-zoom-reset" aria-label="Thu phóng vừa khung" data-i18n-aria title="Vừa khung" data-i18n-title><span class="tool-glyph tool-fit" aria-hidden="true">⛶</span></button>
       </div>
     </div>
+    <div id="canvas-compare-bar" class="canvas-compare-bar" role="group" aria-label="Lưu ảnh so sánh" data-i18n-aria="studio.compareBarAria" hidden>
+      <span class="compare-caption" aria-hidden="true" data-i18n="studio.compareSave">Lưu ảnh PNG</span>
+      <button type="button" data-compare-save="side" title="Lưu ảnh PNG có bản gốc và thành phẩm cạnh nhau" data-i18n-title="studio.compareSideTitle"><span class="tool-glyph tool-compare-side" aria-hidden="true"></span><span data-i18n="studio.compareSide">Hai trang cạnh nhau</span></button>
+      <button type="button" data-compare-save="split" title="Lưu ảnh PNG một trang, từ bản gốc sang thành phẩm tại vạch chia" data-i18n-title="studio.compareSplitTitle"><span class="tool-glyph tool-compare-split" aria-hidden="true"></span><span data-i18n="studio.compareSplit">Chia tại vạch</span></button>
+      <button type="button" id="compare-close" class="compare-close" title="Đóng so sánh (Esc)" data-i18n-title="studio.compareCloseTitle"><span class="tool-glyph" aria-hidden="true">×</span><span data-i18n="studio.compareClose">Đóng so sánh</span></button>
+    </div>
     <div id="canvas-surface" class="canvas-surface">
       <div id="canvas-welcome" class="canvas-welcome">
         <button id="dropzone" class="dropzone" type="button">

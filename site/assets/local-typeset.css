@@ -163,27 +163,6 @@
 .dialogue-typography input[type="color"] { padding: 3px; }
 .dialogue-typography input[type="checkbox"] { justify-self: start; accent-color: var(--accent); }
 .dialogue-apply-page { grid-column: 1 / -1; justify-self: stretch; }
-.dialogue-find-replace {
-  display: grid;
-  gap: 7px;
-}
-.dialogue-find-grid {
-  display: grid;
-  gap: 6px;
-}
-.dialogue-find-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: .78rem;
-}
-.dialogue-find-row label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .dialogue-unplaced .btn { max-width: 100%; margin-top: 6px; white-space: normal; }
 
 .dialogue-head-row {

@@ -1,3 +1,5 @@
+use lilyzono_pipeline::cleanup::shifts::Shifts;
+
 /// Fits a smooth base plane (x - mx, y - my) -> [R, G, B] over unmasked pixels.
 fn fit_plane(
     width: usize,
@@ -25,11 +27,6 @@ fn fit_plane(
     let mut xy = 0.0;
     let mut yy = 0.0;
     let mut acc = [[0.0; 3]; 3];
-    let mut chan_samples = [
-        Vec::with_capacity(count),
-        Vec::with_capacity(count),
-        Vec::with_capacity(count),
-    ];
 
     for y in 0..height {
         for x in 0..width {
@@ -47,18 +44,18 @@ fn fit_plane(
                 acc[c][0] += v;
                 acc[c][1] += dx * v;
                 acc[c][2] += dy * v;
-                chan_samples[c].push(rgba[4 * i + c]);
             }
         }
     }
 
     let det = xx * yy - xy * xy;
     if det <= 1.0 {
-        let mut medians = [[0.0; 3]; 3];
-        for c in 0..3 {
-            chan_samples[c].sort_unstable();
-            medians[c][0] = f64::from(chan_samples[c][chan_samples[c].len() / 2]);
-        }
+        let medians = [0, 1, 2].map(|c| {
+            let open = (0..width * height).filter(|&i| !covered[i]);
+            let mut samples: Vec<u8> = open.map(|i| rgba[4 * i + c]).collect();
+            samples.sort_unstable();
+            [f64::from(samples[samples.len() / 2]), 0.0, 0.0]
+        });
         return (mx, my, medians);
     }
 
@@ -80,51 +77,6 @@ fn median_f64(values: &mut [f64]) -> f64 {
     let mid = values.len() / 2;
     values.select_nth_unstable_by(mid, f64::total_cmp);
     values[mid]
-}
-
-fn best_shift(
-    width: usize,
-    height: usize,
-    covered: &[bool],
-    lum: &[f64],
-    filter: impl Fn(i32, i32) -> bool,
-) -> Option<(i32, i32, f64)> {
-    let mut best: Option<(i32, i32, f64)> = None;
-    for dy in 0i32..=14 {
-        for dx in -14i32..=14 {
-            if (dy == 0 && dx <= 0) || dx * dx + dy * dy < 9 || !filter(dx, dy) {
-                continue;
-            }
-            let x_start = (-dx).max(0) as usize;
-            let x_end = (width as i32 - dx.max(0)).max(0) as usize;
-            let y_end = (height as i32 - dy).max(0) as usize;
-            if x_start >= x_end || y_end == 0 {
-                continue;
-            }
-            let mut sad = 0.0;
-            let mut count = 0usize;
-            for y in 0..y_end {
-                let y2 = (y as i32 + dy) as usize;
-                for x in x_start..x_end {
-                    let x2 = (x as i32 + dx) as usize;
-                    let i1 = y * width + x;
-                    let i2 = y2 * width + x2;
-                    if !covered[i1] && !covered[i2] {
-                        sad += (lum[i1] - lum[i2]).abs();
-                        count += 1;
-                    }
-                }
-            }
-            if count < 80 {
-                continue;
-            }
-            let mad = sad / count as f64;
-            if best.is_none_or(|(_, _, best_mad)| mad < best_mad) {
-                best = Some((dx, dy, mad));
-            }
-        }
-    }
-    best
 }
 
 fn percentile_f64(values: &[f64], pct: usize) -> f64 {
@@ -298,34 +250,30 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
         return false;
     }
 
-    let Some((a, b, mad1)) = best_shift(width, height, &covered, &lum, |_, _| true) else {
+    let mut shifts = Shifts::new(width, height, &covered, &lum);
+    let limit = (baseline_mad * 0.65).clamp(3.5, 24.0);
+    let Some((a, b, mad1)) = shifts.best(limit, |_, _| true) else {
         return false;
     };
-    if mad1 > (baseline_mad * 0.65).max(3.5) || mad1 > 24.0 {
-        return false;
-    }
-
-    let Some((c, d, mad2)) = best_shift(width, height, &covered, &lum, |dx, dy| {
+    let limit = (mad1 * 1.6).max(6.0).min((baseline_mad * 0.72).max(4.5));
+    let Some((c, d, _)) = shifts.best(limit, |dx, dy| {
         let det = (a * dy - b * dx).abs();
         (9..=256).contains(&det)
     }) else {
         return false;
     };
-    if mad2 > (mad1 * 1.6).max(6.0) || mad2 > (baseline_mad * 0.72).max(4.5) {
-        return false;
-    }
 
     let det = (a * d - b * c).abs();
-    let key_for = |x: usize, y: usize| -> (i32, i32) {
+    let key_for = |x: usize, y: usize| -> usize {
         let xi = x as i32;
         let yi = y as i32;
-        (
-            (xi * d - yi * c).rem_euclid(det),
-            (a * yi - b * xi).rem_euclid(det),
-        )
+        let along = (xi * d - yi * c).rem_euclid(det);
+        let across = (a * yi - b * xi).rem_euclid(det);
+        (along * det + across) as usize
     };
 
-    let mut keys: Vec<(i32, i32)> = Vec::with_capacity(det as usize);
+    // The bucket of every key met so far.
+    let mut slots: Vec<Option<usize>> = vec![None; (det * det) as usize];
     let mut buckets: Vec<[Vec<f64>; 3]> = Vec::new();
     let mut bucket_of = vec![usize::MAX; area];
 
@@ -336,16 +284,16 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
                 continue;
             }
             let key = key_for(x, y);
-            let slot = if let Some(pos) = keys.iter().position(|&k| k == key) {
-                pos
+            let slot = if let Some(slot) = slots[key] {
+                slot
             } else {
-                let pos = keys.len();
-                if pos >= det as usize {
+                let slot = buckets.len();
+                if slot >= det as usize {
                     return false;
                 }
-                keys.push(key);
+                slots[key] = Some(slot);
                 buckets.push([Vec::new(), Vec::new(), Vec::new()]);
-                pos
+                slot
             };
             bucket_of[i] = slot;
             for ch in 0..3 {
@@ -424,12 +372,8 @@ pub(crate) fn fill(width: usize, height: usize, rgba: &mut [u8], mask: &[u8]) ->
         return false;
     }
 
-    let lookup = |x: usize, y: usize| -> Option<[f64; 3]> {
-        let key = key_for(x, y);
-        keys.iter()
-            .position(|&k| k == key)
-            .map(|slot| medians[slot])
-    };
+    let lookup =
+        |x: usize, y: usize| -> Option<[f64; 3]> { slots[key_for(x, y)].map(|slot| medians[slot]) };
 
     let mut synthesized: Vec<(usize, [u8; 3])> = Vec::with_capacity(covered_count);
     let mut out_of_range = 0usize;

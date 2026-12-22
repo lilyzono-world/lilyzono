@@ -1,5 +1,6 @@
 const { assert, spawn, existsSync, mkdtempSync, readFileSync, rmSync, tmpdir, path, ROOT, DOCS_DIR, findBrowserExecutable, startStaticDocsServer, CdpClient, waitFor, launchBrowser } = require('./helpers/browser-support.cts');
 const { createHash } = require('node:crypto');
+const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 (async () => {
   const browserBin = findBrowserExecutable();
@@ -55,7 +56,8 @@ const { createHash } = require('node:crypto');
         const url = new URL(request.url);
         // The shell still loads web fonts, and may check the loopback native helper.
         const shell = /^(fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(url.hostname);
-        if (url.hostname !== '127.0.0.1' && !shell) {
+        const local = ['127.0.0.1', 'lilyzono-engine.localhost'].includes(url.hostname);
+        if (!local && !shell) {
           unexpectedRequests.push(url.origin + url.pathname);
         }
       }
@@ -312,6 +314,177 @@ const { createHash } = require('node:crypto');
     })()`);
     assert.equal(agentCheck, true, 'Agent shows built-in chat on the web and blocks non-local translation');
 
+    // LilyDive on the real controls, with a model whose answers are fixed here.
+    await cdp.evaluate(`(() => {
+      ${bundleFrontend("export { lilyDive } from './editor/lily-dive.js';")}
+      const realFetch = window.fetch;
+      const test = window.diveTest = { screens: [], steps: [], plan: [], chat: [], async restore() { await test.close(); window.fetch = realFetch; delete window.diveTest; } };
+      window.fetch = async (url, options) => {
+        if (!String(url).startsWith('https://lilyzono-agent.localhost/')) return realFetch(url, options);
+        if (String(url).endsWith('/cancel')) { test.cancels = (test.cancels ?? 0) + 1; return Response.json({}); }
+        const { screen, steps: before } = JSON.parse(options.body);
+        test.screens.push(screen);
+        test.steps.push(before);
+        const steps = [test.plan.shift()].flat();
+        if (steps[0].error) return Response.json(steps[0], { status: 500 });
+        return Response.json({ plan: { steps: steps.map(({ find, ...step }) => {
+          const line = find && screen.split('\\n').find(row => row.includes(find));
+          return find ? { ...step, target: line ? Number(line.split(' ')[0]) : 9999 } : step;
+        }) }, limits: null });
+      };
+      test.close = async () => { test.controller?.abort(); await test.done; };
+      /** Opens LilyDive and types the first request. */
+      test.start = async plan => {
+        await test.close();
+        Object.assign(test, { plan, chat: [], result: undefined, ended: undefined, controller: new AbortController() });
+        test.done = frontend.lilyDive('ollama', 'test', test.controller.signal, {
+          tell({ role, text }) { test.chat.push(role + ' ' + text); if (role === 'assistant') test.result = text; },
+          explain: error => 'error ' + error.message,
+        }).then(() => { test.ended = 'closed'; }, error => { test.ended = 'error ' + error.message; });
+        const field = document.querySelector('.lily-dive input');
+        test.opened = [document.querySelector('.lily-dive').dataset.mode, document.activeElement === field];
+        field.value = 'x';
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      };
+    })()`);
+    const diveMode = mode => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive')?.dataset.mode === '${mode}'`), `LilyDive ${mode}`);
+    const diveResult = async () => (await waitFor(() => cdp.evaluate(`window.diveTest.result && { text: window.diveTest.result }`), 'LilyDive result')).text;
+    const clickBar = async text => {
+      const [x, y] = await cdp.evaluate(`(() => {
+        const button = [...document.querySelectorAll('.lily-dive button')].find(item => !item.hidden && item.textContent === '${text}');
+        const { left, top, width, height } = button.getBoundingClientRect();
+        return [left + width / 2, top + height / 2];
+      })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    };
+    // A menu item that removes pages: only the user's own click allows it, and the menu stays open for it.
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'menu "Tệp"' }, { action: 'click', find: 'Bỏ tất cả trang' }, { action: 'finish', text: 'Xong' }])`);
+    await diveMode('confirm');
+    await cdp.evaluate(`[...document.querySelectorAll('.lily-dive button')].find(item => item.textContent === 'Cho phép').click()`);
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive').dataset.mode`), 'confirm', 'A click by a script must not allow a step');
+    // Neither do words, which any page could have put there.
+    const typeOnBar = async text => {
+      await cdp.evaluate(`document.querySelector('.lily-dive input').focus()`);
+      await cdp.send('Input.insertText', { text });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    };
+    await typeOnBar('Cho phép');
+    assert.deepEqual(await cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.querySelector('.lily-dive p').textContent.includes('tự bấm')]`), ['confirm', true]);
+    await clickBar('Cho phép');
+    assert.equal(await diveResult(), 'Xong');
+    assert.deepEqual(await cdp.evaluate(`window.diveTest.opened`), ['idle', true]);
+    assert.equal(await cdp.evaluate(`document.querySelector('dialog:modal')?.contains(document.getElementById('confirm-clear-pages'))`), true, 'The allowed step must open its dialog');
+    // In a dialog only its controls are listed, and the bar is inside it, where it can be clicked.
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Bỏ tất cả"' }, { action: 'finish', text: 'Không xóa' }])`);
+    await diveMode('confirm');
+    assert.equal(await cdp.evaluate(`!!document.querySelector('dialog:modal .lily-dive')`), true);
+    assert.match(await cdp.evaluate(`window.diveTest.screens.at(-1)`), /a dialog is open/);
+    await clickBar('Không');
+    assert.equal(await diveResult(), 'Không xóa');
+    assert.ok(await cdp.evaluate(`document.querySelectorAll('.page-select').length`) > 0, 'A refused step must not remove pages');
+    await cdp.evaluate(`document.querySelector('dialog:modal').close()`);
+    // After a click elsewhere LilyDive goes on by itself, and it gets what is typed on its bar; Pause holds it.
+    await cdp.evaluate(`window.diveTest.steps = []; window.diveTest.start([{ action: 'wait' }, { action: 'wait' }, { action: 'finish', text: 'Chỉ trang 1' }])`);
+    const wheel = () => cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 5, y: 5, deltaX: 0, deltaY: 1 });
+    await wheel();
+    await diveMode('paused');
+    const pausedAt = Date.now();
+    await diveMode('work');
+    assert.ok(Date.now() - pausedAt > 4000, 'LilyDive must leave the user time');
+    await clickBar('Tạm dừng');
+    await diveMode('paused');
+    assert.match(await cdp.evaluate(`document.querySelector('.lily-dive p').textContent`), /Đã tạm dừng/);
+    await typeOnBar('Chỉ làm trang 1');
+    assert.equal(await diveResult(), 'Chỉ trang 1');
+    assert.equal(await cdp.evaluate(`window.diveTest.steps.at(-1).includes('The user says: Chỉ làm trang 1')`), true, JSON.stringify(await cdp.evaluate(`window.diveTest.steps`)));
+    // LilyDive waits for the next request, and a click elsewhere changes nothing.
+    await cdp.evaluate(`window.diveTest.steps = []; window.diveTest.start([{ action: 'finish', text: 'Đã quét' }, { error: 'timeout' }, { action: 'finish', text: 'Đã dàn' }])`);
+    const answers = count => waitFor(() => cdp.evaluate(`window.diveTest.chat.length === ${count}`), `LilyDive answer ${count}`);
+    await answers(2);
+    await diveMode('idle');
+    await wheel();
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive').dataset.mode`), 'idle');
+    // A request that fails is told, and the next one goes on.
+    await typeOnBar('Làm sạch bóng thoại');
+    await answers(4);
+    await diveMode('idle');
+    assert.match(await cdp.evaluate(`document.querySelector('.lily-dive p').textContent`), /^error timeout/);
+    // The bar moves into a dialog that opens and out again, and the user goes on typing.
+    await cdp.evaluate(`document.querySelector('.lily-dive input').focus()`);
+    for (const [text, change] of [['Thử', 'showModal'], [' ', 'close']]) {
+      await cdp.send('Input.insertText', { text });
+      await cdp.evaluate(`(document.getElementById('confirm-clear-pages').closest('dialog')).${change}()`);
+      await waitFor(() => cdp.evaluate(`!!document.querySelector('dialog .lily-dive') === ${change === 'showModal'}`), `the bar after ${change}`);
+    }
+    await cdp.send('Input.insertText', { text: 'lại' });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await answers(6);
+    await diveMode('idle');
+    assert.deepEqual(await cdp.evaluate(`window.diveTest.chat`), ['user x', 'assistant Đã quét', 'user Làm sạch bóng thoại', 'assistant error timeout', 'user Thử lại', 'assistant Đã dàn']);
+    assert.deepEqual(await cdp.evaluate(`window.diveTest.steps.map(steps => steps.length)`), [0, 1, 2], 'The model is told of the requests before');
+    // Several steps of one answer: a dialog that the first one opens takes the page out of reach of the second.
+    await cdp.evaluate(`window.diveTest.start([[{ action: 'click', find: 'menu "Tệp"' }, { action: 'finish', text: 'Đã mở menu' }]])`);
+    assert.equal(await diveResult(), 'Đã mở menu');
+    await cdp.evaluate(`window.diveTest.steps = []; window.diveTest.start([[{ action: 'click', find: 'Bỏ tất cả trang' }, { action: 'click', find: 'tab "Cấu hình"' }], { action: 'finish', text: 'Dừng ở hộp thoại' }])`);
+    await diveMode('confirm');
+    await clickBar('Cho phép');
+    assert.equal(await diveResult(), 'Dừng ở hộp thoại');
+    assert.deepEqual(await cdp.evaluate(`window.diveTest.steps.at(-1)`), ['click "Bỏ tất cả trang…": done', 'click "Cấu hình": not done, the control has changed']);
+    assert.match(await cdp.evaluate(`window.diveTest.screens.at(-1)`), /a dialog is open/, 'The dialog a step opens is on the next screen');
+    await cdp.evaluate(`document.querySelector('dialog:modal').close()`);
+    // Auto is off at first. Only the user's own click turns it on, and at a question it answers that one, too.
+    const barAuto = () => cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.querySelector('.lily-dive-auto').checkVisibility(), localStorage.getItem('lilyzono.dive.auto')]`);
+    const tool = name => cdp.evaluate(`document.querySelector('[data-page-tool="${name}"]').ariaPressed`);
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Cọ vẽ"' }, { action: 'wait' }, { action: 'click', find: 'button "Tẩy nét vẽ"' }, { action: 'wait' }, { action: 'finish', text: 'Đã chọn tẩy' }])`);
+    await diveMode('confirm');
+    await cdp.evaluate(`[...document.querySelectorAll('.lily-dive button')].find(item => item.textContent === 'Auto').click()`);
+    assert.deepEqual(await barAuto(), ['confirm', false, null], 'A click by a script must not turn Auto on');
+    await clickBar('Auto');
+    assert.equal(await diveResult(), 'Đã chọn tẩy');
+    assert.deepEqual([await tool('erase'), await barAuto()], ['true', ['idle', true, 'on']]);
+    // Removing pages is asked about all the same.
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Tẩy nét vẽ"' }, { action: 'click', find: 'menu "Tệp"' }, { action: 'click', find: 'Bỏ tất cả trang' }, { action: 'finish', text: 'Vẫn hỏi' }])`);
+    await diveMode('confirm');
+    assert.equal(await tool('erase'), 'false');
+    await clickBar('Không');
+    assert.equal(await diveResult(), 'Vẫn hỏi');
+    await clickBar('Auto');
+    assert.deepEqual(await barAuto(), ['idle', false, 'off']);
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Cọ vẽ"' }, { action: 'finish', text: 'Lại hỏi' }])`);
+    await diveMode('confirm');
+    await clickBar('Không');
+    assert.equal(await diveResult(), 'Lại hỏi');
+    assert.equal(await tool('brush'), 'false');
+    // A request that only names a tab is done without the model.
+    const asked = await cdp.evaluate(`window.diveTest.screens.length`);
+    await typeOnBar('Mở cấu hình nhé');
+    await waitFor(() => cdp.evaluate(`window.diveTest.result === 'Đã bấm “Cấu hình”.'`), 'the named tab');
+    assert.deepEqual(await cdp.evaluate(`[window.diveTest.screens.length, document.getElementById('dock-settings').ariaSelected]`), [asked, 'true']);
+    // Without a sign-in there is nothing to go on with.
+    await cdp.evaluate(`window.diveTest.start([{ error: 'login' }])`);
+    await waitFor(() => cdp.evaluate(`window.diveTest.ended === 'error login' && !document.querySelector('.lily-dive')`), 'LilyDive ends without a sign-in');
+    // A key that the user has on show is an ordinary text field, and must still not be sent.
+    await cdp.evaluate(`Object.assign(document.getElementById('api-key'), { type: 'text', value: 'secret-test-key' })`);
+    assert.equal(await cdp.evaluate(`document.getElementById('api-key').getClientRects().length > 0`), true, 'The key field must be on screen for this check');
+    // A key press takes over at once. Escape breaks off the request, and closes LilyDive when there is none.
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'tab "Cấu hình"' }])`);
+    await cdp.evaluate(`document.activeElement.blur()`);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+    await diveMode('paused');
+    const escape = () => cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await escape();
+    assert.equal(await diveResult(), 'Đã dừng.');
+    await diveMode('idle');
+    assert.equal(await cdp.evaluate(`window.diveTest.cancels`), 1, 'The app drops the request, too');
+    await escape();
+    await waitFor(() => cdp.evaluate(`window.diveTest.ended === 'closed'`), 'Escape closes LilyDive');
+    assert.match(await cdp.evaluate(`window.diveTest.screens.at(-1)`), /list "Dịch sang" = "Tiếng Việt"; options: Tiếng Việt \| Tiếng Anh/);
+    const seen = await cdp.evaluate(`window.diveTest.screens.join('\\n')`);
+    assert.deepEqual(seen.match(/.*(?:secret-test-key|Giao cho|Ollama|LilyDive|Đồng hành).*/g), null, 'Secrets, other windows, Agent and LilyDive itself must never be listed');
+    assert.equal(await cdp.evaluate(`!!document.querySelector('.lily-dive')`), false, 'The bar must go away with LilyDive');
+    await cdp.evaluate(`document.querySelector('#desk-menus details[open] summary')?.click(); void window.diveTest.restore();
+      Object.assign(document.getElementById('api-key'), { type: 'password', value: '' })`);
+
     // Clicking #dock-edit auto-opens the editable Koharu Studio canvas
     await cdp.evaluate(`document.getElementById('dock-edit').click()`);
     const studioRendered = await waitFor(
@@ -502,28 +675,158 @@ const { createHash } = require('node:crypto');
     assert.ok(pngExport && pngExport.hex.startsWith('89504e47') && pngExport.size > 1000, `Invalid PNG export: ${JSON.stringify(pngExport)}`);
     assert.ok(lzpExport && lzpExport.hex.startsWith('504b0304') && lzpExport.size > 1000, `Invalid LZP export: ${JSON.stringify(lzpExport)}`);
 
+    // Compare the page with its original through real key and mouse input: the divider follows
+    // both, the pictures saved hold the two pages unchanged, and Escape and an edit end it.
+    const press = async (key, code, held = 0) => {
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code });
+      if (held) await new Promise(resolve => setTimeout(resolve, held));
+      const during = held && await cdp.evaluate(compareState);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code });
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return during;
+    };
+    const compareState = `(() => {
+      const layer = document.querySelector('#local-typeset-results .split-compare-layer');
+      const page = document.querySelector('#local-typeset-results .lettering-frame > img').getBoundingClientRect();
+      const divider = layer?.querySelector('[role="slider"]');
+      return {
+        view: document.querySelector('#canvas-view-modes [aria-pressed="true"]').dataset.viewMode,
+        shown: Boolean(layer && !layer.hidden), divider: Boolean(divider?.getClientRects().length),
+        now: Number(divider?.getAttribute('aria-valuenow')), text: divider?.getAttribute('aria-valuetext'),
+        bar: !document.getElementById('canvas-compare-bar').hidden,
+        page: [page.left, page.top, page.width, page.height],
+      };
+    })()`;
+    await cdp.evaluate(`document.activeElement?.blur()`);
+    const beforeCompare = await cdp.evaluate(compareState);
+    await press('4', 'Digit4');
+    const opened = await cdp.evaluate(compareState);
+    assert.deepEqual(opened, { ...beforeCompare, view: 'split', shown: true, divider: true, now: 50, text: '50% bản gốc', bar: true });
+    const [left, top, width, height] = opened.page;
+    const mouse = (type, at) => cdp.send('Input.dispatchMouseEvent',
+      { type, x: left + width * at, y: top + Math.min(height / 2, 200), button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await mouse('mousePressed', 0.2);
+    await mouse('mouseMoved', 0.7);
+    await mouse('mouseReleased', 0.7);
+    assert.equal((await cdp.evaluate(compareState)).now, 70);
+    await press('ArrowLeft', 'ArrowLeft');
+    assert.equal((await cdp.evaluate(compareState)).now, 69);
+    const pictures = await cdp.evaluate(`(async () => {
+      const saved = [];
+      const blobs = new Map();
+      const create = URL.createObjectURL;
+      const click = HTMLAnchorElement.prototype.click;
+      URL.createObjectURL = blob => { const url = create.call(URL, blob); blobs.set(url, blob); return url; };
+      HTMLAnchorElement.prototype.click = function () { saved.push({ name: this.download, blob: blobs.get(this.href) }); };
+      const pixels = async source => {
+        const image = await createImageBitmap(source);
+        const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(image, 0, 0);
+        return { width: image.width, height: image.height, part: (x, width) => context.getImageData(x, 0, width, image.height).data };
+      };
+      const differing = (a, b) => { let count = Math.abs(a.length - b.length); for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) count++; return count; };
+      try {
+        const frame = document.querySelector('#local-typeset-results .lettering-frame');
+        const [result, raw] = await Promise.all([':scope > img', '.split-compare-before'].map(name => pixels(frame.querySelector(name))));
+        const checks = [];
+        for (const layout of ['side', 'split']) {
+          const count = saved.length;
+          document.querySelector('#canvas-compare-bar [data-compare-save="' + layout + '"]').click();
+          const deadline = Date.now() + 10000;
+          while (saved.length === count && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+          const { name, blob } = saved[count];
+          const picture = await pixels(blob);
+          const { width } = raw;
+          const cut = Math.round(width * 0.69);
+          // The line covers a few pixels on both sides of the cut.
+          const clear = 12;
+          checks.push({ layout, name, type: blob.type, width: picture.width - (layout === 'side' ? 2 * width : width), height: picture.height - raw.height,
+            original: layout === 'side' ? differing(picture.part(0, width), raw.part(0, width)) : differing(picture.part(0, cut - clear), raw.part(0, cut - clear)),
+            result: layout === 'side' ? differing(picture.part(picture.width - width, width), result.part(0, width))
+              : differing(picture.part(cut + clear, width - cut - clear), result.part(cut + clear, width - cut - clear)) });
+        }
+        return { checks, sameSize: raw.width === result.width && raw.height === result.height, changed: differing(raw.part(0, raw.width), result.part(0, raw.width)) };
+      } finally {
+        URL.createObjectURL = create;
+        HTMLAnchorElement.prototype.click = click;
+      }
+    })()`);
+    assert.ok(pictures.sameSize && pictures.changed > 0, `The lettered page must differ from the original: ${JSON.stringify(pictures)}`);
+    for (const check of pictures.checks) {
+      assert.match(check.name, /-compare\.png$/);
+      assert.deepEqual([check.type, check.height, check.original, check.result], ['image/png', 0, 0, 0], JSON.stringify(check));
+      assert.ok(check.layout === 'side' ? check.width >= 8 : check.width === 0, JSON.stringify(check));
+    }
+    await press('Escape', 'Escape');
+    assert.deepEqual(await cdp.evaluate(compareState), { ...opened, view: 'rendered', shown: false, divider: false, now: 69, text: '69% bản gốc', bar: false });
+    // Held, O covers the page with the original and gives it back; the view stays.
+    const held = await press('o', 'KeyO', 400);
+    assert.deepEqual([held.view, held.shown, held.divider], ['rendered', true, false]);
+    assert.equal((await cdp.evaluate(compareState)).shown, false);
+    await press('o', 'KeyO');
+    assert.equal((await cdp.evaluate(compareState)).view, 'original');
+    await press('4', 'Digit4');
+    await cdp.evaluate(`(() => {
+      const line = document.querySelector('.dialogue-list textarea[lang="vi"]');
+      line.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    assert.equal((await cdp.evaluate(compareState)).view, 'rendered');
+
     const studioEnBtn = await cdp.evaluate(`(() => {
-      // Test Studio Duplicate Bubble + Chapter Find & Replace
       const dupBtn = document.querySelector('button[data-action="dialogue_duplicate"]');
       dupBtn.click();
       const countAfterDup = document.querySelectorAll('.dialogue-list li').length;
-      const findBox = document.querySelector('.dialogue-find-replace');
-      const inputs = findBox.querySelectorAll('input[type="text"]');
-      inputs[0].value = 'Koharu';
-      inputs[1].value = 'Lilyzono';
-      document.querySelector('button[data-action="dialogue_replace_all"]').click();
-      const replacedText = document.querySelector('.dialogue-list textarea[lang="vi"]')?.value || '';
       document.getElementById('ui-lang-toggle').click();
       const text = document.querySelector('#local-typeset-results button[data-action="page_compare"]')?.textContent;
       const cleanupLabels = ['koharu', 'medium'].map(value =>
         document.querySelector('#cleanup-strategy option[value="' + value + '"]')?.textContent.trim());
       document.getElementById('ui-lang-toggle').click();
-      return { text, cleanupLabels, countAfterDup, replacedText };
+      return { text, cleanupLabels, countAfterDup };
     })()`);
     assert.equal(studioEnBtn.text, 'View original');
     assert.deepEqual(studioEnBtn.cleanupLabels, ['With NVIDIA', 'Without NVIDIA']);
     assert.equal(studioEnBtn.countAfterDup, 2);
-    assert.match(studioEnBtn.replacedText, /Lilyzono/);
+
+    // Find and replace: Ctrl+F, one step for every line, one undo.
+    const translations = () => cdp.evaluate(`[...document.querySelectorAll('.dialogue-list textarea[lang="vi"]')].map(line => line.value)`);
+    const beforeReplacing = await translations();
+    assert.ok(beforeReplacing.every(line => line.includes('Koharu')), JSON.stringify(beforeReplacing));
+    await cdp.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))`);
+    await cdp.evaluate(`(() => {
+      for (const [id, value] of [['studio-find-text', 'koharu'], ['studio-find-replacement', 'Lilyzono']]) {
+        const input = document.getElementById(id);
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    })()`);
+    await waitFor(() => cdp.evaluate(`document.querySelectorAll('#studio-find-matches li').length >= 2`), 'matches in both lines');
+    await cdp.evaluate(`document.getElementById('studio-find-replace-all').click()`);
+    await waitFor(async () => (await translations()).every(line => line.includes('Lilyzono') && !line.includes('Koharu')), 'every line replaced');
+    await cdp.evaluate(`document.getElementById('studio-find-undo').click()`);
+    await waitFor(async () => JSON.stringify(await translations()) === JSON.stringify(beforeReplacing), 'one undo for the replacement');
+    await cdp.evaluate(`document.getElementById('studio-find-open').click()`);
+
+    // Past lines: kept in IndexedDB, then offered for the same original after its translation was changed.
+    const type = (lang, value) => cdp.evaluate(`(() => {
+      const line = document.querySelector('.dialogue-list textarea[lang="${lang}"]');
+      line.value = ${JSON.stringify(value)};
+      line.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await type('ja', 'こんにちは');
+    await cdp.evaluate(`(() => {
+      document.getElementById('studio-memory-open').click();
+      const series = document.getElementById('studio-memory-series');
+      series.value = 'E2E';
+      series.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('studio-memory-keep').click();
+    })()`);
+    await waitFor(() => cdp.evaluate(`!document.getElementById('studio-memory-delete').hidden`), 'lines kept for a series');
+    await type('vi', 'Một câu khác');
+    await waitFor(() => cdp.evaluate(`document.querySelectorAll('#studio-memory-offers li').length === 1`), 'the earlier translation offered');
+    await cdp.evaluate(`document.querySelector('#studio-memory-offers li button:nth-of-type(2)').click()`);
+    await waitFor(async () => JSON.stringify(await translations()) === JSON.stringify(beforeReplacing), 'the earlier translation used');
+    await cdp.evaluate(`document.getElementById('studio-memory-open').click()`);
 
     // Drag a real corner through Chromium input so pointer capture and modifier
     // keys work exactly as they do with a mouse.
@@ -1157,24 +1460,26 @@ const { createHash } = require('node:crypto');
       );
     }
 
-    // 8c. Mobile Studio Fullscreen Toggle
-    const studioFs = await cdp.evaluate(`(async () => {
-      const fsBtn = document.getElementById('canvas-fullscreen');
-      const wb = document.querySelector('.workbench');
-      const board = document.querySelector('.canvas-board');
-      fsBtn.click();
-      await new Promise(r => setTimeout(r, 80));
-      const active = wb.classList.contains('is-canvas-fullscreen');
-      const rect = board.getBoundingClientRect();
-      fsBtn.click();
-      await new Promise(r => setTimeout(r, 80));
-      const exited = !wb.classList.contains('is-canvas-fullscreen');
-      return { active, width: rect.width, height: rect.height, exited };
-    })()`);
-    assert.equal(studioFs.active, true);
-    assert.ok(studioFs.width >= 380, `Expected full-screen Studio canvas width >= 380px, got ${studioFs.width}`);
-    assert.ok(studioFs.height >= 700, `Expected full-screen Studio canvas height >= 700px, got ${studioFs.height}`);
-    assert.equal(studioFs.exited, true);
+    // 8c. The canvas fills the window in full screen, on a phone and with the panels of a desktop.
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 761 });
+      const studioFs = await cdp.evaluate(`(async () => {
+        const fsBtn = document.getElementById('canvas-fullscreen');
+        const wb = document.querySelector('.workbench');
+        const board = document.querySelector('.canvas-board');
+        fsBtn.click();
+        await new Promise(r => setTimeout(r, 80));
+        const active = wb.classList.contains('is-canvas-fullscreen');
+        const rect = board.getBoundingClientRect();
+        fsBtn.click();
+        await new Promise(r => setTimeout(r, 80));
+        const exited = !wb.classList.contains('is-canvas-fullscreen');
+        return { active, width: rect.width, height: rect.height, exited };
+      })()`);
+      assert.equal(studioFs.active, true);
+      assert.deepEqual([studioFs.width, studioFs.height], [width, height]);
+      assert.equal(studioFs.exited, true);
+    }
 
     await cdp.send('Emulation.clearDeviceMetricsOverride');
 
@@ -1207,6 +1512,214 @@ const { createHash } = require('node:crypto');
     await cdp.evaluate(`location.hash = '#guide'`);
     await waitFor(() => cdp.evaluate(`document.querySelector('#quick-guide')?.hidden === false && !location.hash`), 'Explicit guide link opens once without leaving a reload trigger');
     await cdp.evaluate(`document.querySelector('#quick-guide .guide-close').click()`);
+
+    // The narrowest window of the desktop app: each row of buttons is one line and stays clear of the panel.
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 780, height: 560, deviceScaleFactor: 1, mobile: false });
+    // What the app answers. The model's download ends when the test says so.
+    const { identifier: appStub } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+      window.__lilyzonoAgent = true;
+      const realFetch = window.fetch;
+      const app = window.appTest = { plan: [], goals: [], installs: 0, speech: { state: 'absent', bytes: 566758675 } };
+      window.fetch = async (url, options) => {
+        const { hostname, pathname } = new URL(url, location.href);
+        if (hostname === 'lilyzono-engine.localhost') {
+          if (pathname === '/status') return Response.json({ engine: 'test', state: { phase: 'ready' }, highres: null, lama: null, speech: true });
+          if (pathname === '/speech') return Response.json(app.speech);
+          if (pathname === '/speech/install') { app.installs++; return Response.json(app.speech = { ...app.speech, state: 'downloading', done: 141689669 }); }
+          // Someone speaks while the test has a sentence for them, then says nothing for 'quiet' seconds, or for as many as each check hears.
+          if (pathname === '/speech/heard') {
+            const { saying } = app;
+            if (!saying) return Response.json({ speech: false, quiet: 0 });
+            const quiet = saying.quiet.length ? saying.quiet.shift() : saying.quiet;
+            if (quiet > 1 || saying.quiet.length === 0) app.saying = undefined;
+            app.said = saying.text;
+            return Response.json({ speech: true, quiet });
+          }
+          if (pathname === '/speech/listen/open') return Response.json({});
+          if (pathname === '/speech/listen') return Response.json({ text: options.body.length || options.body.byteLength ? app.said : null });
+          return new Response('', { status: 404 });
+        }
+        if (hostname !== 'lilyzono-agent.localhost') return realFetch(url, options);
+        if (pathname === '/connect') return Response.json({ state: 'connected', models: [{ id: 'test', name: 'Test' }] });
+        if (pathname === '/cancel') return Response.json({});
+        const { goal, screen } = JSON.parse(options.body);
+        app.goals.push(goal);
+        app.screen = screen;
+        const steps = [app.plan.shift()].flat();
+        // Without a step the model goes on thinking.
+        if (!steps[0]) return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)));
+        return steps[0].error ? Response.json(steps[0], { status: 500 }) : Response.json({ plan: { steps }, limits: null });
+      };
+      // The sound of a silent source, through the app's own recorder.
+      navigator.mediaDevices.getUserMedia = async () => {
+        const context = new AudioContext(), source = new ConstantSourceNode(context, { offset: 0 }), sink = context.createMediaStreamDestination();
+        source.connect(sink); source.start();
+        return app.stream = sink.stream;
+      };
+    })()` });
+    await cdp.send('Page.navigate', { url: `${baseUrl}/?shell=desktop#studio-demo` });
+    await waitFor(() => cdp.evaluate(`document.documentElement?.dataset.shell === 'desktop' &&
+      Boolean(document.querySelector('.app-scope-switch')?.getClientRects().length) &&
+      document.querySelectorAll('#file-list .page-select').length === 4`), 'the demo in the desktop layout');
+    for (const lang of ['en', 'vi']) {
+      const rows = await cdp.evaluate(`(() => {
+        const language = document.querySelector('#ui-language');
+        language.value = '${lang}';
+        language.dispatchEvent(new Event('change', { bubbles: true }));
+        const board = document.querySelector('.canvas-toolbar').getBoundingClientRect();
+        return ['.canvas-toolbar button', '.canvas-display-bar button'].map(row => {
+          const boxes = [...document.querySelectorAll(row)].map(button => button.getBoundingClientRect()).filter(box => box.width);
+          return { buttons: boxes.length, inside: boxes.every(box => box.left >= board.left && box.right <= board.right),
+            oneLine: boxes.every(box => box.top < boxes[0].bottom && box.bottom > boxes[0].top) };
+        });
+      })()`);
+      for (const row of rows) assert.ok(row.buttons >= 5 && row.inside && row.oneLine, `${lang}: ${JSON.stringify(rows)}`);
+      for (const width of [780, 900, 1600]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 560, deviceScaleFactor: 1, mobile: false });
+        const header = await cdp.evaluate(`(() => {
+          const boxes = [...document.querySelectorAll('.header-inner button, .header-inner summary, .header-inner a')].filter(item => item.checkVisibility() && !item.closest('.desk-menu-commands'))
+            .map(item => ({ name: item.id || item.textContent.trim(), box: item.getBoundingClientRect() })).filter(({ box }) => box.width).sort((a, b) => a.box.left - b.box.left);
+          return { button: boxes.some(({ name }) => name === 'lily-dive-toggle'), wrong: boxes.filter(({ box }, index) =>
+            box.left < 0 || box.right > innerWidth || (index > 0 && box.left < boxes[index - 1].box.right - 1)).map(({ name }) => name) };
+        })()`);
+        assert.deepEqual(header, { button: true, wrong: [] }, `${lang} ${width}`);
+      }
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 780, height: 560, deviceScaleFactor: 1, mobile: false });
+    }
+
+    // One button turns LilyDive on and off. It asks for a model first.
+    const pressDive = async () => {
+      const [x, y] = await cdp.evaluate(`(({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.getElementById('lily-dive-toggle').getBoundingClientRect())`);
+      for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    };
+    const diveOn = on => waitFor(() => cdp.evaluate(`!!document.querySelector('.lily-dive') === ${on} && document.getElementById('lily-dive-toggle').ariaPressed === '${on}'`), `LilyDive ${on ? 'on' : 'off'}`);
+    const barSays = text => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive')?.textContent.includes('${text}')`), `the bar says ${text}`);
+    await pressDive();
+    await waitFor(() => cdp.evaluate(`document.getElementById('agent-view-connect').checkVisibility() && document.getElementById('agent-status').textContent.includes('cần một model')`), 'the Agent panel asks for a model');
+    await cdp.evaluate(`(() => {
+      const provider = document.getElementById('agent-provider');
+      provider.value = 'ollama';
+      provider.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('agent-connect-primary').click();
+    })()`);
+    await waitFor(() => cdp.evaluate(`document.getElementById('agent-model').value === 'test'`), 'the model of the test');
+    await cdp.evaluate(`document.getElementById('dock-layers').click()`);
+    await pressDive();
+    await diveOn(true);
+    assert.deepEqual(await cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.activeElement === document.querySelector('.lily-dive input'),
+      document.querySelector('.lily-dive p').textContent, document.getElementById('agent-command').disabled]`), ['idle', true, 'Bạn muốn làm gì?', true]);
+    // At the top over the canvas, clear of the button that turns it off, whatever the width.
+    const orb = () => cdp.evaluate(`(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const flower = box('.lily-dive-orb'), bar = box('.lily-dive-bar'), button = box('#lily-dive-toggle'), canvas = box('.canvas-board');
+      return { x: flower.left + flower.width / 2, y: flower.top + flower.height / 2, off: Math.round(flower.left + flower.width / 2 - canvas.left - canvas.width / 2),
+        width: bar.width, inside: bar.left >= 0 && bar.top >= 0 && bar.right <= innerWidth && bar.bottom <= innerHeight, clear: flower.right <= button.left || flower.left >= button.right };
+    })()`);
+    const resize = width => cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 560, deviceScaleFactor: 1, mobile: false });
+    for (const width of [900, 1600, 780]) {
+      await resize(width);
+      const at = await waitFor(async () => { const now = await orb(); return now.inside && now.clear && (width === 780 || Math.abs(now.off) <= 1) && now; }, `the flower at ${width}`);
+      assert.ok(at.width <= 380 && at.y < 40, JSON.stringify(at));
+    }
+    const point = (type, x, y) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const pressOrb = async () => { const { x, y } = await orb(); await point('mousePressed', x, y); await point('mouseReleased', x, y); };
+    const unfolded = open => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive-orb').ariaExpanded === '${open}' && document.querySelector('.lily-dive input').checkVisibility() === ${open}`), `the row ${open ? 'unfolded' : 'folded'}`);
+    await unfolded(true);
+    await barSays('Tải phần nghe (567 MB)');
+    assert.equal(await cdp.evaluate(`appTest.installs`), 0, 'Nothing is downloaded before the user asks');
+    // Typing works while the speech model downloads, and a failed request leaves LilyDive open.
+    await clickBar('Tải phần nghe (567 MB)');
+    await barSays('Đang tải phần nghe… 25%');
+    await cdp.evaluate(`appTest.plan = [{ action: 'finish', text: 'Đã quét' }, { error: 'timeout' }]`);
+    await typeOnBar('Tìm thoại trên trang');
+    await barSays('Đã quét');
+    await typeOnBar('Bỏ chữ gốc');
+    await barSays('Đã hết thời gian chờ');
+    await diveMode('idle');
+    assert.doesNotMatch(await cdp.evaluate(`appTest.screen`), /LilyDive|Agent/);
+    // Once downloaded, the microphone goes on by itself; without it, LilyDive stays.
+    await cdp.evaluate(`appTest.speech = { state: 'ready', bytes: 566758675 }`);
+    await waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive-hears p')?.textContent.endsWith(' · Đang nghe…')`), 'the microphone is on');
+    // Then only the flower and its pill are left. A press unfolds the row and folds it, unless there are words in it.
+    await unfolded(false);
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive-more').checkVisibility()`), false);
+    assert.equal(await cdp.evaluate(`document.activeElement.className`), 'lily-dive-bar', 'the keys are still not for Studio');
+    await pressOrb();
+    await unfolded(true);
+    assert.equal(await cdp.evaluate(`document.activeElement === document.querySelector('.lily-dive input')`), true);
+    await cdp.send('Input.insertText', { text: 'dở' });
+    await pressOrb();
+    await unfolded(true);
+    await cdp.evaluate(`document.querySelector('.lily-dive input').value = ''`);
+    await pressOrb();
+    await unfolded(false);
+    // Typing goes on where it was folded away.
+    await cdp.evaluate(`document.querySelector('.lily-dive-bar').focus()`);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', text: 'a', windowsVirtualKeyCode: 65 });
+    await unfolded(true);
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive input').value`), 'a');
+    await cdp.evaluate(`document.querySelector('.lily-dive input').value = ''`);
+    await pressOrb();
+    await unfolded(false);
+    // Dragged, it stays inside the window and does not unfold.
+    const { x, y } = await orb();
+    await point('mousePressed', x, y);
+    await point('mouseMoved', x + 60, y + 150);
+    const dragged = await orb();
+    assert.ok(Math.abs(dragged.x - x - 60) <= 1 && Math.abs(dragged.y - y - 150) <= 1, JSON.stringify([x, y, dragged]));
+    await point('mouseMoved', -50, 900);
+    await point('mouseReleased', -50, 900);
+    assert.equal((await orb()).inside, true);
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive-orb').ariaExpanded`), 'false');
+    const corner = await orb();
+    // The words show while the user may still go on, and stay while the model thinks.
+    await cdp.evaluate(`appTest.saying = { text: 'Căn lại chữ', quiet: 0.3 }`);
+    await barSays('“Căn lại chữ”');
+    assert.deepEqual(await cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.querySelector('.lily-dive').dataset.motion, appTest.goals.length]`), ['listening', 'speaking', 2]);
+    await cdp.evaluate(`appTest.saying.quiet = 2`);
+    await barSays('“Căn lại chữ” · Đang xem màn hình');
+    assert.equal(await cdp.evaluate(`document.querySelector('.lily-dive').dataset.motion`), 'busy');
+    // A spoken stop counts at once.
+    await cdp.evaluate(`appTest.saying = { text: 'Dừng lại.', quiet: [0.3, 0.55] }; appTest.plan = [{ action: 'finish', text: 'Đã dàn' }]`);
+    await barSays('Đã dừng. · Đang nghe…');
+    await cdp.evaluate(`appTest.saying = { text: 'Căn chữ một lần nữa', quiet: 2 }`);
+    await barSays('Đã dàn · Đang nghe…');
+    // A spoken name of a tab needs no model.
+    await cdp.evaluate(`appTest.saying = { text: 'Mở cấu hình.', quiet: 2 }`);
+    await barSays('Đã bấm “Cấu hình”.');
+    assert.deepEqual(await cdp.evaluate(`[document.getElementById('dock-settings').ariaSelected, appTest.goals.length]`), ['true', 4]);
+    await pressOrb();
+    await unfolded(true);
+    await clickBar('Tắt micro');
+    await barSays('Bật micro');
+    assert.deepEqual(await cdp.evaluate(`[appTest.stream.getTracks()[0].readyState, document.querySelector('.lily-dive').dataset.mode]`), ['ended', 'idle']);
+    // Stop breaks off the request, and closes LilyDive when there is none.
+    await unfolded(true);
+    await typeOnBar('Dịch giúp');
+    await waitFor(() => cdp.evaluate(`appTest.goals.length === 5`), 'the model is asked');
+    await clickBar('Dừng');
+    await barSays('Đã dừng.');
+    await diveMode('idle');
+    await clickBar('Dừng');
+    await diveOn(false);
+    assert.deepEqual(await cdp.evaluate(`[appTest.goals, [...document.querySelectorAll('.studio-agent-message p')].map(item => item.textContent)]`), [
+      ['Tìm thoại trên trang', 'Bỏ chữ gốc', 'Căn lại chữ', 'Căn chữ một lần nữa', 'Dịch giúp'],
+      ['Tìm thoại trên trang', 'Đã quét', 'Bỏ chữ gốc', 'Đã hết thời gian chờ.', 'Căn lại chữ', 'Đã dừng.', 'Căn chữ một lần nữa', 'Đã dàn', 'Mở cấu hình.', 'Đã bấm “Cấu hình”.', 'Dịch giúp', 'Đã dừng.']]);
+    // The microphone is on from the start now, and a second press closes everything.
+    await pressDive();
+    await diveOn(true);
+    await barSays('Đang nghe…');
+    await unfolded(false);
+    const again = await orb();
+    assert.ok(Math.abs(again.y - corner.y) <= 1, `it opens where the user left it: ${JSON.stringify([corner, again])}`);
+    await pressDive();
+    await diveOn(false);
+    await waitFor(() => cdp.evaluate(`appTest.stream.getTracks()[0].readyState === 'ended'`), 'the microphone is off');
+    await cdp.evaluate(`localStorage.removeItem('lilyzono.agent.choice')`);
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: appStub });
+    // Without open pages the browser has nothing to ask before the next page loads.
+    await cdp.evaluate(`sessionStorage.clear(); document.getElementById('confirm-clear-pages').click()`);
+    await waitFor(() => cdp.evaluate(`!document.querySelector('#file-list .page-select')`), 'the pages closed');
 
     // The explicit Studio demo is an editable local project, not a screenshot.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 588, deviceScaleFactor: 1, mobile: false });

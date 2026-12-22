@@ -2,6 +2,7 @@
 
 use super::geometry::{Point, along, length, sub};
 use super::page::Area;
+use crate::components::spread;
 
 /// How far a pixel lies from the strokes that are certain, compared with the ways that an edge
 /// nobody could follow may have taken. 1 where the drawing is certain, 0 where it is a guess.
@@ -50,57 +51,13 @@ impl Trust {
         }
     }
 
-    /// Distances by two sweeps with steps to the eight neighbours.
-    pub(super) fn measure(field: &mut [f32], w: usize, h: usize) {
-        const SIDE: f32 = 1.0;
-        const SLANT: f32 = std::f32::consts::SQRT_2;
-        for y in 0..h {
-            for x in 0..w {
-                let i = y * w + x;
-                let mut d = field[i];
-                if x > 0 {
-                    d = d.min(field[i - 1] + SIDE);
-                }
-                if y > 0 {
-                    d = d.min(field[i - w] + SIDE);
-                    if x > 0 {
-                        d = d.min(field[i - w - 1] + SLANT);
-                    }
-                    if x + 1 < w {
-                        d = d.min(field[i - w + 1] + SLANT);
-                    }
-                }
-                field[i] = d;
-            }
-        }
-        for y in (0..h).rev() {
-            for x in (0..w).rev() {
-                let i = y * w + x;
-                let mut d = field[i];
-                if x + 1 < w {
-                    d = d.min(field[i + 1] + SIDE);
-                }
-                if y + 1 < h {
-                    d = d.min(field[i + w] + SIDE);
-                    if x + 1 < w {
-                        d = d.min(field[i + w + 1] + SLANT);
-                    }
-                    if x > 0 {
-                        d = d.min(field[i + w - 1] + SLANT);
-                    }
-                }
-                field[i] = d;
-            }
-        }
-    }
-
-    pub(super) fn weights(mut self) -> Vec<f32> {
+    pub(super) fn weights(self) -> Vec<f32> {
         if self.guess.iter().all(|d| d.is_infinite()) {
             return vec![1.0; self.w * self.h];
         }
-        Self::measure(&mut self.sure, self.w, self.h);
-        Self::measure(&mut self.guess, self.w, self.h);
-        (self.sure.iter().zip(&self.guess))
+        let sure = spread(self.sure, self.w, self.h);
+        let guess = spread(self.guess, self.w, self.h);
+        (sure.iter().zip(&guess))
             .map(|(sure, guess)| ((guess - sure) / 4.0).clamp(0.0, 1.0))
             .collect()
     }

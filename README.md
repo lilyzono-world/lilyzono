@@ -75,7 +75,7 @@ How to use it, step by step: [user guide](docs/guides/user-guide.md). Changes in
 | --- | --- | --- |
 | ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with English dialogue](docs/images/example-lettered-en.webp) |
 
-**Remove SFX** is selected, so the sound effects are erased too. The first two images come from app 0.9.4. The third, and the recording at the top of this page, were made with the current Studio in a browser: the English lines were typed in, and the two captions on the drawing were given wider boxes by hand. The recording leaves out the waiting, about 4 minutes to detect and read and about 1 minute to clean on 4 CPU cores without the app's native engine. The page is shown with permission and is not covered by this repository's license.
+**Remove SFX** is selected, so the sound effects are erased too. The cleaned and lettered pages and the recording at the top of this page were made with the Studio in development after v0.9.9, in a browser: the English lines were typed in and drawn in fonts that come with the app, and the two captions on the drawing were given wider boxes by hand. The recording leaves out the waiting, about 4 minutes to detect and read and about 1 minute to clean on 4 CPU cores without the app's native engine. The page is shown with permission and is not covered by this repository's license.
 
 Time for this page (1411 × 2000, 7 lines of dialogue, sound effects kept):
 
@@ -108,9 +108,12 @@ Adjusting by hand in the Studio:
 
 - **Dialogue**: the source text and translation of every line, with numbers that match the boxes on the page.
 - **Names and terms**: how names are written in this series, one per line. Google Translate, an API key and the models on your computer follow the list, and it is saved with the project.
+- **Find and replace** (Ctrl+F): lists every match on all open pages, replaces one or all of them, and one undo takes it back.
+- **Past lines**: keeps the translated lines of a series on your computer and offers them when the same original comes up in a later chapter.
 - **Text style bar**, right under the selected box: font, size, colours, outline, direction, alignment and spacing.
 - **Text boxes** are moved and resized on the page, and the text follows its box.
 - **Layers**: the image layers, with brush, eraser and clone stamp.
+- **Compare**: the original and the result on one page, with a divider to drag, and a PNG of both to save.
 - **Read**: the pages full screen on black.
 
 ## Translators

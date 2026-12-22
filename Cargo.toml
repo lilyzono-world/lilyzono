@@ -7,9 +7,13 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
-# Studio's WebAssembly core (tools/build_wasm_editor.ts): small over fast.
+# Studio's WebAssembly core (tools/build_wasm_editor.ts): small over fast, except
+# the work on pixels, which takes up to 5 times as long when built for size.
 [profile.wasm]
 inherits = "release"
 opt-level = "z"
 lto = true
 panic = "abort"
+
+[profile.wasm.package.lilyzono-pipeline]
+opt-level = 3

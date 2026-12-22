@@ -9,8 +9,6 @@ const GEMINI_ARGS: &[&str] = &[
     "none",
     "--policy",
     "studio-policy.toml",
-    "--prompt",
-    INSTRUCTIONS,
 ];
 const OVERRIDES: &[&str] = &[
     "GEMINI_API_KEY",
@@ -21,7 +19,11 @@ const OVERRIDES: &[&str] = &[
     "NODE_PATH",
 ];
 
-pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
+pub(super) fn chat<T: Answer>(
+    root: &Path,
+    request: &ChatBody,
+    job: &Job,
+) -> Result<ChatReply<T>, Error> {
     let node = env_path("ProgramFiles")
         .ok_or(Error::Missing)?
         .join(r"nodejs\node.exe");
@@ -42,7 +44,11 @@ pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatRep
         .map_err(|_| Error::Failed)?;
     let result = (|| {
         let mut process = command(&node, &cwd.0, &[], true);
-        process.arg(cli).args(GEMINI_ARGS).env("NO_BROWSER", "true");
+        process
+            .arg(cli)
+            .args(GEMINI_ARGS)
+            .args(["--prompt", T::INSTRUCTIONS])
+            .env("NO_BROWSER", "true");
         for var in OVERRIDES {
             process.env_remove(var);
         }
@@ -58,7 +64,7 @@ pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatRep
     result
 }
 
-pub(super) fn parse(exit: Option<i32>, output: &[u8]) -> Result<ChatReply, Error> {
+pub(super) fn parse<T: Answer>(exit: Option<i32>, output: &[u8]) -> Result<ChatReply<T>, Error> {
     let value: Value = serde_json::from_slice(output).map_err(|_| Error::Failed)?;
     if exit != Some(0) || value.get("error").is_some_and(|error| !error.is_null()) {
         let error = &value["error"];
@@ -76,7 +82,7 @@ pub(super) fn parse(exit: Option<i32>, output: &[u8]) -> Result<ChatReply, Error
         return Err(Error::Failed);
     }
     Ok(ChatReply {
-        plan: parse_plan(value["response"].as_str().ok_or(Error::Failed)?.as_bytes())?,
+        plan: T::parse(value["response"].as_str().ok_or(Error::Failed)?.as_bytes())?,
         limits: None,
     })
 }

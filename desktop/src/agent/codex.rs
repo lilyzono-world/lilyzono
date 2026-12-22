@@ -96,14 +96,61 @@ fn process(exe: &Path, cwd: &Path, profile: &Path) -> Command {
 
 type Session = Rpc<std::process::ChildStdin, BufReader<io::Take<std::process::ChildStdout>>>;
 
-fn run<T: Send + 'static>(
-    root: &Path,
-    exe: &Path,
-    job: &Job,
-    work: impl FnOnce(&mut Session, &Path) -> Result<T, Error> + Send + 'static,
-) -> Result<T, Error> {
-    job.time_left()?;
-    let deadline = job.deadline;
+/// A running app-server. Dropping it ends the process before it removes the folder it runs in.
+/// The process also ends by itself when the app does, as that closes its input.
+struct Server {
+    child: Running,
+    rpc: Session,
+    cwd: WorkingDir,
+}
+
+impl Server {
+    fn spawn(mut process: Command, cwd: WorkingDir) -> Result<Self, Error> {
+        let mut child = Running(process.spawn().map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                Error::Missing
+            } else {
+                Error::Failed
+            }
+        })?);
+        let stdout = child.0.stdout.take().ok_or(Error::Failed)?;
+        let stdin = child.0.stdin.take().ok_or(Error::Failed)?;
+        let rpc = Rpc::new(stdin, BufReader::new(stdout.take(0)), Instant::now());
+        Ok(Self { child, rpc, cwd })
+    }
+
+    /// Does `work` within the limits of one request. The server comes back only if all went well;
+    /// after an error, a cancel or a timeout it is ended.
+    fn run<T: Send + 'static>(
+        self,
+        job: &Job,
+        work: impl FnOnce(&mut Session, &Path) -> Result<T, Error> + Send + 'static,
+    ) -> Result<(T, Self), Error> {
+        job.time_left()?;
+        let Self {
+            child,
+            mut rpc,
+            cwd,
+        } = self;
+        rpc.deadline = job.deadline;
+        rpc.read_bytes = 0;
+        rpc.output.get_mut().set_limit(MAX_STDOUT as u64 + 1);
+        rpc.pending.clear();
+        let (send, receive) = mpsc::sync_channel(1);
+        thread::Builder::new()
+            .spawn(move || {
+                let answer = work(&mut rpc, &cwd.0);
+                let _ = send.send(Ok((answer, rpc, cwd)));
+            })
+            .map_err(|_| Error::Failed)?;
+        // Running's drop kills and reaps the sidecar, also on a cancel, a timeout or malformed data.
+        let (answer, rpc, cwd) = job.wait(&receive)?;
+        let server = Self { child, rpc, cwd };
+        answer.map(|answer| (answer, server))
+    }
+}
+
+fn start(root: &Path, exe: &Path) -> Result<Server, Error> {
     let cwd = WorkingDir::create(root)?;
     let profile = root.join("chatgpt-profile");
     fs::create_dir_all(&profile).map_err(|_| Error::Failed)?;
@@ -114,29 +161,22 @@ fn run<T: Send + 'static>(
         return Err(Error::Failed);
     }
     fs::write(profile.join("config.toml"), CONFIG).map_err(|_| Error::Failed)?;
-    let mut child = Running(process(exe, &cwd.0, &profile).spawn().map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound {
-            Error::Missing
-        } else {
-            Error::Failed
-        }
-    })?);
-    let stdout = child.0.stdout.take().ok_or(Error::Failed)?;
-    let stdin = child.0.stdin.take().ok_or(Error::Failed)?;
-    let (send, receive) = mpsc::sync_channel(1);
-    thread::Builder::new()
-        .spawn(move || {
-            let mut rpc = Rpc::new(
-                stdin,
-                BufReader::new(stdout.take(MAX_STDOUT as u64 + 1)),
-                deadline,
-            );
-            let answer = rpc.initialize().and_then(|()| work(&mut rpc, &cwd.0));
-            let _ = send.send(answer);
-        })
-        .map_err(|_| Error::Failed)?;
-    // Running's drop kills and reaps the sidecar, also on a cancel, a timeout or malformed data.
-    job.wait(&receive)
+    Server::spawn(process(exe, &cwd.0, &profile), cwd)
+}
+
+/// Does `work` with an app-server of its own.
+fn run<T: Send + 'static>(
+    root: &Path,
+    exe: &Path,
+    job: &Job,
+    work: impl FnOnce(&mut Session) -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    job.time_left()?;
+    let (answer, _) = start(root, exe)?.run(job, move |rpc, _| {
+        rpc.initialize()?;
+        work(rpc)
+    })?;
+    Ok(answer)
 }
 
 pub(super) fn connect(root: &Path, operation: Operation, job: &Job) -> Result<Connection, Error> {
@@ -151,7 +191,7 @@ pub(super) fn connect(root: &Path, operation: Operation, job: &Job) -> Result<Co
         }
         Err(error) => return Err(error),
     };
-    run(root, &exe, job, move |rpc, _| {
+    run(root, &exe, job, move |rpc| {
         let state = match operation {
             Operation::Status | Operation::Models => rpc.account_state()?,
             Operation::Login => {
@@ -173,27 +213,67 @@ pub(super) fn connect(root: &Path, operation: Operation, job: &Job) -> Result<Co
     })
 }
 
-pub(super) fn chat(root: &Path, request: &ChatBody, job: &Job) -> Result<ChatReply, Error> {
+/// An app-server whose account is connected and has the model.
+pub(super) struct Planner {
+    server: Server,
+    model: Model,
+}
+
+pub(super) fn chat<T: Answer>(
+    root: &Path,
+    request: &ChatBody,
+    job: &Job,
+    kept: &Kept<Planner>,
+) -> Result<ChatReply<T>, Error> {
     let exe = executable(root)?;
-    let model = request.model.clone();
+    let plan = ask(request, job, kept, || start(root, &exe))?;
+    Ok(ChatReply { plan, limits: None })
+}
+
+fn ask<T: Answer>(
+    request: &ChatBody,
+    job: &Job,
+    kept: &Kept<Planner>,
+    start: impl FnOnce() -> Result<Server, Error>,
+) -> Result<T, Error> {
     let text = json!({"command":request.command,"history":request.history}).to_string();
-    run(root, &exe, job, move |rpc, cwd| {
+    if let Some(Planner { server, model }) = kept.take()
+        && model.id == request.model
+    {
+        let text = text.clone();
+        let answer = server.run(job, move |rpc, cwd| {
+            Ok((rpc.chat(&model, cwd, &text)?, model))
+        });
+        match answer {
+            Ok(((plan, model), server)) => {
+                kept.put(Planner { server, model });
+                return Ok(plan);
+            }
+            // It may have stopped or lost its account since: once more with a new one.
+            Err(Error::Failed) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    job.time_left()?;
+    let id = request.model.clone();
+    let ((plan, model), server) = start()?.run(job, move |rpc, cwd| {
+        rpc.initialize()?;
         if rpc.account_state()? != ConnectionState::Connected {
             return Err(Error::Login);
         }
-        if !rpc.model_list()?.iter().any(|item| item.id == model) {
-            return Err(Error::Invalid);
-        }
-        Ok(ChatReply {
-            plan: rpc.chat(&model, cwd, &text)?,
-            limits: None,
-        })
-    })
+        let mut models = rpc.model_list()?.into_iter();
+        let model = models.find(|item| item.id == id).ok_or(Error::Invalid)?;
+        Ok((rpc.chat(&model, cwd, &text)?, model))
+    })?;
+    if T::QUICK {
+        kept.put(Planner { server, model });
+    }
+    Ok(plan)
 }
 
 pub(super) fn read_limits(root: &Path, job: &Job) -> Result<Limits, Error> {
     let exe = executable(root)?;
-    run(root, &exe, job, |rpc, _| {
+    run(root, &exe, job, |rpc| {
         if rpc.account_state()? != ConnectionState::Connected {
             return Err(Error::Login);
         }
@@ -208,6 +288,8 @@ struct Rpc<W, R> {
     next_id: u64,
     read_bytes: usize,
     pending: VecDeque<Value>,
+    /// The thread of the last turn.
+    thread: Option<String>,
 }
 
 impl<W: Write, R: BufRead> Rpc<W, R> {
@@ -219,6 +301,7 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
             next_id: 1,
             read_bytes: 0,
             pending: VecDeque::new(),
+            thread: None,
         }
     }
 
@@ -385,6 +468,7 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
                     models.push(Model {
                         id: id.to_owned(),
                         name: name.to_owned(),
+                        lowest_effort: lowest_effort(&row["supportedReasoningEfforts"]),
                     });
                 }
                 if models.len() == MAX_MODELS {
@@ -406,18 +490,25 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
         Err(Error::Failed)
     }
 
-    fn chat(&mut self, model: &str, cwd: &Path, text: &str) -> Result<Plan, Error> {
+    /// Every turn has a thread of its own, so nothing said in one reaches the next.
+    fn chat<T: Answer>(&mut self, model: &Model, cwd: &Path, text: &str) -> Result<T, Error> {
+        if let Some(last) = self.thread.take() {
+            // Lets Codex unload it.
+            self.call("thread/unsubscribe", Some(json!({"threadId":last})))?;
+        }
         let start = self.call("thread/start", Some(json!({
-            "model":model,"cwd":cwd,"ephemeral":true,"sandbox":"read-only","approvalPolicy":"never",
-            "developerInstructions":INSTRUCTIONS
+            "model":model.id,"cwd":cwd,"ephemeral":true,"sandbox":"read-only","approvalPolicy":"never",
+            "developerInstructions":T::INSTRUCTIONS
         })))?;
         let thread = event_id(&start["thread"]["id"])?;
-        let start = self.call(
-            "turn/start",
-            Some(
-                json!({"threadId":thread,"input":[{"type":"text","text":text,"text_elements":[]}],"outputSchema":plan_schema()}),
-            ),
-        )?;
+        self.thread = Some(thread.to_owned());
+        let mut turn = json!({"threadId":thread,"input":[{"type":"text","text":text,"text_elements":[]}],"outputSchema":T::schema()});
+        if T::QUICK
+            && let Some(effort) = model.lowest_effort
+        {
+            turn["effort"] = json!(effort);
+        }
+        let start = self.call("turn/start", Some(turn))?;
         let turn = event_id(&start["turn"]["id"])?;
         let mut plan = None;
         loop {
@@ -438,7 +529,7 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
                             if plan.is_some() {
                                 return Err(Error::Invalid);
                             }
-                            plan = Some(parse_schema_plan(
+                            plan = Some(T::parse_schema(
                                 item["text"].as_str().ok_or(Error::Failed)?,
                             )?);
                         }
@@ -465,6 +556,14 @@ impl<W: Write, R: BufRead> Rpc<W, R> {
             }
         }
     }
+}
+
+/// The first of Codex's reasoning efforts, which go from least to most, that the model lists.
+fn lowest_effort(listed: &Value) -> Option<&'static str> {
+    let listed = listed.as_array()?;
+    ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+        .into_iter()
+        .find(|effort| listed.iter().any(|row| row["reasoningEffort"] == *effort))
 }
 
 fn event_id(value: &Value) -> Result<&str, Error> {

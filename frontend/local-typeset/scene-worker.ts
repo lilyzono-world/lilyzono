@@ -145,6 +145,8 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
   if (selected.some(block => !block.paper)) prepareLaMaForCleanup(input.cpuOnly);
   const maskCanvas = new OffscreenCanvas(scene.width, scene.height);
   const ctx = requireOffscreen2d(maskCanvas);
+  const balloonCanvas = new OffscreenCanvas(scene.width, scene.height);
+  const inside = requireOffscreen2d(balloonCanvas);
   const flatCanvas = new OffscreenCanvas(scene.width, scene.height);
   const flat = requireOffscreen2d(flatCanvas);
   let output: ImageBitmap | undefined;
@@ -169,7 +171,10 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
           p.drawImage(bmp, 0, 0); p.globalCompositeOperation = 'source-in';
           p.fillStyle = `rgb(${block.paper.join(',')})`; p.fillRect(0, 0, patch.width, patch.height);
           flat.drawImage(patch, block.mask.box.left, block.mask.box.top); patch.width = patch.height = 0;
-        } else ctx.drawImage(bmp, block.mask.box.left, block.mask.box.top);
+        } else {
+          ctx.drawImage(bmp, block.mask.box.left, block.mask.box.top);
+          if (entry.balloon) inside.drawImage(bmp, block.mask.box.left, block.mask.box.top);
+        }
       } finally { bmp.close(); }
     }
     const baseClean = await flatCanvas.convertToBlob({ type: 'image/png' });
@@ -180,15 +185,12 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
         const box = pixelBox(entry.source, scene.width, scene.height);
         return core.studio_scene_artwork_region_fits(box.left, box.top, box.right, box.bottom) ? [box] : [];
       });
-      const balloonRegions = entries.flatMap(entry => {
-        const block = entry.balloon ? sceneBlock(scene, entry) : undefined;
-        return block?.mask ? [block.mask.box] : [];
-      });
+      const balloonMask = await balloonCanvas.convertToBlob({ type: 'image/png' });
       // A note crossing the outline can have its own mask, separate from the dialogue.
       const balloonFrames = entries.flatMap(entry => entry.layoutModel === 'koharu-highres' && entry.balloon && !entry.polygon
         ? [pixelBox(entry.balloon, scene.width, scene.height, 12)] : []);
       const result = await inpaintMask({
-        image, mask, baseClean, keepScreentone, protectBorders: false, feather: false, artworkRegions, balloonRegions, balloonFrames, cpuOnly: input.cpuOnly,
+        image, mask, baseClean, keepScreentone, protectBorders: false, feather: false, artworkRegions, balloonMask, balloonFrames, cpuOnly: input.cpuOnly,
       }, progress, wasmPaths);
       output = await createImageBitmap(result.overlay);
     } else output = await createImageBitmap(baseClean);
@@ -219,7 +221,7 @@ export async function inpaintSceneBlocks(input: SceneStageInput, progress: Progr
       } finally { alpha.close(); patch.width = patch.height = 0; }
     }
     return blocks;
-  } finally { output?.close(); maskCanvas.width = maskCanvas.height = flatCanvas.width = flatCanvas.height = 0; }
+  } finally { output?.close(); maskCanvas.width = maskCanvas.height = balloonCanvas.width = balloonCanvas.height = flatCanvas.width = flatCanvas.height = 0; }
 }
 
 export async function paintSceneMask(input: SceneStageInput & { mask: Blob }): Promise<ImageBlock[]> {

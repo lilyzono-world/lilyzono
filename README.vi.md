@@ -75,7 +75,7 @@ Cách dùng từng bước: [hướng dẫn sử dụng](docs/guides/huong-dan-s
 | --- | --- | --- |
 | ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
 
-Ba ảnh lấy từ app 0.9.4, chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa; lời Việt nhập tay. Đoạn hình động ở đầu trang quay bằng Studio hiện tại chạy trong trình duyệt: lời Việt cũng nhập tay, hai khung chữ trên tranh được nới rộng bằng tay. Đoạn quay đã cắt thời gian chờ, khoảng 4 phút để quét thoại và khoảng 1 phút để xóa chữ, trên 4 nhân CPU, không có bộ xử lý riêng của app. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
+Trang này chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa. Ảnh đã xóa chữ và đoạn hình động ở đầu trang làm bằng bản Studio đang phát triển sau v0.9.9, chạy trong trình duyệt: lời Việt nhập tay, vị trí và cỡ chữ do Studio tự chọn, chữ vẽ bằng font đi kèm app. Ảnh đã dàn chữ lấy từ app 0.9.4, dùng font cài sẵn trên máy, nên nền phía sau chữ là kết quả của bản cũ. Đoạn quay đã cắt thời gian chờ, khoảng 4 phút để quét thoại và khoảng 1 phút để xóa chữ, trên 4 nhân CPU, không có bộ xử lý riêng của app. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
 
 Thời gian xử lý chính trang này (1411 × 2000, 7 câu thoại, giữ chữ hiệu ứng):
 
@@ -108,9 +108,12 @@ Chỉnh tay trong Studio:
 
 - **Lời thoại**: chữ gốc và bản dịch của từng câu, số thứ tự khớp với khung trên trang.
 - **Tên và thuật ngữ**: cách viết tên trong bộ truyện này, mỗi dòng một tên. Google Dịch, API Key và model trên máy đều dịch theo danh sách; danh sách lưu cùng dự án.
+- **Tìm và thay** (Ctrl+F): liệt kê mọi chỗ khớp trên các trang đang mở, thay từng chỗ hoặc tất cả, hoàn tác một lần là xong.
+- **Câu đã dịch**: giữ câu đã dịch của một bộ truyện trên máy bạn và đưa ra để chọn khi chương sau có đúng câu gốc đó.
 - **Thanh chỉnh chữ** hiện ngay dưới khung đang chọn: font, cỡ, màu, viền, hướng chữ, căn lề, khoảng cách.
 - **Khung chữ** kéo và đổi cỡ trên trang, chữ đi theo khung.
 - **Lớp**: các lớp ảnh, kèm cọ, tẩy và đóng dấu sao chép.
+- **So sánh**: bản gốc và thành phẩm trên cùng một trang, có vạch chia để kéo, và lưu được ảnh PNG gồm cả hai.
 - **Đọc**: xem trang toàn màn hình trên nền đen.
 
 ## Bộ dịch

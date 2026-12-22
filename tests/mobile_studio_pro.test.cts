@@ -203,7 +203,7 @@ test('attachTouchZoom handles 2-finger pinch scaling, double-tap zoom, and suppr
   assert.equal(doubleTapCalls.length, 1);
 });
 
-test('Studio dialogue inspector supports duplicateSelected, rotate/shadow styles, batch apply, and find/replace', () => {
+test('Studio dialogue inspector supports duplicateSelected, rotate/shadow styles, batch apply, and edits of several lines', () => {
   const { mod } = loadProModule();
   const page = {
     font: 'Arial',
@@ -242,12 +242,68 @@ test('Studio dialogue inspector supports duplicateSelected, rotate/shadow styles
   assert.equal(inspector.entries[1].style.bold, true);
   assert.equal(inspector.font, 'Comic Neue');
 
-  // Case-insensitive find & replace across entries
-  const replaced = inspector.replaceText('luffy', 'Zoro', false);
-  assert.equal(replaced, 2);
-  assert.equal(inspector.entries[0].translation, 'Zoro đang tới!');
-  assert.equal(inspector.entries[1].translation, 'Zoro đang tới!');
-  assert.ok(changes >= 3);
+  // Several lines change as one step.
+  const before = changes;
+  inspector.editLines([
+    { field: 'translation', index: 0, text: 'Zoro đang tới!' },
+    { field: 'ja', index: 0, text: 'ゾロ！' },
+    { field: 'translation', index: 1, text: 'Zoro đang tới!' },
+  ], 'Thay thế "luffy"');
+  assert.equal(changes, before + 1);
+  assert.deepEqual(Array.from(inspector.entries, entry => [entry.ja, entry.translation]),
+    [['ゾロ！', 'Zoro đang tới!'], ['ルフィ！', 'Zoro đang tới!']]);
+  inspector.action('undo');
+  assert.deepEqual(Array.from(inspector.entries, entry => [entry.ja, entry.translation]),
+    [['ルフィ！', 'Luffy đang tới!'], ['ルフィ！', 'Luffy đang tới!']]);
+});
+
+test('a step made on several pages is undone and redone on all of them, except where a newer edit would be lost', () => {
+  const { mod } = loadProModule();
+  const pages = [];
+  const travelled = [];
+  const add = (translation, history) => {
+    const inspector = mod.createDialogueInspector({
+      font: 'Arial', language: 'vi', history, unplaced: ['Nagi, đợi đã!'],
+      entries: [{ kind: 'dialogue', ja: '凪', translation, room: { left: 0.1, top: 0.2, right: 0.4, bottom: 0.4 }, source: { left: 0.1, top: 0.2, right: 0.4, bottom: 0.4 } }],
+    }, {
+      onChange() {}, onSelect() {}, notify() {},
+      onGroupTravel: (name, group) => travelled.push(pages.map(page => page.travelGroup(name, group))),
+    });
+    pages.push(inspector);
+    return inspector;
+  };
+  const texts = () => pages.map(page => page.entries[0].translation);
+  const [first, second, third] = [add('Nagi!'), add('Nagi?'), add('Ừ.')];
+  first.editLines([{ field: 'translation', index: 0, text: 'Rei!' }, { field: 'unplaced', index: 0, text: 'Rei, đợi đã!' }], 'Thay', 'g1');
+  second.editLines([{ field: 'translation', index: 0, text: 'Rei?' }], 'Thay', 'g1');
+  // The page on screen takes part even without a change, so that undo can be asked for there.
+  third.editLines([], 'Thay', 'g1');
+  assert.deepEqual(Array.from(first.unplaced), ['Rei, đợi đã!']);
+
+  assert.equal(third.action('undo'), true);
+  assert.deepEqual(travelled.at(-1), ['moved', 'moved', undefined]);
+  assert.deepEqual(texts(), ['Nagi!', 'Nagi?', 'Ừ.']);
+  assert.deepEqual(Array.from(first.unplaced), ['Nagi, đợi đã!']);
+  first.action('redo');
+  assert.deepEqual(travelled.at(-1), ['moved', 'moved', undefined]);
+  assert.deepEqual(texts(), ['Rei!', 'Rei?', 'Ừ.']);
+
+  second.editLines([{ field: 'translation', index: 0, text: 'Rei đâu?' }], 'Sửa');
+  first.action('undo');
+  assert.deepEqual(travelled.at(-1), ['moved', 'later', undefined]);
+  assert.deepEqual(texts(), ['Nagi!', 'Rei đâu?', 'Ừ.']);
+  // An ordinary step is undone on its own page alone.
+  const asked = travelled.length;
+  second.action('undo');
+  assert.equal(travelled.length, asked);
+  assert.deepEqual(texts(), ['Nagi!', 'Rei?', 'Ừ.']);
+
+  // The group is part of the history that a project file keeps.
+  const history = JSON.parse(JSON.stringify(second.history));
+  assert.equal(history.currentGroup, 'g1');
+  const reopened = add('Rei?', history);
+  assert.equal(reopened.travelGroup('undo', 'g1'), 'moved');
+  assert.equal(reopened.entries[0].translation, 'Nagi?');
 });
 
 test('Service Worker stays lean on App Shell', () => {

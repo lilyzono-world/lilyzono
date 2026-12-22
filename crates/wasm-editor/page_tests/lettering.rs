@@ -196,10 +196,55 @@ fn other_languages_are_lettered_like_english_and_split_at_their_own_syllables() 
         );
         assert_eq!(joined(&position, "").replacen('-', "", 1), text);
     }
+    // Too narrow for a part of the word at the size of the page: split it a little smaller.
+    let tight = entry("Incredibile!", &area([0.7, 0.1, 0.82, 0.35]));
+    let [first, second] = short.clone();
+    let result = layout(json!({"width": 1000, "height": 1000, "language": "it",
+        "font": "Arial", "entries": [first, second, tight]}));
+    let position = &result["positions"][2];
+    assert_eq!(position["lines"], json!(["Incre-", "dibile!"]));
+    assert!(num(&position["size"]) < num(&result["positions"][0]["size"]));
     // No syllable patterns: the whole word, smaller.
     let german = word("de", "Unglaublich!");
     assert_eq!(german["lines"], json!(["Unglaublich!"]));
     assert!(num(&german["size"]) < num(&word("it", "Incredibile!")["size"]));
+}
+
+#[test]
+fn a_long_first_word_uses_the_width_a_tall_balloon_has_there() {
+    let balloon = area([0.3125, 0.0625, 0.6875, 0.9375]);
+    let source = area([0.39, 0.37, 0.61, 0.63]);
+    for (language, text) in [
+        (
+            "es",
+            "¡Increíblemente, todavía llegamos a tiempo! ¿Vámonos?",
+        ),
+        (
+            "de",
+            "Unglaublich! Wir schaffen es glücklicherweise noch rechtzeitig.",
+        ),
+        ("id", "Mudah-mudahan kita masih sempat! Ayo pergi?"),
+    ] {
+        let entry = json!({"kind": "dialogue", "ja": "みんなで帰ろう", "translation": text,
+            "source": source, "room": balloon, "balloon": balloon});
+        let result = layout(json!({"width": 400, "height": 400, "language": language,
+            "font": "Arial", "entries": [entry]}));
+        assert_eq!(result["overflow"], json!([]), "{language}");
+        let position = &result["positions"][0];
+        let (size, leading) = (num(&position["size"]), num(&position["leading"]));
+        let lines = list(&position["lines"]);
+        for (row, line) in lines.iter().enumerate() {
+            // The width that these tests give a line.
+            let width = line.as_str().unwrap().chars().count() as f64 * size * 0.5;
+            let offset = (row as f64 - (lines.len() - 1) as f64 / 2.0) * leading;
+            let edge = (offset.abs() + size * 0.6) / 175.0;
+            let room = 150.0 * (1.0 - edge * edge).sqrt();
+            assert!(width <= room, "{language}: {line} is {width} of {room}");
+        }
+        // Breaks for a balloon filled from top to bottom stop at 11, 12 and 14.
+        assert!(size >= 16.0, "{language}: {size}");
+        assert_eq!(joined(position, " "), text);
+    }
 }
 
 #[test]
@@ -225,6 +270,18 @@ fn a_line_never_starts_with_a_mark_that_french_sets_apart() {
         }
     }
     assert!(checked > 40, "only {checked} layouts fit");
+    // In a tall balloon the breaks follow its measured width.
+    for right in 20..40 {
+        let balloon = area([0.1, 0.1, f64::from(right) / 100.0, 0.5]);
+        let entry = with(&entry, json!({"room": balloon, "balloon": balloon}));
+        let result = layout(json!({"width": 1000, "height": 1000, "language": "fr",
+            "font": "Arial", "entries": [entry]}));
+        for line in list(&result["positions"][0]["lines"]) {
+            let line = line.as_str().unwrap();
+            assert!(!line.starts_with(['!', '?', '»']), "{right}: {line}");
+            assert!(!line.ends_with('«'), "{right}: {line}");
+        }
+    }
 }
 
 #[test]
@@ -363,6 +420,7 @@ fn plain_dialogue_takes_the_wild_words_of_this_computer_under_any_name() {
         assert_eq!(fonts[0]["role"], "normal");
         assert_eq!(fonts[0]["family"], "000 WildWords2 TB");
         assert!(list(&fonts)[1..].iter().all(|f| f["installed"].is_null()));
+        assert_eq!(fonts[4]["family"], "000 ObelixPro TB");
         fonts[0]["installed"].as_str().map(str::to_owned)
     };
     for name in [
@@ -390,6 +448,27 @@ fn plain_dialogue_takes_the_wild_words_of_this_computer_under_any_name() {
         None
     );
     assert_eq!(installed(&[]), None);
+}
+
+#[test]
+fn large_text_outside_balloons_takes_the_obelix_of_this_computer_under_any_name() {
+    let installed = |families: &[&str]| {
+        let fonts = super::json(9, &json!({ "families": families }));
+        assert_eq!(fonts[4]["role"], "display");
+        assert!(list(&fonts)[..4].iter().all(|f| f["installed"].is_null()));
+        fonts[4]["installed"].as_str().map(str::to_owned)
+    };
+    for name in ["000 Obelix Pro", "000 ObelixPro TB", "000ObelixProTB"] {
+        assert_eq!(installed(&["Arial", name]).as_deref(), Some(name));
+    }
+    let all = [
+        "000 ObelixPro Italic TB",
+        "000 Obelix Pro",
+        "000 ObelixPro TB",
+    ];
+    assert_eq!(installed(&all).as_deref(), Some("000 ObelixPro TB"));
+    assert_eq!(installed(&all[..2]).as_deref(), Some("000 Obelix Pro"));
+    assert_eq!(installed(&["CC Obelix", "Obelix"]), None);
 }
 
 #[test]

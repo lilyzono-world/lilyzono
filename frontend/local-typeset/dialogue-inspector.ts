@@ -302,17 +302,35 @@ function field(label: string, control: HTMLElement): HTMLLabelElement {
   return wrap;
 }
 
+export type LineField = 'translation' | 'ja' | 'unplaced';
+
+/** New text for one line of a page. */
+export interface LineEdit {
+  field: LineField;
+  /** Position among the page's lines, or among the lines without a box for `unplaced`. */
+  index: number;
+  text: string;
+}
+
 export interface DialogueInspectorHandle {
   wrapper: HTMLDivElement;
   /** Font, size, colour and alignment of the selected line. */
   styleBar: HTMLDivElement;
   statusLine: HTMLParagraphElement;
   choose(next: number, focus?: boolean, open?: boolean): void;
+  /** Selects part of a line's text, once `choose` has shown the line. */
+  selectText(field: Exclude<LineField, 'unplaced'>, start: number, end: number): void;
   add(room: NormalizedBox, text?: string, unplacedIndex?: number): void;
   duplicateSelected(): boolean;
   action(name: 'remove' | 'undo' | 'redo'): boolean;
   applyBatchStyle(style: EntryStyle, font: string): void;
-  replaceText(find: string, replaceWith: string, caseSensitive: boolean): number;
+  /** Changes several lines as one step. Steps with the same group on other pages are undone with it. */
+  editLines(edits: ReadonlyArray<LineEdit>, label: string, group?: string): void;
+  /**
+   * Undoes or redoes a group if it is the step in turn on this page: `moved` when that changed a line here, `later`
+   * when the group changed lines here but newer edits keep it in place.
+   */
+  travelGroup(name: 'undo' | 'redo', group: string): 'moved' | 'later' | undefined;
   applyTranslations(translations: ReadonlyArray<string>, label?: string): void;
   applySources(sources: ReadonlyArray<{ id: string; text: string }>): void;
   /** Shows the page number again after pages were moved or removed. */
@@ -343,7 +361,7 @@ export function createDialogueInspector(
     onRetranslateEntry,
     onHover,
     onApplyChapterStyle,
-    onFindReplaceChapter,
+    onGroupTravel,
     onAutoContrast,
     onAutoContrastPage,
   }: {
@@ -353,7 +371,8 @@ export function createDialogueInspector(
     onRetranslateEntry?: (entry: DialogueEntry, extraInstruction?: string) => Promise<string>;
     onHover?: (index: number) => void;
     onApplyChapterStyle?: (style: EntryStyle, font: string) => number;
-    onFindReplaceChapter?: (find: string, replaceWith: string, caseSensitive: boolean) => { pages: number; replacements: number };
+    /** Undo or redo reached a step made on several pages. Calls `travelGroup` on each of them, this one included. */
+    onGroupTravel?: (name: 'undo' | 'redo', group: string) => void;
     onAutoContrast?: (entry: DialogueEntry) => Promise<{ dark: boolean; luma: number } | null>;
     onAutoContrastPage?: () => Promise<Array<{ dark: boolean; luma: number }> | null>;
   },
@@ -367,6 +386,7 @@ export function createDialogueInspector(
   const past: HistorySnapshot[] = page.history?.past.slice() ?? [];
   const future: HistorySnapshot[] = page.history?.future.slice() ?? [];
   let revision = page.history?.current ?? t('dyn.inspector.initialRev', 'Bản ban đầu');
+  let revisionGroup = page.history?.currentGroup;
   let lastEdit: { key: string; time: number } | undefined;
   const wrapper = element('div');
   wrapper.className = 'local-typeset-edits dialogue-inspector';
@@ -931,28 +951,6 @@ export function createDialogueInspector(
   const defaultsSummary = element('summary', t('dyn.inspector.pageDefaults', 'Kiểu mặc định của trang'));
   const pageFontField = field(t('dyn.inspector.pageFont', 'Font cả trang'), pageFont);
   defaults.append(defaultsSummary, pageFontField);
-  const findDetails = element('details');
-  findDetails.className = 'inline-details dialogue-find-replace';
-  const findSummary = element('summary', t('dyn.inspector.findReplace', 'Tìm & thay thế (cả chương)'));
-  const findGrid = element('div');
-  findGrid.className = 'dialogue-find-grid';
-  const findInput = element('input');
-  findInput.type = 'text';
-  findInput.placeholder = t('dyn.inspector.findPlaceholder', 'Từ cần tìm…');
-  const replaceInput = element('input');
-  replaceInput.type = 'text';
-  replaceInput.placeholder = t('dyn.inspector.replacePlaceholder', 'Thay bằng…');
-  const findCaseInput = element('input');
-  findCaseInput.type = 'checkbox';
-  const findCaseLabel = element('label');
-  const findCaseText = element('span', t('dyn.inspector.matchCase', 'Phân biệt hoa/thường'));
-  findCaseLabel.append(findCaseInput, findCaseText);
-  const replaceAllBtn = button(t('dyn.inspector.replaceAll', 'Thay tất cả'), 'dialogue_replace_all');
-  const findRow = element('div');
-  findRow.className = 'dialogue-find-row';
-  findRow.append(findCaseLabel, replaceAllBtn);
-  findGrid.append(findInput, replaceInput, findRow);
-  findDetails.append(findSummary, findGrid);
   const remaining = element('details');
   remaining.className = 'dialogue-unplaced';
   const statusLine = element('p');
@@ -968,7 +966,7 @@ export function createDialogueInspector(
   const tools = element('details');
   tools.className = 'dialogue-tools';
   const toolsSummary = element('summary', t('dyn.inspector.tools', 'Công cụ'));
-  tools.append(toolsSummary, styleBar, toolbar, details, defaults, findDetails, history);
+  tools.append(toolsSummary, styleBar, toolbar, details, defaults, history);
   const pageTitle = element('h3');
   pageTitle.className = 'dialogue-page';
   wrapper.append(pageTitle, statusLine, list, remaining, tools);
@@ -982,11 +980,6 @@ export function createDialogueInspector(
     duplicateBtn.textContent = t('dyn.inspector.duplicate', 'Nhân bản');
     remove.textContent = t('dyn.inspector.remove', 'Xóa vùng');
     if (applyChapterStyleBtn) applyChapterStyleBtn.textContent = t('dyn.inspector.applyChapter', 'Áp dụng cả chương');
-    findSummary.textContent = t('dyn.inspector.findReplace', 'Tìm & thay thế (cả chương)');
-    findInput.placeholder = t('dyn.inspector.findPlaceholder', 'Từ cần tìm…');
-    replaceInput.placeholder = t('dyn.inspector.replacePlaceholder', 'Thay bằng…');
-    findCaseText.textContent = t('dyn.inspector.matchCase', 'Phân biệt hoa/thường');
-    replaceAllBtn.textContent = t('dyn.inspector.replaceAll', 'Thay tất cả');
     list.setAttribute('aria-label', t('dyn.inspector.listAria', 'Lớp thoại'));
     toolsSummary.textContent = t('dyn.inspector.tools', 'Công cụ');
     (roleField.firstElementChild as HTMLElement).textContent = t('dyn.inspector.roleLabel', 'Loại chữ');
@@ -1029,7 +1022,7 @@ export function createDialogueInspector(
   });
 
   function snapshot(): HistorySnapshot {
-    return { state, index, label: revision };
+    return { state, index, label: revision, ...(revisionGroup ? { group: revisionGroup } : {}) };
   }
 
   let mounted = false;
@@ -1068,7 +1061,7 @@ export function createDialogueInspector(
   }
 
   function restoreSnapshot(next: HistorySnapshot): void {
-    ({ state, index, label: revision } = next);
+    ({ state, index, label: revision, group: revisionGroup } = next);
     if (page.scene) state = { ...state, entries: identifyBlocks(state.entries.map(entry => entry.id ? entry : {
       ...entry, id: page.scene!.blocks.find(block => hasBlockGeometry(block, entry))?.id,
     })) };
@@ -1242,12 +1235,13 @@ export function createDialogueInspector(
     merge?: string;
     keepFields?: boolean;
     label?: string;
+    group?: string;
   }
 
   function commit(
     next: HistoryState,
     selection = index,
-    { merge, keepFields, label = 'Chỉnh kiểu chữ' }: CommitOptions = {},
+    { merge, keepFields, label = 'Chỉnh kiểu chữ', group }: CommitOptions = {},
   ): void {
     const newEdit = !merge || lastEdit?.key !== merge || Date.now() - lastEdit.time > 750;
     if (newEdit) {
@@ -1259,6 +1253,7 @@ export function createDialogueInspector(
     state = next;
     index = selection;
     revision = label;
+    revisionGroup = group;
     renderList();
     if (!keepFields) renderFields();
     syncStyleBar();
@@ -1331,12 +1326,27 @@ export function createDialogueInspector(
       renderRemaining();
       return true;
     }
+    const group = groupInTurn(name);
+    if (!group || !onGroupTravel) return step(name);
+    onGroupTravel(name, group);
+    return true;
+  }
+
+  function step(name: 'undo' | 'redo'): boolean {
     const [from, to] = name === 'undo' ? [past, future] : [future, past];
     if (!from.length) return false;
     to.push(snapshot());
     restoreSnapshot(from.pop()!);
     return true;
   }
+
+  /** The group of the step that undo or redo would take next. */
+  function groupInTurn(name: 'undo' | 'redo'): string | undefined {
+    return name === 'undo' ? revisionGroup : future.at(-1)?.group;
+  }
+
+  const lineTexts = ({ entries, unplaced }: HistoryState): string =>
+    JSON.stringify([entries.map(entry => [entry.ja, entry.translation]), unplaced]);
 
   for (const [key, input] of Object.entries(styleInputs) as Array<
     [StyleKey, HTMLInputElement | HTMLSelectElement]
@@ -1521,54 +1531,6 @@ export function createDialogueInspector(
     return true;
   };
   duplicateBtn.addEventListener('click', () => duplicateSelected());
-  const replaceText = (find: string, replaceWith: string, caseSensitive: boolean): number => {
-    if (!find) return 0;
-    const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(escaped, caseSensitive ? 'g' : 'gi');
-    let count = 0;
-    const entries = state.entries.map(entry => {
-      if (!entry.translation) return entry;
-      const matches = entry.translation.match(re);
-      if (!matches?.length) return entry;
-      count += matches.length;
-      return { ...entry, translation: entry.translation.replace(re, replaceWith) };
-    });
-    if (count > 0) {
-      commit({ ...state, entries }, index, {
-        label: `Thay thế "${find}"`,
-      });
-    }
-    return count;
-  };
-  replaceAllBtn.addEventListener('click', () => {
-    const find = findInput.value;
-    if (!find) {
-      notify(t('dyn.inspector.findEmpty', 'Nhập cụm từ cần tìm trước.'), true);
-      return;
-    }
-    const replaceWith = replaceInput.value;
-    const caseSensitive = findCaseInput.checked;
-    if (onFindReplaceChapter) {
-      const result = onFindReplaceChapter(find, replaceWith, caseSensitive);
-      notify(
-        result.replacements
-          ? tf('dyn.inspector.replacedChapter', 'Đã thay {replacements} chỗ trên {pages} trang.', result)
-          : t('dyn.inspector.findNoMatch', 'Không tìm thấy kết quả phù hợp.'),
-        result.replacements === 0,
-      );
-    } else {
-      const replacements = replaceText(find, replaceWith, caseSensitive);
-      notify(
-        replacements
-          ? tf('dyn.inspector.replacedChapter', 'Đã thay {replacements} chỗ trên {pages} trang.', {
-              pages: 1,
-              replacements,
-            })
-          : t('dyn.inspector.findNoMatch', 'Không tìm thấy kết quả phù hợp.'),
-        replacements === 0,
-      );
-    }
-  });
   shape.addEventListener('change', () =>
     replace(index, { shape: (shape.value || undefined) as TextShape | undefined }),
   );
@@ -1628,7 +1590,31 @@ export function createDialogueInspector(
     duplicateSelected,
     action,
     applyBatchStyle,
-    replaceText,
+    selectText(field, start, end) {
+      const line = lines[index];
+      const input = field === 'ja' ? line?.source : line?.translation;
+      input?.focus();
+      input?.setSelectionRange?.(start, end);
+    },
+    editLines(edits, label, group) {
+      const entries = state.entries.slice();
+      const unplaced = state.unplaced.slice();
+      for (const { field, index: i, text } of edits) {
+        if (field === 'unplaced') unplaced[i] = text;
+        else entries[i] = { ...entries[i], [field]: text };
+      }
+      commit({ ...state, entries, unplaced }, index, { label, group });
+      renderRemaining();
+    },
+    travelGroup(name, group) {
+      if (groupInTurn(name) === group) {
+        const before = lineTexts(state);
+        step(name);
+        return lineTexts(state) === before ? undefined : 'moved';
+      }
+      const at = past.findIndex(item => item.group === group);
+      return name === 'undo' && at > 0 && lineTexts(past[at].state) !== lineTexts(past[at - 1].state) ? 'later' : undefined;
+    },
     setExternalHover(hoverIndex) {
       for (const [i, { pick }] of lines.entries()) {
         pick.classList?.toggle?.('is-hovered', hoverIndex >= 0 && i === hoverIndex);
@@ -1692,7 +1678,10 @@ export function createDialogueInspector(
       return index;
     },
     get history() {
-      return { past: past.slice(), future: future.slice(), current: revision };
+      return {
+        past: past.slice(), future: future.slice(), current: revision,
+        ...(revisionGroup ? { currentGroup: revisionGroup } : {}),
+      };
     },
     changeRoom(i, room, size) {
       replace(i, { room, roomEdited: true, ...(size !== undefined ? { style: { ...state.entries[i]?.style, size } } : {}) }, { label: 'Chỉnh khung chữ' });

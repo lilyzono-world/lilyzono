@@ -24,6 +24,13 @@
 //!   `"layout": true`; Studio uses the two calls above with older apps.
 //! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
+//! - `GET /speech` tells whether the optional speech models are downloaded, and
+//!   `POST /speech/install` downloads them. `/status` reports
+//!   `"speech": true` in apps that have these.
+//! - `POST /speech/listen` takes mono 16 kHz f32 samples and returns
+//!   `{"text": ...}`, null when nobody spoke. `POST /speech/listen/open` loads
+//!   the model ahead of it. It stays loaded until an empty body frees it. `POST /speech/heard`
+//!   takes the samples so far and returns `{"speech": bool, "quiet": seconds}`.
 
 pub mod files;
 mod highres_ov;
@@ -31,6 +38,7 @@ pub mod lama_dml;
 mod lama_shape;
 mod onnx_edit;
 pub mod packs;
+mod speech;
 
 use lilyzono_pipeline::{highres, highres::layout, image};
 use ort::{
@@ -44,7 +52,7 @@ use std::{
     borrow::Cow,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
     thread,
     time::Instant,
 };
@@ -143,6 +151,11 @@ pub struct Engine {
     active: Option<&'static packs::Pack>,
     /// Indexed like [`PACKS`].
     installs: [Mutex<Install>; 2],
+    /// What each model was opened with on the GPU, indexed by [`Kind`]. Kept
+    /// apart from `models`, which stays locked while a model is downloaded or
+    /// opened and while a page runs: Studio waits 3 seconds for /status.
+    loaded: [OnceLock<&'static str>; 2],
+    speech: Arc<speech::Speech>,
 }
 
 /// The optional runtimes (see [`packs`]), in order of preference.
@@ -261,6 +274,8 @@ impl Engine {
     fn raw(runtime: PathBuf, models_dir: PathBuf, pins: [files::Pinned; 2]) -> Engine {
         Engine {
             runtime,
+            loaded: Default::default(),
+            speech: Arc::new(speech::Speech::new(&models_dir)),
             models_dir,
             pins,
             phase: Mutex::new(Phase::Idle),
@@ -561,14 +576,16 @@ impl Engine {
             Kind::Lama => &mut models.lama[device.index()],
         };
         if slot.is_none() {
-            *slot = Some(self.open(kind, device)?);
+            let model = slot.insert(self.open(kind, device)?);
+            if matches!(device, Device::Gpu) {
+                let _ = self.loaded[kind as usize].set(model.provider);
+            }
         }
         run(slot.as_mut().expect("opened above"))
     }
 
     pub fn status(&self) -> Value {
-        let models = lock(&self.models);
-        let provider = |m: &Option<Model>| m.as_ref().map(|m| m.provider);
+        let provider = |kind: Kind| self.loaded[kind as usize].get();
         let phase = match self.phase() {
             Phase::Idle => json!({"phase": "idle"}),
             Phase::Loading => json!({"phase": "loading"}),
@@ -585,23 +602,72 @@ impl Engine {
         json!({
             "engine": env!("CARGO_PKG_VERSION"),
             "state": phase,
-            "highres": provider(&models.highres[0]),
-            "lama": provider(&models.lama[0]),
+            "highres": provider(Kind::HighRes),
+            "lama": provider(Kind::Lama),
             "cuda": self.pack_status(0),
             "openvino": self.pack_status(1),
             // Studio runs the whole HighRes layout here only when this is set;
             // older apps answer no such field.
             "layout": true,
+            // The same for the /speech routes.
+            "speech": true,
         })
     }
 
-    /// Runs HighRes: class logits then boxes, every query's mask logits,
-    /// and the provider that ran it.
-    fn run_highres(
+    /// What the speech models run on: the graphics card when the page models do.
+    fn speech_runtime(&self) -> Result<speech::Runtime, String> {
+        if !matches!(self.phase(), Phase::Ready | Phase::Failed(_)) {
+            return Err("The engine is still starting".into());
+        }
+        Ok(speech::Runtime {
+            env: self.environment()?,
+            provider: self.loaded[Kind::HighRes as usize]
+                .get()
+                .copied()
+                .unwrap_or("cpu"),
+        })
+    }
+
+    fn handle_speech(&self, request: &Request) -> Result<(Vec<u8>, &'static str), String> {
+        let runtime = self.speech_runtime()?;
+        let status = || {
+            let status = self.speech.status(runtime.provider).to_string();
+            (status.into_bytes(), "application/json")
+        };
+        let action = request.path.trim_start_matches("/speech");
+        match (request.method.as_str(), action) {
+            ("GET", "") => Ok(status()),
+            ("POST", "/install") => {
+                self.speech.install(runtime.provider);
+                Ok(status())
+            }
+            ("POST", "/listen/open") => {
+                self.speech.open(&runtime)?;
+                Ok(status())
+            }
+            ("POST", "/heard") => {
+                let heard = self.speech.heard(&runtime, &f32s(&request.body)?)?;
+                let body = json!({"speech": heard.speech, "quiet": heard.quiet}).to_string();
+                Ok((body.into_bytes(), "application/json"))
+            }
+            ("POST", "/listen") => {
+                let text = self.speech.listen(&runtime, &f32s(&request.body)?)?;
+                let body = json!({"text": text}).to_string();
+                Ok((body.into_bytes(), "application/json"))
+            }
+            _ => Err("No such speech request".into()),
+        }
+    }
+
+    /// Runs HighRes: class logits then boxes, what `keep` takes from those and
+    /// every query's mask logits, and the provider that ran it. The logits are
+    /// 276 MB, so `keep` reads them where the model left them.
+    fn run_highres<T>(
         &self,
         input: &[f32],
         device: Device,
-    ) -> Result<(Vec<f32>, Vec<f32>, &'static str), String> {
+        keep: impl FnOnce(&[f32], &[f32]) -> Result<T, String>,
+    ) -> Result<(Vec<f32>, T, &'static str), String> {
         if input.len() != 3 * HIGHRES_SIDE * HIGHRES_SIDE {
             return Err("HighRes input must be 1x3x1920x1920".into());
         }
@@ -613,22 +679,23 @@ impl Engine {
                 .session
                 .run_with_options(ort::inputs!["input" => tensor], &model.options)
                 .map_err(|e| e.to_string())?;
-            let take = |name: &str, len: usize| -> Result<Vec<f32>, String> {
+            let read = |name: &str, len: usize| -> Result<&[f32], String> {
                 let (_, data) = outputs[name]
                     .try_extract_tensor::<f32>()
                     .map_err(|e| e.to_string())?;
                 if data.len() != len {
                     return Err(format!("HighRes output {name} has {} values", data.len()));
                 }
-                Ok(data.to_vec())
+                Ok(data)
             };
-            let mut head = take("labels", HIGHRES_LABELS)?;
-            head.extend(take("dets", HIGHRES_BOXES)?);
-            let masks = take(
+            let mut head = read("labels", HIGHRES_LABELS)?.to_vec();
+            head.extend_from_slice(read("dets", HIGHRES_BOXES)?);
+            let masks = read(
                 "masks",
                 HIGHRES_QUERIES * HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE,
             )?;
-            Ok((head, masks, model.provider))
+            let kept = keep(&head, masks)?;
+            Ok((head, kept, model.provider))
         })
     }
 
@@ -638,7 +705,8 @@ impl Engine {
         input: &[f32],
         device: Device,
     ) -> Result<(u64, Vec<f32>, &'static str), String> {
-        let (head, masks, provider) = self.run_highres(input, device)?;
+        let (head, masks, provider) =
+            self.run_highres(input, device, |_, masks| Ok(masks.to_vec()))?;
         let id = {
             let mut next = lock(&self.next_id);
             *next += 1;
@@ -675,19 +743,22 @@ impl Engine {
     ) -> Result<(Vec<u8>, &'static str), String> {
         let input = highres::input::tensor(&rgb, width as usize, height as usize, HIGHRES_SIDE)
             .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
-        let (head, masks, provider) = self.run_highres(&input, device)?;
-        let (logits, boxes) = head.split_at(HIGHRES_LABELS);
-        let plan = layout::plan(logits, boxes, width, height)?;
-        let side = HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE;
-        let projected = plan
-            .mask_queries()
-            .iter()
-            .map(|&query| {
-                let logits = &masks[query as usize * side..(query as usize + 1) * side];
-                let mask = layout::project_mask(logits, width, height, HIGHRES_MASK_SIDE);
-                (query, mask)
-            })
-            .collect();
+        let (_, (plan, projected), provider) =
+            self.run_highres(&input, device, |head, masks| {
+                let (logits, boxes) = head.split_at(HIGHRES_LABELS);
+                let plan = layout::plan(logits, boxes, width, height)?;
+                let side = HIGHRES_MASK_SIDE * HIGHRES_MASK_SIDE;
+                let projected = plan
+                    .mask_queries()
+                    .iter()
+                    .map(|&query| {
+                        let logits = &masks[query as usize * side..(query as usize + 1) * side];
+                        let mask = layout::project_mask(logits, width, height, HIGHRES_MASK_SIDE);
+                        (query, mask)
+                    })
+                    .collect();
+                Ok((plan, projected))
+            })?;
         let page = image::RgbImage::from_raw(width, height, rgb)
             .ok_or("HighRes page must be width x height x 3 RGB bytes")?;
         let (numbers, mask_bytes) = plan.finish(&projected, &page, rtl)?.encode();
@@ -881,6 +952,9 @@ impl Engine {
                         _ => Err("Expected ?width= and ?height=".into()),
                     }
                 }
+                (_, path) if path == "/speech" || path.starts_with("/speech/") => {
+                    self.handle_speech(&request)
+                }
                 _ => {
                     return Response {
                         status: 404,
@@ -1071,6 +1145,17 @@ mod tests {
             thread::sleep(std::time::Duration::from_millis(20));
         }
         panic!("expected a failed phase, got {:?}", e.phase());
+    }
+
+    #[test]
+    fn status_does_not_wait_for_a_model() {
+        let e = engine();
+        let _loading = lock(&e.models);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let asked = Arc::clone(&e);
+        thread::spawn(move || sender.send(asked.status()));
+        let status = receiver.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(status.expect("an answer")["highres"], Value::Null);
     }
 
     #[test]

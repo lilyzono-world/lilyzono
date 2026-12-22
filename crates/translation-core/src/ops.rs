@@ -15,6 +15,7 @@ use crate::{
         compute_som_badge_rect, extract_structured_api_lines, format_chapter_memory_prompt,
         merge_chapter_memory, previous_chapter_page_indices,
     },
+    series_memory::{KeptLine, PageLine, forget, recall, remember},
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -118,6 +119,12 @@ struct PronounSomBadgeReq {
     height: f64,
     badge_w: f64,
     badge_h: f64,
+}
+
+#[derive(Deserialize)]
+struct SeriesMemoryReq {
+    memory: Vec<KeptLine>,
+    lines: Vec<PageLine>,
 }
 
 #[derive(Deserialize)]
@@ -288,6 +295,22 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         }
         44 => Some(gemini_reply(&value["response"], value["probe"].as_bool()?)),
         45 => Some(claude_reply(&value["response"])),
+        46 => {
+            let req: SeriesMemoryReq = serde_json::from_value(value.clone()).ok()?;
+            Some(serde_json::to_value(recall(&req.memory, &req.lines)).ok()?)
+        }
+        47 => {
+            let mut req: SeriesMemoryReq = serde_json::from_value(value.clone()).ok()?;
+            let count = remember(&mut req.memory, &req.lines);
+            Some(json!({ "memory": req.memory, "count": count }))
+        }
+        48 => {
+            let mut req: SeriesMemoryReq = serde_json::from_value(value.clone()).ok()?;
+            for line in &req.lines {
+                forget(&mut req.memory, line);
+            }
+            Some(serde_json::to_value(req.memory).ok()?)
+        }
         _ => None,
     }
 }

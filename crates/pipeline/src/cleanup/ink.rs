@@ -7,7 +7,7 @@
 //! the tone follows the even parts of the page at the mask's edge, and solid
 //! ink goes on under the text until something lighter is drawn.
 
-use super::luma;
+use super::{luma, spread::spread};
 
 /// Pixels compared on either side of the mask's edge.
 const REACH: usize = 4;
@@ -263,25 +263,9 @@ pub fn match_page(width: usize, height: usize, page: &[u8], drawn: &mut [u8], ma
             known[i] = true;
         }
     }
-    let spread = |values: &mut [f64], known: &[bool], fade: f64| {
-        let mut step = |i: usize| {
-            if known[i] {
-                return;
-            }
-            let (sum, count) = beside(i)
-                .filter(|&n| masked[n])
-                .fold((0.0, 0.0), |(sum, count), n| (sum + values[n], count + 1.0));
-            if count > 0.0 {
-                values[i] = sum / count / fade;
-            }
-        };
-        for _ in 0..ROUNDS {
-            inside.iter().for_each(|&i| step(i));
-            inside.iter().rev().for_each(|&i| step(i));
-        }
-    };
     if known.contains(&true) {
-        spread(&mut shift, &known, 1.0 + 4.0 / (FADE * FADE));
+        let fade = 1.0 + 4.0 / (FADE * FADE);
+        spread(&mut shift, &known, &masked, width, fade, ROUNDS);
     }
     for &i in &inside {
         light[i] += shift[i];
@@ -321,7 +305,7 @@ pub fn match_page(width: usize, height: usize, page: &[u8], drawn: &mut [u8], ma
                 }
             }
         }
-        spread(&mut toned, &known, 1.0);
+        spread(&mut toned, &known, &masked, width, 1.0, ROUNDS);
         let solid: Vec<usize> = edge
             .into_iter()
             .filter(|&i| {

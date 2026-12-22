@@ -20,6 +20,8 @@ interface Text {
   fill?: string;
   stroke?: string;
   strokeWidth?: number;
+  /** Extra thickness of the letters, for a font that is thinner than a pen. */
+  pen?: number;
   horizontal?: boolean;
   rotate?: number;
 }
@@ -304,13 +306,66 @@ export const PAGES: Page[] = [
       { text: 'てへっ', kind: 'free', x: 550, y: 1240, size: 50, stroke: '#fff', strokeWidth: 10 },
     ],
   },
+  {
+    // Handwritten notes with a white edge across the outlines of balloons.
+    name: 'notes',
+    art(ctx, random) {
+      panel(ctx, [50, 50, 620, 620], () => {
+        dots(ctx, [50, 50, 620, 620], 9, () => 2);
+        balloon(ctx, 215, 260, 118, 160);
+        balloon(ctx, 470, 380, 104, 150, [330, 560]);
+      });
+      panel(ctx, [650, 50, 1150, 620], () => {
+        hatch(ctx, [650, 50, 1150, 620], 14, 0.6, random);
+        balloon(ctx, 800, 250, 110, 150);
+        balloon(ctx, 1030, 420, 90, 130);
+      });
+      panel(ctx, [50, 650, 700, 1130], () => {
+        person(ctx, 380, 850, 0.95, true);
+        balloon(ctx, 170, 850, 96, 140, [290, 1030]);
+        // Cut by the frame, and open on the side of the speaker: neither may be closed.
+        balloon(ctx, 690, 800, 110, 140);
+      });
+      panel(ctx, [730, 650, 1150, 1130], () => {
+        dots(ctx, [730, 650, 1150, 1130], 11, (_, y) => 1 + y * 3);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.ellipse(940, 880, 120, 160, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = '#000';
+        ctx.beginPath(); ctx.ellipse(940, 880, 120, 160, 0, 0.35 * Math.PI, 2.2 * Math.PI); ctx.stroke();
+      });
+      panel(ctx, [50, 1160, 1150, 1650], () => {
+        dots(ctx, [50, 1160, 1150, 1650], 10, (x) => 3.2 - x * 2.2);
+        balloon(ctx, 250, 1390, 130, 165);
+        person(ctx, 580, 1390, 0.95, false);
+        balloon(ctx, 930, 1390, 140, 170, [720, 1560]);
+      });
+    },
+    texts: [
+      { text: 'どこに\n行くの？', kind: 'balloon', x: 258, y: 165, size: 40 },
+      { text: 'えっ', kind: 'free', x: 312, y: 108, size: 38, font: HAND, stroke: '#fff', strokeWidth: 14, pen: 2 },
+      { text: 'ちょっと\nそこまで。', kind: 'balloon', x: 512, y: 285, size: 38 },
+      { text: 'にやにや', kind: 'free', x: 384, y: 372, size: 34, font: HAND, stroke: '#fff', strokeWidth: 14, pen: 2 },
+      { text: '本当に\n大丈夫？', kind: 'balloon', x: 842, y: 160, size: 38 },
+      { text: 'じー…', kind: 'free', x: 836, y: 384, size: 40, font: HAND, stroke: '#fff', strokeWidth: 14, pen: 2, horizontal: true },
+      { text: '平気\nだよ。', kind: 'balloon', x: 1066, y: 350, size: 38 },
+      { text: 'もう遅い\nから。', kind: 'balloon', x: 210, y: 762, size: 36 },
+      { text: 'はぁ', kind: 'free', x: 270, y: 704, size: 40, font: HAND, stroke: '#fff', strokeWidth: 14, pen: 2 },
+      { text: '待って', kind: 'balloon', x: 646, y: 742, size: 40 },
+      { text: 'まだ\nいたの？', kind: 'balloon', x: 982, y: 790, size: 40 },
+      { text: 'びくっ', kind: 'free', x: 838, y: 752, size: 38, font: HAND, stroke: '#fff', strokeWidth: 14, pen: 2 },
+      { text: '帰りたく\nないんだ。', kind: 'balloon', x: 292, y: 1290, size: 42 },
+      { text: 'ぼそっ', kind: 'free', x: 344, y: 1450, size: 40, font: HAND, stroke: '#fff', strokeWidth: 14, pen: 2 },
+      { text: 'それなら\n一緒に\n行こう。', kind: 'balloon', x: 994, y: 1290, size: 42 },
+      { text: 'ぽんっ', kind: 'free', x: 820, y: 1494, size: 38, font: HAND, stroke: '#fff', strokeWidth: 14, pen: 2, horizontal: true },
+    ],
+  },
 ];
 
 const TURNED = new Set('ー〜…—');
 const CORNER = new Set('。、');
 
 function letters(ctx: CanvasRenderingContext2D, text: Text): void {
-  const { x, y, size, font = ANTIQUE, fill = '#000', stroke: edge, strokeWidth = 0, horizontal, rotate = 0 } = text;
+  const { x, y, size, font = ANTIQUE, fill = '#000', stroke: edge, strokeWidth = 0, pen = 0, horizontal, rotate = 0 } = text;
   ctx.save();
   ctx.font = `${font === SANS ? 900 : 400} ${size}px ${font}`;
   ctx.textAlign = 'center';
@@ -326,6 +381,7 @@ function letters(ctx: CanvasRenderingContext2D, text: Text): void {
     if (edge) { ctx.lineWidth = strokeWidth; ctx.strokeStyle = edge; ctx.strokeText(char, 0, 0); }
     ctx.fillStyle = fill;
     ctx.fillText(char, 0, 0);
+    if (pen) { ctx.lineWidth = pen; ctx.strokeStyle = fill; ctx.strokeText(char, 0, 0); }
     ctx.restore();
   };
   // Every edge first, so that one letter's edge does not cover its neighbour.

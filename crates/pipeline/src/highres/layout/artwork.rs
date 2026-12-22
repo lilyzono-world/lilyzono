@@ -530,11 +530,42 @@ fn fitted(mask: &InstanceMask, source: &Rect, page: &RgbImage, limit: u32) -> Op
         );
         (dx > 4 && dx * 5 >= p.w() * 2) || (dy > 4 && dy * 5 >= p.h() * 2)
     };
+    let at = |x: i64, y: i64| (y * w + x) as usize;
+    // Ink that goes on where the mask ends.
+    let mut cut = vec![false; parts.len()];
+    for (x, y, label) in labels.enumerate_pixels() {
+        if label.0[0] != 0 {
+            let (x, y) = (mask.left + i64::from(x), mask.top + i64::from(y));
+            cut[label.0[0] as usize - 1] |= (y - 1..=y + 1)
+                .flat_map(|yy| (x - 1..=x + 1).map(move |xx| (xx, yy)))
+                .any(|(xx, yy)| mask.at(xx, yy) == 0);
+        }
+    }
+    // The model's box can end before the last stroke of a letter. A stroke that is all there and
+    // half as long as those with most of the ink in the box is one of them, unlike the dots of a tone.
+    let mut long: Vec<(i64, i64)> = parts
+        .iter()
+        .filter(|p| !outside(p) && !whole(p))
+        .map(|p| (p.w().max(p.h()), p.area))
+        .collect();
+    long.sort_unstable();
+    let ink: i64 = long.iter().map(|(_, area)| area).sum();
+    let mut below = 0;
+    let usual = long.iter().find_map(|&(length, area)| {
+        below += area;
+        (below * 2 >= ink).then_some(length)
+    });
+    let missed =
+        |i: usize, p: &Part| !cut[i] && usual.is_some_and(|length| p.w().max(p.h()) * 2 >= length);
     let art: Vec<bool> = parts
         .iter()
-        .map(|p| outside(p) || (whole(p) && p.area * 5 < p.w() * p.h()) || p.runs_on(&d, page))
+        .enumerate()
+        .map(|(i, p)| {
+            (outside(p) && !missed(i, p))
+                || (whole(p) && p.area * 5 < p.w() * p.h())
+                || p.runs_on(&d, page)
+        })
         .collect();
-    let at = |x: i64, y: i64| (y * w + x) as usize;
     let mut steps = vec![u8::MAX; (w * h) as usize];
     let mut queue = Vec::new();
     for (x, y, label) in labels.enumerate_pixels() {

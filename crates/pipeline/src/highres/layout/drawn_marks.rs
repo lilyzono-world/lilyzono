@@ -53,6 +53,7 @@ fn layout_masks(page: &RgbImage, proposals: impl Iterator<Item = (u8, InstanceMa
         support: HashMap::new(),
         recovered: HashSet::new(),
         probes: Vec::new(),
+        notes: Vec::new(),
         queries: masks.keys().copied().collect(),
     }
     .finish(&masks, page, true)
@@ -394,6 +395,33 @@ fn lettering(p: &mut RgbImage, x: u32, y: u32, edge: u32) {
 }
 
 #[test]
+fn a_stroke_that_the_box_missed_goes_with_its_letter() {
+    let mut p = page();
+    lettering(&mut p, 300, 200, 4);
+    // The left stroke of a letter such as ほ, then a line of the drawing and dots of a tone, all
+    // left of the box.
+    black(&mut p, 290, 225, 5, 16);
+    black(&mut p, 287, 150, 3, 60);
+    for y in [252, 258, 264] {
+        black(&mut p, 290, y, 3, 3);
+    }
+    let result = layout(
+        &p,
+        &[
+            (BALLOON, [240, 130, 380, 340]),
+            (DIALOGUE, [297, 195, 321, 272]),
+        ],
+    );
+    let mask = result.texts[0].mask.as_ref().unwrap();
+    for (x, y) in [(290, 225), (294, 240), (292, 232)] {
+        assert_ne!(mask.at(x, y), 0, "left behind {x},{y}");
+    }
+    for (x, y) in [(288, 200), (291, 253), (291, 265)] {
+        assert_eq!(mask.at(x, y), 0, "{x},{y} is not a letter");
+    }
+}
+
+#[test]
 fn stairs_beside_a_caption_keep_every_tread_up_to_its_white_edge() {
     let mut p = page();
     for x in 260..400 {
@@ -569,8 +597,9 @@ fn interrupted_balloon(gap: i32, panel: bool, label: u8) -> Vec<u8> {
     let out = crate::cleanup::balloon_outline::repair(&rgba, &mask, 105, 105)
         .unwrap_or_else(|| vec![0; mask.len()]);
     for (i, pixel) in out.as_chunks::<4>().0.iter().enumerate() {
-        // Neither tone outside the line nor paper and tail below it are overpainted.
-        if mask[i * 4 + 3] == 0 || !(59..=64).contains(&(48 + i / 105)) {
+        // Neither tone outside the line nor paper and tail inside it are overpainted.
+        let from = ((i % 105) as f64 - 52.0).hypot((i / 105) as f64 - 52.0);
+        if mask[i * 4 + 3] == 0 || !(36.0..=42.0).contains(&from) {
             assert_eq!(pixel[3], 0);
         }
     }
@@ -595,11 +624,15 @@ fn highres_crossing_note_joins_the_balloon() {
 }
 
 #[test]
-fn highres_crossing_note_leaves_open_and_panel_cut_balloons_alone() {
-    for (gap, panel) in [(19, false), (8, true)] {
-        let layer = interrupted_balloon(gap, panel, EFFECT);
-        assert!(layer.iter().all(|&byte| byte == 0));
-    }
+fn highres_crossing_note_joins_a_balloon_that_a_panel_border_touches() {
+    let layer = interrupted_balloon(8, true, EFFECT);
+    assert!((92..=108).all(|x| joined(&layer, x)));
+}
+
+#[test]
+fn highres_crossing_note_leaves_an_opening_wider_than_itself_alone() {
+    let layer = interrupted_balloon(19, false, EFFECT);
+    assert!(layer.iter().all(|&byte| byte == 0));
 }
 
 #[test]

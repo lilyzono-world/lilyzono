@@ -6,6 +6,7 @@ import {
   requireAgentLocalTranslator, saveAgentChoice, type AgentLimits, type AgentMessage,
   type AgentPlan, type AgentProvider, type AgentWindow, type Connection, type ConnectOperation,
 } from './agent-commands.js';
+import { lilyDive } from './lily-dive.js';
 import { onStudioProcessingChange, setProcessing, uploadTypeset } from './form.js';
 import { requestStopProcessing, runEditorProcess } from './process.js';
 import { editorState } from './state.js';
@@ -26,9 +27,12 @@ const errors: Record<string, string> = {
   translator: 'Chọn bộ dịch trên máy (JVR, Index hoặc Hy-MT3) trong Cấu hình.',
   pages: 'Chưa có trang để xử lý hoặc xuất.',
   changed: 'Các trang đang mở đã thay đổi. Hãy gửi lại yêu cầu.',
+  stuck: 'LilyDive lặp lại một bước mà không có gì thay đổi nên đã dừng.',
+  steps: 'LilyDive đã làm 40 bước mà chưa xong nên đã dừng. Hãy chia nhỏ yêu cầu.',
+  model: 'LilyDive cần một model đã kết nối. Hãy kết nối nhà cung cấp và chọn model.',
 };
 
-type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect'; operation?: ConnectOperation; percent?: number };
+type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect' | 'dive'; operation?: ConnectOperation; percent?: number };
 type Note = { key: string; text: string; error?: boolean };
 
 export function setupStudioAgent(): void {
@@ -41,6 +45,8 @@ export function setupStudioAgent(): void {
   const command = byId<HTMLTextAreaElement>('agent-command');
   const run = byId<HTMLButtonElement>('agent-run');
   const stop = byId<HTMLButtonElement>('agent-stop');
+  const dive = byId<HTMLButtonElement>('lily-dive-toggle');
+  const diveInfo = byId('agent-dive-info');
   const clear = byId<HTMLButtonElement>('agent-clear');
   const status = byId('agent-status');
   const chat = byId('agent-chat');
@@ -208,14 +214,17 @@ export function setupStudioAgent(): void {
       : t('agent.chatNotice', 'Model nhận tin nhắn và ngữ cảnh gần đây, không nhận ảnh. Không gửi thông tin bí mật.');
     for (const control of [provider, model, primary, install, check, logout, modelRefresh]) control.disabled = busy;
     run.disabled = busy || !canChat;
+    diveInfo.hidden = !current;
+    dive.disabled = !!job && job.kind !== 'dive';
+    dive.ariaPressed = String(job?.kind === 'dive');
     openChat.disabled = busy || !canChat;
-    command.disabled = job?.kind === 'chat' || !canChat;
-    stop.disabled = !job || job.kind !== 'chat' || job.controller.signal.aborted;
+    command.disabled = job?.kind === 'chat' || job?.kind === 'dive' || !canChat;
+    stop.disabled = job?.kind !== 'chat' || job.controller.signal.aborted;
     clear.disabled = busy || (!entries.length && !command.value);
     examples.textContent = current ? t('agent.examples', 'Thử hỏi “Studio xuất ảnh thế nào?” hoặc nhắn “Quét thoại trên các trang đang mở.”')
       : t('agent.localExamples', 'Lệnh có sẵn: Dịch tất cả · Quét thoại · Xóa chữ · Xuất PNG ZIP');
     examples.hidden = entries.length > 0;
-    status.textContent = note ? tf(note.key, note.text, { agent: current ? names[current] : '' }) : '';
+    status.textContent = note ? noteText(note) : '';
     status.classList.toggle('error', Boolean(note?.error));
     renderUsage();
   }
@@ -224,20 +233,34 @@ export function setupStudioAgent(): void {
     note = { key: `dyn.agent.${key}`, text };
     render();
   }
-  function fail(error: unknown) {
+  function problem(error: unknown): Note {
     const known = error instanceof Error && Object.hasOwn(errors, error.message) ? error.message : 'failed';
     // Ollama and LM Studio are services: missing means that nothing answers.
     const code = known === 'missing' && ['ollama', 'lmstudio'].includes(provider.value) ? 'offline' : known;
-    if (code === 'login' || code === 'missing') limits = null;
-    note = { key: `dyn.agent.error.${code}`, text: errors[code], error: true };
+    return { key: `dyn.agent.error.${code}`, text: errors[code], error: true };
+  }
+  function noteText({ key, text }: Note): string {
+    const current = selected();
+    return tf(key, text, { agent: current ? names[current] : '' });
+  }
+  function fail(error: unknown) {
+    if (error instanceof Error && ['login', 'missing'].includes(error.message)) limits = null;
+    note = problem(error);
     render();
+  }
+  /** The provider has no session any more. */
+  function disconnected(current: AgentProvider, error: unknown) {
+    if (!isConnectedProvider(current) || !(error instanceof Error) || !['login', 'missing'].includes(error.message)) return;
+    connection = { state: current === 'codex' && error.message === 'missing' ? 'missing' : 'ready', models: [] };
+    currentView = 'connect';
+    renderModels();
   }
   function append(message: AgentMessage) {
     entries.push(message);
     const row = document.createElement('div');
     row.className = `studio-agent-message studio-agent-message-${message.role}`;
     const role = document.createElement('strong');
-    role.dataset.i18n = message.role === 'user' ? 'agent.you' : 'agent.provider';
+    if (message.role === 'user') role.dataset.i18n = 'agent.you';
     role.textContent = message.role === 'user' ? t('agent.you', 'Bạn') : 'Agent';
     const text = document.createElement('p');
     text.textContent = message.text;
@@ -246,6 +269,11 @@ export function setupStudioAgent(): void {
     if (entries.length > 40) { entries.shift(); chat.children[1]?.remove(); }
     examples.hidden = true;
     chat.scrollTop = chat.scrollHeight;
+  }
+  /** What the model is told of the conversation. */
+  function keep(...exchange: [AgentMessage, AgentMessage]) {
+    history.push(...exchange);
+    if (history.length > 6) history.splice(0, history.length - 6);
   }
   function resetChat() {
     entries.length = history.length = 0;
@@ -280,6 +308,44 @@ export function setupStudioAgent(): void {
     } finally { processingPages = false; }
   }
 
+  /** Opens LilyDive, or closes it when it is open. */
+  async function toggleDive() {
+    if (job) { if (job.kind === 'dive') job.controller.abort(); return; }
+    note = undefined;
+    if (!selectedModel()) await resume();
+    if (job) return;
+    const current = selected();
+    const chosen = selectedModel();
+    if (!current || !chosen) {
+      currentView = 'connect';
+      // Why connecting failed says more than that there is no model.
+      if (note) render(); else fail(new Error('model'));
+      dockTab.click();
+      return;
+    }
+    const controller = new AbortController();
+    job = { controller, kind: 'dive' };
+    render();
+    let asked: AgentMessage | undefined;
+    try {
+      await lilyDive(current, chosen.id, controller.signal, {
+        tell(message) {
+          append(message);
+          if (message.role === 'user') asked = message; else if (asked) keep(asked, message);
+        },
+        explain: error => noteText(problem(error)),
+      });
+    } catch (error) {
+      disconnected(current, error);
+      fail(error);
+      dockTab.click();
+    } finally {
+      job = undefined;
+      render();
+      if (document.activeElement === document.body) dive.focus();
+    }
+  }
+
   async function send() {
     if (job || editorState.processing) return;
     const current = selected();
@@ -312,18 +378,11 @@ export function setupStudioAgent(): void {
       }
       const reply: AgentMessage = { role: 'assistant', text };
       append(reply);
-      if (current) {
-        history.push(message, reply);
-        if (history.length > 6) history.splice(0, history.length - 6);
-      }
+      if (current) keep(message, reply);
       note = undefined;
     } catch (error) {
       if (!signal.aborted) {
-        if (current && isConnectedProvider(current) && error instanceof Error && ['login', 'missing'].includes(error.message)) {
-          connection = { state: current === 'codex' && error.message === 'missing' ? 'missing' : 'ready', models: [] };
-          currentView = 'connect';
-          renderModels();
-        }
+        if (current) disconnected(current, error);
         fail(error);
       }
     } finally {
@@ -371,7 +430,7 @@ export function setupStudioAgent(): void {
 
   async function connect(operation: ConnectOperation, signIn = false, next: View = 'models') {
     const current = selected();
-    if (job || editorState.processing || !current || !isConnectedProvider(current)) return;
+    if (job || !current || !isConnectedProvider(current)) return;
     const controller = new AbortController();
     const { signal } = controller;
     const active: Job = { controller, kind: 'connect', operation };
@@ -421,9 +480,9 @@ export function setupStudioAgent(): void {
   }
 
   /** Pick up last time's connection when the Agent is first opened. Never starts a sign-in. */
-  function resume() {
+  async function resume() {
     const current = selected();
-    if (reconnect && current && isConnectedProvider(current)) void connect(current === 'codex' ? 'status' : 'models', false, 'chat');
+    if (reconnect && current && isConnectedProvider(current)) await connect(current === 'codex' ? 'status' : 'models', false, 'chat');
   }
 
   function show(view: View) {
@@ -470,20 +529,20 @@ export function setupStudioAgent(): void {
   });
   // The arrow keys of the tab bar focus a tab without clicking it.
   const dockTab = byId('dock-agent');
-  dockTab.addEventListener('click', resume);
-  dockTab.addEventListener('focus', resume);
+  for (const type of ['click', 'focus']) dockTab.addEventListener(type, () => void resume());
   modelRefresh.addEventListener('click', () => void connect('models'));
   openChat.addEventListener('click', () => { show('chat'); command.focus(); });
   refresh.addEventListener('click', () => void refreshUsage());
   command.addEventListener('input', render);
   run.addEventListener('click', () => void send());
+  dive.hidden = !desktop;
+  dive.addEventListener('click', () => void toggleDive());
   clear.addEventListener('click', () => { if (!job && !editorState.processing) resetChat(); });
   stop.addEventListener('click', () => {
-    if (!job || job.kind !== 'chat' || job.controller.signal.aborted) return;
+    if (job?.kind !== 'chat' || job.controller.signal.aborted) return;
     job.controller.abort();
     if (processingPages) requestStopProcessing();
-    if (job.kind === 'chat') report('stopping', 'Đang dừng Agent…');
-    else render();
+    report('stopping', 'Đang dừng Agent…');
   });
   onStudioProcessingChange(render);
   onUiLanguageChange(() => { renderModels(); render(); });

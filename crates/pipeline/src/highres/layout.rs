@@ -451,6 +451,28 @@ fn clip(mask: &InstanceMask, [left, top, right, bottom]: [i64; 4]) -> InstanceMa
     InstanceMask::new(l, t, r, b, pixels)
 }
 
+/// The box around the pixels of `mask` that are set.
+fn inked(mask: &InstanceMask) -> Option<Rect> {
+    let mut found: Option<Rect> = None;
+    for (i, _) in (mask.pixels.iter().enumerate()).filter(|(_, v)| **v != 0) {
+        let (x, y) = (
+            (mask.left + i as i64 % mask.width()) as f64,
+            (mask.top + i as i64 / mask.width()) as f64,
+        );
+        let pixel = Rect::new(x, y, x + 1.0, y + 1.0);
+        found = Some(found.map_or(pixel, |r| r.union(&pixel)));
+    }
+    found
+}
+
+/// Drops the empty rows and columns around what `mask` covers.
+fn trim(mask: &mut InstanceMask) {
+    if let Some(rect) = inked(mask) {
+        let edges = [rect.left, rect.top, rect.right, rect.bottom];
+        *mask = clip(mask, edges.map(|v| v as i64));
+    }
+}
+
 /// Both masks over their union.
 fn combine(a: &InstanceMask, b: &InstanceMask) -> InstanceMask {
     if b.pixels.is_empty() {
@@ -935,34 +957,69 @@ fn disjoint_masks(detections: &mut [Detection]) {
     }
 }
 
-/// The candidate covering over half of `d`'s mask, or of its box when the
-/// mask is empty; the one covering most.
-fn holder<'a>(d: &Detection, candidates: &[&'a Detection]) -> Option<&'a Detection> {
-    let count = d.mask.count();
+/// The candidate covering over half of `mask` inside `rect`, or of `rect` itself when nothing of
+/// the mask is there, with the share it covers; the one covering most.
+fn holder<'a>(
+    mask: &InstanceMask,
+    rect: &Rect,
+    candidates: &[&'a Detection],
+) -> Option<(&'a Detection, f64)> {
+    let edges = [
+        rect.left.floor(),
+        rect.top.floor(),
+        rect.right.ceil(),
+        rect.bottom.ceil(),
+    ];
+    let mask = clip(mask, edges.map(|v| v as i64));
+    let count = mask.count();
     let mut shares: Vec<(&Detection, f64)> = candidates
         .iter()
         .map(|&c| {
             let share = if count > 0 {
                 let mut covered = 0usize;
-                for y in d.mask.top..d.mask.bottom {
-                    for x in d.mask.left..d.mask.right {
-                        if d.mask.at(x, y) != 0 && c.mask.at(x, y) != 0 {
+                for y in mask.top..mask.bottom {
+                    for x in mask.left..mask.right {
+                        if mask.at(x, y) != 0 && c.mask.at(x, y) != 0 {
                             covered += 1;
                         }
                     }
                 }
                 covered as f64 / count as f64
             } else {
-                intersection(&d.rect, &c.rect)
-                    / ((d.rect.right - d.rect.left) * (d.rect.bottom - d.rect.top)).max(1.0)
+                intersection(rect, &c.rect) / rect.area().max(1.0)
             };
             (c, share)
         })
         .filter(|(_, share)| *share > 0.5)
         .collect();
     shares.sort_by(|a, b| b.1.total_cmp(&a.1));
-    shares.first().map(|(c, _)| *c)
+    shares.first().copied()
 }
+
+/// Leaves only what lies in the balloon or on its outline, which the letters may touch.
+fn keep_inside(mask: &mut InstanceMask, balloon: &Detection) {
+    const OUTLINE: i64 = 6;
+    let (w, h) = (balloon.rect.right.ceil(), balloon.rect.bottom.ceil());
+    let paper = grow_mask(
+        &balloon.mask,
+        &balloon.mask.rect(),
+        w as u32 + OUTLINE as u32,
+        h as u32 + OUTLINE as u32,
+        OUTLINE,
+    );
+    for y in mask.top..mask.bottom {
+        for x in mask.left..mask.right {
+            if mask.at(x, y) != 0 && paper.at(x, y) == 0 {
+                mask.set(x, y, 0);
+            }
+        }
+    }
+    trim(mask);
+}
+
+/// A text with more of it than this inside a balloon was set in it. One with less, such as a
+/// handwritten note, runs over the outline.
+const SET_IN: f64 = 0.98;
 
 /// At miniature scale the repair margin can swallow the drawing. Require
 /// repeated sharp changes on opposite sides of the text, not just a nearby
@@ -1086,6 +1143,7 @@ pub struct Plan {
     support: HashMap<u32, Vec<u32>>,
     recovered: HashSet<u32>,
     probes: Vec<recovery::Probe>,
+    notes: Vec<recovery::Note>,
     queries: Vec<u32>,
 }
 
@@ -1154,8 +1212,16 @@ pub fn plan(logits: &[f32], boxes: &[f32], width: u32, height: u32) -> Result<Pl
             }
         }
     }
+    let notes = recovery::notes(logits, boxes, width, height, &detections);
+    queries.extend(
+        notes
+            .iter()
+            .map(|n| n.query)
+            .filter(|&query| seen.insert(query)),
+    );
     Ok(Plan {
         probes,
+        notes,
         width,
         height,
         detections,
@@ -1189,6 +1255,7 @@ impl Plan {
             support,
             recovered,
             probes,
+            notes,
             ..
         } = self;
         if page.width() != width || page.height() != height {
@@ -1328,6 +1395,12 @@ impl Plan {
                 strengthened.insert(query);
             }
         }
+        for note in notes {
+            let proposal = projected(&note.query)?;
+            if note.apply(proposal, &seen, page, &mut detections) {
+                strokes::mark(&mut seen, proposal);
+            }
+        }
         let mut detections = merge_effects(detections);
         disjoint_masks(&mut detections);
 
@@ -1340,6 +1413,16 @@ impl Plan {
             let r = detections[i].rect;
             windows::Rect::new(r.left, r.top, r.right, r.bottom)
         });
+        // Fitting can add dots of the screentone around a balloon to its text, so the model's own
+        // mask tells which balloon it is.
+        let home = |d: &Detection| {
+            let own = masks.get(&d.query).filter(|m| m.count() > 0);
+            holder(own.unwrap_or(&d.mask), &d.rect, &balloons)
+        };
+        let set: HashSet<u32> = (texts.iter())
+            .filter_map(|&i| home(&detections[i]).filter(|(_, share)| *share >= SET_IN))
+            .map(|(balloon, _)| balloon.query)
+            .collect();
         let mut result = Vec::with_capacity(texts.len());
         let mut lines = Vec::new();
         for &index in &texts {
@@ -1350,8 +1433,11 @@ impl Plan {
             if !artwork::keep_lettering(&mut d, page, &balloons) {
                 continue;
             }
-            let balloon = holder(&d, &balloons).map(|c| c.rect);
-            let panel = holder(&d, &panels).map(|c| c.rect);
+            // A note over the outline of a balloon with a text of its own is not set in it.
+            let nearest = home(&d);
+            let held = nearest.filter(|(c, share)| *share >= SET_IN || !set.contains(&c.query));
+            let balloon = held.map(|(c, _)| c.rect);
+            let panel = holder(&d.mask, &d.rect, &panels).map(|(c, _)| c.rect);
             let mut glyphs = d.mask;
             if d.label == EFFECT {
                 trim_detached_effect_ink(&mut glyphs, &d.rect);
@@ -1375,16 +1461,14 @@ impl Plan {
                 );
             }
             let spared = (d.label == EFFECT || strengthened.contains(&d.query)).then_some(&glyphs);
-            // Keep only the missing arc when artwork protection or the tight
-            // lettering fit would cut it out of the editable mask.
+            // The missing arc stays in the editable mask when artwork protection, the tight
+            // lettering fit or the narrowing would cut it out.
             let m = grown.rect();
-            let crossing = balloons.iter().map(|b| b.rect).find(|r| {
-                intersection(r, &m) > 0.0
-                    && (m.left < r.left
-                        || m.top < r.top
-                        || m.right > r.right
-                        || m.bottom > r.bottom)
-            });
+            let around = nearest
+                .map(|(c, _)| c)
+                .into_iter()
+                .chain(balloons.iter().copied());
+            let crossing = around.map(|b| b.rect).find(|r| over_outline(r, &m));
             let before = crossing.map(|r| (r, grown.clone()));
             // Both steps take the black around white words for a drawing that
             // the mask should leave alone, and leave the strokes with it.
@@ -1394,20 +1478,23 @@ impl Plan {
                     artwork::fit_lettering(&mut grown, &d.rect, page);
                 }
             }
-            if let Some((r, before)) = before
-                && before != grown
-            {
-                retain_arc(page, r, &before, &mut grown);
-            }
             if d.label == EFFECT && d.rect.area() >= f64::from(width) * f64::from(height) * 0.30 {
                 fill_outlined_counters(&mut grown, page);
+            }
+            if let Some((home, _)) = held.filter(|(_, share)| *share >= SET_IN) {
+                keep_inside(&mut grown, home);
             }
             // Inside a balloon the repair is flat paper, however wide the mask is.
             let narrowed = (balloon.is_none())
                 .then(|| strokes::keep_to_strokes(&grown, &seen, page, d.label == DIALOGUE))
                 .flatten();
             let exact = narrowed.is_some();
-            let grown = narrowed.unwrap_or(grown);
+            let mut grown = narrowed.unwrap_or(grown);
+            if let Some((r, before)) = before
+                && before != grown
+            {
+                retain_arc(page, r, &before, &mut grown);
+            }
             result.push(Text {
                 label: d.label,
                 score: d.score,
@@ -1436,6 +1523,18 @@ impl Plan {
     }
 }
 
+/// Whether `text` reaches the edge of the oval in `balloon`, or past it.
+fn over_outline(balloon: &Rect, text: &Rect) -> bool {
+    // Distance of the farther side from the middle; the edge of the balloon is at 1.
+    let far = |[from, to]: [f64; 2], [low, high]: [f64; 2]| {
+        let (middle, half) = ((from + to) / 2.0, (to - from) / 2.0);
+        (low - middle).abs().max((high - middle).abs()) / half.max(1.0)
+    };
+    let across = far([balloon.left, balloon.right], [text.left, text.right]);
+    let down = far([balloon.top, balloon.bottom], [text.top, text.bottom]);
+    intersection(balloon, text) > 0.0 && across.hypot(down) > 0.95
+}
+
 // Use the same 12 px context as the Studio cleanup crop. Only pixels in the
 // original grown mask can be restored to the fitted mask.
 fn retain_arc(page: &RgbImage, r: Rect, before: &InstanceMask, fitted: &mut InstanceMask) {
@@ -1459,13 +1558,24 @@ fn retain_arc(page: &RgbImage, r: Rect, before: &InstanceMask, fitted: &mut Inst
     if let Some(layer) =
         crate::cleanup::balloon_outline::repair(&rgba, &mask, w as usize, h as usize)
     {
-        for (i, pixel) in layer.as_chunks::<4>().0.iter().enumerate() {
-            if pixel[3] != 0 {
-                let x = left + i as i64 % w;
-                let y = top + i as i64 / w;
-                fitted.set(x, y, before.at(x, y));
+        let layer = layer.as_chunks::<4>().0;
+        let at = |i: usize| (left + i as i64 % w, top + i as i64 / w);
+        let mut arc = before.clone();
+        arc.pixels.fill(0);
+        for (i, _) in layer.iter().enumerate().filter(|(_, p)| p[3] == 255) {
+            let (x, y) = at(i);
+            // Where the outline is still there it needs no repair.
+            if strokes::gray(page.get_pixel(x as u32, y as u32)) < strokes::PAPER {
+                continue;
+            }
+            for (x, y) in (y - 2..=y + 2).flat_map(|y| (x - 2..=x + 2).map(move |x| (x, y))) {
+                if before.at(x, y) != 0 {
+                    arc.set(x, y, 255);
+                }
             }
         }
+        *fitted = combine(fitted, &arc);
+        trim(fitted);
     }
 }
 
@@ -1718,6 +1828,7 @@ mod tests {
                 support: HashMap::new(),
                 recovered: HashSet::new(),
                 probes: Vec::new(),
+                notes: Vec::new(),
             };
             plan.finish(&masks, page, true).unwrap().texts.remove(0)
         };

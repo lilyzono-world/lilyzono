@@ -31,7 +31,7 @@ pub extern "C" fn page_json(operation: u32) -> usize {
                 8 => super::imaging::with_rgba(|rgba| super::font_profile::apply(&value, rgba)),
                 9 => Some(super::font_profile::definitions(&value)),
                 11 => super::lettering::compound_gaps_json(&value),
-                20..=45 => lilyzono_translation::dispatch(operation, &value),
+                20..=48 => lilyzono_translation::dispatch(operation, &value),
                 60..=64 | 75 => super::quality::dispatch(operation, &value),
                 65..=69 => super::lettering_ops::dispatch(operation, &value),
                 70 => super::project_ops::build_manifest(&value),
@@ -39,6 +39,7 @@ pub extern "C" fn page_json(operation: u32) -> usize {
                 72 => super::project_ops::legacy_regions(&value),
                 73 => super::project_ops::filter_image_archive(&value),
                 74 => super::project_ops::name_image_archive(&value),
+                76..=77 => super::find::dispatch(operation, &value),
                 _ => None,
             });
         if let Some(value) = result {

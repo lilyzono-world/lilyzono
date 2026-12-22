@@ -12,36 +12,42 @@ export const MANGA_DIALOGUE_FONT = '000 WildWords2 TB';
 export const MANGA_DIALOGUE_LEADING = 1.28;
 export const VIETNAMESE_HANDWRITING_FONT = 'Shantell Sans';
 export const ENGLISH_DIALOGUE_FONT = 'Comic Neue';
+const DISPLAY_FONT = '000 ObelixPro TB';
+/** Stands in for the fonts of text outside balloons that this computer does not have. */
+const COMIC_CAPITALS_FONT = 'Bangers';
 export const BUILTIN_VI_FONTS = [
   VIETNAMESE_HANDWRITING_FONT,
   'Patrick Hand',
   'Pangolin',
   'Be Vietnam Pro',
   'Lora',
-  'Bangers',
+  COMIC_CAPITALS_FONT,
   ENGLISH_DIALOGUE_FONT,
   'Arial',
 ] as const;
 
 let database: Promise<IDBDatabase> | undefined;
 let prepared: Promise<FontDefinition[]> | undefined;
-let extraFontsRequested = false;
+let extraFonts: Promise<void> | undefined;
 const EXTRA_FONTS_URL =
   'https://fonts.googleapis.com/css2?family=Bangers&family=JetBrains+Mono:wght@500&family=Lora:ital,wght@0,400;0,700;1,400;1,700&family=Pangolin&family=Patrick+Hand&display=swap';
 
-export function ensureExtraFontsLoaded(): void {
-  if (extraFontsRequested || typeof document === 'undefined' || !document.head) return;
-  extraFontsRequested = true;
-  if (typeof document.createElement !== 'function') return;
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = EXTRA_FONTS_URL;
-  document.head.appendChild(link);
+/** Settles when the style sheet of the extra fonts is in the page, or cannot be. */
+export function ensureExtraFontsLoaded(): Promise<void> {
+  if (typeof document === 'undefined' || !document.head || typeof document.createElement !== 'function') return Promise.resolve();
+  extraFonts ??= new Promise(resolve => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = EXTRA_FONTS_URL;
+    link.onload = link.onerror = () => resolve();
+    document.head.appendChild(link);
+  });
+  return extraFonts;
 }
-let localDisplayFace: Promise<FontFace> | undefined;
 let englishDialogueFont: Promise<string | null> | undefined;
 let vietnameseHandwriting: Promise<string | null> | undefined;
 let vietnameseRoleFonts: Promise<Set<string>> | undefined;
+const webFonts = new Map<string, Promise<boolean>>();
 const faces = new Map<string, FontFace>();
 const customFonts = new Set<string>();
 const presetFamilies = new Set<string>();
@@ -74,6 +80,7 @@ if (Array.isArray(nativeFonts)) {
 export const hasPresetFont = (family: string): boolean => faces.has(family) || systemFamilies.has(family.toLowerCase());
 
 let wildWords: string | undefined;
+let obelix: string | undefined;
 /** The WildWords of this computer, under the name it has here. Undefined when there is none. */
 export const installedDialogueFont = (): string | undefined =>
   hasPresetFont(MANGA_DIALOGUE_FONT) ? MANGA_DIALOGUE_FONT : wildWords;
@@ -81,6 +88,7 @@ export const installedDialogueFont = (): string | undefined =>
 function fontDefinitions(core: EditorCoreExports): FontDefinition[] {
   const definitions = pageJson(core, PageJsonOp.FONT_PROFILE_DEFS, { families: [...customFonts, ...systemFamilies.values()] });
   wildWords = definitions.find(({ role }) => role === 'normal')?.installed;
+  obelix = definitions.find(({ role }) => role === 'display')?.installed;
   return definitions;
 }
 
@@ -104,7 +112,7 @@ export function withRoleFonts(entries: DialogueEntry[], pageFont: string, defini
 }
 
 export function vietnameseFallbackFont(role?: FontRole): string {
-  if (role === 'sfx') return 'Bangers';
+  if (role === 'sfx') return COMIC_CAPITALS_FONT;
   if (role === 'square') return 'Be Vietnam Pro';
   return VIETNAMESE_HANDWRITING_FONT;
 }
@@ -127,22 +135,31 @@ export function listAvailableFonts(): AvailableFontOption[] {
   return result;
 }
 
-const DISPLAY_FONT = '000 ObelixPro TB';
-const DISPLAY_POSTSCRIPT = '000ObelixProTB';
-
-// preparePresetFonts has already restored custom faces. Probe local names only
-// when a page needs display lettering, without adding a fifth profile role.
-export async function prepareDisplayFont(): Promise<string | null> {
-  if (faces.has(DISPLAY_FONT)) return DISPLAY_FONT;
-  if (faces.has(DISPLAY_POSTSCRIPT)) return DISPLAY_POSTSCRIPT;
-  try {
-    localDisplayFace ??= new FontFace(DISPLAY_FONT, `local("${DISPLAY_POSTSCRIPT}"), local("${DISPLAY_FONT}")`).load();
-    const face = await localDisplayFace;
-    if (!faces.has(DISPLAY_FONT)) attach(DISPLAY_FONT, face);
-    return DISPLAY_FONT;
-  } catch {
-    return null;
+/** Loads a font of Studio's style sheets. False when it cannot be had, as in a browser without a connection. */
+async function loadWebFont(family: string): Promise<boolean> {
+  if (systemFamilies.has(family.toLowerCase())) return true;
+  if (typeof document === 'undefined' || !document.fonts?.load) return false;
+  let loading = webFonts.get(family);
+  if (!loading) {
+    // Before the style sheet is there, load() finds no such font and check() still says it is ready.
+    const load = ensureExtraFontsLoaded().then(() => document.fonts.load(`16px "${family}"`, 'ÁáẢảÃãẠạĂăĐđ'));
+    const late = new Promise<FontFace[]>(resolve => setTimeout(() => resolve([]), 2500));
+    loading = Promise.race([load, late]).then(found => found.length > 0, () => false);
+    webFonts.set(family, loading);
   }
+  const ready = await loading;
+  if (!ready) webFonts.delete(family);
+  return ready;
+}
+
+/** The open font for text outside balloons whose own font is not on this computer. */
+export const prepareComicCapitals = async (): Promise<string | null> =>
+  await loadWebFont(COMIC_CAPITALS_FONT) ? COMIC_CAPITALS_FONT : null;
+
+/** The font for large text outside balloons: the ObelixPro of this computer under any name, or the open one. */
+export async function prepareDisplayFont(): Promise<string | null> {
+  await preparePresetFonts();
+  return hasPresetFont(DISPLAY_FONT) ? DISPLAY_FONT : obelix ?? prepareComicCapitals();
 }
 
 export function prepareEnglishDialogueFont(): Promise<string | null> {
@@ -184,22 +201,11 @@ export function prepareVietnameseRoleFonts(): Promise<Set<string>> {
   }
   vietnameseRoleFonts ??= (async () => {
     const ready = new Set<string>();
-    const targets = [VIETNAMESE_HANDWRITING_FONT, 'Pangolin', 'Be Vietnam Pro', 'Lora', 'Bangers'] as const;
+    const targets = [VIETNAMESE_HANDWRITING_FONT, 'Pangolin', 'Be Vietnam Pro', 'Lora', COMIC_CAPITALS_FONT] as const;
     await Promise.all(
       targets.map(async family => {
-        if (family === VIETNAMESE_HANDWRITING_FONT) {
-          if (await prepareVietnameseHandwriting()) ready.add(family);
-          return;
-        }
-        try {
-          const loaded = await Promise.race([
-            document.fonts.load(`16px "${family}"`, 'ÁáẢảÃãẠạĂăĐđ'),
-            new Promise<FontFace[]>(resolve => setTimeout(() => resolve([]), 2500)),
-          ]);
-          if (loaded.length || document.fonts.check?.(`16px "${family}"`, 'Á')) {
-            ready.add(family);
-          }
-        } catch {}
+        const loaded = family === VIETNAMESE_HANDWRITING_FONT ? await prepareVietnameseHandwriting() : await loadWebFont(family);
+        if (loaded) ready.add(family);
       }),
     );
     return ready;

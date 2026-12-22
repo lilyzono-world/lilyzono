@@ -116,10 +116,13 @@ export interface HistorySnapshot {
   state: HistoryState;
   index: number;
   label: string;
+  /** Set when the step was made on several pages at once: they are undone together. */
+  group?: string;
 }
 
 export interface PageHistory {
   current: string;
+  currentGroup?: string;
   past: HistorySnapshot[];
   future: HistorySnapshot[];
 }

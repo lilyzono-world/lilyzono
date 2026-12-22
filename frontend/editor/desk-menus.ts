@@ -13,13 +13,14 @@ const commands: [string, string, Command[]][] = [
     ['Xuất PNG ZIP', 'Export PNG ZIP', '#local-typeset-exports:not([hidden]) [data-format="png"]'],
     ['Xuất PSD ZIP', 'Export PSD ZIP', '#local-typeset-exports:not([hidden]) [data-format="psd"]'],
     ['Xuất PDF', 'Export PDF', '#local-typeset-exports:not([hidden]) [data-format="pdf"]'],
+    ['Lưu ảnh so sánh', 'Save comparison picture', '#canvas-compare-bar [data-compare-save="side"]'],
     ['Tải văn bản', 'Download text', '#local-download-text:not([hidden])'],
     ['Bỏ tất cả trang…', 'Remove all pages…', '#file-selection:not([hidden]) #clear-files'],
   ]],
   ['Chỉnh sửa', 'Edit', [
     ['Áp dụng cho tất cả trang', 'Apply to all pages', '#process-all-pages'], ['Quét thoại', 'Detect dialogue', '#detect-submit-btn'],
     ['Xóa chữ', 'Clean text', '#clean-submit-btn'], ['Dàn chữ', 'Typeset', '#submit-btn'],
-    ['Lời thoại', 'Dialogue', '#dock-edit:not([hidden])'], ['Công cụ của trang', 'Page commands', '@page'],
+    ['Lời thoại', 'Dialogue', '#dock-edit:not([hidden])'], ['Tìm và thay', 'Find and replace', '#studio-find-open'], ['Công cụ của trang', 'Page commands', '@page'],
   ]],
   ['Hiển thị', 'View', [
     ['Thành phẩm', 'Rendered', '#canvas-view-modes [data-view-mode="rendered"]'], ['Bản sạch', 'Clean', '#canvas-view-modes [data-view-mode="clean"]'],
@@ -63,7 +64,7 @@ export function setupDeskMenus(): void {
       const pop = document.createElement('div');
       pop.className = 'desk-menu-commands';
       const buttons = items.map(([v, e, selector]) => {
-        const b = document.createElement('button'); b.type = 'button'; b.textContent = local(v, e);
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = local(v, e); b.dataset.command = selector;
         b.onclick = () => {
           if (selector === '@licenses') {
             close(true);
