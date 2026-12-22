@@ -1292,7 +1292,7 @@ const { createHash } = require('node:crypto');
     const english = new CdpClient(tab.webSocketDebuggerUrl);
     await english.connect();
     try {
-      await waitFor(() => english.evaluate(`document.documentElement.lang === 'en' &&
+      await waitFor(() => english.evaluate(`document.documentElement?.lang === 'en' &&
         document.querySelector('#file-list .page-select[aria-current="page"] strong')?.textContent === 'Page 03' &&
         document.querySelectorAll('.studio-layers-tree [data-layer-key]').length === 12`), 'English sample open at page 3');
       const sample = await english.evaluate(`(() => {
