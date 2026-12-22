@@ -198,6 +198,7 @@ export const EN_MESSAGES: Record<string, string> = {
   'Tên lớp redraw nền trong dự án LZP không hợp lệ.': 'The LZP project contains an invalid background layer name.',
   'Tên lớp vẽ trong dự án LZP không hợp lệ.': 'The LZP project contains an invalid drawing layer name.',
   'Tên lớp mask trong dự án LZP không hợp lệ.': 'The LZP project contains an invalid mask layer name.',
+  'Danh sách tên và thuật ngữ trong dự án LZP không hợp lệ.': 'The names and terms in the LZP project are not valid.',
   'Bộ ảnh đã đạt giới hạn tối đa.': 'The page limit has been reached.',
   'Không khởi tạo được bộ chuyển ảnh PDF.': 'Could not start the PDF image converter.',
   'Không khởi tạo được canvas xuất PDF.': 'Could not prepare a canvas for the PDF.',
@@ -443,4 +444,15 @@ export const EN_MESSAGES: Record<string, string> = {
   'SHA-256 không khớp: {0}. Vui lòng chọn lại đúng tệp JVR 9 Quality.': 'SHA-256 does not match: {0}. Choose the correct JVR 9 Quality file.',
   'Tệp không đầy đủ: {0}': 'Incomplete file: {0}',
   'Không lưu được JVR 9 Quality trên thiết bị.': 'Could not save JVR 9 Quality on this device.',
+
+  // Names and dialogue of the sample project, site/assets/studio-sample.lzp.
+  'Chuyến tàu cuối — Trang {0}.png': 'The last train — Page {0}.png',
+  'Cận cảnh': 'Close-up',
+  'Biển chỉ dẫn': 'Station sign',
+  'Đầu tàu': 'Train',
+  'Sân ga': 'Platform',
+  'Chuyến cuối.\nVẫn còn kịp.': 'Last train.\nStill time.',
+  'Lối ra phía đông': 'East exit',
+  'Đến rồi.': 'It’s here.',
+  'Mình đi thôi.': 'Let’s go.',
 };

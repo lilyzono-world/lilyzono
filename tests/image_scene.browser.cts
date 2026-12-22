@@ -76,7 +76,7 @@ const { randomUUID } = require('node:crypto');
         check(overlapCtx.getImageData(0,0,overlapCanvas.width,overlapCanvas.height).data.every((v,i)=>i%4!==3||v===0),'dilation must not repaint a locked overlapping mask');
         const page={image,entries,scene,clean:await api.composeScene(scene,entries),font:'Arial',language:'vi',keepScreentone:true,cleanupStrategy:'koharu',cleanupSkipped:[]};
         const project=await api.writeProject([page]);
-        const [loaded]=await api.readProject(new File([project],'scene.lzp'));
+        const {pages:[loaded]}=await api.readProject(new File([project],'scene.lzp'));
         const after=await composite(loaded.scene);
         check(after.every((v,i)=>v===clean[i]),'LZP round-trip must preserve exact pixels');
         check(loaded.scene.past.length===scene.past.length,'LZP must preserve image undo history');

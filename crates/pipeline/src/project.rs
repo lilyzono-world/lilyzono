@@ -2,6 +2,7 @@
 //! conversion, and layer-editor PSD type-matrix / color parsing helpers.
 
 use crate::cleanup::boundaries::mask_bounds;
+use lilyzono_js_text::utf16_len;
 use std::collections::HashSet;
 
 pub const MAX_PROJECT_BYTES: u64 = 384 * 1024 * 1024;
@@ -261,6 +262,11 @@ pub fn expected_mask_path(base: &str) -> String {
 
 pub fn expected_legacy_working_path(base: &str) -> String {
     format!("{base}working.png")
+}
+
+/// The names and terms saved with a project. A project without any has no field for them.
+pub fn is_valid_glossary(text: &str) -> bool {
+    utf16_len(text) <= crate::quality::GLOSSARY_MAX_UTF16
 }
 
 pub fn normalize_font_name(font: Option<&str>) -> String {

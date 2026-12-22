@@ -1,7 +1,7 @@
 //! Artwork wholly inside a HighRes proposal survives the usual check for
 //! connected ink running out of the mask. Look at page ink before dilation.
 use super::{Detection, InstanceMask, Rect, clip};
-use crate::highres::morphology::{Connectivity, connected_components};
+use crate::highres::morphology::{Connectivity, Norm, connected_components, dilate};
 use image::{GrayImage, ImageBuffer, Luma, RgbImage};
 
 /// Solid ink, and the grey left of pen strokes about a pixel wide.
@@ -427,6 +427,45 @@ pub(super) fn miniature_balloon(page: &RgbImage, source: Rect) -> bool {
         inside += 1;
     }
     inside >= w * h / 2
+}
+
+/// White words on black art. One dark part that runs on past the mask covers
+/// most of it, and strokes stand away from every other dark part. Around dark
+/// lettering with a white edge that same black leaves no white on its own.
+pub(super) fn light_words(mask: &InstanceMask, page: &RgbImage) -> bool {
+    /// Widest white edge of dark lettering.
+    const EDGE: u8 = 8;
+    let set = mask.pixels.iter().filter(|&&v| v != 0).count() as i64;
+    if set == 0 {
+        return false;
+    }
+    let d = Detection {
+        query: 0,
+        label: 0,
+        score: 1.0,
+        rect: mask.rect(),
+        mask: mask.clone(),
+    };
+    let (labels, parts) = label_parts(&d, page, INK);
+    let Some(ground) = parts
+        .iter()
+        .position(|p| p.area * 2 > set && p.runs_on(&d, page))
+    else {
+        return false;
+    };
+    let letters = GrayImage::from_fn(labels.width(), labels.height(), |x, y| {
+        let id = labels.get_pixel(x, y).0[0] as usize;
+        Luma([if id != 0 && id != ground + 1 { 255 } else { 0 }])
+    });
+    let near = dilate(&letters, Norm::LInf, EDGE);
+    let (mut light, mut alone) = (0, 0);
+    for (x, y, label) in labels.enumerate_pixels() {
+        if label.0[0] == 0 && mask.at(mask.left + i64::from(x), mask.top + i64::from(y)) != 0 {
+            light += 1;
+            alone += i64::from(near.get_pixel(x, y).0[0] == 0);
+        }
+    }
+    alone * 10 > light
 }
 
 /// Draws the mask of dark lettering in to its white edge where the spare room

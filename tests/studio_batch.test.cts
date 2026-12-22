@@ -415,7 +415,7 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   await get('studio-batch-start').click();
   assert.deepEqual(Array.from(get('studio-batch-queue').children, li => li.dataset.batchState), ['completed', 'completed']);
   assert.equal(sessions.length, 2);
-  assert.equal(sessions[1].options, undefined); // No workspace autosave callback.
+  assert.equal(sessions[1].options.onMutate, undefined); // No workspace autosave callback.
   assert.ok(sessions[1].calls.length > 0);
   assert.equal(sessions[0].calls.length, 0);
   assert.equal(app.editorState.files, studioFiles);
@@ -448,6 +448,21 @@ test('Studio cleanup never reads or forwards JVR settings, even for a non-Japane
   };
   await plan.run(session, () => false, () => {}, () => {});
   assert.equal(session.completed, 1);
+});
+
+test('scanning and cleaning keep the language chosen for the translator on screen', async () => {
+  const { app, add } = batchUiFixture();
+  for (const [id, language] of [['free-target', 'es'], ['api-target', 'fr'], ['file-target', 'en']]) add(id, language);
+  for (const [mode, expected] of [['free', 'es'], ['api', 'fr'], ['file', 'en'], ['jvr', 'vi']]) {
+    app.editorState.translationMode = mode;
+    const plan = await app.prepareStudioBatch([image('page.png')], 'cleanup');
+    const session = {
+      completed: 0,
+      async appendCleanup(_file, settings) { assert.equal(settings.language, expected, mode); this.completed++; },
+    };
+    await plan.run(session, () => false, () => {}, () => {});
+    assert.equal(session.completed, 1);
+  }
 });
 
 test('batch signs its settings without credentials', async () => {
@@ -494,16 +509,18 @@ test('retranslating a restored page loads the core first', async () => {
     fetch: async url => {
       if (String(url).includes('koharu-page.wasm')) return new Response();
       requests.push(String(url));
-      return Response.json([[['Xin chào', 'こんにちは']]]);
+      return Response.json([[['Xin chào LZTERM0QZ', '']]]);
     },
     require: () => ({ trackUsage() {}, trackEvent() {}, createTypesetSession: () => ({}) }),
   });
   app.editorState.translationMode = 'free';
+  app.editorState.glossary = '先輩 = Senpai';
   assert.equal(app.loadedEditorCore(), undefined);
   const translated = await app.retranslateEntries(
-    [{ kind: 'dialogue', ja: 'こんにちは', translation: 'cũ', source: {}, room: {} }],
+    [{ kind: 'dialogue', ja: 'こんにちは先輩', translation: 'cũ', source: {}, room: {} }],
     [{ sourceLang: 'ja' }], () => {}, 'ngắn gọn hơn',
   );
-  assert.deepEqual(Array.from(translated), ['Xin chào']);
+  assert.deepEqual(Array.from(translated), ['Xin chào Senpai']);
   assert.equal(requests.length, 1);
+  assert.equal(new URL(requests[0]).searchParams.get('q'), 'こんにちはLZTERM0QZ');
 });

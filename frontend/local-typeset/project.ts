@@ -13,7 +13,7 @@ type StudioFrame = { name: string; bounds: NormalizedBox };
 const studioFrames = new WeakMap<File, StudioFrame[]>();
 export const studioFramesFor = (file: File): readonly StudioFrame[] => studioFrames.get(file) ?? [];
 
-export async function writeProject(pages: ReadonlyArray<PageState>): Promise<Blob> {
+export async function writeProject(pages: ReadonlyArray<PageState>, glossary = ''): Promise<Blob> {
   const core = await editorCore();
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -72,7 +72,7 @@ export async function writeProject(pages: ReadonlyArray<PageState>): Promise<Blo
       ocr: page.ocr === true,
     });
   }
-  const manifest = JSON.stringify(pageJson(core, ProjectJsonOp.BUILD_MANIFEST, { pages: metadata }));
+  const manifest = JSON.stringify(pageJson(core, ProjectJsonOp.BUILD_MANIFEST, { pages: metadata, glossary }));
   files.push({ filename: 'project.json', image: new Blob([manifest], { type: 'application/json' }) });
   const totalBytes = files.reduce((amount, { image }) => amount + image.size, 0);
   if (!core.project_size_within_limit(totalBytes)) {
@@ -197,7 +197,16 @@ export async function readImageArchive(file: File, maxPages = 50): Promise<File[
   }
 }
 
-export async function readProject(file: File): Promise<PageState[]> {
+interface OpenedProject {
+  pages: PageState[];
+  /** Names and terms, one `name = translation` per line. */
+  glossary: string;
+}
+
+type ProjectManifest = { pages?: Array<Record<string, unknown>> };
+
+/** Opens an LZP project. `edit` may change its manifest before the manifest is checked. */
+export async function readProject(file: File, edit = (manifest: ProjectManifest) => manifest): Promise<OpenedProject> {
   const core = await editorCore();
   if (!core.project_size_within_limit(file.size)) throw new Error('Dự án vượt giới hạn 384 MB.');
   const input = new Uint8Array(await file.arrayBuffer());
@@ -219,18 +228,18 @@ export async function readProject(file: File): Promise<PageState[]> {
   }
   let v2Pages: PageState[] | undefined;
   let legacyPages: LegacyPage[] | undefined;
+  let glossary = '';
   let version = 0;
   core.project_reset();
   try {
     send(input);
     if (!core.project_open()) throw new Error('Không đọc được tệp dự án LZP.');
-    const metadata = JSON.parse(new TextDecoder().decode(extract('project.json'))) as {
-      pages?: Array<Record<string, unknown>>;
-    };
+    const metadata = edit(JSON.parse(new TextDecoder().decode(extract('project.json'))) as ProjectManifest);
     const validated = pageJson(core, ProjectJsonOp.VALIDATE_MANIFEST, metadata);
     if (!validated.ok) throw new Error(validated.error);
     version = validated.version;
     if (validated.version !== 1) {
+      glossary = validated.glossary;
       v2Pages = validated.pages.map((plan, index): PageState => {
         const image = new File([extract(plan.raw)], plan.name, { type: plan.rawMime });
         if (plan.studioFrames.length) studioFrames.set(image, plan.studioFrames);
@@ -296,7 +305,7 @@ export async function readProject(file: File): Promise<PageState[]> {
   if (version === 1 && legacyPages) {
     const converted: PageState[] = [];
     for (const page of legacyPages) converted.push(await renderLegacy(page));
-    return converted;
+    return { pages: converted, glossary };
   }
-  return v2Pages ?? [];
+  return { pages: v2Pages ?? [], glossary };
 }

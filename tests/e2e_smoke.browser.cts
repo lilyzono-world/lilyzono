@@ -1198,6 +1198,7 @@ const { createHash } = require('node:crypto');
       document.querySelector('#file-list .page-select[aria-current="page"] strong')?.textContent === 'Trang 03' &&
       document.querySelectorAll('#file-list .page-select').length === 4 &&
       document.querySelector('#local-typeset-results .qwen-page:not([hidden]) .lettering-frame img')?.naturalWidth === 1411 &&
+      document.querySelector('#local-typeset-results .qwen-page:not([hidden]) .lettering-frame').offsetHeight <= document.querySelector('.canvas-surface').clientHeight &&
       !document.querySelector('#canvas-toolrail')?.hidden`), 'Editable page 3 of the four-page demo with layer inspector and canvas tools');
     assertLocalRequests();
     const desk = await cdp.evaluate(`(() => {
@@ -1284,6 +1285,29 @@ const { createHash } = require('node:crypto');
       return !card.hidden && document.querySelectorAll('#file-list .page-select').length === 4;
     })()`), 'Studio Help opens the guide without touching the active project');
     await require('./onboarding.browser.cts').practiceBesideProject(cdp, 4);
+
+    // The same sample for someone who reads English, in a tab of its own: nothing
+    // Vietnamese is left in its names or dialogue.
+    await cdp.evaluate(`localStorage.setItem('lilyzono.ui.lang', 'en')`);
+    const tab = await (await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent(`${baseUrl}/?e2e=studio-en#studio-demo`)}`, { method: 'PUT' })).json();
+    const english = new CdpClient(tab.webSocketDebuggerUrl);
+    await english.connect();
+    try {
+      await waitFor(() => english.evaluate(`document.documentElement?.lang === 'en' &&
+        document.querySelector('#file-list .page-select[aria-current="page"] strong')?.textContent === 'Page 03' &&
+        document.querySelectorAll('.studio-layers-tree [data-layer-key]').length === 12`), 'English sample open at page 3');
+      const sample = await english.evaluate(`(() => {
+        const layers = document.querySelector('.studio-layers-tree').textContent;
+        document.querySelector('.studio-layers-tree [data-layer-key="text-0"]').click();
+        return { layers, title: document.querySelector('#desk-document-title').textContent.replace(/\\s+/g, ' ').trim(),
+          translation: document.querySelector('#dock-edit-panel textarea[lang="en"]')?.value };
+      })()`);
+      assert.equal(sample.title, 'The last train / Page 03');
+      assert.equal(sample.translation, 'Last train.\nStill time.');
+      assert.doesNotMatch(sample.layers, /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/iu);
+    } finally {
+      english.close();
+    }
     assertLocalRequests();
     assert.deepEqual(downloadAttempts, [], 'Tests must inspect exports in memory, never start actual file downloads');
     assert.deepEqual(runtimeErrors, [], `Unexpected Runtime exceptions: ${runtimeErrors.join(' | ')}`);

@@ -783,7 +783,7 @@ for (const [button, stage] of [['translate-submit-btn', 'full'], ['detect-submit
       URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} },
     });
     const files = ['first.png', 'middle.png', 'last.png'].map(name => new File(['image'], name, { type:'image/png' }));
-    Object.assign(app.editorState, { files, translationMode:'local' });
+    Object.assign(app.editorState, { files, translationMode:'local', glossary:'凪 = Nagi\nnot a pair' });
     await app.handleProcessSubmit({ preventDefault() {}, submitter:{id:button} });
     assert.deepEqual(Array.from(await app.uploadTypeset.exportPages(), page=>page.index), [0], 'default scope is one page');
     await app.runEditorProcess({stage, pageIndices:[2]});
@@ -795,7 +795,11 @@ for (const [button, stage] of [['translate-submit-btn', 'full'], ['detect-submit
     const method = { full: 'append', cleanup: 'appendCleanup', detect: 'appendDetect', typeset: 'appendLettering' }[stage];
     const append = app.uploadTypeset[method];
     const touched = [];
-    app.uploadTypeset[method] = (file, ...args) => { touched.push(file); return append(file, ...args); };
+    app.uploadTypeset[method] = (file, ...args) => {
+      touched.push(file);
+      assert.equal(args[0].instructions, stage === 'full' ? '凪 → Nagi' : undefined, 'only a translator gets the names and terms');
+      return append(file, ...args);
+    };
     await app.runEditorProcess({stage});
     assert.deepEqual(touched, [files[1]], 'all pages fills the hole without processing either neighbour');
     assert.match(fields.get('status-banner').textContent, /bỏ qua 2 trang/);
@@ -829,6 +833,9 @@ test('resuming another step preserves completed output, including pages restored
   const saved = await app.uploadTypeset.exportPages();
   assert.deepEqual(Array.from(saved, p => [...p.completedStages]), [['detect'], ['full']]);
   const results = fields.get('local-typeset-results');
+  // The page list names the last of these steps, so a scan does not read as a lettered page.
+  assert.deepEqual(results.children.map(article => [...app.getPageEditor(article).completedStages]),
+    [['detect'], ['detect', 'cleanup', 'typeset', 'full']]);
   await app.uploadTypeset.restore(saved, results, () => {});
   const original = app.uploadTypeset.append;
   const seen = [];

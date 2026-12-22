@@ -1367,9 +1367,13 @@ impl Plan {
                         || m.bottom > r.bottom)
             });
             let before = crossing.map(|r| (r, grown.clone()));
-            protect_connected_artwork(&mut grown, page, spared);
-            if d.label == DIALOGUE {
-                artwork::fit_lettering(&mut grown, &d.rect, page);
+            // Both steps take the black around white words for a drawing that
+            // the mask should leave alone, and leave the strokes with it.
+            if d.label != DIALOGUE || !artwork::light_words(&grown, page) {
+                protect_connected_artwork(&mut grown, page, spared);
+                if d.label == DIALOGUE {
+                    artwork::fit_lettering(&mut grown, &d.rect, page);
+                }
             }
             if let Some((r, before)) = before
                 && before != grown

@@ -69,7 +69,7 @@ function matchHeaderPattern(pattern, pathname) {
   return pathname === pattern;
 }
 
-function startStaticDocsServer() {
+function startStaticDocsServer(port = 0) {
   const headerRules = parseCloudflareHeaders(readFileSync(path.join(DOCS_DIR, '_headers'), 'utf8'));
   const server = createServer((req, res) => {
     const cleanUrl = (req.url || '/').split('?')[0].split('#')[0];
@@ -95,7 +95,7 @@ function startStaticDocsServer() {
     res.writeHead(200);
     res.end(readFileSync(absPath));
   });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+  return new Promise(resolve => server.listen(port, '127.0.0.1', () => resolve(server)));
 }
 
 class CdpClient {
@@ -214,6 +214,9 @@ async function launchBrowser(profileDir, args = []) {
       '--disable-dev-shm-usage',
       '--password-store=basic',
       '--use-mock-keychain',
+      // The default size differs between Chromium versions. In a short window the
+      // text style bar covers the box handles the smoke test drags.
+      '--window-size=1280,900',
       // A first run follows the system language; the tests read the Vietnamese interface.
       '--accept-lang=vi-VN,vi',
       '--remote-debugging-port=0',

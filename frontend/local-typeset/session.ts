@@ -25,6 +25,7 @@ import {
   type PageState,
   type ProgressCallback,
   type SourceLanguage,
+  type TargetLanguage,
   type TranslationOutput,
   type TypesetSettings,
 } from '../types/domain.js';
@@ -93,6 +94,8 @@ export interface PageEditorHandle {
   captureSeriesStyle(): SeriesStylePreset;
   applySeriesStyle(preset: SeriesStylePreset): void;
   readonly viewMode: PageViewMode;
+  /** The steps this page has been through, with the settings it was made with. */
+  readonly completedStages: NonNullable<PageState['completedStages']>;
   readonly hasCleanLayer: boolean;
   readonly boxesVisible: boolean;
   readonly hasMask: boolean;
@@ -279,11 +282,11 @@ async function updatePage(
       const block = sceneBlock(scene, entry);
       return !scene.base && (!block?.cleanup || block.status === 'needs-mask' || !hasBlockGeometry(block, entry)) && !entry.manual ? [index + 1] : [];
     });
-    const { preview, overflow, expandedRooms } = await renderPage({ image: page.image, clean, entries, language: page.language,
+    const { preview, overflow, expandedRooms, fonts } = await renderPage({ image: page.image, clean, entries, language: page.language,
       uniform: page.keepScreentone, cleanupSkipped, cleanupMode: page.cleanupMode, cleanupStrategy: page.cleanupStrategy, scene }, font);
     let output: Blob;
     try { output = await png(preview); } finally { releaseCanvas(preview); }
-    Object.assign(page, { entries, scene, font, clean, cleanKey, cleanupSkipped, output, overflow, expandedRooms });
+    Object.assign(page, { entries, scene, font, clean, cleanKey, cleanupSkipped, output, overflow, expandedRooms, drawnFonts: fonts });
     rememberCleanedPage(page);
     return;
   }
@@ -343,7 +346,7 @@ async function updatePage(
       cleanupSkipped = [...new Set([...(page.baseSkipped ?? []), ...cleanupSkipped])];
     }
   }
-  const { preview, overflow, expandedRooms } = await renderPage(
+  const { preview, overflow, expandedRooms, fonts } = await renderPage(
     {
       image: page.image,
       clean,
@@ -370,6 +373,7 @@ async function updatePage(
     output,
     overflow,
     expandedRooms,
+    drawnFonts: fonts,
   });
   rememberCleanedPage(page);
 }
@@ -440,7 +444,8 @@ export interface TypesetSession {
   appendManual(
     image: File,
     results: HTMLElement,
-    index?: number,
+    index: number,
+    language: TargetLanguage,
   ): Promise<void>;
   appendDetect(
     image: File,
@@ -460,6 +465,8 @@ export interface TypesetSession {
 
 interface TypesetSessionOptions {
   onMutate?: () => void;
+  /** Names and terms to save with the project. */
+  glossary?: () => string;
   onRetranslate?: RetranslateHandler;
 }
 
@@ -975,6 +982,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       get viewMode() {
         return viewMode;
       },
+      get completedStages() {
+        return completedStages(page, page);
+      },
       get hasCleanLayer() {
         return Boolean(page.clean);
       },
@@ -1424,6 +1434,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     async function renderInspectorPage(entries: DialogueEntry[], font: string): Promise<void> {
       const revision = fontRevision;
       await updatePage(page, entries, font, notify);
+      panel.showAutomaticFont();
       previewEntries = entries;
       previewFont = font;
       previewFonts = revision;
@@ -1602,12 +1613,12 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         await page.flush?.();
       }
       progress(t('dyn.export.packLzp', 'Đang đóng gói dự án LZP…'));
-      download(await writeProject(pages), 'lilyzono.lzp');
+      download(await writeProject(pages, sessionOptions?.glossary?.()), 'lilyzono.lzp');
     },
     async snapshotProject() {
       if (!pages.length) return null;
       for (const page of pages) await page.flush?.();
-      const blob = await writeProject(pages);
+      const blob = await writeProject(pages, sessionOptions?.glossary?.());
       return { blob, pageCount: pages.length, firstPageName: pages[0].image.name, size: blob.size };
     },
     async restore(imported, results, progress) {
@@ -1833,7 +1844,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       if (gen !== sessionGeneration) return;
       commitStage(page, 'typeset', results);
     },
-    async appendManual(image, results, index = pages.length) {
+    async appendManual(image, results, index, language) {
       if (pages.some(page => page.index === index && page.image === image)) return;
       const gen = sessionGeneration;
       const page: PageState = {
@@ -1845,7 +1856,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         index,
         manual: true,
         cleanupStrategy: defaultCleanupStrategy(),
-        language: 'vi',
+        language,
         font: 'Arial',
       };
       await updatePage(page, [], page.font, () => {});

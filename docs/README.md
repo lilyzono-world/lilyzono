@@ -11,3 +11,4 @@ Repo này chỉ phát triển ứng dụng Windows. [Hướng dẫn build app](.
 ## Hướng dẫn kỹ thuật
 
 - [Pipeline Koharu, OCR, redraw và typeset](guides/koharu-pipeline.md)
+- [Đo chất lượng tìm chữ, đọc chữ và xóa chữ trên trang vẽ sẵn](../tests/page-quality/README.md)

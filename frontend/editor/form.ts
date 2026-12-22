@@ -12,6 +12,7 @@ import {
   peekDraft,
   scheduleDraftSave,
 } from './draft-store.js';
+import { setGlossary } from './glossary.js';
 import { lockedTargetForModel, parseLocalModel } from './shared-settings.js';
 import { editorState as state, type TranslationMode } from './state.js';
 import { setWorkbenchBusy, updateWorkbenchFiles } from './workbench.js';
@@ -32,7 +33,7 @@ export function saveStudioDraft(): void {
   });
 }
 
-export const uploadTypeset = createTypesetSession({ onMutate: saveStudioDraft });
+export const uploadTypeset = createTypesetSession({ onMutate: saveStudioDraft, glossary: () => state.glossary });
 
 function clearUploadTypeset(): void {
   uploadTypeset.reset();
@@ -47,25 +48,26 @@ function renderFiles(): void {
   updateWorkbenchFiles(state.files);
 }
 
-async function restoreStudioProject(file: File): Promise<void> {
+async function restoreStudioProject(file: File, edit?: Parameters<typeof readProject>[1]): Promise<void> {
   setStudioReading(false);
-  const pages = await readProject(file);
+  const { pages, glossary } = await readProject(file, edit);
   const results = byId('local-typeset-results');
   await uploadTypeset.restore(pages, results, setStatus);
   cancelScheduledDraftSave();
   hideRecoveryBanner();
   state.files = pages.map(page => page.image);
   state.translationJob = null;
+  setGlossary(glossary);
   byId('local-typeset-exports').hidden = false;
   renderFiles();
   setStatus(tf('dyn.form.openedLzp', 'Đã mở {count} trang từ dự án.', { count: pages.length }));
 }
 
-export async function openProjectFile(file: File): Promise<void> {
+export async function openProjectFile(file: File, edit?: Parameters<typeof readProject>[1]): Promise<void> {
   if (state.processing) return;
   setProcessing(true);
   try {
-    await restoreStudioProject(file);
+    await restoreStudioProject(file, edit);
   } catch (error) {
     setStatus(error instanceof Error ? error.message : String(error), true);
   } finally {

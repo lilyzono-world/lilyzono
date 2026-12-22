@@ -16,12 +16,15 @@ import {
   type TextShape,
 } from '../types/domain.js';
 import {
+  ENGLISH_DIALOGUE_FONT,
   ensureExtraFontsLoaded,
+  installedDialogueFont,
   listAvailableFonts,
   MANGA_DIALOGUE_FONT,
   MANGA_DIALOGUE_LEADING,
   preparePresetFonts,
   prepareVietnameseRoleFonts,
+  VIETNAMESE_HANDWRITING_FONT,
 } from './preset-fonts.js';
 
 const initialBox = asNormalizedBox({ left: 0.25, top: 0.4, right: 0.75, bottom: 0.6 });
@@ -314,6 +317,8 @@ export interface DialogueInspectorHandle {
   applySources(sources: ReadonlyArray<{ id: string; text: string }>): void;
   /** Shows the page number again after pages were moved or removed. */
   renumber(): void;
+  /** Names the font that "automatic" stands for, after the page was drawn again. */
+  showAutomaticFont(): void;
   setExternalHover(i: number): void;
   setEntryTranslation(i: number, text: string): void;
   nudgeSize(delta: number): void;
@@ -424,6 +429,7 @@ export function createDialogueInspector(
   const typography = element('div');
   typography.className = 'dialogue-typography';
   const styleInputs = {} as Record<StyleKey, HTMLInputElement | HTMLSelectElement>;
+  const pageFont = element('input');
   const fontQuickSelect = element('select');
   fontQuickSelect.className = 'font-quick-select';
   fontQuickSelect.setAttribute('aria-label', localize('Chọn nhanh font'));
@@ -465,6 +471,25 @@ export function createDialogueInspector(
     } else {
       fontQuickSelect.value = '';
     }
+    showAutomaticFont();
+  };
+  const showAutomaticFont = (): void => {
+    const fallback = page.language === 'vi' ? VIETNAMESE_HANDWRITING_FONT : ENGLISH_DIALOGUE_FONT;
+    pageFont.placeholder = tf('dyn.inspector.fontAuto', 'Tự động: {font}', { font: installedDialogueFont() ?? fallback });
+    const automatic = fontQuickSelect.options?.[0];
+    if (!automatic) return;
+    const entry = state.entries[index];
+    const own = entry?.style?.font?.trim();
+    const drawn = !own || own === MANGA_DIALOGUE_FONT ? page.drawnFonts?.[index] : undefined;
+    const missing = (entry?.fontRole ?? 'normal') === 'normal' && !installedDialogueFont()
+      && drawn === fallback;
+    automatic.textContent = !drawn
+      ? t('dyn.inspector.fontAutoPage', 'Theo trang (tự động)')
+      : missing
+        ? tf('dyn.inspector.fontAutoMissing', 'Tự động: {font} (máy chưa có 000 WildWords)', { font: drawn })
+        : tf('dyn.inspector.fontAuto', 'Tự động: {font}', { font: drawn });
+    fontQuickSelect.title = automatic.textContent;
+    if (styleInputs.font) (styleInputs.font as HTMLInputElement).placeholder = drawn ?? '';
   };
   const stepSize = (delta: number): void => {
     const current = state.entries[index];
@@ -675,7 +700,6 @@ export function createDialogueInspector(
       if (key === 'font') {
         input.type = 'text';
         input.maxLength = 150;
-        input.placeholder = page.font || 'Arial';
         input.setAttribute('list', 'lilyzono-font-datalist');
       }
       const limits = (
@@ -901,7 +925,6 @@ export function createDialogueInspector(
   details.append(headRow, controls, ...(pronounRetranslateRow ? [pronounRetranslateRow] : []));
   const defaults = element('details');
   defaults.className = 'inline-details';
-  const pageFont = element('input');
   pageFont.type = 'text';
   pageFont.maxLength = 150;
   pageFont.setAttribute('list', 'lilyzono-font-datalist');
@@ -994,9 +1017,7 @@ export function createDialogueInspector(
     roleKeys.forEach((k, idx) => {
       if (role.options?.[idx]) role.options[idx].textContent = t(`dyn.inspector.${k}`, roleVi[idx]);
     });
-    if (fontQuickSelect.options?.[0]) {
-      fontQuickSelect.options[0].textContent = t('dyn.inspector.fontAutoPage', 'Theo trang (tự động)');
-    }
+    showAutomaticFont();
   }
   onUiLanguageChange(() => {
     syncFontChoices();
@@ -1151,7 +1172,9 @@ export function createDialogueInspector(
   function renderFields(): void {
     const entry = state.entries[index];
     details.hidden = !entry;
-    pageFont.value = state.font;
+    // A page font of Arial means that every kind of text has a font of its own.
+    pageFont.value = state.font === 'Arial' ? '' : state.font;
+    showAutomaticFont();
     if (!entry) return;
     heading.textContent = tf('dyn.inspector.boxNum', 'Vùng {num}', { num: index + 1 });
     if (entry.room) {
@@ -1655,6 +1678,7 @@ export function createDialogueInspector(
       commit({ ...state, entries }, index, { label: 'Đọc lại chữ gốc' });
     },
     renumber: renderList,
+    showAutomaticFont,
     get entries() {
       return state.entries;
     },

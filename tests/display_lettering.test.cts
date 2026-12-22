@@ -17,14 +17,15 @@ const studio = bundleFrontend(`
   export { renderPage } from './local-typeset/lettering.js';
   export { preparePresetFonts, importUserFonts } from './local-typeset/preset-fonts.js';
 `);
-function renderer(installed) {
+function renderer(installed, { system = [], missing = [] } = {}) {
   return runInNewContext(studio + ';frontend', {
-    TextEncoder, TextDecoder, Event, window: { location: { hostname: 'localhost' } },
+    __lilyzonoSystemFonts: system, TextEncoder, TextDecoder, Event, window: { location: { hostname: 'localhost' } },
     fetch: () => new Response(wasm, { headers: { 'Content-Type': 'application/wasm' } }),
     createImageBitmap: async image => ({ ...image, close() {} }),
     FontFace: class {
       constructor(family, src) { this.family = family; this.src = src; }
       async load() {
+        if (missing.includes(this.family) && typeof this.src === 'string') throw Error('missing');
         if (this.family === DISPLAY_FONT && typeof this.src === 'string' &&
             (!installed || !this.src.includes(`local("${DISPLAY_POSTSCRIPT}")`))) throw Error('missing');
         return this;
@@ -33,6 +34,7 @@ function renderer(installed) {
     document: { fonts: new Set(), addEventListener() {}, createElement() {
       const canvas = { getContext: () => ctx, strokes: [] };
       const ctx = { canvas, save() {}, restore() {}, fillRect() {}, drawImage() {}, translate() {}, fillText() {},
+        getImageData: (_x, _y, width, height) => ({ data: new Uint8ClampedArray(width * height * 4).fill(255), width, height }),
         strokeText(text) { canvas.strokes.push([text, this.lineWidth, this.strokeStyle, this.font]); },
         measureText(text) {
           const size = parseFloat(this.font.match(/([\d.]+)px/)[1]);
@@ -73,6 +75,32 @@ test('Studio and editable PSD layers agree on display font, case and final-size 
       assert.deepEqual(entry, { ...column, kind });
     }
   }
+});
+
+test('plain dialogue is drawn with the WildWords of this computer, whatever its name', async () => {
+  const PROFILE_FONT = '000 WildWords2 TB';
+  const place = box(.4, .2);
+  const line = { kind: 'dialogue', ja: 'はい', translation: 'chào', source: place, room: place, balloon: place };
+  const draw = async (api, language, entry = line) => {
+    const page = await api.renderPage({ image: { width: 1000, height: 1500 }, entries: [entry], language }, 'Arial', true);
+    const { style } = page.children.at(-1).children[0].text;
+    return [page.fonts[0], style.font.name];
+  };
+  const missing = [PROFILE_FONT];
+  for (const language of ['vi', 'en', 'fr']) {
+    assert.deepEqual(await draw(renderer(true, { missing, system: ['Arial', '000 Wildword'] }), language), ['000 Wildword', '000 Wildword']);
+    assert.deepEqual(await draw(renderer(true, { system: ['000 Wildword'] }), language), [PROFILE_FONT, '000WildWords2TB-Roman']);
+    // An entry that asks for the profile's font, as the presets do, gets the same one.
+    assert.deepEqual(await draw(renderer(true, { missing, system: ['000 Wildword'] }), language,
+      { ...line, style: { font: PROFILE_FONT } }), ['000 Wildword', '000 Wildword']);
+    const api = renderer(true, { missing });
+    const [fallback] = await draw(api, language);
+    assert.equal(fallback, language === 'vi' ? 'Shantell Sans' : 'Comic Neue');
+    // A file added in Studio counts at once.
+    await api.importUserFonts([{ name: '000 WildWords TB.ttf', size: 1, arrayBuffer: async () => new ArrayBuffer(1) }]);
+    assert.deepEqual(await draw(api, language), ['000 WildWords TB', '000 WildWords TB']);
+  }
+  assert.equal(line.style, undefined);
 });
 
 test('explicit page or entry font bypasses automatic display lettering', async () => {

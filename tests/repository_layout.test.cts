@@ -67,6 +67,7 @@ test('developer navigation has no broken local documentation links', () => {
   for (const document of [
     'README.md',
     'README.vi.md',
+    'README.fr.md',
     'CONTRIBUTING.md',
     'NOTICE.md',
     'docs/README.md',
@@ -75,6 +76,7 @@ test('developer navigation has no broken local documentation links', () => {
     'docs/architecture/repository-layout.md',
     'docs/guides/koharu-pipeline.md',
     'desktop/README.md',
+    'tests/page-quality/README.md',
     'SECURITY.md',
     'CHANGELOG.md',
   ]) {

@@ -31,7 +31,7 @@ const bundle = bundleFrontend(`
     saveDraftRecord,
     scheduleDraftSave,
   } from './editor/draft-store.js';
-  export { findGlossaryPresetByName } from './editor/glossary-presets.js';
+  export { findSavedGlossary, glossaryGuide, saveGlossary } from './editor/glossary.js';
   export { setupSharedTranslationSettings } from './editor/shared-settings.js';
   export { WORKER_DEFAULT_IDLE_LIMIT } from './local-typeset/cleanup-limit.js';
   export { scriptProvider } from './local-typeset/providers.js';

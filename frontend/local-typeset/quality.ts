@@ -1,4 +1,3 @@
-import { findGlossaryPresetByName } from '../editor/glossary-presets.js';
 import { editorState } from '../editor/state.js';
 import { getWorkbenchSelection } from '../editor/workbench.js';
 import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
@@ -42,17 +41,13 @@ function studioPages(files: readonly File[], withSnapshot = true): StudioQuality
   return pages;
 }
 
-function activeGlossary(series: string): string {
-  return findGlossaryPresetByName(series)?.content ?? '';
-}
-
 function issueTip(issue: QualityIssue): string {
   switch (issue.kind) {
     case 'unopened': return local('Trang chỉ có ảnh gốc. Kiểm tra và quét hoặc dịch thoại nếu cần.', 'Only the original image is open. Check the page and detect or translate dialogue if needed.');
     case 'missing': return local('Chưa có bản dịch. Nhập lời thoại hoặc ẩn khung nếu cố ý để trống.', 'No translation. Enter text or hide the box if it is intentionally blank.');
     case 'unchanged': return local('Bản dịch có vẻ trùng với bản gốc. Hãy kiểm tra lại câu này.', 'This line looks unchanged from the source. Review the translation.');
     case 'original': return local('Còn ký tự Nhật, Hàn hoặc Hán. Kiểm tra xem có cần dịch không.', 'Japanese, Korean, or Han characters remain. Check whether they should be translated.');
-    case 'term': return local(`Sổ tay dùng “${issue.term.target}” cho “${issue.term.source}”. Kiểm tra cách gọi.`, `The glossary uses “${issue.term.target}” for “${issue.term.source}”. Check this wording.`);
+    case 'term': return local(`Danh sách tên và thuật ngữ ghi “${issue.term.source}” là “${issue.term.target}”. Kiểm tra cách gọi.`, `Names and terms has “${issue.term.target}” for “${issue.term.source}”. Check this wording.`);
     case 'number': return local(`Kiểm tra số: bản gốc ghi ${issue.number.source}, bản dịch ghi ${issue.number.target}.`, `Check the number: ${issue.number.source} in the source, ${issue.number.target} in the translation.`);
     case 'overflow': return local('Chữ không vừa khung. Thử cỡ chữ Auto, mở rộng khung hoặc rút ngắn câu.', 'Text does not fit. Try Auto size, widen the box, or shorten the line.');
     case 'uncleaned': return local('Bản xem trước còn giữ chữ gốc ở vùng này. Kiểm tra mặt nạ hoặc lớp nền sạch.', 'The preview kept the original text here. Check the cleanup mask or the clean layer.');
@@ -211,7 +206,7 @@ export function setupQualityTools(): void {
     }
     const files = getWorkbenchSelection()?.files ?? [];
     const pages = studioPages(files);
-    last = { pages, report: checkProjectQuality(pages, activeGlossary(getSeries())) };
+    last = { pages, report: checkProjectQuality(pages, editorState.glossary) };
     notice = undefined;
     offset = 0;
     renderSummary();

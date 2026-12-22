@@ -1,4 +1,4 @@
-**Tiếng Việt** · [English](README.md)
+**Tiếng Việt** · [English](README.md) · [Français](README.fr.md)
 
 <h1 align="center">Lilyzono</h1>
 
@@ -12,7 +12,7 @@
 
 Lilyzono là ứng dụng Windows để dịch manga, manhwa và manhua. Dùng **Studio** để xóa chữ, dịch và dàn chữ cho từng trang hoặc cả chương. Nếu chỉ muốn đọc, bật [**Đồng hành**](#đồng-hành) để xem bản dịch ngay trên cửa sổ đang mở truyện.
 
-![Studio với trang mẫu: danh sách trang bên trái, trang truyện ở giữa, lời thoại bên phải](docs/images/studio-vi.webp)
+![Một trang truyện trong Studio: tìm chữ Nhật, xóa chữ rồi dàn lời Việt](docs/images/example-demo-vi.webp)
 
 - **Chạy trên máy bạn.** Tìm chữ, xóa chữ và dàn chữ không gửi ảnh đi đâu, và dùng được khi không có mạng sau lần tải model đầu tiên.
 - **Không cần card NVIDIA.** Máy yếu chỉ quét và xóa chậm hơn; chất lượng không đổi vì app dùng cùng mô hình. Xem [thời gian đo](#ví-dụ-và-tốc-độ).
@@ -37,7 +37,7 @@ Cần máy Windows 10 hoặc 11 bản 64-bit. Không cần cài Node.js, Rust ha
 
 ### Lần đầu cài
 
-1. **Tải app.** Bấm vào [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Tệp khoảng 17 MB, thường nằm trong thư mục **Downloads** (Tải xuống).
+1. **Tải app.** Bấm vào [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Tệp khoảng 46 MB, thường nằm trong thư mục **Downloads** (Tải xuống).
 2. **Giải nén.** Bấm chuột phải vào tệp ZIP, chọn **Extract All…** (Windows tiếng Việt: **Trích xuất Tất cả…**), rồi bấm **Extract** (**Trích xuất**). Windows tạo thư mục `Lilyzono-Windows-x64` cạnh tệp ZIP.
    - Phải giải nén ra trước. Nếu bấm đúp vào `Lilyzono.exe` ngay trong tệp ZIP, app thiếu các tệp đi kèm (`studio.pack`, `onnxruntime.dll`, `DirectML.dll`) và không chạy đúng.
    - Nên để thư mục này ở chỗ của riêng bạn, như **Documents** hoặc **Desktop**, không đặt trong `C:\Program Files`. Ở `Program Files` app không tự ghi được bản cập nhật.
@@ -68,7 +68,7 @@ Cách dùng từng bước: [hướng dẫn sử dụng](docs/guides/huong-dan-s
 | --- | --- | --- |
 | ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
 
-Ba ảnh lấy từ app 0.9.4, chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa; lời Việt nhập tay. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
+Ba ảnh lấy từ app 0.9.4, chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa; lời Việt nhập tay. Đoạn hình động ở đầu trang quay bằng Studio hiện tại chạy trong trình duyệt: lời Việt cũng nhập tay, hai khung chữ trên tranh được nới rộng bằng tay. Đoạn quay đã cắt thời gian chờ, khoảng 4 phút để quét thoại và khoảng 1 phút để xóa chữ, trên 4 nhân CPU, không có bộ xử lý riêng của app. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
 
 Thời gian xử lý chính trang này (1411 × 2000, 7 câu thoại, giữ chữ hiệu ứng):
 
@@ -84,6 +84,8 @@ Dịch bằng API Key không tính trong bảng: thời gian đó tùy nhà cung
 
 Đo trên app Windows 0.9.3, laptop RTX 4060 8 GB, Core i7-13650HX, RAM 24 GB. Số trong bảng là trung vị của ba trang sau trang đầu. Cột NVIDIA chạy bằng DirectML, chưa cài gói CUDA. Cột không có NVIDIA đo trên cùng máy, chọn **Không có NVIDIA** và tắt GPU, chưa cài gói tăng tốc CPU.
 
+App tìm, đọc và xóa đúng bao nhiêu chữ được đo trên [các trang vẽ sẵn](tests/page-quality/README.md): cả 13 bóng thoại ở đó đều đọc đúng và xóa sạch, còn chữ hiệu ứng vẽ tay thường bị đọc sai.
+
 ## Làm được gì
 
 1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP). Dải webtoon dài được tách thành trang ở khoảng trống giữa các khung tranh.
@@ -98,6 +100,7 @@ Bấm từng bước, hoặc để nút **Dịch** chạy liền cả chuỗi ch
 Chỉnh tay trong Studio:
 
 - **Lời thoại**: chữ gốc và bản dịch của từng câu, số thứ tự khớp với khung trên trang.
+- **Tên và thuật ngữ**: cách viết tên trong bộ truyện này, mỗi dòng một tên. Google Dịch, API Key và model trên máy đều dịch theo danh sách; danh sách lưu cùng dự án.
 - **Thanh chỉnh chữ** hiện ngay dưới khung đang chọn: font, cỡ, màu, viền, hướng chữ, căn lề, khoảng cách.
 - **Khung chữ** kéo và đổi cỡ trên trang, chữ đi theo khung.
 - **Lớp**: các lớp ảnh, kèm cọ, tẩy và đóng dấu sao chép.
@@ -148,7 +151,7 @@ Xem đầy đủ ở [bản đồ thư mục](docs/architecture/repository-layou
 
 ## Đóng góp
 
-Báo lỗi, góp ý và pull request đều được chào đón, bằng tiếng Việt hoặc tiếng Anh. Bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md) và [mẫu issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Lỗ hổng bảo mật xin báo riêng theo [chính sách bảo mật](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).
+Hỏi đáp và khoe trang đã làm tại [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) hoặc [Discord](https://discord.gg/H8TKBS5xdZ). Báo lỗi, góp ý và pull request đều được chào đón, bằng tiếng Việt hoặc tiếng Anh. Bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md) và [mẫu issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Lỗ hổng bảo mật xin báo riêng theo [chính sách bảo mật](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).
 
 ## Giấy phép
 

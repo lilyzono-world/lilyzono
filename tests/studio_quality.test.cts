@@ -92,7 +92,8 @@ const uiBundle = bundleFrontend(`
   export { editorCore, setEditorCore } from './local-typeset/wasm.js';
   export { setUiLanguage } from './i18n.js';
   export { editorState } from './editor/state.js';
-`, ['../editor/workbench.js', './session.js', '../editor/glossary-presets.js']);
+  export { setGlossary, setupGlossary } from './editor/glossary.js';
+`, ['../editor/workbench.js', './session.js']);
 
 function harness({ preloadCore = true, fetch: customFetch } = {}) {
   let focused;
@@ -127,7 +128,6 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
   const fileList = append(dom, 'file-list');
   const local = append(dom, 'local-typeset-results');
   const localExport = append(dom, 'local-typeset-exports');
-  const guide = { value: '' };
   const doc = Object.assign(dom, {
     getElementById: id => dom.flat().find(node => node.id === id) ?? null,
     createElement: tag => new Node(tag),
@@ -163,26 +163,25 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
       getWorkbenchSelection: () => selection,
     },
     './session.js': { getPageEditor: article => handles.get(article) },
-    '../editor/glossary-presets.js': { findGlossaryPresetByName: () => ({ content: guide.value }) },
   };
   const storage = memoryStorage();
   const ui = runInNewContext(`${uiBundle}; frontend`, {
     document: doc, localStorage: storage, window: { location: { href: 'https://example.test/' } },
-    TextEncoder, TextDecoder, WebAssembly, Response,
+    TextEncoder, TextDecoder, WebAssembly, Response, crypto,
     require: path => { assert.ok(modules[path], `unexpected module ${path}`); return modules[path]; },
     fetch: customFetch ?? (() => { assert.fail('quality tools must not fetch'); }),
   });
   if (preloadCore) {
     ui.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   }
-  return { dom, doc, ui, ids, local, localExport, guide, addHandle, append, selection, calls, storage, focused: () => focused };
+  return { dom, doc, ui, ids, local, localExport, addHandle, append, selection, calls, storage, focused: () => focused };
 }
 
 test('quality panel mounts once, scans the Studio result list, localizes, and navigates directly to rows', () => {
   const h = harness();
   h.addHandle(h.local, 0, edited([entry('凪に会った', 'I met Nagi.')], { overflow: [0] }));
   h.addHandle(h.local, 1, edited([entry('行こう', '   '), entry('凪に会った', 'I met Nagee.')], { unplaced: ['One more line'] }));
-  h.guide.value = '凪 → Nagi';
+  h.ui.editorState.glossary = '凪 → Nagi';
   h.ui.editorState.translationMode = 'api';
   h.ui.setupQualityTools();
   h.ui.setupQualityTools();
@@ -201,7 +200,7 @@ test('quality panel mounts once, scans the Studio result list, localizes, and na
   rows = h.ids('studio-quality-issues').children;
   assert.equal(h.ids('studio-quality-open').textContent, 'Project quality');
   assert.equal(rows[2].children[0].children[0].textContent, 'Page 2 · Line 2');
-  assert.match(rows[2].children[0].children[1].textContent, /the glossary uses.*Nagi/i);
+  assert.match(rows[2].children[0].children[1].textContent, /names and terms has “Nagi” for “凪”/i);
 
   rows[2].children[0].click();
   assert.deepEqual(h.calls, ['page:1', 'dialogue', 'line:1:1']);
@@ -275,4 +274,48 @@ test('series style controls use the live page editor and the typed series name',
   h.ui.editorState.processing = true;
   h.ids('studio-style-apply').click();
   assert.equal(h.calls.length, 2);
+});
+
+test('names and terms show what is used, keep edits in the project, and merge a list saved for a series', async () => {
+  const h = harness();
+  // A list saved by a version before 0.9.3.
+  h.storage.setItem('lilyzono.glossary.presets', JSON.stringify([
+    { id: 'old', name: 'Frieren', content: '凪 = Nagi\n玲 = Rei', updatedAt: 1 },
+  ]));
+  let changes = 0;
+  h.ui.setupQualityTools();
+  h.ui.setupGlossary(() => changes++);
+  h.ui.setupGlossary(() => changes++);
+  h.ui.setUiLanguage('en', h.doc);
+  assert.equal(h.dom.flat().filter(n => n.id === 'studio-names-open').length, 1);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+
+  h.ui.setGlossary('凪 = Nagi\nNagi speaks politely');
+  await settle();
+  assert.equal(h.ids('studio-names-text').value, '凪 = Nagi\nNagi speaks politely');
+  assert.equal(h.ids('studio-names-open').textContent, 'Names and terms (1)');
+  assert.match(h.ids('studio-names-status').textContent, /^Not used: line 2\./);
+  assert.equal(changes, 0);
+
+  h.ids('studio-names-open').click();
+  assert.equal(h.ids('studio-names-panel').hidden, false);
+  assert.deepEqual(h.ids('studio-names-saved').children.map(option => option.value), ['Frieren']);
+  h.ids('studio-names-series').value = 'frieren ';
+  h.ids('studio-names-load').click();
+  await settle();
+  assert.equal(h.ui.editorState.glossary, '凪 = Nagi\nNagi speaks politely\n玲 = Rei');
+  assert.equal(h.ids('studio-names-open').textContent, 'Names and terms (2)');
+  assert.equal(changes, 1);
+  h.ids('studio-names-load').click();
+  assert.equal(changes, 1);
+
+  const text = h.ids('studio-names-text');
+  text.value = '凪 = Nagi';
+  text.fire('input');
+  await settle();
+  assert.equal(h.ui.editorState.glossary, '凪 = Nagi');
+  assert.equal(h.ids('studio-names-status').textContent, '1 in use.');
+  h.ids('studio-names-save').click();
+  const saved = JSON.parse(h.storage.getItem('lilyzono.glossary.presets'));
+  assert.deepEqual(saved.map(({ id, name, content }) => [id, name, content]), [['old', 'frieren', '凪 = Nagi']]);
 });

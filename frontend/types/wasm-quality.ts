@@ -7,6 +7,7 @@ export const QualityJsonOp = {
   HAS_VISIBLE_TRANSLATION: 62,
   REVIEW_FREE_TEXT_OCR: 63,
   COMPLETED_STAGES: 64,
+  READ_GLOSSARY: 75,
 } as const;
 
 export type QualityJsonOpCode = (typeof QualityJsonOp)[keyof typeof QualityJsonOp];
@@ -82,5 +83,9 @@ export interface QualityJsonContract {
       entries: Array<{ translation: string }>;
     };
     res: NonNullable<PageState['completedStages']>;
+  };
+  75: {
+    req: { text: string };
+    res: { terms: Array<[string, string]>; ignored: number[] };
   };
 }

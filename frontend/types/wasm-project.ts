@@ -96,13 +96,13 @@ interface ValidatedLegacyPagePlan {
 
 type ValidateManifestResponse =
   | { ok: false; error: string }
-  | { ok: true; version: 2 | 3; pages: ValidatedV2PagePlan[] }
+  | { ok: true; version: 2 | 3; pages: ValidatedV2PagePlan[]; glossary: string }
   | { ok: true; version: 1; pages: ValidatedLegacyPagePlan[] };
 
 export interface ProjectJsonContract {
   70: {
-    req: { pages: unknown[] };
-    res: { app: 'Lilyzono'; version: 3; pages: unknown[] };
+    req: { pages: unknown[]; glossary?: string };
+    res: { app: 'Lilyzono'; version: 3; pages: unknown[]; glossary?: string };
   };
   71: {
     req: unknown;

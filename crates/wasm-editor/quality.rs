@@ -1,7 +1,7 @@
 use lilyzono_pipeline::quality::{
     PageQualitySnapshot, QualityEntry, QualityIssue, QualityIssueKind, QualityPage,
     check_project_quality, completed_stages, editor_issue_positions, has_visible_translation,
-    review_free_text_ocr,
+    read_glossary, review_free_text_ocr,
 };
 use serde_json::{Map, Value, json};
 
@@ -286,6 +286,10 @@ pub fn dispatch(operation: u32, value: &Value) -> Option<Value> {
                 &entries
             )))
         }
+        75 => {
+            let glossary = read_glossary(obj.get("text")?.as_str()?);
+            Some(json!({ "terms": glossary.terms, "ignored": glossary.ignored }))
+        }
         _ => None,
     }
 }
@@ -308,6 +312,15 @@ mod tests {
             Some(json!([false, true, false, true]))
         );
         assert!(dispatch(63, &json!({"entries": [{"kind": "free_text", "ja": 1}]})).is_none());
+    }
+
+    #[test]
+    fn op_75_reads_names_and_terms() {
+        assert_eq!(
+            dispatch(75, &json!({ "text": "凪 = Nagi\nNagi" })),
+            Some(json!({ "terms": [["凪", "Nagi"]], "ignored": [2] }))
+        );
+        assert!(dispatch(75, &json!({})).is_none());
     }
 
     #[test]

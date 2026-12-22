@@ -183,7 +183,7 @@ export function setupStudioBatch(): void {
   let lastTargets = '';
   let runningId: number | undefined;
   const queue = createStudioBatchQueue({
-    createSession: createTypesetSession,
+    createSession: () => createTypesetSession({ glossary: () => state.glossary }),
     readArchive: readImageArchive,
     split: async files => (await splitLongStrips(files, () => {})).files,
     prepare: prepareStudioBatch,

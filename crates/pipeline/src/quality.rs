@@ -17,7 +17,7 @@ const EXCERPT_MAX_CHARS: usize = 120;
 const MAX_DIGIT_RUN: usize = 10;
 const MAX_NUMBERS_PER_LINE: usize = 8;
 const CLOCK_HOUR_OFFSET: i64 = 12;
-const GLOSSARY_MAX_UTF16: usize = 24_000;
+pub const GLOSSARY_MAX_UTF16: usize = 24_000;
 const TERM_SOURCE_MAX_UTF16: usize = 80;
 const TERM_TARGET_MAX_UTF16: usize = 80;
 const GLOSSARY_MAX_TERMS: usize = 150;
@@ -162,7 +162,11 @@ fn is_label(text: &str) -> bool {
         return false;
     }
     chars.all(|ch| {
-        is_word_char(ch) || is_js_whitespace(ch) || matches!(ch, '.' | '\'' | '’' | '·' | '-')
+        // The old TypeScript check had no '・', which Japanese puts between the parts of a foreign
+        // name (ジョン・スミス), so it skipped those names.
+        is_word_char(ch)
+            || is_js_whitespace(ch)
+            || matches!(ch, '.' | '\'' | '’' | '·' | '・' | '-')
     })
 }
 
@@ -404,53 +408,100 @@ fn split_glossary_row(row: &str) -> Option<(&str, &str)> {
     Some((js_trim(&s[..start]), js_trim(&s[end..])))
 }
 
-fn glossary_terms(text: &str) -> Vec<Term> {
+struct GlossarySlot {
+    /// Missing when two lines give the same name different translations.
+    term: Option<Term>,
+    /// One-based lines that set this name.
+    lines: Vec<usize>,
+}
+
+/// The names and terms in `text`, longest name first, and the one-based lines that give none.
+fn parse_glossary(text: &str) -> (Vec<Term>, Vec<usize>) {
     // Preserve Map insertion order so equal-length ties stay deterministic before truncation.
-    let mut slots: Vec<Option<Term>> = Vec::new();
+    let mut slots: Vec<GlossarySlot> = Vec::new();
     let mut index_by_source: HashMap<String, usize> = HashMap::new();
+    let mut ignored = Vec::new();
     let sliced = utf16_slice(text, GLOSSARY_MAX_UTF16);
 
-    for raw_row in sliced.split('\n') {
+    for (line, raw_row) in (1..).zip(sliced.split('\n')) {
         let row = raw_row.strip_suffix('\r').unwrap_or(raw_row);
-        let Some((source, target)) = split_glossary_row(row) else {
-            continue;
-        };
-        if utf16_len(source) > TERM_SOURCE_MAX_UTF16
-            || utf16_len(target) > TERM_TARGET_MAX_UTF16
-            || !is_label(source)
-            || !is_label(target)
-        {
+        if js_trim(row).is_empty() {
             continue;
         }
+        let pair = split_glossary_row(row).filter(|(source, target)| {
+            utf16_len(source) <= TERM_SOURCE_MAX_UTF16
+                && utf16_len(target) <= TERM_TARGET_MAX_UTF16
+                && is_label(source)
+                && is_label(target)
+        });
+        let Some((source, target)) = pair else {
+            ignored.push(line);
+            continue;
+        };
         let source_key = normalize(source);
         let target_key = normalize(target);
         if let Some(&slot_idx) = index_by_source.get(&source_key) {
-            if slots[slot_idx]
+            let slot = &mut slots[slot_idx];
+            slot.lines.push(line);
+            if slot
+                .term
                 .as_ref()
                 .is_none_or(|existing| existing.target_key != target_key)
             {
-                slots[slot_idx] = None;
+                slot.term = None;
             }
         } else {
-            let slot_idx = slots.len();
+            index_by_source.insert(source_key.clone(), slots.len());
             let source_is_cjk = source_key.chars().any(is_cjk);
             let target_is_cjk = target_key.chars().any(is_cjk);
-            index_by_source.insert(source_key.clone(), slot_idx);
-            slots.push(Some(Term {
-                source: source.to_string(),
-                target: target.to_string(),
-                source_key,
-                target_key,
-                source_is_cjk,
-                target_is_cjk,
-            }));
+            slots.push(GlossarySlot {
+                term: Some(Term {
+                    source: source.to_string(),
+                    target: target.to_string(),
+                    source_key,
+                    target_key,
+                    source_is_cjk,
+                    target_is_cjk,
+                }),
+                lines: vec![line],
+            });
         }
     }
 
-    let mut terms: Vec<Term> = slots.into_iter().flatten().collect();
-    terms.sort_by_key(|a| std::cmp::Reverse(utf16_len(&a.source_key)));
-    terms.truncate(GLOSSARY_MAX_TERMS);
-    terms
+    let mut kept = Vec::new();
+    for slot in slots {
+        match slot.term {
+            Some(term) => kept.push((term, slot.lines)),
+            None => ignored.extend(slot.lines),
+        }
+    }
+    kept.sort_by_key(|(term, _)| std::cmp::Reverse(utf16_len(&term.source_key)));
+    for (_, lines) in kept.drain(GLOSSARY_MAX_TERMS.min(kept.len())..) {
+        ignored.extend(lines);
+    }
+    ignored.sort_unstable();
+    (kept.into_iter().map(|(term, _)| term).collect(), ignored)
+}
+
+/// What Studio reads from a project's names and terms.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Glossary {
+    /// Name and translation, longest name first.
+    pub terms: Vec<(String, String)>,
+    /// One-based lines that are not used: no single `name = translation`, a sign that is not part
+    /// of a name, two translations for one name, or past the limit on the number of terms.
+    pub ignored: Vec<usize>,
+}
+
+pub fn read_glossary(text: &str) -> Glossary {
+    let (terms, ignored) = parse_glossary(text);
+    Glossary {
+        terms: terms
+            .into_iter()
+            .map(|term| (term.source, term.target))
+            .collect(),
+        ignored,
+    }
 }
 
 fn has_term_boundary(haystack: &str, start: usize, end: usize) -> bool {
@@ -518,7 +569,7 @@ fn find_source_terms<'a>(source_text: &str, terms: &'a [Term]) -> Vec<&'a Term> 
 
 /// Read-only, deterministic check of visible text and the renderer's last current fit results.
 pub fn check_project_quality(pages: &[QualityPage], glossary: &str) -> QualityReport {
-    let terms = glossary_terms(glossary);
+    let (terms, _) = parse_glossary(glossary);
     let mut report = QualityReport {
         page_count: pages.len(),
         checked_lines: 0,
@@ -1028,6 +1079,38 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn read_glossary_gives_the_terms_and_the_lines_it_does_not_use() {
+        let text = [
+            "凪 = Nagi",
+            "",
+            "- ジョン・スミス → John Smith",
+            "Nagi speaks politely",
+            "玲 = Rei",
+            "玲 -> Lei",
+            "先輩 => Senpai/anh",
+            "凪 → Nagi\r",
+        ]
+        .join("\n");
+        let glossary = read_glossary(&text);
+        assert_eq!(
+            glossary.terms,
+            vec![
+                ("ジョン・スミス".to_string(), "John Smith".to_string()),
+                ("凪".to_string(), "Nagi".to_string()),
+            ]
+        );
+        // No pair, two translations for one name, and a slash.
+        assert_eq!(glossary.ignored, vec![4, 5, 6, 7]);
+
+        let long: String = (0..GLOSSARY_MAX_TERMS + 2)
+            .map(|n| format!("Name{n} = Tên{n}\n"))
+            .collect();
+        let glossary = read_glossary(&long);
+        assert_eq!(glossary.terms.len(), GLOSSARY_MAX_TERMS);
+        assert_eq!(glossary.ignored.len(), 2);
     }
 
     #[test]

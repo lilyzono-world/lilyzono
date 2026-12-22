@@ -1,4 +1,4 @@
-[Tiếng Việt](README.vi.md) · **English**
+[Tiếng Việt](README.vi.md) · **English** · [Français](README.fr.md)
 
 <h1 align="center">Lilyzono</h1>
 
@@ -12,7 +12,7 @@
 
 Lilyzono is a Windows app for translating manga, manhwa and manhua. Use **Studio** to clean, translate and letter a page or a whole chapter. Just want to read? Turn on [**Companion**](#companion) to see translations right over the comic in its own window.
 
-![The Studio with its sample page: page list on the left, the page in the middle, dialogue on the right](docs/images/studio-en.webp)
+![A page in the Studio: the Japanese text is found, removed and replaced with English](docs/images/example-demo-en.webp)
 
 - **Runs on your computer.** Finding, removing and lettering text sends no picture anywhere, and works offline once the models are downloaded.
 - **No NVIDIA card needed.** A slower computer only takes longer to scan and clean; the quality is the same because the app uses the same models. See the [measured times](#example-and-speed).
@@ -37,7 +37,7 @@ You need a 64-bit Windows 10 or 11 computer. No Node.js, Rust or other programmi
 
 ### First install
 
-1. **Download the app.** Click [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). The file is about 17 MB and usually lands in your **Downloads** folder.
+1. **Download the app.** Click [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). The file is about 46 MB and usually lands in your **Downloads** folder.
 2. **Extract it.** Right-click the ZIP file, choose **Extract All…**, then click **Extract**. Windows makes a `Lilyzono-Windows-x64` folder next to the ZIP.
    - Extract first. If you double-click `Lilyzono.exe` inside the ZIP, the app is missing the files that come with it (`studio.pack`, `onnxruntime.dll`, `DirectML.dll`) and does not work.
    - Keep the folder somewhere of your own, such as **Documents** or **Desktop**, not in `C:\Program Files`. Under `Program Files` the app cannot install its own updates.
@@ -66,9 +66,9 @@ How to use it, step by step: [user guide](docs/guides/user-guide.md). Changes in
 
 | Original | Text removed | Lettered |
 | --- | --- | --- |
-| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with Vietnamese dialogue](docs/images/example-lettered.webp) |
+| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with English dialogue](docs/images/example-lettered-en.webp) |
 
-The three images come from app 0.9.4 with **Remove SFX** selected, so the sound effects are erased too; the Vietnamese lines were typed in. The page is shown with permission and is not covered by this repository's license.
+**Remove SFX** is selected, so the sound effects are erased too. The first two images come from app 0.9.4. The third, and the recording at the top of this page, were made with the current Studio in a browser: the English lines were typed in, and the two captions on the drawing were given wider boxes by hand. The recording leaves out the waiting, about 4 minutes to detect and read and about 1 minute to clean on 4 CPU cores without the app's native engine. The page is shown with permission and is not covered by this repository's license.
 
 Time for this page (1411 × 2000, 7 lines of dialogue, sound effects kept):
 
@@ -84,6 +84,8 @@ Translation with an API key is not included: it depends on the provider, the mod
 
 Measured in the Windows app 0.9.3 on a laptop with an RTX 4060 8 GB, a Core i7-13650HX and 24 GB RAM. The table holds the median of the three pages after the first. The NVIDIA column uses DirectML, without the CUDA pack. The other column is the same computer with **Without NVIDIA** selected and the GPU turned off, without the CPU acceleration pack.
 
+How much text the app finds, reads and removes correctly is measured on [drawn test pages](tests/page-quality/README.md): all 13 balloons there were read and cleaned without a mistake, while drawn sound effects are often misread.
+
 ## What it does
 
 1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP). Long webtoon strips are split into pages in the gaps between panels.
@@ -98,6 +100,7 @@ Run the steps one at a time, or let **Translate** run the whole chain for one pa
 Adjusting by hand in the Studio:
 
 - **Dialogue**: the source text and translation of every line, with numbers that match the boxes on the page.
+- **Names and terms**: how names are written in this series, one per line. Google Translate, an API key and the models on your computer follow the list, and it is saved with the project.
 - **Text style bar**, right under the selected box: font, size, colours, outline, direction, alignment and spacing.
 - **Text boxes** are moved and resized on the page, and the text follows its box.
 - **Layers**: the image layers, with brush, eraser and clone stamp.
@@ -148,7 +151,7 @@ The full map is in [docs/architecture/repository-layout.md](docs/architecture/re
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome, in English or Vietnamese. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [issue forms](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Questions and finished pages go to [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) or [Discord](https://discord.gg/H8TKBS5xdZ). Bug reports, ideas and pull requests are welcome, in English or Vietnamese. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [issue forms](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

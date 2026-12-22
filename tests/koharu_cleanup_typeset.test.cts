@@ -524,12 +524,13 @@ test('restorePageMask + writeProject/readProject round-trips pages/0/mask.png in
   assert.deepEqual(Array.from(inspector.entries[0].style.fillEnd), [249, 115, 22]);
 
   page.cleanupStrategy = 'koharu';
-  const lzp = await mod.writeProject([page]);
+  const lzp = await mod.writeProject([page], '凪 = Nagi');
   const bytes = new Uint8Array(await lzp.arrayBuffer());
   const latin1 = Buffer.from(bytes).toString('latin1');
   assert.match(latin1, /pages\/0\/mask\.png/);
 
-  const reopened = await mod.readProject(new File([lzp], 'test.lzp', { type: 'application/octet-stream' }));
+  const { pages: reopened, glossary } = await mod.readProject(new File([lzp], 'test.lzp', { type: 'application/octet-stream' }));
+  assert.equal(glossary, '凪 = Nagi');
   assert.equal(reopened.length, 1);
   assert.equal(reopened[0].cleanupStrategy, 'koharu');
   assert.ok(reopened[0].mask instanceof Blob);
@@ -605,6 +606,28 @@ test('BUILTIN_VI_FONTS includes Lora and createDialogueInspector propagates curv
   const inspector = mod.createDialogueInspector(page, { onChange() {}, onSelect() {}, notify() {} });
   inspector.applyBatchStyle({ curve: 45 }, 'Bangers');
   assert.equal(inspector.entries[0].style.curve, 45);
+});
+
+test('the style bar names the font that automatic lettering uses', () => {
+  const { mod } = createHarness();
+  const place = { left: 0.1, top: 0.1, right: 0.5, bottom: 0.3 };
+  const line = { ja: 'はい', translation: 'Vâng', kind: 'dialogue', room: place, source: place };
+  const automatic = (drawn, entry = line, language = 'vi') => {
+    const page = { image: new Blob(['x'], { type: 'image/png' }), language, clean: null, cleanupSkipped: [], font: 'Arial', entries: [entry] };
+    const { styleBar, showAutomaticFont } = mod.createDialogueInspector(page, { onChange() {}, onSelect() {}, notify() {} });
+    const find = node => node.className === 'font-quick-select' ? node : node.children?.map(find).find(Boolean);
+    page.drawnFonts = drawn && [drawn];
+    showAutomaticFont();
+    return find(styleBar).options[0].textContent;
+  };
+  assert.equal(automatic(undefined), 'Theo trang (tự động)');
+  assert.equal(automatic('000 Wildword'), 'Tự động: 000 Wildword');
+  assert.equal(automatic('000 Wildword', { ...line, style: { font: '000 WildWords2 TB' } }), 'Tự động: 000 Wildword');
+  assert.equal(automatic('Shantell Sans'), 'Tự động: Shantell Sans (máy chưa có 000 WildWords)');
+  assert.equal(automatic('Comic Neue', line, 'en'), 'Tự động: Comic Neue (máy chưa có 000 WildWords)');
+  // Other kinds of text have other fonts, and a font chosen by hand is not automatic.
+  assert.equal(automatic('Bangers', { ...line, fontRole: 'sfx' }), 'Tự động: Bangers');
+  assert.equal(automatic('My Lettering', { ...line, style: { font: 'My Lettering' } }), 'Theo trang (tự động)');
 });
 
 test('mask-editor supports redo/canRedo, fillRectOnMaskCanvas, and mask-rect drag', () => {

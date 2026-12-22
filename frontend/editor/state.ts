@@ -5,6 +5,8 @@ interface EditorState {
   translationMode: TranslationMode;
   translationJob: { provider: string } | null;
   processing: boolean;
+  /** Names and terms of the open project, one `name = translation` per line. */
+  glossary: string;
 }
 
 export const editorState: EditorState = {
@@ -12,4 +14,5 @@ export const editorState: EditorState = {
   translationMode: 'file',
   translationJob: null,
   processing: false,
+  glossary: '',
 };
