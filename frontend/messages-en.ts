@@ -198,6 +198,7 @@ export const EN_MESSAGES: Record<string, string> = {
   'Tên lớp redraw nền trong dự án LZP không hợp lệ.': 'The LZP project contains an invalid background layer name.',
   'Tên lớp vẽ trong dự án LZP không hợp lệ.': 'The LZP project contains an invalid drawing layer name.',
   'Tên lớp mask trong dự án LZP không hợp lệ.': 'The LZP project contains an invalid mask layer name.',
+  'Danh sách tên và thuật ngữ trong dự án LZP không hợp lệ.': 'The names and terms in the LZP project are not valid.',
   'Bộ ảnh đã đạt giới hạn tối đa.': 'The page limit has been reached.',
   'Không khởi tạo được bộ chuyển ảnh PDF.': 'Could not start the PDF image converter.',
   'Không khởi tạo được canvas xuất PDF.': 'Could not prepare a canvas for the PDF.',

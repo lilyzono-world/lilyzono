@@ -139,14 +139,21 @@ fn strip_transient_fields(value: &Value) -> Value {
     }
 }
 
-/// Op 70: build `{ app: "Lilyzono", version: 3, pages }` with transient mask keys stripped.
+/// Op 70: build `{ app: "Lilyzono", version: 3, pages }` with transient mask keys stripped, and
+/// `glossary` when the project has names and terms.
 pub(crate) fn build_manifest(value: &Value) -> Option<Value> {
     let pages = value.get("pages")?;
-    Some(json!({
+    let mut manifest = json!({
         "app": "Lilyzono",
         "version": CURRENT_PROJECT_VERSION,
         "pages": strip_transient_fields(pages),
-    }))
+    });
+    if let Some(glossary) = value.get("glossary").and_then(Value::as_str)
+        && !glossary.trim().is_empty()
+    {
+        manifest["glossary"] = json!(glossary);
+    }
+    Some(manifest)
 }
 
 fn is_js_truthy(val: Option<&Value>) -> bool {
@@ -332,6 +339,11 @@ pub(crate) fn validate_manifest(metadata: &Value) -> Option<Value> {
     let pages = pages_arr.unwrap();
 
     if version >= 2 {
+        let glossary = match meta_obj.get("glossary") {
+            None => "",
+            Some(Value::String(text)) if project::is_valid_glossary(text) => text,
+            Some(_) => return err("Danh sách tên và thuật ngữ trong dự án LZP không hợp lệ."),
+        };
         let mut out_pages = Vec::with_capacity(pages.len());
         for (index, page) in pages.iter().enumerate() {
             let base = project::page_base_prefix(index);
@@ -462,7 +474,7 @@ pub(crate) fn validate_manifest(metadata: &Value) -> Option<Value> {
                 "ocr": ocr,
             }));
         }
-        Some(json!({ "ok": true, "version": version, "pages": out_pages }))
+        Some(json!({ "ok": true, "version": version, "pages": out_pages, "glossary": glossary }))
     } else {
         let mut legacy_pages = Vec::with_capacity(pages.len());
         for (index, page) in pages.iter().enumerate() {
@@ -730,6 +742,26 @@ mod tests {
             .unwrap();
             let loaded = validate_manifest(&manifest).unwrap();
             assert_eq!(loaded["pages"][0]["language"], language);
+        }
+    }
+
+    #[test]
+    fn a_project_keeps_its_names_and_terms() {
+        let pages = json!([{ "raw": "pages/0/raw.png", "name": "p1.png", "entries": [] }]);
+        let text = "凪 = Nagi\nnot a pair yet";
+        let mut manifest = build_manifest(&json!({ "pages": pages, "glossary": text })).unwrap();
+        assert_eq!(manifest["glossary"], text);
+        assert_eq!(validate_manifest(&manifest).unwrap()["glossary"], text);
+
+        for blank in [json!(null), json!(""), json!(" \n")] {
+            let manifest = build_manifest(&json!({ "pages": pages, "glossary": blank })).unwrap();
+            assert!(manifest.get("glossary").is_none());
+            assert_eq!(validate_manifest(&manifest).unwrap()["glossary"], "");
+        }
+
+        for wrong in [json!(null), json!(["凪"]), json!("x".repeat(24_001))] {
+            manifest["glossary"] = wrong;
+            assert_eq!(validate_manifest(&manifest).unwrap()["ok"], false);
         }
     }
 

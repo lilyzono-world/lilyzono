@@ -4,7 +4,8 @@ import { getUiLanguage, localize, setupUiLanguageToggle, t } from './i18n.js';
 import { setupStudioBatch } from './editor/batch.js';
 import { setupStudioAgent } from './editor/agent.js';
 import { setupOnboarding } from './onboarding.js';
-import { openProjectFile, setTranslationMode } from './editor/form.js';
+import { openProjectFile, saveStudioDraft, setTranslationMode, uploadTypeset } from './editor/form.js';
+import { setupGlossary } from './editor/glossary.js';
 import { editorState } from './editor/state.js';
 import { setupEditor } from './editor/index.js';
 import { setupDeskMenus } from './editor/desk-menus.js';
@@ -45,6 +46,10 @@ function bootstrap(): void {
   setupStudioBatch();
   setupStudioAgent();
   setupQualityTools();
+  setupGlossary(() => {
+    // Without a page open, saving would delete the draft that Studio offers to restore.
+    if (uploadTypeset.completed) saveStudioDraft();
+  });
 
   setupDeskMenus();
   setupModelPicker();

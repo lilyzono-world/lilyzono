@@ -37,6 +37,12 @@ An image taller than 3,000 px and more than 2.5 times as tall as it is wide is s
 - **On this computer**: Index-Translate 9B, Hy-MT3 and JVR download once and then run offline. The [README](../../README.md#translators) lists their size and the memory they need. If the graphics driver stops during a translation, Studio tries the page again on the processor, which is slower.
 - **Your own translation**: load a TXT, DOCX or XLSX file, or paste one line per balloon.
 
+### Names and terms
+
+Open **Dialogue → Names and terms** and write one `original = translation` per line, for example `凪 = Nagi`, up to 150 lines. Google Translate, an API key and the models on this computer use the list for every page you translate afterwards, also in **Batch**; Companion does not. Lines that cannot be used are named under the list. **Project quality** then points out dialogue that does not follow it.
+
+The list is saved in the LZP project. To use it again for the next chapter, type a series name and choose **Save for this series**, then **Add the saved list** in the other project. Those lists stay on this computer.
+
 ## Adjust a page
 
 - **Dialogue** lists the source text and the translation of every balloon. The numbers match the boxes on the page. Double-click a balloon to edit it in place.

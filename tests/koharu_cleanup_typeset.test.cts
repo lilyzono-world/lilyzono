@@ -524,12 +524,13 @@ test('restorePageMask + writeProject/readProject round-trips pages/0/mask.png in
   assert.deepEqual(Array.from(inspector.entries[0].style.fillEnd), [249, 115, 22]);
 
   page.cleanupStrategy = 'koharu';
-  const lzp = await mod.writeProject([page]);
+  const lzp = await mod.writeProject([page], '凪 = Nagi');
   const bytes = new Uint8Array(await lzp.arrayBuffer());
   const latin1 = Buffer.from(bytes).toString('latin1');
   assert.match(latin1, /pages\/0\/mask\.png/);
 
-  const reopened = await mod.readProject(new File([lzp], 'test.lzp', { type: 'application/octet-stream' }));
+  const { pages: reopened, glossary } = await mod.readProject(new File([lzp], 'test.lzp', { type: 'application/octet-stream' }));
+  assert.equal(glossary, '凪 = Nagi');
   assert.equal(reopened.length, 1);
   assert.equal(reopened[0].cleanupStrategy, 'koharu');
   assert.ok(reopened[0].mask instanceof Blob);

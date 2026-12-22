@@ -32,7 +32,7 @@ pub extern "C" fn page_json(operation: u32) -> usize {
                 9 => Some(super::font_profile::definitions()),
                 11 => super::lettering::compound_gaps_json(&value),
                 20..=45 => lilyzono_translation::dispatch(operation, &value),
-                60..=64 => super::quality::dispatch(operation, &value),
+                60..=64 | 75 => super::quality::dispatch(operation, &value),
                 65..=69 => super::lettering_ops::dispatch(operation, &value),
                 70 => super::project_ops::build_manifest(&value),
                 71 => super::project_ops::validate_manifest(&value),

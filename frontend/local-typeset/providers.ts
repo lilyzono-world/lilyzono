@@ -1,3 +1,4 @@
+import { readGlossary } from '../editor/glossary.js';
 import { t } from '../i18n.js';
 import { detectLayout } from '../translation/japanese-page.js';
 import {
@@ -112,16 +113,6 @@ export function scriptProvider(
   };
 }
 
-function glossary(guide: string): Array<[string, string]> {
-  return guide
-    .split(/\r?\n/)
-    .flatMap((line): Array<[string, string]> => {
-      const [source, target] = line.split(/\s*(?:→|->|=)\s*/, 2).map(part => part.trim());
-      return source && target ? [[source, target]] : [];
-    })
-    .sort((a, b) => b[0].length - a[0].length);
-}
-
 const GOOGLE_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 const GOOGLE_MAX_RETRY_AFTER_MS = 5_000;
 
@@ -141,7 +132,7 @@ export async function translateGoogleText(
   maxRetries = 2,
   sourceLang: SourceLanguage = 'ja',
 ): Promise<string> {
-  const terms = glossary(guide);
+  const { terms } = await readGlossary(guide);
   const replacements: Array<[string, string]> = [];
   let query = source;
   for (const [value, translated] of terms) {

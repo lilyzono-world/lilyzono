@@ -39,6 +39,8 @@ Khi dùng **Google Dịch**, văn bản được gửi tới Google. Với **API
 
 ### Tính năng nâng cao
 
+**Tên và thuật ngữ:** Mở **Lời thoại → Tên và thuật ngữ**, mỗi dòng ghi `chữ gốc = cách dịch`, ví dụ `凪 = Nagi`, tối đa 150 dòng. Google Dịch, API Key và các mô hình trên máy dùng danh sách này cho những trang dịch sau đó, kể cả trong **Theo lô**; Companion không dùng. Dòng nào chưa dùng được sẽ được báo bên dưới. **Kiểm tra bản dịch** chỉ ra những câu không theo danh sách. Danh sách nằm trong tệp LZP. Để dùng lại cho chương sau, nhập tên bộ truyện, bấm **Lưu cho bộ này**, rồi bấm **Lấy danh sách đã lưu** trong dự án khác; các danh sách đó chỉ nằm trên máy này.
+
 **Studio nhiều chương:** Mở **Theo lô** để thêm CBZ/ZIP hoặc thư mục chương, xử lý lần lượt, tạm dừng/thử lại và xuất PNG, CBZ, PDF hoặc PSD theo chương. **Lưu trực tiếp vào ổ đĩa…** ghi dần PNG/PSD trong ZIP hoặc CBZ vào tệp bạn chọn (nhiều CBZ đóng chung trong ZIP, tạo lần lượt từng chương). PDF vẫn dùng nút tải thông thường. Lõi Rust tính CRC theo khối tối đa 4 MiB mà không cần nạp cả tệp vào WASM. Giới hạn dữ liệu đóng ZIP là 512 MiB; nếu vượt, xuất riêng từng chương. Hàng đợi chỉ giữ khi app đang mở, nên lưu kết quả trước khi đóng; bản nháp tự lưu dùng cho dự án đang chỉnh. Dùng **Kiểm tra bản dịch** để rà soát toàn bộ trang của dự án trước khi xuất. Cảnh báo giúp tìm chữ chưa dịch, vùng thiếu hoặc tràn khung và thuật ngữ không nhất quán, không thay việc đọc soát.
 
 Rust/WASM xử lý thứ tự đọc, ghép kết quả OCR với bóng thoại, dàn chữ, PSD và ZIP. [Pipeline Koharu](https://github.com/koharu-rs/koharu/blob/34db92e/crates/koharu-pipeline/README.md)

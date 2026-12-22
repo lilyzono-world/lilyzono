@@ -32,6 +32,7 @@ import {
   type TypesetSettings,
 } from '../types/domain.js';
 import type { BatchPlan, BatchStage } from './batch-queue.js';
+import { glossaryGuide } from './glossary.js';
 import { saveStudioDraft, setProcessing, updateTranslateButton, uploadTypeset } from './form.js';
 import {
   lockedTargetForModel,
@@ -78,6 +79,8 @@ interface DeviceJob {
     sourceLang: SourceLanguage;
     target: TargetLanguage;
     series?: string;
+    /** Names and terms, one `name → translation` per line. */
+    guide: string;
     pageCount: number;
   };
 }
@@ -190,7 +193,7 @@ export async function exportOcrProject(): Promise<void> {
         ocr: true,
       });
     }
-    download(await writeProject(pages), 'lilyzono-ocr.lzp');
+    download(await writeProject(pages, state.glossary), 'lilyzono-ocr.lzp');
     setStatus(tf('dyn.process.exportedOcr', 'Đã xuất OCR cho {count} trang.', { count: pages.length }));
   } catch (error) {
     setStatus(error instanceof Error ? error.message : String(error), true);
@@ -223,6 +226,7 @@ function processSettings(
   mode: TranslationMode,
   stage: ProcessStage,
   pageCount: number,
+  guide = '',
   layout = layoutSettings(),
 ): DeviceJob['settings'] {
   // Standalone image and lettering jobs must not consult the selected translator.
@@ -238,6 +242,7 @@ function processSettings(
     keepScreentone: byId<HTMLInputElement>('keep-screentone').checked,
     cleanupStrategy: readCleanupStrategyFromDom(),
     target,
+    guide,
     pageCount,
   };
 }
@@ -253,6 +258,7 @@ function processSignature(
       ...common, stage === 'full' ? mode : stage, settings.target, settings.translationModel,
       api ? [api.provider, api.model, api.baseUrl ?? null] : null,
       settings.translationModel ? 'browser-llm-v1' : null,
+      settings.guide,
       script,
     ],
   ]);
@@ -265,6 +271,7 @@ function pageSettings(
     ...(mode ? {
       translationModel: settings.translationModel,
       apiKeyConfig: settings.apiKeyConfig,
+      instructions: settings.guide,
       scanFirst: mode === 'free',
     } : {}),
     language: settings.target,
@@ -287,7 +294,7 @@ function batchApiProvider(settings: DeviceJob['settings'], session: TypesetSessi
     const cpuOnly = cleanupStrategy === 'medium';
     const detector = cleanupLayoutDetector(cleanupStrategy);
     const options = {
-      config, language: settings.target, sourceLang, progress,
+      config, language: settings.target, sourceLang, instructions: settings.guide, progress,
       pages: await session.exportPages(), chapterMemory: session.getChapterMemory?.(), pageIndex: index,
     };
     if (sourceLang !== 'ja' && isVisionCapableApiConfig(config)) {
@@ -319,7 +326,7 @@ export async function prepareStudioBatch(files: File[], stage: BatchStage): Prom
     throw new Error('Batch requires a translation provider');
   }
   const targets = files.map((_, i) => i);
-  const settings = processSettings(mode, stage, files.length);
+  const settings = processSettings(mode, stage, files.length, stage === 'full' ? await glossaryGuide() : '');
   const provider = stage === 'full' && mode === 'free' ? googleProvider(settings) : undefined;
   return {
     signature: processSignature(settings, mode, stage, targets),
@@ -416,7 +423,8 @@ export async function runEditorProcess({
       const usesScript = stage === 'typeset' || (stage === 'full' && mode === 'file');
       const scriptFile = usesScript ? field<HTMLInputElement>('translation-file').files?.[0] : undefined;
       const scriptText = usesScript ? field<HTMLTextAreaElement>('translation-text').value : '';
-      const settings = processSettings(mode, stage, targets.length, layout);
+      const guide = stage === 'full' ? await glossaryGuide() : '';
+      const settings = processSettings(mode, stage, targets.length, guide, layout);
       const resultMode = stage === 'full' ? mode : stage;
       const signature = processSignature(settings, mode, stage, targets, scriptFile ? null : scriptText);
       const drafts = stage === 'typeset' ? await session.prepareLettering(layout)
@@ -545,7 +553,7 @@ export async function retranslateEntries(
   const target =
     lockedTarget ?? ((maybeById<HTMLSelectElement>(`${mode}-target`)?.value || 'vi') as TargetLanguage);
   await editorCore();
-  const guide = extraInstruction?.trim() ?? '';
+  const guide = [await glossaryGuide(), extraInstruction?.trim()].filter(Boolean).join('\n');
 
   if (mode === 'free') {
     const out: string[] = entries.map(entry => entry.translation);

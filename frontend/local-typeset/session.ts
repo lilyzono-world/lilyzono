@@ -460,6 +460,8 @@ export interface TypesetSession {
 
 interface TypesetSessionOptions {
   onMutate?: () => void;
+  /** Names and terms to save with the project. */
+  glossary?: () => string;
   onRetranslate?: RetranslateHandler;
 }
 
@@ -1602,12 +1604,12 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         await page.flush?.();
       }
       progress(t('dyn.export.packLzp', 'Đang đóng gói dự án LZP…'));
-      download(await writeProject(pages), 'lilyzono.lzp');
+      download(await writeProject(pages, sessionOptions?.glossary?.()), 'lilyzono.lzp');
     },
     async snapshotProject() {
       if (!pages.length) return null;
       for (const page of pages) await page.flush?.();
-      const blob = await writeProject(pages);
+      const blob = await writeProject(pages, sessionOptions?.glossary?.());
       return { blob, pageCount: pages.length, firstPageName: pages[0].image.name, size: blob.size };
     },
     async restore(imported, results, progress) {
