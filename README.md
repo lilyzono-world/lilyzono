@@ -98,6 +98,7 @@ Run the steps one at a time, or let **Translate** run the whole chain for one pa
 Adjusting by hand in the Studio:
 
 - **Dialogue**: the source text and translation of every line, with numbers that match the boxes on the page.
+- **Names and terms**: how names are written in this series, one per line. Google Translate, an API key and the models on your computer follow the list, and it is saved with the project.
 - **Text style bar**, right under the selected box: font, size, colours, outline, direction, alignment and spacing.
 - **Text boxes** are moved and resized on the page, and the text follows its box.
 - **Layers**: the image layers, with brush, eraser and clone stamp.

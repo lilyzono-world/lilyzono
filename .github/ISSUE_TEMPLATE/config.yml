@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions and finished pages
+    url: https://github.com/lilyzono-world/lilyzono/discussions
+    about: Ask how something works, or show a page you made. English and Vietnamese are both fine.
   - name: Security vulnerability
     url: https://github.com/lilyzono-world/lilyzono/security/advisories/new
     about: Report security issues privately, not in a public issue.
