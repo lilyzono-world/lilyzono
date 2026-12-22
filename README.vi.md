@@ -75,7 +75,7 @@ Cách dùng từng bước: [hướng dẫn sử dụng](docs/guides/huong-dan-s
 | --- | --- | --- |
 | ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
 
-Trang này chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa. Ảnh đã xóa chữ, ảnh đã dàn chữ và đoạn hình động ở đầu trang làm bằng bản Studio đang phát triển sau v0.9.9, chạy trong trình duyệt: lời Việt nhập tay, vị trí và cỡ chữ do Studio tự chọn. Đoạn quay đã cắt thời gian chờ, khoảng 4 phút để quét thoại và khoảng 1 phút để xóa chữ, trên 4 nhân CPU, không có bộ xử lý riêng của app. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
+Trang này chọn **Xóa SFX** nên chữ hiệu ứng cũng được xóa. Ảnh đã xóa chữ và đoạn hình động ở đầu trang làm bằng bản Studio đang phát triển sau v0.9.9, chạy trong trình duyệt: lời Việt nhập tay, vị trí và cỡ chữ do Studio tự chọn, chữ vẽ bằng font đi kèm app. Ảnh đã dàn chữ lấy từ app 0.9.4, dùng font cài sẵn trên máy, nên nền phía sau chữ là kết quả của bản cũ. Đoạn quay đã cắt thời gian chờ, khoảng 4 phút để quét thoại và khoảng 1 phút để xóa chữ, trên 4 nhân CPU, không có bộ xử lý riêng của app. Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.
 
 Thời gian xử lý chính trang này (1411 × 2000, 7 câu thoại, giữ chữ hiệu ứng):
 

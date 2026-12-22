@@ -68,7 +68,7 @@ Comment l'utiliser, étape par étape : [guide d'utilisation](docs/guides/user-g
 | --- | --- | --- |
 | ![Page originale avec des dialogues en japonais](docs/images/example-raw.webp) | ![La même page avec le texte retiré](docs/images/example-clean.webp) | ![La même page avec des dialogues en anglais](docs/images/example-lettered-en.webp) |
 
-**Remove SFX** est sélectionné, donc les effets sonores sont aussi effacés. La page nettoyée, la page lettrée et l'enregistrement en haut de cette page ont été faits avec le Studio en développement après la v0.9.9, dans un navigateur : les répliques anglaises ont été saisies au clavier, et les zones des deux légendes placées sur le dessin ont été élargies à la main. L'attente est coupée dans l'enregistrement : environ 4 minutes pour détecter et lire et environ 1 minute pour nettoyer sur 4 cœurs CPU sans le moteur natif de l'application. La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.
+**Remove SFX** est sélectionné, donc les effets sonores sont aussi effacés. La page nettoyée, la page lettrée et l'enregistrement en haut de cette page ont été faits avec le Studio en développement après la v0.9.9, dans un navigateur : les répliques anglaises ont été saisies au clavier et tracées avec des polices fournies avec l'application, et les zones des deux légendes placées sur le dessin ont été élargies à la main. L'attente est coupée dans l'enregistrement : environ 4 minutes pour détecter et lire et environ 1 minute pour nettoyer sur 4 cœurs CPU sans le moteur natif de l'application. La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.
 
 Temps pour cette page (1411 × 2000, 7 répliques de dialogue, effets sonores gardés) :
 
