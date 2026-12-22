@@ -1,6 +1,6 @@
 import { setupAppShell } from './app-shell.js';
 import { setStudioReading, setupAppMode } from './app-mode.js';
-import { setupUiLanguageToggle, t } from './i18n.js';
+import { getUiLanguage, localize, setupUiLanguageToggle, t } from './i18n.js';
 import { setupStudioBatch } from './editor/batch.js';
 import { setupStudioAgent } from './editor/agent.js';
 import { setupOnboarding } from './onboarding.js';
@@ -53,6 +53,13 @@ function bootstrap(): void {
   setupOnboarding(acceptFiles);
 }
 
+/** The sample is a Vietnamese project. An English interface gets its names and dialogue in English. */
+function sampleInUiLanguage<T>(manifest: T): T {
+  if (getUiLanguage() !== 'en') return manifest;
+  return JSON.parse(JSON.stringify(manifest), (key, value: unknown) =>
+    key === 'language' ? 'en' : typeof value === 'string' ? localize(value) : value) as T;
+}
+
 function setupStudioSample(): void {
   const button = maybeById<HTMLButtonElement>('welcome-sample-btn');
   let loading = false;
@@ -67,10 +74,11 @@ function setupStudioSample(): void {
       if (!response.ok) throw new Error();
       const blob = await response.blob();
       if (!canOpen()) return;
-      await openProjectFile(new File([blob], 'studio-sample.lzp', { type: 'application/zip' }));
+      await openProjectFile(new File([blob], 'studio-sample.lzp', { type: 'application/zip' }), sampleInUiLanguage);
       if (editorState.files.length === 4) {
         document.querySelectorAll<HTMLButtonElement>('#file-list .page-select')[2]?.click();
-        setTranslationMode('jvr');
+        // JVR translates into Vietnamese only.
+        if (getUiLanguage() === 'vi') setTranslationMode('jvr');
         const boxes = maybeById<HTMLButtonElement>('canvas-toggle-boxes');
         if (window.matchMedia?.('(min-width: 761px)').matches && boxes?.getAttribute('aria-pressed') === 'true') boxes.click();
       }

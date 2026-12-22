@@ -197,7 +197,10 @@ export async function readImageArchive(file: File, maxPages = 50): Promise<File[
   }
 }
 
-export async function readProject(file: File): Promise<PageState[]> {
+type ProjectManifest = { pages?: Array<Record<string, unknown>> };
+
+/** Opens an LZP project. `edit` may change its manifest before the manifest is checked. */
+export async function readProject(file: File, edit = (manifest: ProjectManifest) => manifest): Promise<PageState[]> {
   const core = await editorCore();
   if (!core.project_size_within_limit(file.size)) throw new Error('Dự án vượt giới hạn 384 MB.');
   const input = new Uint8Array(await file.arrayBuffer());
@@ -224,9 +227,7 @@ export async function readProject(file: File): Promise<PageState[]> {
   try {
     send(input);
     if (!core.project_open()) throw new Error('Không đọc được tệp dự án LZP.');
-    const metadata = JSON.parse(new TextDecoder().decode(extract('project.json'))) as {
-      pages?: Array<Record<string, unknown>>;
-    };
+    const metadata = edit(JSON.parse(new TextDecoder().decode(extract('project.json'))) as ProjectManifest);
     const validated = pageJson(core, ProjectJsonOp.VALIDATE_MANIFEST, metadata);
     if (!validated.ok) throw new Error(validated.error);
     version = validated.version;
