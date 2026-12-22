@@ -487,6 +487,7 @@ pub fn check_jvr_reply(plan: &JvrPlan, start: usize, end: usize, raw: &str) -> P
         source_lang: "ja".to_string(),
         strict: true,
         repair: true,
+        companion: false,
         previous: None,
     });
     let answer = checked.lines.as_ref().or(checked.repaired.as_ref());
