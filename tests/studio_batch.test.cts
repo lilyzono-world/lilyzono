@@ -450,6 +450,21 @@ test('Studio cleanup never reads or forwards JVR settings, even for a non-Japane
   assert.equal(session.completed, 1);
 });
 
+test('scanning and cleaning keep the language chosen for the translator on screen', async () => {
+  const { app, add } = batchUiFixture();
+  for (const [id, language] of [['free-target', 'es'], ['api-target', 'fr'], ['file-target', 'en']]) add(id, language);
+  for (const [mode, expected] of [['free', 'es'], ['api', 'fr'], ['file', 'en'], ['jvr', 'vi']]) {
+    app.editorState.translationMode = mode;
+    const plan = await app.prepareStudioBatch([image('page.png')], 'cleanup');
+    const session = {
+      completed: 0,
+      async appendCleanup(_file, settings) { assert.equal(settings.language, expected, mode); this.completed++; },
+    };
+    await plan.run(session, () => false, () => {}, () => {});
+    assert.equal(session.completed, 1);
+  }
+});
+
 test('batch signs its settings without credentials', async () => {
   const { app, add, get } = batchUiFixture();
   wasm(app);

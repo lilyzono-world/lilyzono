@@ -25,6 +25,7 @@ import {
   type PageState,
   type ProgressCallback,
   type SourceLanguage,
+  type TargetLanguage,
   type TranslationOutput,
   type TypesetSettings,
 } from '../types/domain.js';
@@ -443,7 +444,8 @@ export interface TypesetSession {
   appendManual(
     image: File,
     results: HTMLElement,
-    index?: number,
+    index: number,
+    language: TargetLanguage,
   ): Promise<void>;
   appendDetect(
     image: File,
@@ -1842,7 +1844,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       if (gen !== sessionGeneration) return;
       commitStage(page, 'typeset', results);
     },
-    async appendManual(image, results, index = pages.length) {
+    async appendManual(image, results, index, language) {
       if (pages.some(page => page.index === index && page.image === image)) return;
       const gen = sessionGeneration;
       const page: PageState = {
@@ -1854,7 +1856,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         index,
         manual: true,
         cleanupStrategy: defaultCleanupStrategy(),
-        language: 'vi',
+        language,
         font: 'Arial',
       };
       await updatePage(page, [], page.font, () => {});

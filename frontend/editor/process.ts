@@ -150,7 +150,7 @@ export async function openManualPage(files: File[], index: number): Promise<bool
   const results = byId('local-typeset-results');
   setProcessing(true);
   try {
-    await uploadTypeset.appendManual(files[index], results, index);
+    await uploadTypeset.appendManual(files[index], results, index, chosenTarget(state.translationMode));
     byId('local-typeset-exports').hidden = false;
     return true;
   } finally {
@@ -185,7 +185,7 @@ export async function exportOcrProject(): Promise<void> {
         entries: regions.map(region => ({ ...region, translation: '' })),
         font: 'Arial',
         ...(sourceLang !== 'ja' ? { sourceLang } : {}),
-        language: 'vi',
+        language: chosenTarget(state.translationMode),
         readingOrder: rtl ? 'rtl' : 'ltr',
         keepScreentone,
         sfxMode,
@@ -221,6 +221,11 @@ function layoutSettings() {
   };
 }
 
+/** The language in "Translate to", in the settings of this translator. JVR offers no choice: its models write Vietnamese. */
+function chosenTarget(mode: TranslationMode): TargetLanguage {
+  return ((mode === 'jvr' ? '' : maybeById<HTMLSelectElement>(`${mode}-target`)?.value) || 'vi') as TargetLanguage;
+}
+
 /** Read the same Studio settings for an interactive job or a detached batch chapter. */
 function processSettings(
   mode: TranslationMode,
@@ -232,9 +237,7 @@ function processSettings(
   // Standalone image and lettering jobs must not consult the selected translator.
   const localModel = stage !== 'full' ? undefined : mode === 'jvr' ? readSelectedJvrModel() : mode === 'local'
     ? parseLocalModel(byId<HTMLSelectElement>('local-model').value) : undefined;
-  const lockedTarget = localModel ? lockedTargetForModel(localModel) : null;
-  const targetMode = stage === 'full' ? mode : 'file';
-  const target = lockedTarget ?? ((maybeById<HTMLSelectElement>(`${targetMode}-target`)?.value || 'vi') as TargetLanguage);
+  const target = (localModel && lockedTargetForModel(localModel)) ?? chosenTarget(mode);
   return {
     translationModel: localModel,
     apiKeyConfig: stage === 'full' && mode === 'api' ? readApiKeyConfigFromDom() : undefined,
@@ -387,7 +390,7 @@ export async function runEditorProcess({
   try {
     if (manual) {
       for (const index of targets) {
-        await session.appendManual(files[index], results, index);
+        await session.appendManual(files[index], results, index, chosenTarget(mode));
       }
     } else {
       setStatus('Thinking 0%');
@@ -550,8 +553,7 @@ export async function retranslateEntries(
         ? parseLocalModel(maybeById<HTMLSelectElement>('local-model')?.value ?? '')
         : 'index-translate-9b';
   const lockedTarget = mode === 'local' || mode === 'jvr' ? lockedTargetForModel(localModel) : null;
-  const target =
-    lockedTarget ?? ((maybeById<HTMLSelectElement>(`${mode}-target`)?.value || 'vi') as TargetLanguage);
+  const target = lockedTarget ?? chosenTarget(mode);
   await editorCore();
   const guide = [await glossaryGuide(), extraInstruction?.trim()].filter(Boolean).join('\n');
 
