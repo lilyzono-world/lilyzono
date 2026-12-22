@@ -44,7 +44,7 @@ use std::{
     borrow::Cow,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
     thread,
     time::Instant,
 };
@@ -143,6 +143,10 @@ pub struct Engine {
     active: Option<&'static packs::Pack>,
     /// Indexed like [`PACKS`].
     installs: [Mutex<Install>; 2],
+    /// What each model was opened with on the GPU, indexed by [`Kind`]. Kept
+    /// apart from `models`, which stays locked while a model is downloaded or
+    /// opened and while a page runs: Studio waits 3 seconds for /status.
+    loaded: [OnceLock<&'static str>; 2],
 }
 
 /// The optional runtimes (see [`packs`]), in order of preference.
@@ -261,6 +265,7 @@ impl Engine {
     fn raw(runtime: PathBuf, models_dir: PathBuf, pins: [files::Pinned; 2]) -> Engine {
         Engine {
             runtime,
+            loaded: Default::default(),
             models_dir,
             pins,
             phase: Mutex::new(Phase::Idle),
@@ -561,14 +566,16 @@ impl Engine {
             Kind::Lama => &mut models.lama[device.index()],
         };
         if slot.is_none() {
-            *slot = Some(self.open(kind, device)?);
+            let model = slot.insert(self.open(kind, device)?);
+            if matches!(device, Device::Gpu) {
+                let _ = self.loaded[kind as usize].set(model.provider);
+            }
         }
         run(slot.as_mut().expect("opened above"))
     }
 
     pub fn status(&self) -> Value {
-        let models = lock(&self.models);
-        let provider = |m: &Option<Model>| m.as_ref().map(|m| m.provider);
+        let provider = |kind: Kind| self.loaded[kind as usize].get();
         let phase = match self.phase() {
             Phase::Idle => json!({"phase": "idle"}),
             Phase::Loading => json!({"phase": "loading"}),
@@ -585,8 +592,8 @@ impl Engine {
         json!({
             "engine": env!("CARGO_PKG_VERSION"),
             "state": phase,
-            "highres": provider(&models.highres[0]),
-            "lama": provider(&models.lama[0]),
+            "highres": provider(Kind::HighRes),
+            "lama": provider(Kind::Lama),
             "cuda": self.pack_status(0),
             "openvino": self.pack_status(1),
             // Studio runs the whole HighRes layout here only when this is set;
@@ -1078,6 +1085,17 @@ mod tests {
             thread::sleep(std::time::Duration::from_millis(20));
         }
         panic!("expected a failed phase, got {:?}", e.phase());
+    }
+
+    #[test]
+    fn status_does_not_wait_for_a_model() {
+        let e = engine();
+        let _loading = lock(&e.models);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let asked = Arc::clone(&e);
+        thread::spawn(move || sender.send(asked.status()));
+        let status = receiver.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(status.expect("an answer")["highres"], Value::Null);
     }
 
     #[test]
