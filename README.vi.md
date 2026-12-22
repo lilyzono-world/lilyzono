@@ -37,7 +37,7 @@ Cần máy Windows 10 hoặc 11 bản 64-bit. Không cần cài Node.js, Rust ha
 
 ### Lần đầu cài
 
-1. **Tải app.** Bấm vào [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Tệp khoảng 17 MB, thường nằm trong thư mục **Downloads** (Tải xuống).
+1. **Tải app.** Bấm vào [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). Tệp khoảng 46 MB, thường nằm trong thư mục **Downloads** (Tải xuống).
 2. **Giải nén.** Bấm chuột phải vào tệp ZIP, chọn **Extract All…** (Windows tiếng Việt: **Trích xuất Tất cả…**), rồi bấm **Extract** (**Trích xuất**). Windows tạo thư mục `Lilyzono-Windows-x64` cạnh tệp ZIP.
    - Phải giải nén ra trước. Nếu bấm đúp vào `Lilyzono.exe` ngay trong tệp ZIP, app thiếu các tệp đi kèm (`studio.pack`, `onnxruntime.dll`, `DirectML.dll`) và không chạy đúng.
    - Nên để thư mục này ở chỗ của riêng bạn, như **Documents** hoặc **Desktop**, không đặt trong `C:\Program Files`. Ở `Program Files` app không tự ghi được bản cập nhật.
@@ -148,7 +148,7 @@ Xem đầy đủ ở [bản đồ thư mục](docs/architecture/repository-layou
 
 ## Đóng góp
 
-Báo lỗi, góp ý và pull request đều được chào đón, bằng tiếng Việt hoặc tiếng Anh. Bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md) và [mẫu issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Lỗ hổng bảo mật xin báo riêng theo [chính sách bảo mật](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).
+Hỏi đáp và khoe trang đã làm tại [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) hoặc [Discord](https://discord.gg/H8TKBS5xdZ). Báo lỗi, góp ý và pull request đều được chào đón, bằng tiếng Việt hoặc tiếng Anh. Bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md) và [mẫu issue](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Lỗ hổng bảo mật xin báo riêng theo [chính sách bảo mật](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).
 
 ## Giấy phép
 

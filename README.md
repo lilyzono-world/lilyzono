@@ -37,7 +37,7 @@ You need a 64-bit Windows 10 or 11 computer. No Node.js, Rust or other programmi
 
 ### First install
 
-1. **Download the app.** Click [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). The file is about 17 MB and usually lands in your **Downloads** folder.
+1. **Download the app.** Click [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip). The file is about 46 MB and usually lands in your **Downloads** folder.
 2. **Extract it.** Right-click the ZIP file, choose **Extract All…**, then click **Extract**. Windows makes a `Lilyzono-Windows-x64` folder next to the ZIP.
    - Extract first. If you double-click `Lilyzono.exe` inside the ZIP, the app is missing the files that come with it (`studio.pack`, `onnxruntime.dll`, `DirectML.dll`) and does not work.
    - Keep the folder somewhere of your own, such as **Documents** or **Desktop**, not in `C:\Program Files`. Under `Program Files` the app cannot install its own updates.
@@ -148,7 +148,7 @@ The full map is in [docs/architecture/repository-layout.md](docs/architecture/re
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome, in English or Vietnamese. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [issue forms](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Questions and finished pages go to [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) or [Discord](https://discord.gg/H8TKBS5xdZ). Bug reports, ideas and pull requests are welcome, in English or Vietnamese. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [issue forms](https://github.com/lilyzono-world/lilyzono/issues/new/choose). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

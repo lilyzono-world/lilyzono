@@ -16,7 +16,7 @@ use std::{
 pub const STAGING: &str = ".update";
 const OLD_SUFFIX: &str = ".old";
 const EXE: &str = "Lilyzono.exe";
-/// The ZIP is about 17 MB; anything far larger is not ours.
+/// The ZIP is about 46 MB; anything far larger is not ours.
 pub const MAX_ZIP_BYTES: u64 = 512 * 1024 * 1024;
 
 /// True when the app can write next to itself (not the case under
