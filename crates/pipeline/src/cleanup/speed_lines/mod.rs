@@ -21,7 +21,8 @@ use fill::{Fill, Trust};
 use geometry::{Point, along};
 use joins::{Join, MAX_BEND, Match, crossed_share, exit, join};
 use page::{
-    Area, BAND, PAD, Page, REACH, Shades, grow, outlines, pieces, shades, smooth, spread_labels,
+    Area, BAND, PAD, Page, REACH, Shades, grow, on_dots, outlines, pieces, shades, smooth,
+    spread_labels,
 };
 
 /// Surroundings of the letters that a patch needs: an edge is followed for `TRACK` pixels.
@@ -188,7 +189,9 @@ fn redraw_piece(
     let Some(shades) = shades(page, near, piece, area) else {
         return false;
     };
-    if plain_share(page, &shades, rings) < MIN_PLAIN {
+    if on_dots(page, near, piece, area, shades.middle())
+        || plain_share(page, &shades, rings) < MIN_PLAIN
+    {
         return false;
     }
     let edges = find_edges(page, &shades, rings);

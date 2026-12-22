@@ -263,6 +263,45 @@ pub(super) fn smooth(points: &[Point]) -> Vec<Point> {
         .collect()
 }
 
+/// A dot of a screentone is no larger than this, and nearly as wide as it is high.
+const DOT: usize = 9;
+/// Drops and sparks beside a drawing are fewer than this.
+const MIN_DOTS: usize = 12;
+
+/// Whether a screentone lies around a piece. Its dots are no strokes, and between light ones the
+/// outline of the letters meets hardly anything but paper.
+pub(super) fn on_dots(page: &Page, near: &[u32], piece: u32, area: &Area, middle: f32) -> bool {
+    let (left, top) = (
+        area.left.saturating_sub(BAND),
+        area.top.saturating_sub(BAND),
+    );
+    let w = (area.right + BAND).min(page.w) - left;
+    let h = (area.bottom + BAND).min(page.h) - top;
+    let at = |i: usize| (top + i / w) * page.w + left + i % w;
+    let dark: Vec<bool> = (0..w * h).map(|i| page.gray[at(i)] < middle).collect();
+    let mut dots = 0;
+    for part in crate::components::parts(&dark, w, h, true) {
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+        for &i in &part {
+            (x0, y0) = (x0.min(i % w), y0.min(i / w));
+            (x1, y1) = (x1.max(i % w), y1.max(i / w));
+        }
+        let (wide, high) = (x1 + 1 - x0, y1 + 1 - y0);
+        let whole = part
+            .iter()
+            .all(|&i| near[at(i)] == piece && !page.grown[at(i)]);
+        if whole
+            && part.len() >= 4
+            && wide.max(high) <= DOT
+            && wide.max(high) * 2 <= wide.min(high) * 3
+            && part.len() * 5 >= wide * high * 3
+        {
+            dots += 1;
+        }
+    }
+    dots >= MIN_DOTS
+}
+
 pub(super) struct Shades {
     pub(super) ink: f32,
     pub(super) paper: f32,

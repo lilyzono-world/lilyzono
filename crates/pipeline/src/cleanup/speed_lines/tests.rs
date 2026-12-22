@@ -165,6 +165,20 @@ fn leaves_shaded_art_and_crossed_hatching_alone() {
 }
 
 #[test]
+fn leaves_an_outline_over_light_dots_alone() {
+    let mask = boxed(70, 40, 170, 150);
+    let mut drawing = Drawing::new(WHITE);
+    drawing.stroke((90.0, -5.0), (120.0, 205.0), (4.0, 4.0), BLACK);
+    drawing.stroke((150.0, -5.0), (130.0, 205.0), (4.0, 4.0), BLACK);
+    assert!(restore(&drawing, &mask).is_some());
+    for (x, y) in (0..18).flat_map(|x| (0..15).map(move |y| (x, y))) {
+        let (x, y) = (f64::from(x) * 14.0 + 3.0, f64::from(y) * 14.0 + 3.0);
+        drawing.stroke((x, y), (x + 4.0, y), (4.0, 4.0), BLACK);
+    }
+    assert!(restore(&drawing, &mask).is_none());
+}
+
+#[test]
 fn keeps_a_line_it_cannot_follow_out_of_the_certain_part() {
     let mut drawing = Drawing::new(WHITE);
     for i in 0..4 {

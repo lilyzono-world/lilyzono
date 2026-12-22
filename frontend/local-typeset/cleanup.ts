@@ -657,7 +657,7 @@ export async function inpaintMask(
     feather = true,
     patchOnly = false,
     artworkRegions,
-    balloonRegions,
+    balloonMask,
     balloonFrames,
     cpuOnly = false,
   }: {
@@ -669,8 +669,8 @@ export async function inpaintMask(
     feather?: boolean;
     patchOnly?: boolean;
     artworkRegions?: PixelBox[];
-    /** Masks of text inside balloons, which lies on plain paper. */
-    balloonRegions?: PixelBox[];
+    /** The part of the mask that is text inside balloons, which lies on plain paper. */
+    balloonMask?: Blob;
     balloonFrames?: PixelBox[];
     cpuOnly?: boolean;
   },
@@ -733,9 +733,24 @@ export async function inpaintMask(
       maskPixels = rawMaskData.data;
     }
   }
-  const rawBoxes = extractMaskRegions(maskPixels, width, height);
-  const boxes = splitOversizedMaskBoxes(rawBoxes);
-  if (!boxes.length) {
+  const sources = [{ canvas: maskCanvas, balloon: false }];
+  if (balloonMask) {
+    // Notes and sounds beside a balloon lie on art, however close they are to its text. The
+    // balloons come first, so that the art around the others is read without their letters.
+    const inside = new OffscreenCanvas(width, height), outside = new OffscreenCanvas(width, height);
+    const inner = requireOffscreen2d(inside, { willReadFrequently: true }), outer = requireOffscreen2d(outside, { willReadFrequently: true });
+    const bitmap = await createImageBitmap(balloonMask);
+    inner.drawImage(maskCanvas, 0, 0); outer.drawImage(maskCanvas, 0, 0);
+    inner.globalCompositeOperation = 'destination-in'; outer.globalCompositeOperation = 'destination-out';
+    inner.drawImage(bitmap, 0, 0); outer.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    sources.splice(0, 1, { canvas: inside, balloon: true }, { canvas: outside, balloon: false });
+  }
+  const parts = sources.flatMap(({ canvas, balloon }) => {
+    const pixels = canvas === maskCanvas ? maskPixels : requireOffscreen2d(canvas).getImageData(0, 0, width, height).data;
+    return splitOversizedMaskBoxes(extractMaskRegions(pixels, width, height)).map(box => ({ box, canvas, balloon }));
+  });
+  if (!parts.length) {
     try {
       return {
         overlay: (!patchOnly && baseClean) || (await layerCanvas.convertToBlob({ type: 'image/png' })),
@@ -763,35 +778,13 @@ export async function inpaintMask(
     drawSourceCanvas = featherCanvas;
   }
 
-  const pieces = boxes.map((box, idx) => ({
-    index: idx,
+  const maskPart = (canvas: OffscreenCanvas, { left, top, right, bottom }: PixelBox): DrawMask => target =>
+    target.drawImage(canvas, left, top, right - left, bottom - top, left, top, right - left, bottom - top);
+  const pieces = parts.map(({ box, canvas, balloon }) => ({
     box,
-    binaryMask: ((target: OffscreenCanvasRenderingContext2D) => {
-      target.drawImage(
-        maskCanvas,
-        box.left,
-        box.top,
-        box.right - box.left,
-        box.bottom - box.top,
-        box.left,
-        box.top,
-        box.right - box.left,
-        box.bottom - box.top,
-      );
-    }) as DrawMask,
-    drawMask: ((target: OffscreenCanvasRenderingContext2D) => {
-      target.drawImage(
-        drawSourceCanvas,
-        box.left,
-        box.top,
-        box.right - box.left,
-        box.bottom - box.top,
-        box.left,
-        box.top,
-        box.right - box.left,
-        box.bottom - box.top,
-      );
-    }) as DrawMask,
+    balloon,
+    binaryMask: maskPart(canvas, box),
+    drawMask: maskPart(canvas === maskCanvas ? drawSourceCanvas : canvas, box),
   }));
 
   let lamaPieces: typeof pieces = [];
@@ -801,7 +794,7 @@ export async function inpaintMask(
   // crossing note can also go through the tone, Telea or LaMa path.
   const outlines: DrawMask[] = [];
   for (const frame of balloonFrames ?? []) {
-    if (!boxes.some(box => overlaps(frame, box))) continue;
+    if (!pieces.some(({ box }) => overlaps(frame, box))) continue;
     const { left, top, right, bottom } = frame;
     const w = right - left, h = bottom - top;
     if (w * h > 1_000_000) continue;
@@ -831,7 +824,7 @@ export async function inpaintMask(
       fastFilled++;
       continue;
     }
-    if (balloonRegions?.some(region => overlaps(region, piece.box))) {
+    if (piece.balloon) {
       const paper = await balloonPaper(workCtx, piece.box, drawWholeMask);
       if (paper) {
         const apply = maskedPatch(piece.box, piece.drawMask, paper.paint);
@@ -873,7 +866,7 @@ export async function inpaintMask(
   const ruled = lamaPieces.filter(piece => !balloonPieces.has(piece));
   let strokes: Strokes | undefined;
   if (ruled.length) {
-    strokes = redrawStrokes(workCtx, ruled.map(piece => piece.box), target => { for (const piece of ruled) piece.binaryMask(target); });
+    strokes = redrawStrokes(workCtx, ruled.map(piece => piece.box), target => { for (const piece of lamaPieces) piece.binaryMask(target); });
     strokes.draw(workCtx);
     const done = new Set(ruled.filter((_, i) => strokes!.complete.has(i)));
     lamaPieces = lamaPieces.filter(piece => !done.has(piece));
@@ -965,6 +958,7 @@ export async function inpaintMask(
     workCanvas.width = workCanvas.height = 0;
     layerCanvas.width = layerCanvas.height = 0;
     maskCanvas.width = maskCanvas.height = 0;
+    for (const { canvas } of sources) canvas.width = canvas.height = 0;
     tile.width = tile.height = 0;
     if (featherCanvas) featherCanvas.width = featherCanvas.height = 0;
   }

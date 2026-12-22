@@ -570,8 +570,9 @@ fn interrupted_balloon(gap: i32, panel: bool, label: u8) -> Vec<u8> {
     let out = crate::cleanup::balloon_outline::repair(&rgba, &mask, 105, 105)
         .unwrap_or_else(|| vec![0; mask.len()]);
     for (i, pixel) in out.as_chunks::<4>().0.iter().enumerate() {
-        // Neither tone outside the line nor paper and tail below it are overpainted.
-        if mask[i * 4 + 3] == 0 || !(59..=64).contains(&(48 + i / 105)) {
+        // Neither tone outside the line nor paper and tail inside it are overpainted.
+        let from = ((i % 105) as f64 - 52.0).hypot((i / 105) as f64 - 52.0);
+        if mask[i * 4 + 3] == 0 || !(36.0..=42.0).contains(&from) {
             assert_eq!(pixel[3], 0);
         }
     }
@@ -596,11 +597,15 @@ fn highres_crossing_note_joins_the_balloon() {
 }
 
 #[test]
-fn highres_crossing_note_leaves_open_and_panel_cut_balloons_alone() {
-    for (gap, panel) in [(19, false), (8, true)] {
-        let layer = interrupted_balloon(gap, panel, EFFECT);
-        assert!(layer.iter().all(|&byte| byte == 0));
-    }
+fn highres_crossing_note_joins_a_balloon_that_a_panel_border_touches() {
+    let layer = interrupted_balloon(8, true, EFFECT);
+    assert!((92..=108).all(|x| joined(&layer, x)));
+}
+
+#[test]
+fn highres_crossing_note_leaves_an_opening_wider_than_itself_alone() {
+    let layer = interrupted_balloon(19, false, EFFECT);
+    assert!(layer.iter().all(|&byte| byte == 0));
 }
 
 #[test]
