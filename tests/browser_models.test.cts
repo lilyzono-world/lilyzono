@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { loadFrontend } = require('./helpers/frontend-harness.cts');
 
@@ -669,6 +671,47 @@ test('JVR 7 Lite (~4.2 GB E4B QAT) loads pinned GGUF, translates, and syncs vers
   domFields.get('jvr-model').dispatchEvent({ type: 'change' });
   assert.match(domFields.get('jvr-model-note').textContent, /15,8 GB/);
   assert.match(domFields.get('jvr-model-storage').textContent, /15,8 GB/);
+});
+
+test('JVR 9 Quality is the default, and an installed JVR 7 Lite nobody chose by hand stays selected', async () => {
+  const page = readFileSync(join(__dirname, '../frontend/pages/translation-settings.html'), 'utf8');
+  const picker = page.slice(page.indexOf('<select id="jvr-model">'), page.indexOf('</select>', page.indexOf('<select id="jvr-model">')));
+  assert.deepEqual([...picker.matchAll(/value="([^"]+)" selected/g)].map(match => match[1]), ['jvr-9-quality']);
+
+  const lite = { name: 'abc_gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf', size: 4_215_695_776, metadata: {} };
+  const selectedAfterStart = async (cached, prefs) => {
+    const fields = new Map();
+    const makeEl = id => {
+      const handlers = {};
+      const el = {
+        id, value: '', hidden: false, disabled: false, textContent: '', options: [],
+        addEventListener(type, fn) { (handlers[type] ||= []).push(fn); },
+        dispatchEvent(ev) { for (const fn of handlers[ev.type] || []) fn(ev); },
+        replaceChildren(...items) { this.options = items; this.value = items[0]?.value ?? ''; },
+        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      };
+      fields.set(id, el);
+      return el;
+    };
+    makeEl('jvr-model').value = 'jvr-9-quality';
+    const { app } = loadFrontend({
+      CacheManager: class { async list() { return cached; } },
+      Event: class Event { constructor(type) { this.type = type; } },
+      localStorage: { getItem: key => key === 'lilyzono.web.prefs' ? JSON.stringify(prefs) : null, setItem() {} },
+      document: {
+        querySelectorAll: () => [],
+        getElementById: id => fields.get(id) ?? makeEl(id),
+        addEventListener() {},
+        dispatchEvent() {},
+      },
+    });
+    app.setupSharedTranslationSettings();
+    await new Promise(r => setTimeout(r, 10));
+    return fields.get('jvr-model').value;
+  };
+  assert.equal(await selectedAfterStart([], {}), 'jvr-9-quality');
+  assert.equal(await selectedAfterStart([lite], {}), 'jvr-lite');
+  assert.equal(await selectedAfterStart([lite], { jvrModel: 'jvr-9-quality' }), 'jvr-9-quality');
 });
 
 test('translateIndexPage emits panel grouping and auto-extracted chapter glossary across pages', async () => {

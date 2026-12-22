@@ -246,7 +246,7 @@ interface WebPrefs {
   apiTarget?: string;
 }
 
-function readWebPrefs(): WebPrefs {
+export function readWebPrefs(): WebPrefs {
   try {
     const raw = globalThis.localStorage?.getItem(WEB_PREFS_STORAGE_KEY);
     return raw ? (JSON.parse(raw) as WebPrefs) : {};

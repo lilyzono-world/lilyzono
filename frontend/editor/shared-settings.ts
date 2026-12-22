@@ -30,7 +30,7 @@ import {
   type SourceLanguage,
   type TargetLanguage,
 } from '../types/domain.js';
-import { updateTranslateButton, uploadTypeset } from './form.js';
+import { readWebPrefs, updateTranslateButton, uploadTypeset } from './form.js';
 import { editorState as state } from './state.js';
 
 const API_STORAGE_KEY = 'lilyzono.api.config';
@@ -806,6 +806,17 @@ export function setupSharedTranslationSettings(): void {
       // Both use the same small model; hy-mt3 stops at its English.
       localModelEl.value = field<HTMLSelectElement>('local-target').value === 'en' ? 'hy-mt3' : 'hy-mt3-vi';
       updateTranslateButton();
+    }
+    if (
+      allowAutoSwitch &&
+      jvrModelEl?.value === 'jvr-9-quality' &&
+      !readWebPrefs().jvrModel &&
+      info.cachedModels.includes('jvr-lite') &&
+      !info.cachedModels.includes('jvr-9-quality')
+    ) {
+      // JVR 7 Lite was the default, so using it never saved a choice. Keep it for whoever installed it.
+      jvrModelEl.value = 'jvr-lite';
+      jvrModelEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
     if (clearBtn) clearBtn.hidden = info.totalBytes <= 0;
     synchronizeMode();
