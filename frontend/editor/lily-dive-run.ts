@@ -96,6 +96,8 @@ export const brokenRequest = (goal: string) => `Earlier request, broken off befo
 export async function runDive<C extends DiveControl>(host: DiveHost<C>, earlier: readonly string[] = []): Promise<string> {
   const steps = [...earlier];
   const seen = new Map<string, number>();
+  /** Every step so far on its screen. A new one is progress, after which an old one may be right again, such as opening the same menu. */
+  const known = new Set<string>();
   let invalid = 0;
   let count = 0;
   const ready = async () => {
@@ -146,6 +148,8 @@ export async function runDive<C extends DiveControl>(host: DiveHost<C>, earlier:
       if (step.action === 'finish') return step.text;
       const control = 'target' in step ? screen.controls.get(step.target) : undefined;
       const same = `${JSON.stringify(step)}\n${control?.name}\n${now}`;
+      if (!known.has(same)) seen.clear();
+      known.add(same);
       const times = (seen.get(same) ?? 0) + 1;
       seen.set(same, times);
       if (times >= DIVE_REPEATS) throw new Error('stuck');

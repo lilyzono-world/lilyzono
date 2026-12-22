@@ -171,6 +171,22 @@ test('a question answered with a new request is not a refusal', async () => {
   assert.equal(s.log.at(-1), 'click Xóa trang');
 });
 
+test('a menu may be opened again for each of its items, but not for the same ones', async () => {
+  /** The first button opens a menu, and any other step closes it. */
+  const menu = answers => {
+    let open = false;
+    const s = studio(answers, { act: (_, { target }) => { open = target === 1; } });
+    const { look } = s.host;
+    s.host.look = () => ({ ...look(), text: open ? 'open' : 'closed' });
+    return s;
+  };
+  const other = { action: 'choose', target: 2, text: 'PDF' };
+  assert.equal(await runDive(menu([click(1), click(2), click(1), click(3), click(1), other, finish]).host), 'Xong');
+  const round = menu([...Array(DIVE_STEPS)].map((_, i) => click(i % 2 + 1)));
+  await assert.rejects(runDive(round.host), /stuck/);
+  assert.equal(round.log.length, 5);
+});
+
 test('only a command said on its own acts at once', () => {
   for (const [text, command] of [['Dừng lại.', 'stop'], ['STOP!', 'stop'], ['Tạm dừng'.normalize('NFD'), 'pause'], ['Làm tiếp đi.', 'resume'],
     ['Không.', 'refuse'], ['Don\'t.', 'refuse'], ['Cho phép.', 'allow'], ['Dừng ở trang 3', undefined], ['Không xóa trang 2', undefined], ['', undefined]]) {
