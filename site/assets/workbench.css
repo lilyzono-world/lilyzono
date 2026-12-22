@@ -305,6 +305,9 @@
 .studio-agent-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .lily-dive { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--ink); pointer-events: none; }
 .lily-dive-bar { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: max-content; max-width: min(720px, calc(100vw - 24px)); box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 28px #0f172a40; font-size: .85rem; pointer-events: auto; }
+/* Above the message on the canvas, which has a progress line and Stop of its own. */
+body:has(#status-bar:not([hidden]) :is(#status-progress, #stop-process-btn):not([hidden])) .lily-dive-bar,
+body:has(#status-bar.error:not([hidden])) .lily-dive-bar { bottom: 112px; }
 .lily-dive-bar strong { color: var(--accent); }
 .lily-dive-bar p { flex: 1 1 auto; margin: 0; overflow-wrap: anywhere; }
 .lily-dive[data-mode="confirm"] .lily-dive-bar { border-color: var(--warning-line); background: var(--warning-bg); }

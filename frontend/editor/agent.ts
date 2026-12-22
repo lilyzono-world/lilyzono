@@ -244,7 +244,7 @@ export function setupStudioAgent(): void {
     const row = document.createElement('div');
     row.className = `studio-agent-message studio-agent-message-${message.role}`;
     const role = document.createElement('strong');
-    role.dataset.i18n = message.role === 'user' ? 'agent.you' : 'agent.provider';
+    if (message.role === 'user') role.dataset.i18n = 'agent.you';
     role.textContent = message.role === 'user' ? t('agent.you', 'Bạn') : 'Agent';
     const text = document.createElement('p');
     text.textContent = message.text;
