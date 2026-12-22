@@ -9,7 +9,7 @@ struct Drawing(Vec<u8>);
 impl Drawing {
     fn new(paper: [u8; 3]) -> Self {
         let mut page = vec![255; W * H * 4];
-        for pixel in page.chunks_exact_mut(4) {
+        for pixel in page.as_chunks_mut::<4>().0 {
             pixel[..3].copy_from_slice(&paper);
         }
         Self(page)
@@ -18,7 +18,7 @@ impl Drawing {
     fn stroke(&mut self, a: Point, b: Point, widths: (f64, f64), ink: [u8; 3]) {
         let v = (b.0 - a.0, b.1 - a.1);
         let l = (v.0 * v.0 + v.1 * v.1).sqrt();
-        for (i, pixel) in self.0.chunks_exact_mut(4).enumerate() {
+        for (i, pixel) in self.0.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let mut inside = 0;
             for s in 0..16 {
                 let x = (i % W) as f64 + f64::from(s % 4) / 4.0 - 0.375 - a.0;
@@ -50,15 +50,24 @@ fn boxed(left: usize, top: usize, right: usize, bottom: usize) -> Vec<u8> {
 /// the drawing there together with the layer.
 fn restore(drawing: &Drawing, mask: &[u8]) -> Option<(f64, Vec<u8>)> {
     let mut page = drawing.0.clone();
-    for (pixel, mark) in page.chunks_exact_mut(4).zip(mask.chunks_exact(4)) {
+    for (pixel, mark) in page
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(mask.as_chunks::<4>().0.iter())
+    {
         if mark[3] > 0 {
             pixel[..3].fill(128);
         }
     }
     let layer = redraw(&page, mask, W, H, [0, 0, W, H])?;
     let (mut sum, mut count) = (0.0, 0.0);
-    for ((drawn, wanted), mark) in
-        (layer.chunks_exact(4).zip(drawing.0.chunks_exact(4))).zip(mask.chunks_exact(4))
+    for ((drawn, wanted), mark) in (layer
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(drawing.0.as_chunks::<4>().0.iter()))
+    .zip(mask.as_chunks::<4>().0.iter())
     {
         if mark[3] == 0 {
             assert_eq!(drawn[3], 0, "drew outside the letters");
@@ -149,7 +158,7 @@ fn leaves_shaded_art_and_crossed_hatching_alone() {
     assert!(restore(&hatching, &mask).is_none());
 
     let mut shaded = Drawing::new(WHITE);
-    for (i, pixel) in shaded.0.chunks_exact_mut(4).enumerate() {
+    for (i, pixel) in shaded.0.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         pixel[..3].fill((i % W + 10) as u8);
     }
     assert!(restore(&shaded, &mask).is_none());
@@ -220,8 +229,12 @@ fn a_patch_draws_what_the_whole_page_draws() {
     let whole = redraw(&drawing.0, &mask, W, H, [0, 0, W, H]).expect("strokes are drawn");
     let part = redraw(&drawing.0, &mask, W, H, [110, 60, 140, 120]).expect("strokes are drawn");
     let open = boxed(180, 60, 200, 90);
-    for ((whole, part), other) in
-        (whole.chunks_exact(4).zip(part.chunks_exact(4))).zip(open.chunks_exact(4))
+    for ((whole, part), other) in (whole
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(part.as_chunks::<4>().0.iter()))
+    .zip(open.as_chunks::<4>().0.iter())
     {
         assert_eq!(part, if other[3] > 0 { &[0; 4] } else { whole });
     }
