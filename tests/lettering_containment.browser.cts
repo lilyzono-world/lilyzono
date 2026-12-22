@@ -73,13 +73,20 @@ canvas{width:320px;height:304px}h2{font-size:15px;margin:5px}pre{white-space:pre
     console.log('Screenshot: ' + screenshot);
   } finally {
     clearTimeout(timer);
+    // Chromium writes to its profile until it is gone, so let it close by itself.
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
+      const gone = new Promise(resolve => child.once('exit', resolve));
+      const kill = setTimeout(() => child.kill(), 5000);
+      cdp?.send('Browser.close').catch(() => {});
+      await gone;
+      clearTimeout(kill);
+    }
     cdp?.close();
-    child?.kill();
     server.close();
     // The profile was created by this test, strictly under its temp prefix.
     const resolved = path.resolve(profile);
     if (resolved.startsWith(path.resolve(profilePrefix)) && path.dirname(resolved) === path.resolve(tmpdir())) {
-      rmSync(resolved, { recursive: true, force: true, maxRetries: 3 });
+      rmSync(resolved, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

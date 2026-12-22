@@ -1198,6 +1198,7 @@ const { createHash } = require('node:crypto');
       document.querySelector('#file-list .page-select[aria-current="page"] strong')?.textContent === 'Trang 03' &&
       document.querySelectorAll('#file-list .page-select').length === 4 &&
       document.querySelector('#local-typeset-results .qwen-page:not([hidden]) .lettering-frame img')?.naturalWidth === 1411 &&
+      document.querySelector('#local-typeset-results .qwen-page:not([hidden]) .lettering-frame').offsetHeight <= document.querySelector('.canvas-surface').clientHeight &&
       !document.querySelector('#canvas-toolrail')?.hidden`), 'Editable page 3 of the four-page demo with layer inspector and canvas tools');
     assertLocalRequests();
     const desk = await cdp.evaluate(`(() => {
