@@ -11,6 +11,8 @@ use image::{GrayImage, Luma, Rgb, RgbImage};
 
 /// Darker than this is ink, and lighter than that is paper.
 pub(super) const INK: u8 = 112;
+/// The middle of a stroke printed in black, however small.
+const BLACK: u8 = 50;
 pub(super) const PAPER: u8 = 235;
 /// Small print is thinner than a pixel in places, so its ink is not black.
 const SMALL_INK: u8 = 150;
@@ -373,6 +375,27 @@ fn rim(patch: &Patch, near: &[f32], enclosed: &[bool]) -> Option<f32> {
     Some((end - 1) as f32)
 }
 
+/// Whether everything that the model saw as lettering is printed in black on paper: each spot
+/// holds ink, little in it is of another shade, and much of it is black through and through. The
+/// strokes of small handwriting are too soft for that, and lose their ends when followed.
+fn printed(patch: &Patch) -> bool {
+    let seen: Vec<bool> = (patch.seen.iter().zip(&patch.mask))
+        .map(|(&seen, &mask)| seen && mask)
+        .collect();
+    let near = patch.from(&patch.ink);
+    let count = |part: &[usize], test: &dyn Fn(u8, f32) -> bool| {
+        (part.iter())
+            .filter(|&&i| test(patch.gray[i], near[i]))
+            .count()
+    };
+    let parts = patch.parts(&seen, true);
+    let all = parts.concat();
+    (parts.iter()).all(|part| {
+        count(part, &|v, _| v < INK) * 8 >= part.len()
+            && count(part, &|v, near| near > SOFT && v < PAPER) * 8 <= part.len()
+    }) && count(&all, &|v, _| v < BLACK) * 4 > count(&all, &|v, _| v < FAINT)
+}
+
 /// The letters' ink with everything printed on them, or `None` where it cannot be told from
 /// the art.
 fn lettering(patch: &Patch, typeset: bool) -> Option<Vec<bool>> {
@@ -381,7 +404,12 @@ fn lettering(patch: &Patch, typeset: bool) -> Option<Vec<bool>> {
         .filter(|&i| patch.mask[i] && patch.ink[i])
         .count();
     // Without paper in sight, a stroke has no edge to measure to.
-    if dark < 24 || dark * 12 < marked || patch.ink.iter().all(|&ink| ink) {
+    if dark < 24 || patch.ink.iter().all(|&ink| ink) {
+        return None;
+    }
+    // Little ink is a line of the art behind pale letters, or thin and short letters in a wide
+    // mask, such as a word that trails off in dots. Those have ink in every spot the model saw.
+    if dark * 12 < marked && !(typeset && dark * 24 >= marked && printed(patch)) {
         return None;
     }
     let half = stroke(patch);
@@ -629,6 +657,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A small word that trails off in dots, in a mask that takes in a line of the art.
+    #[test]
+    fn a_word_with_little_ink_is_still_told_from_the_art() {
+        let (area, dots) = ([28, 44, 155, 66], [60, 80, 100, 120]);
+        let mut seen = vec![[34, 50, 46, 62]];
+        seen.extend(dots.map(|x| [x - 1, 54, x + 5, 60].map(i64::from)));
+        let page = |ink: u8| {
+            let mut page = RgbImage::from_pixel(W, H, Rgb([255; 3]));
+            paint(&mut page, [36, 52, 44, 60], ink);
+            paint(&mut page, [39, 55, 41, 57], 255);
+            dots.iter()
+                .for_each(|&x| paint(&mut page, [x, 55, x + 4, 59], ink));
+            paint(&mut page, [150, 0, 153, H], 0);
+            page
+        };
+        let mask = narrowed(&page(0), area, &seen).unwrap();
+        for y in 44..66 {
+            assert_eq!(mask.at(151, y), 0, "the line at {y}");
+        }
+        for x in dots {
+            assert_ne!(mask.at(i64::from(x) + 1, 56), 0, "the dot at {x}");
+        }
+        // Written by hand, soft and grey.
+        assert!(narrowed(&page(80), area, &seen).is_none());
+        // In a pale colour, the only ink is that of the line.
+        assert!(narrowed(&page(170), area, &seen).is_none());
     }
 
     #[test]
