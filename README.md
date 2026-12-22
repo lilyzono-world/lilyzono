@@ -1,4 +1,4 @@
-[Tiếng Việt](README.vi.md) · **English**
+[Tiếng Việt](README.vi.md) · **English** · [Français](README.fr.md)
 
 <h1 align="center">Lilyzono</h1>
 
