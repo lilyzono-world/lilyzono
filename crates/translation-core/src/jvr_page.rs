@@ -456,13 +456,30 @@ fn numbered_lines(raw: &str, rows: &[JvrRow], think: bool) -> Option<Lines> {
     Some(lines)
 }
 
-/// Read a reply and hold it to the same rules as any strict Vietnamese page: no English, romaji
-/// or loops.
-pub fn check_jvr_reply(raw: &str, rows: &[JvrRow], think: bool) -> PageReply {
-    let Some(lines) = numbered_lines(raw, rows, think) else {
+/// Whether the reply hands back lines of the pages before for bubbles that say something else.
+/// One such line can be a coincidence, a short "Vâng." for instance; two that make up half the
+/// block are not.
+fn repeats_earlier(lines: &Lines, rows: &[JvrRow], earlier: &[(String, String)]) -> bool {
+    let echoed = (rows.iter())
+        .filter(|row| {
+            let text = lines.get(&row.key).and_then(Value::as_str);
+            let mut same = (earlier.iter())
+                .filter(|(_, before)| Some(before.as_str()) == text)
+                .peekable();
+            same.peek().is_some() && same.all(|(ja, _)| *ja != row.source)
+        })
+        .count();
+    echoed >= 2 && 2 * echoed >= rows.len()
+}
+
+/// Read the reply for `plan.rows[start..end]` and hold it to the same rules as any strict
+/// Vietnamese page: no English, romaji or loops, and not the lines of the pages before.
+pub fn check_jvr_reply(plan: &JvrPlan, start: usize, end: usize, raw: &str) -> PageReply {
+    let rows = plan.rows.get(start..end).unwrap_or_default();
+    let Some(lines) = numbered_lines(raw, rows, plan.think) else {
         return PageReply::default();
     };
-    check_page_reply(&PageReplyRequest {
+    let checked = check_page_reply(&PageReplyRequest {
         reply: Value::Object(lines).to_string(),
         source: (rows.iter())
             .map(|row| (row.key.clone(), row.source.as_str().into()))
@@ -471,7 +488,15 @@ pub fn check_jvr_reply(raw: &str, rows: &[JvrRow], think: bool) -> PageReply {
         strict: true,
         repair: true,
         previous: None,
-    })
+    });
+    let answer = checked.lines.as_ref().or(checked.repaired.as_ref());
+    if answer.is_some_and(|lines| repeats_earlier(lines, rows, &plan.earlier)) {
+        return PageReply {
+            repeats_previous: true,
+            ..PageReply::default()
+        };
+    }
+    checked
 }
 
 #[cfg(test)]
@@ -495,15 +520,6 @@ mod tests {
 
     fn whole_page(plan: &JvrPlan) -> String {
         build_jvr_prompt(plan, 0, plan.rows.len(), &Lines::new()).unwrap()
-    }
-
-    fn row(key: &str, source: &str) -> JvrRow {
-        JvrRow {
-            key: key.into(),
-            source: source.into(),
-            speaker: String::new(),
-            label: String::new(),
-        }
     }
 
     #[test]
@@ -630,8 +646,10 @@ mod tests {
 
     #[test]
     fn replies_are_held_to_one_vietnamese_line_a_bubble() {
-        let rows = [row("B001", "おはよう"), row("B003", "またね")];
-        let lines = |raw: &str| check_jvr_reply(raw, &rows, false).lines.map(Value::Object);
+        let entries = json!([{ "ja": "おはよう" }, { "ja": "" }, { "ja": "またね" }]);
+        let plan = plan(entries, json!([]), "").unwrap();
+        let check = |raw: &str| check_jvr_reply(&plan, 0, 2, raw);
+        let lines = |raw: &str| check(raw).lines.map(Value::Object);
         assert_eq!(
             lines(
                 "<think>reasoning</think>\n```txt\nScene| Hai bạn gặp nhau.\n\
@@ -649,11 +667,7 @@ mod tests {
         ] {
             assert_eq!(lines(raw), None, "{raw}");
         }
-        let looped = check_jvr_reply(
-            "1| A → B| Tôi tôi tôi không biết\n2| B → A| Tạm biệt!",
-            &rows,
-            false,
-        );
+        let looped = check("1| A → B| Tôi tôi tôi không biết\n2| B → A| Tạm biệt!");
         assert_eq!(looped.lines, None);
         assert_eq!(looped.repaired.unwrap()["B001"], "Tôi không biết");
     }
@@ -683,9 +697,37 @@ mod tests {
 
     #[test]
     fn a_thinking_model_answers_with_the_text_alone() {
-        let rows = [row("B001", "おはよう")];
-        let line = |raw: &str| check_jvr_reply(raw, &rows, true).lines;
+        let plan = plan_with(true, json!([{ "ja": "おはよう" }]), json!([]), "").unwrap();
+        let line = |raw: &str| check_jvr_reply(&plan, 0, 1, raw).lines;
         assert_eq!(line("1| Chào em!").unwrap()["B001"], "Chào em!");
         assert_eq!(line("Scene| Hai chị em.\n1| Chào em!"), None);
+    }
+
+    #[test]
+    fn a_reply_that_copies_the_pages_before_is_refused() {
+        let pages = json!([{ "entries": [
+            { "ja": "おはよう", "translation": "Chào em!" },
+            { "ja": "早いね", "translation": "Em dậy sớm thế." },
+        ] }]);
+        let entries = json!([{ "ja": "またね" }, { "ja": "気をつけて" }, { "ja": "おはよう" }]);
+        for think in [false, true] {
+            let plan = plan_with(think, entries.clone(), pages.clone(), "").unwrap();
+            let check = |end: usize, texts: &[&str]| {
+                let role = if think { "" } else { "A → B| " };
+                let raw: Vec<String> = (texts.iter().zip(1..))
+                    .map(|(text, number)| format!("{number}| {role}{text}"))
+                    .collect();
+                check_jvr_reply(&plan, 0, end, &raw.join("\n"))
+            };
+            let copied = check(2, &["Chào em!", "Em dậy sớm thế."]);
+            assert!(copied.repeats_previous && copied.lines.is_none() && copied.repaired.is_none());
+            // One equal line is no proof, and a bubble that says the same again may read the same.
+            assert!(check(2, &["Chào em!", "Cẩn thận nhé."]).lines.is_some());
+            assert!(
+                check(3, &["Gặp lại sau.", "Cẩn thận nhé.", "Chào em!"])
+                    .lines
+                    .is_some()
+            );
+        }
     }
 }

@@ -80,7 +80,7 @@ Cả ba phiên bản chỉ dịch sang **Tiếng Việt**:
 - Mỗi lượt gửi tối đa 12 bóng thoại đã đánh số.
 - JVR 9 Quality và JVR 7 suy luận trước khi dịch, tối đa 768 token mỗi lượt. JVR 7 Lite không suy luận dài: nó tóm tắt cảnh trong một câu và ghi ai nói với ai trước từng câu; chỉ phần lời thoại được dàn chữ.
 - Kèm theo là các câu gần nhất của những trang đã dịch trước đó, để giữ cách xưng hô và tên riêng. Hãy dịch các trang theo thứ tự truyện.
-- Hồ sơ nhân vật và từ điển tên riêng của bạn được ưu tiên hơn những gì model tự suy ra.
+- Danh sách tên và thuật ngữ của bạn được gửi kèm cho model. Chỉ những tên có trong trang mới được gửi.
 - Hiệu ứng âm thanh có trong từ điển 105 SFX Nhật → Việt được gợi ý sẵn. Câu còn tiếng Anh, phiên âm romaji hoặc lặp từ được sửa hoặc dịch lại; nếu vẫn thiếu, Studio báo ô cần kiểm tra.
 
 ## Dùng API Key
