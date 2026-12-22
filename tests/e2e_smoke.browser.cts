@@ -331,7 +331,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
         test.plan = plan;
         test.result = undefined;
         test.controller = new AbortController();
-        frontend.lilyDive('ollama', 'test', 'x', test.controller).then(text => { test.result = text; }, error => { test.result = 'error ' + error.message; });
+        frontend.lilyDive('ollama', 'test', 'x', test.controller, { listens: false, reads: false }).then(text => { test.result = text; }, error => { test.result = 'error ' + error.message; });
       };
     })()`);
     const diveMode = mode => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive')?.dataset.mode === '${mode}'`), `LilyDive ${mode}`);

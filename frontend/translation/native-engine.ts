@@ -22,7 +22,19 @@ export interface EngineStatus {
   openvino?: EnginePack | null;
   /** Runs the whole HighRes layout (/highres/layout); absent before app 0.9. */
   layout?: boolean;
+  /** Has the /speech routes; absent in app 0.9.9 and earlier. */
+  speech?: boolean;
 }
+
+/** An optional speech model: `done` of `bytes` while it downloads. */
+export interface EngineSpeechPart {
+  state: 'absent' | 'downloading' | 'ready' | 'failed';
+  bytes: number;
+  done?: number;
+  error?: string;
+}
+/** listen: speech to text. say: reading text aloud. */
+export type EngineSpeech = Record<'listen' | 'say', EngineSpeechPart>;
 
 /**
  * absent: not downloaded. downloading: done/total bytes. restart: downloaded,
@@ -105,6 +117,38 @@ export async function engineReady(model: 'highres' | 'lama'): Promise<boolean> {
 /** True when the engine can return a page's finished HighRes layout. */
 export async function engineHasLayout(): Promise<boolean> {
   return (await engineStatus())?.layout === true;
+}
+
+/** State of the speech models, or nothing when the app has none or is still starting. */
+export async function engineSpeech(): Promise<EngineSpeech | undefined> {
+  const status = await engineStatus();
+  if (!status?.speech || !['ready', 'failed'].includes(status.state.phase)) return undefined;
+  const response = await fetch(`${ENGINE_ORIGIN}/speech`, { cache: 'no-store' });
+  return response.ok ? response.json() as Promise<EngineSpeech> : undefined;
+}
+
+export async function engineInstallSpeech(part: keyof EngineSpeech): Promise<EngineSpeech> {
+  return (await post(`/speech/${part}/install`, '')).json() as Promise<EngineSpeech>;
+}
+
+/** Loads the speech model, so that it is ready when the user has finished speaking. */
+export async function engineOpenListening(): Promise<void> {
+  await post('/speech/listen/open', '');
+}
+
+/** Whether anyone spoke in these samples (mono, 16 kHz), and the seconds of quiet since. */
+export async function engineHeard(samples: Float32Array): Promise<{ speech: boolean; quiet: number }> {
+  return (await post('/speech/heard', owned(samples))).json() as Promise<{ speech: boolean; quiet: number }>;
+}
+
+/** What was said in these samples, or null when nobody spoke. No samples free the model. */
+export async function engineListen(samples: Float32Array): Promise<string | null> {
+  return ((await (await post('/speech/listen', owned(samples))).json()) as { text: string | null }).text;
+}
+
+/** The text read aloud, as mono samples at 49,392 Hz. It takes the place of an earlier text; an empty one only stops that. */
+export async function engineSay(text: string, language: 'vi' | 'en'): Promise<Float32Array<ArrayBuffer>> {
+  return new Float32Array(await (await post(`/speech/say?lang=${language}`, text)).arrayBuffer());
 }
 
 /** Stops using the engine in this context after an error; the browser path takes over. */

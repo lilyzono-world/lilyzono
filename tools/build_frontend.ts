@@ -58,6 +58,12 @@ await build({
   outfile: fileURLToPath(new URL('../dist/site/assets/lama-gpu-worker.js', import.meta.url)),
   format: 'esm',
 });
+await build({
+  ...options,
+  entryPoints: [fileURLToPath(new URL('../frontend/editor/microphone.ts', import.meta.url))],
+  outfile: fileURLToPath(new URL('../dist/site/assets/microphone.js', import.meta.url)),
+  format: 'iife',
+});
 
 await build({
   ...options,
@@ -72,6 +78,7 @@ const baseDefine = {
   __HASH_SCENE_GPU_WORKER__: JSON.stringify(assetHash('assets/scene-gpu-worker.js')),
   __HASH_GLYPH_GPU_WORKER__: JSON.stringify(assetHash('assets/glyph-gpu-worker.js')),
   __HASH_LAMA_GPU_WORKER__: JSON.stringify(assetHash('assets/lama-gpu-worker.js')),
+  __HASH_MICROPHONE__: JSON.stringify(assetHash('assets/microphone.js')),
 };
 
 await build({

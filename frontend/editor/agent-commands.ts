@@ -129,11 +129,22 @@ async function postAgent(route: 'chat' | 'dive' | 'limits' | 'connect' | 'cancel
 // A little longer than the app's own limits, so its answer arrives first.
 const answerTimeout = (provider: AgentProvider) => provider === 'ollama' || provider === 'lmstudio' ? 310_000 : 100_000;
 
+/** The app takes no more. What the user says while LilyDive works adds to its own 40 steps. */
+const MAX_DIVE_STEPS = 40;
+/** How a step tells what the user said. */
+export const USER_SAYS = 'The user says: ';
+
+/** The last steps, and before them what the user said rather than what LilyDive did. */
+function lastSteps(steps: readonly string[]): string[] {
+  let excess = steps.length - MAX_DIVE_STEPS;
+  return steps.filter(step => excess <= 0 || step.startsWith(USER_SAYS) || !excess--).slice(-MAX_DIVE_STEPS);
+}
+
 /** Asks for the next step towards `goal`. The model gets the listed controls, never a picture. */
 export async function requestAgentStep(provider: AgentProvider, model: string, goal: string, screen: string,
   steps: readonly string[], signal: AbortSignal): Promise<DiveStep> {
   if (!isAgentProvider(provider) || !validModel(provider, model)) throw new Error('invalid');
-  const result = record(await postAgent('dive', signal, { provider, model, goal: agentCommand(goal), screen, steps }, answerTimeout(provider)));
+  const result = record(await postAgent('dive', signal, { provider, model, goal: agentCommand(goal), screen, steps: lastSteps(steps) }, answerTimeout(provider)));
   if (!exact(result, 'plan', 'limits')) throw new Error('invalid');
   return validateDiveStep(result.plan);
 }

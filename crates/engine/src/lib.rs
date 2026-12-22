@@ -24,6 +24,15 @@
 //!   `"layout": true`; Studio uses the two calls above with older apps.
 //! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
+//! - `GET /speech` tells whether the optional speech models are downloaded, and
+//!   `POST /speech/listen/install` and `POST /speech/say/install` download them.
+//!   `/status` reports `"speech": true` in apps that have these.
+//! - `POST /speech/listen` takes mono 16 kHz f32 samples and returns
+//!   `{"text": ...}`, null when nobody spoke. `POST /speech/listen/open` loads
+//!   the model ahead of it; an empty body frees it again. `POST /speech/heard`
+//!   takes the samples so far and returns `{"speech": bool, "quiet": seconds}`.
+//! - `POST /speech/say?lang=vi|en` takes UTF-8 text and returns mono f32
+//!   samples at 49,392 Hz. A new text, or an empty one, stops the one before it.
 
 pub mod files;
 mod highres_ov;
@@ -31,6 +40,7 @@ pub mod lama_dml;
 mod lama_shape;
 mod onnx_edit;
 pub mod packs;
+mod speech;
 
 use lilyzono_pipeline::{highres, highres::layout, image};
 use ort::{
@@ -147,6 +157,7 @@ pub struct Engine {
     /// apart from `models`, which stays locked while a model is downloaded or
     /// opened and while a page runs: Studio waits 3 seconds for /status.
     loaded: [OnceLock<&'static str>; 2],
+    speech: Arc<speech::Speech>,
 }
 
 /// The optional runtimes (see [`packs`]), in order of preference.
@@ -266,6 +277,7 @@ impl Engine {
         Engine {
             runtime,
             loaded: Default::default(),
+            speech: Arc::new(speech::Speech::new(&models_dir)),
             models_dir,
             pins,
             phase: Mutex::new(Phase::Idle),
@@ -599,7 +611,65 @@ impl Engine {
             // Studio runs the whole HighRes layout here only when this is set;
             // older apps answer no such field.
             "layout": true,
+            // The same for the /speech routes.
+            "speech": true,
         })
+    }
+
+    /// What the speech models run on: the graphics card when the page models do.
+    fn speech_runtime(&self) -> Result<speech::Runtime, String> {
+        if !matches!(self.phase(), Phase::Ready | Phase::Failed(_)) {
+            return Err("The engine is still starting".into());
+        }
+        Ok(speech::Runtime {
+            env: self.environment()?,
+            provider: self.loaded[Kind::HighRes as usize]
+                .get()
+                .copied()
+                .unwrap_or("cpu"),
+        })
+    }
+
+    fn handle_speech(&self, request: &Request) -> Result<(Vec<u8>, &'static str), String> {
+        let runtime = self.speech_runtime()?;
+        let status = || {
+            let status = self.speech.status(runtime.provider).to_string();
+            (status.into_bytes(), "application/json")
+        };
+        let action = request.path.trim_start_matches("/speech");
+        match (request.method.as_str(), action) {
+            ("GET", "") => Ok(status()),
+            ("POST", "/listen/install" | "/say/install") => {
+                let part = if action.starts_with("/say") {
+                    speech::Part::Say
+                } else {
+                    speech::Part::Listen
+                };
+                self.speech.install(part, runtime.provider);
+                Ok(status())
+            }
+            ("POST", "/listen/open") => {
+                self.speech.open(&runtime)?;
+                Ok(status())
+            }
+            ("POST", "/heard") => {
+                let heard = self.speech.heard(&runtime, &f32s(&request.body)?)?;
+                let body = json!({"speech": heard.speech, "quiet": heard.quiet}).to_string();
+                Ok((body.into_bytes(), "application/json"))
+            }
+            ("POST", "/listen") => {
+                let text = self.speech.listen(&runtime, &f32s(&request.body)?)?;
+                let body = json!({"text": text}).to_string();
+                Ok((body.into_bytes(), "application/json"))
+            }
+            ("POST", "/say") => {
+                let text = std::str::from_utf8(&request.body).map_err(|e| e.to_string())?;
+                let language = param(&request.query, "lang").unwrap_or("en");
+                let sound = self.speech.say(&runtime, text, language)?;
+                Ok((bytes_of(&sound), "application/octet-stream"))
+            }
+            _ => Err("No such speech request".into()),
+        }
     }
 
     /// Runs HighRes: class logits then boxes, what `keep` takes from those and
@@ -894,6 +964,9 @@ impl Engine {
                             }),
                         _ => Err("Expected ?width= and ?height=".into()),
                     }
+                }
+                (_, path) if path == "/speech" || path.starts_with("/speech/") => {
+                    self.handle_speech(&request)
                 }
                 _ => {
                     return Response {

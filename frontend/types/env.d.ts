@@ -13,6 +13,7 @@ declare global {
   var __HASH_KOHARU_WASM__: string | undefined;
   var __HASH_JA_EN_WORKER__: string | undefined;
   var __HASH_LAMA_GPU_WORKER__: string | undefined;
+  var __HASH_MICROPHONE__: string | undefined;
   var __HASH_KOHARU_LAYOUT_WORKER__: string | undefined;
   var __HASH_GLYPH_GPU_WORKER__: string | undefined;
   var __HASH_SCENE_GPU_WORKER__: string | undefined;

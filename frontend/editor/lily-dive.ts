@@ -1,10 +1,11 @@
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { maybeById } from '../types/dom.js';
 import { requestAgentStep, type AgentProvider } from './agent-commands.js';
-import { runDive, type DiveAction, type DiveControl, type DiveScreen } from './lily-dive-run.js';
+import { runDive, spokenCommand, type DiveAction, type DiveControl, type DiveScreen } from './lily-dive-run.js';
 import { diveRule } from './lily-dive-rules.js';
 import { requestStopProcessing } from './process.js';
 import { editorState } from './state.js';
+import { listen, Microphone, readAloud, stopReading } from './voice.js';
 
 const CONTROLS = 'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"]';
 const MAX_CONTROLS = 220;
@@ -113,7 +114,9 @@ function fill(element: HTMLElement, step: DiveAction): string | undefined {
   element.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-type Mode = 'work' | 'paused' | 'confirm';
+type Mode = 'work' | 'paused' | 'confirm' | 'listening';
+/** Whether the user can speak to LilyDive, whether its questions are read aloud, and the microphone if it is on. */
+export type DiveVoice = { listens: boolean; reads: boolean; microphone?: Microphone };
 
 /** The bar and pointer over the app while LilyDive works. They stay usable over an open dialog. */
 class DiveBar {
@@ -124,6 +127,7 @@ class DiveBar {
   readonly #allow = this.#button('btn-primary', () => t('dive.allow', 'Cho phép'));
   readonly #refuse = this.#button('btn-secondary', () => t('dive.refuse', 'Không'));
   readonly #resume = this.#button('btn-primary', () => t('dive.resume', 'Để LilyDive làm tiếp'));
+  readonly #talk = this.#button('btn-secondary', () => this.#microphone ? t('voice.off', 'Tắt micro') : t('voice.on', 'Bật micro'));
   readonly #pause = this.#button('btn-secondary', () => t('dive.pause', 'Tạm dừng'));
   readonly #stop = this.#button('btn-ghost', () => t('studio.stop', 'Dừng'));
   readonly #offLanguage: () => void;
@@ -132,10 +136,15 @@ class DiveBar {
   #message = () => '';
   #mode: Mode = 'work';
   #taken = false;
-  #answer: ((allowed: boolean) => void) | undefined;
+  /** Aborted when the user turns the microphone off or the bar closes. */
+  #microphone: AbortController | undefined;
+  #notice: (() => string) | undefined;
+  readonly #said: string[] = [];
+  #closed = false;
+  #answer: ((allowed: boolean | 'spoke') => void) | undefined;
   #waiting: (() => void)[] = [];
 
-  constructor(private readonly stop: () => void) {
+  constructor(private readonly stop: () => void, private readonly voice: DiveVoice) {
     this.#root.className = 'lily-dive';
     this.#root.popover = 'manual';
     this.#pointer.className = 'lily-dive-pointer';
@@ -147,7 +156,7 @@ class DiveBar {
     const name = document.createElement('strong');
     name.textContent = 'LilyDive';
     this.#text.setAttribute('role', 'status');
-    bar.append(name, this.#text, this.#allow, this.#refuse, this.#resume, this.#pause, this.#stop);
+    bar.append(name, this.#text, this.#allow, this.#refuse, this.#resume, this.#talk, this.#pause, this.#stop);
     this.#root.append(this.#pointer, bar);
     // An open menu closes at a press outside it, and the step just allowed may be in that menu.
     for (const type of ['pointerdown', 'click']) this.#root.addEventListener(type, event => event.stopPropagation());
@@ -156,10 +165,15 @@ class DiveBar {
     this.#refuse.addEventListener('click', event => { if (event.isTrusted) this.#decide(false); });
     this.#resume.addEventListener('click', event => { if (event.isTrusted) this.#release(); });
     this.#pause.addEventListener('click', () => this.#take());
+    this.#talk.addEventListener('click', event => {
+      if (!event.isTrusted) return;
+      if (this.#microphone) this.#microphone.abort(); else void this.#listen();
+    });
     this.#stop.addEventListener('click', () => this.stop());
     for (const type of ['pointerdown', 'wheel', 'keydown'] as const) window.addEventListener(type, this.#input, { capture: true, passive: true });
     this.#offLanguage = onUiLanguageChange(() => this.#render());
     this.#render();
+    if (voice.microphone) void this.#listen(voice.microphone);
     this.#dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
   }
 
@@ -179,25 +193,97 @@ class DiveBar {
   };
 
   #take() { this.#taken = true; this.#mode = 'paused'; this.#render(); }
+
+  /** Listens until the microphone is turned off. The work goes on until the user speaks. */
+  async #listen(opened?: Microphone) {
+    const off = new AbortController();
+    this.#microphone = off;
+    this.#notice = undefined;
+    this.#render();
+    let microphone = opened;
+    try {
+      microphone ??= await Microphone.open(off.signal);
+      for (;;) {
+        let before = this.#mode;
+        const text = await listen(microphone, {
+          signal: off.signal, patient: true,
+          begun: () => {
+            before = this.#mode;
+            this.#notice = () => t('voice.listening', 'Đang nghe…');
+            // A question stays on screen while the user speaks about it.
+            if (before !== 'confirm') { this.#taken = true; this.#mode = 'listening'; }
+            this.#render();
+          },
+          ended: () => { this.#notice = () => t('voice.recognizing', 'Đang nhận ra lời nói…'); this.#render(); },
+        });
+        this.#notice = undefined;
+        this.#hear(text, before);
+      }
+    } catch (error) {
+      this.#notice = undefined;
+      if (!off.signal.aborted) {
+        const lost = error instanceof Error && error.message === 'microphone';
+        this.#notice = () => lost ? t('voice.noMicrophone', 'Không dùng được micro. Kiểm tra quyền dùng micro trong Windows.')
+          : t('voice.failed', 'Không nhận ra được lời nói. Micro đã tắt.');
+      }
+    } finally {
+      microphone?.close();
+      if (this.#microphone === off) this.#microphone = undefined;
+      // Turned off in the middle of a sentence: the user has the app until they let it go on.
+      if (this.#mode === 'listening') this.#mode = 'paused';
+      if (!this.#closed) this.#render();
+    }
+  }
+
+  #hear(text: string | null, before: Mode) {
+    const command = text === null ? undefined : spokenCommand(text);
+    if (command === 'stop') { this.stop(); return; }
+    // The question may have been answered with the mouse meanwhile.
+    if (this.#mode === 'confirm') {
+      if (command === 'refuse') this.#decide(false);
+      else if (command === 'allow') { this.#notice = () => t('voice.mustClick', 'Việc này cần bạn tự bấm Cho phép.'); this.#render(); }
+      else if (text !== null && !command) { this.#said.push(text); this.#decide('spoke'); }
+      else this.#render();
+      return;
+    }
+    if (command === 'pause') { this.#take(); return; }
+    // Paused, the user may be talking to someone else, which is not for the model.
+    if (before === 'paused' && command !== 'resume') {
+      if (text !== null) this.#notice = () => t('voice.waiting', 'Nói “làm tiếp” rồi mới ra yêu cầu mới.');
+      this.#take();
+      return;
+    }
+    if (text !== null && command !== 'resume') this.#said.push(text);
+    this.#release();
+  }
+
   #release() {
     this.#mode = 'work';
+    this.#notice = undefined;
     this.#render();
     for (const go of this.#waiting.splice(0)) go();
   }
-  #decide(allowed: boolean) {
+
+  #decide(allowed: boolean | 'spoke') {
     this.#mode = 'work';
+    this.#notice = undefined;
     this.#render();
+    stopReading();
     this.#answer?.(allowed);
     this.#answer = undefined;
   }
 
   #render() {
     for (const label of this.#labels) label();
-    this.#text.textContent = this.#mode === 'paused' ? t('dive.paused', 'Bạn đang điều khiển. LilyDive đang chờ.') : this.#message();
+    const message = this.#mode === 'paused' ? t('dive.paused', 'Bạn đang điều khiển. LilyDive đang chờ.')
+      : this.#mode === 'listening' ? '' : this.#message();
+    this.#text.textContent = [message, this.#notice?.()].filter(Boolean).join(' · ');
     this.#root.dataset.mode = this.#mode;
     this.#allow.hidden = this.#refuse.hidden = this.#mode !== 'confirm';
     this.#resume.hidden = this.#mode !== 'paused';
     this.#pause.hidden = this.#mode !== 'work';
+    this.#talk.hidden = !this.voice.listens;
+    this.#root.classList.toggle('lily-dive-hears', Boolean(this.#microphone));
     const host = barHost();
     if (this.#root.parentElement !== host) host.append(this.#root);
     if (!this.#root.matches(':popover-open')) this.#root.showPopover();
@@ -206,17 +292,22 @@ class DiveBar {
   say(message: () => string) { this.#message = message; this.#render(); }
 
   async ready(): Promise<boolean> {
-    if (this.#mode === 'paused') await new Promise<void>(resolve => { this.#waiting.push(resolve); });
+    if (this.#mode === 'paused' || this.#mode === 'listening') await new Promise<void>(resolve => { this.#waiting.push(resolve); });
     const taken = this.#taken;
     this.#taken = false;
     return taken;
   }
 
-  ask(message: () => string): Promise<boolean> {
+  /** What the user said since the last call. */
+  said(): string | undefined { return this.#said.splice(0).join(' ') || undefined; }
+
+  ask(message: () => string): Promise<boolean | 'spoke'> {
+    const speaking = this.#mode === 'listening';
     // The user may have taken over just before; the question then waits for them all the same.
     this.#release();
     this.#mode = 'confirm';
     this.say(message);
+    if (this.voice.reads && !speaking) void readAloud(message()).catch(error => { console.warn('LilyDive voice:', error); });
     return new Promise(resolve => { this.#answer = resolve; });
   }
 
@@ -230,6 +321,9 @@ class DiveBar {
   }
 
   close() {
+    this.#closed = true;
+    this.#microphone?.abort();
+    stopReading();
     for (const type of ['pointerdown', 'wheel', 'keydown'] as const) window.removeEventListener(type, this.#input, { capture: true });
     this.#dialogs.disconnect();
     this.#offLanguage();
@@ -261,9 +355,10 @@ async function settle(signal: AbortSignal): Promise<void> {
 }
 
 /** Lets the model work in Studio until it is done, and returns what it tells the user. */
-export async function lilyDive(provider: AgentProvider, model: string, goal: string, controller: AbortController): Promise<string> {
+export async function lilyDive(provider: AgentProvider, model: string, goal: string, controller: AbortController,
+  voice: DiveVoice): Promise<string> {
   const { signal } = controller;
-  const bar = new DiveBar(() => controller.abort());
+  const bar = new DiveBar(() => controller.abort(), voice);
   const stopped = new Promise<never>((_, reject) => {
     signal.addEventListener('abort', () => {
       if (editorState.processing) requestStopProcessing();
@@ -276,6 +371,7 @@ export async function lilyDive(provider: AgentProvider, model: string, goal: str
     return await Promise.race([stopped, runDive<Control>({
       look: readDiveScreen,
       ready: () => bar.ready(),
+      said: () => bar.said(),
       ask: (screen, steps) => { bar.say(thinking); return requestAgentStep(provider, model, goal, screen, steps, signal); },
       allow: async (control, step) => {
         await bar.point(control.element);
