@@ -1,6 +1,6 @@
 import { CacheManager, ModelManager, Wllama, type ChatCompletionParams } from '@wllama/wllama';
 import type { LocalTranslationMode, ProgressCallback } from '../types/domain.js';
-import { jvr9Shards, jvr9Cache, fetchJvr9, importJvr9, transferMeter } from './jvr9-storage.js';
+import { jvr9Shards, jvr9Cache, fetchJvr9, freeStorageBytes, importJvr9, transferMeter } from './jvr9-storage.js';
 import { BERGAMOT_CACHE_NAME } from './bergamot-models.js';
 
 export type JvrModel = 'jvr' | 'jvr-lite' | 'jvr-9-quality';
@@ -114,11 +114,7 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
   const hasWebGpu = Boolean('gpu' in navigator && (navigator as { gpu?: unknown }).gpu);
   const crossOriginIsolated = Boolean(globalThis.crossOriginIsolated);
 
-  const estimate = await navigator.storage?.estimate?.().catch(() => null);
-  const freeBytes =
-    estimate && typeof estimate.quota === 'number' && typeof estimate.usage === 'number'
-      ? Math.max(0, estimate.quota - estimate.usage)
-      : null;
+  const freeBytes = await freeStorageBytes();
 
   const entries = await listWllamaCacheEntries();
   const { url: jvr9Url, savedBytes: jvr9SavedBytes } = jvr9Cache(entries);

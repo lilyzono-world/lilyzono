@@ -826,6 +826,8 @@ test('JVR 7 goes on with the larger file saved by an earlier version, if it is c
   assert.deepEqual(await used([file(larger, 9_000_000_000)]), { saved: false, urls: [smaller, smaller] });
   assert.deepEqual(await used([file(larger, 16_947_541_728), file(smaller, 12_728_497_888)]), { saved: true, urls: [smaller, smaller] });
   await assert.rejects(used([], 13e9), /cần khoảng 13\.3 GB, còn 13\.0 GB/);
+  // WebView2 reports 10 GiB free however much more the disk has.
+  assert.deepEqual(await used([], 10 * 2 ** 30), { saved: false, urls: [smaller, smaller] });
 });
 
 test('JVR 9 Quality (~6.7 GB 12B QAT) loads its shards, keeps the names of the guide and asks again when a reply is cut off', async () => {

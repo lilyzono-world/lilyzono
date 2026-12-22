@@ -82,6 +82,17 @@ export async function fetchJvr9(cache: CacheManager, signal: AbortSignal, progre
   }
 }
 
+/**
+ * Room left for models, or null when the browser does not say. Chromium and WebView2 never
+ * report more than 10 GiB free, so exactly that much means "10 GiB or more".
+ */
+export async function freeStorageBytes(): Promise<number | null> {
+  const estimate = await navigator.storage?.estimate?.().catch(() => null);
+  if (typeof estimate?.quota !== 'number' || typeof estimate.usage !== 'number') return null;
+  const free = Math.max(0, estimate.quota - estimate.usage);
+  return free === 10 * 2 ** 30 ? null : free;
+}
+
 export async function importJvr9(cache: CacheManager, files: File[], signal: AbortSignal, progress: ProgressCallback) {
   const selected = files.length === 1 ? [original] : jvr9Shards;
   // All five files have unique sizes. Match independently of picker order and renamed files.
@@ -92,8 +103,8 @@ export async function importJvr9(cache: CacheManager, files: File[], signal: Abo
   if (jvr9Cache(entries).url) { progress('JVR 9 Quality đã có sẵn trên thiết bị.'); return; }
   const missing = selected.filter(part => !complete(entries, part));
   const total = missing.reduce((sum, part) => sum + part.size, 0);
-  const estimate = await navigator.storage.estimate?.().catch(() => null);
-  if (estimate?.quota != null && estimate.usage != null && estimate.quota - estimate.usage < total) {
+  const free = await freeStorageBytes();
+  if (free !== null && free < total) {
     throw new Error(`Cần thêm ${(total / 1e9).toFixed(2)} GB trống để nhập JVR 9 Quality.`);
   }
   const { createSHA256 } = await import('hash-wasm');
