@@ -106,7 +106,7 @@ const SMALL: Whisper = Whisper {
     ],
 };
 
-/// Supertonic 3 with its voice F1.
+/// Supertonic 3 with its voice F5.
 const VOICE: [files::Pinned; 6] = [
     pinned(
         "supertonic-duration.onnx",
@@ -140,9 +140,9 @@ const VOICE: [files::Pinned; 6] = [
     ),
     pinned(
         "supertonic-voice.json",
-        "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323/voice_styles/F1.json",
-        "bbdec6ee00231c2c742ad05483df5334cab3b52fda3ba38e6a07059c4563dbc2",
-        292_046,
+        "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323/voice_styles/F5.json",
+        "45966e73316415626cf41a7d1c6f3b4c70dbc1ba2bee5c1978ef0ce33244fc8d",
+        291_479,
     ),
 ];
 
@@ -445,7 +445,7 @@ mod tests {
         for provider in ["directml", "cpu"] {
             let status = speech.status(provider);
             assert_eq!(status["listen"]["state"], "absent");
-            assert_eq!(status["say"]["bytes"], 398_644_995);
+            assert_eq!(status["say"]["bytes"], 398_644_428);
         }
         assert_eq!(speech.status("cuda")["listen"]["bytes"], 566_758_675);
         assert_eq!(speech.status("openvino")["listen"]["bytes"], 252_356_552);

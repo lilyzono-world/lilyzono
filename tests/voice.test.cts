@@ -153,7 +153,7 @@ test('reading stops when asked, and for the next answer', async () => {
   const { api, log, audio } = studio();
   const first = api.readAloud('Đã xong');
   await settled();
-  assert.deepEqual([log[0], audio.sources[0].started, audio.contexts[0].sampleRate], ['say?lang=vi', true, 49_392]);
+  assert.deepEqual([log[0], audio.sources[0].started, audio.contexts[0].sampleRate], ['say?lang=vi', true, 46_305]);
   const second = api.readAloud('Done');
   await first;
   assert.equal(audio.contexts[0].state, 'closed');

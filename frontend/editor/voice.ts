@@ -2,7 +2,7 @@ import { engineHeard, engineListen, engineOpenListening, engineSay } from '../tr
 
 const LISTEN_RATE = 16_000;
 /** What the engine's sound is made for; see `RATE` in crates/engine/src/speech/say.rs. */
-const SAY_RATE = 49_392;
+const SAY_RATE = 46_305;
 /** The speech model takes 30 seconds at a time. */
 const MAX_SECONDS = 29;
 /** Quiet after which the user has finished, and how long to wait for the first word. */

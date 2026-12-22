@@ -266,7 +266,7 @@ test('speaking downloads the model once asked, then gives what was heard to Lily
   await f.click('dock-agent');
   await poll();
   assert.equal(f.get('agent-voice').hidden, true, 'an app without speech shows no button');
-  f.voice.speech = { listen: { state: 'absent', bytes: 566_758_675 }, say: { state: 'absent', bytes: 398_644_995 } };
+  f.voice.speech = { listen: { state: 'absent', bytes: 566_758_675 }, say: { state: 'absent', bytes: 398_644_428 } };
   await poll();
   assert.equal(f.get('agent-voice').hidden, false);
   assert.match(f.get('agent-voice').textContent, /567 MB/);

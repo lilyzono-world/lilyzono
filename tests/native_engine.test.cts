@@ -70,7 +70,7 @@ test('an app without the engine, or a failing engine, falls back to the browser'
 });
 
 test('speech goes to its own routes, and only in an app that has them',async()=>{
-  const parts={listen:{state:'absent',bytes:566758675},say:{state:'ready',bytes:398644995}};
+  const parts={listen:{state:'absent',bytes:566758675},say:{state:'ready',bytes:398644428}};
   const sent:any={};
   const keep=(name:string,reply:any)=>(init:any)=>{sent[name]=init.body;return reply;};
   const {api,calls}=context('?engine=1',{

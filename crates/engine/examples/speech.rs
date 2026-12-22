@@ -62,7 +62,7 @@ fn main() {
             args[4].clone().into(),
         ))
         .unwrap();
-        println!("{:.1} s of sound", sound.len() as f64 / 49_392.0);
+        println!("{:.1} s of sound", sound.len() as f64 / 46_305.0);
         fs::write(&args[5], wav(&sound)).unwrap();
         return;
     }
@@ -87,8 +87,8 @@ fn wav(sound: &[f32]) -> Vec<u8> {
     let mut out = b"RIFF".to_vec();
     out.extend((36 + bytes).to_le_bytes());
     out.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
-    out.extend(49_392u32.to_le_bytes());
-    out.extend(98_784u32.to_le_bytes());
+    out.extend(46_305u32.to_le_bytes());
+    out.extend(92_610u32.to_le_bytes());
     out.extend(b"\x02\0\x10\0data");
     out.extend(bytes.to_le_bytes());
     for value in sound {

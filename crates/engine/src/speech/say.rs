@@ -14,12 +14,15 @@ use rand::{SeedableRng, rngs::SmallRng};
 use rand_distr::{Distribution, StandardNormal};
 use serde_json::Value;
 
-/// The model speaks at 44.1 kHz. Its sound is played 12% faster, which makes
-/// voice F1 higher and lighter, and the model is asked to speak slower by as
-/// much, so the pace stays natural. [`soften`] then takes some edge off.
-pub const RATE: usize = 49_392;
+/// The model speaks at 44.1 kHz. Its sound is played 5% faster, which makes
+/// voice F5 a little lighter, and the model is asked to speak slower by as
+/// much, so only [`SPEED`] sets the pace. [`soften`] then takes some edge off.
+pub const RATE: usize = 46_305;
 const STEPS: usize = 8;
-const SPEED: f32 = 1.0;
+/// Unhurried, for a warm and calm voice.
+const SPEED: f32 = 0.95;
+/// Voice F5 is quiet: this makes it 5 dB louder. Peaks stay within full scale.
+const LOUDER: f32 = 1.8;
 /// Latent channels: 24 dimensions, 6 frames of 512 samples folded into one.
 const CHANNELS: usize = 144;
 const SAMPLES: usize = 512 * 6;
@@ -163,7 +166,7 @@ fn say_chunk(
     if !(0.0..=60.0).contains(&seconds) {
         return Err(format!("The voice model asked for {seconds} seconds"));
     }
-    // At the rate it is played at, so the model gets 12% more time to say it.
+    // At the rate it is played at, so the model gets 5% more time to say it.
     let samples = (seconds * RATE as f32) as usize;
     let length = samples.div_ceil(SAMPLES).max(1);
     let embedded = {
@@ -261,6 +264,9 @@ pub fn say(
         }
     }
     soften(&mut out);
+    for value in &mut out {
+        *value = (*value * LOUDER).clamp(-1.0, 1.0);
+    }
     Ok(out)
 }
 

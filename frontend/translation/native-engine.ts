@@ -146,7 +146,7 @@ export async function engineListen(samples: Float32Array): Promise<string | null
   return ((await (await post('/speech/listen', owned(samples))).json()) as { text: string | null }).text;
 }
 
-/** The text read aloud, as mono samples at 49,392 Hz. It takes the place of an earlier text; an empty one only stops that. */
+/** The text read aloud, as mono samples at 46,305 Hz. It takes the place of an earlier text; an empty one only stops that. */
 export async function engineSay(text: string, language: 'vi' | 'en'): Promise<Float32Array<ArrayBuffer>> {
   return new Float32Array(await (await post(`/speech/say?lang=${language}`, text)).arrayBuffer());
 }

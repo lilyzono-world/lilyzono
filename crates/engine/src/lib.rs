@@ -32,7 +32,7 @@
 //!   the model ahead of it; an empty body frees it again. `POST /speech/heard`
 //!   takes the samples so far and returns `{"speech": bool, "quiet": seconds}`.
 //! - `POST /speech/say?lang=vi|en` takes UTF-8 text and returns mono f32
-//!   samples at 49,392 Hz. A new text, or an empty one, stops the one before it.
+//!   samples at 46,305 Hz. A new text, or an empty one, stops the one before it.
 
 pub mod files;
 mod highres_ov;
