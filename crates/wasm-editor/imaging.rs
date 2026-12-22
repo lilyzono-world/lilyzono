@@ -957,14 +957,14 @@ pub extern "C" fn mask_for_repair(width: usize, height: usize, radius: f64) -> *
     })
 }
 
-/// Paper over the masked text of a balloon, as a layer that replaces the
-/// pixels of `prepare_rgba`. Null when there is no plain paper.
+/// Paper over the masked text of a balloon, or of text outside any, as a layer that
+/// replaces the pixels of `prepare_rgba`. Null when there is no plain paper.
 #[unsafe(no_mangle)]
-pub extern "C" fn balloon_paper(width: usize, height: usize) -> *const u8 {
+pub extern "C" fn balloon_paper(width: usize, height: usize, balloon: bool) -> *const u8 {
+    use lilyzono_pipeline::cleanup::balloon_paper::{paint, paint_open};
     TILE.with_borrow_mut(|tile| {
-        let Some(layer) =
-            lilyzono_pipeline::cleanup::balloon_paper::paint(&tile.rgba, &tile.mask, width, height)
-        else {
+        let fill = if balloon { paint } else { paint_open };
+        let Some(layer) = fill(&tile.rgba, &tile.mask, width, height) else {
             return std::ptr::null();
         };
         tile.rgba = layer;

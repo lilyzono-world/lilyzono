@@ -267,6 +267,7 @@ async function balloonPaper(
   context: OffscreenCanvasRenderingContext2D,
   box: PixelBox,
   drawMask: DrawMask,
+  balloon: boolean,
 ): Promise<{ paint: DrawMask; whole: boolean } | null> {
   const { x, y, pixels } = sampleAround(context, box, 16);
   const { width, height } = pixels;
@@ -276,7 +277,7 @@ async function balloonPaper(
   drawMask(alpha);
   const core = await uploadPixels(pixels.data);
   uploadMask(core, alpha.getImageData(0, 0, width, height).data);
-  const result = core.balloon_paper(width, height);
+  const result = core.balloon_paper(width, height, balloon);
   if (!result) return null;
   pixels.data.set(wasmU8(core, result, pixels.data.length));
   alpha.putImageData(pixels, 0, 0);
@@ -825,7 +826,7 @@ export async function inpaintMask(
       continue;
     }
     if (piece.balloon) {
-      const paper = await balloonPaper(workCtx, piece.box, drawWholeMask);
+      const paper = await balloonPaper(workCtx, piece.box, drawWholeMask, true);
       if (paper) {
         const apply = maskedPatch(piece.box, piece.drawMask, paper.paint);
         apply(workCtx);
@@ -848,6 +849,16 @@ export async function inpaintMask(
         apply(layerCtx);
         apply(workCtx);
         screentoneFilled++;
+        continue;
+      }
+    }
+    if (!piece.balloon) {
+      const paper = await balloonPaper(workCtx, piece.box, piece.binaryMask, false);
+      if (paper) {
+        const apply = maskedPatch(piece.box, piece.drawMask, paper.paint);
+        apply(layerCtx);
+        apply(workCtx);
+        fastFilled++;
         continue;
       }
     }

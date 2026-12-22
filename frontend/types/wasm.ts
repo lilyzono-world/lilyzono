@@ -97,7 +97,7 @@ export interface EditorCoreExports
   mask_halo_dilation(width: number, height: number, base: number, extra: number): WasmPtr;
   studio_printed_cell(width: number, height: number, left: number, top: number, right: number, bottom: number): number;
   mask_for_repair(width: number, height: number, radius: number): WasmPtr;
-  balloon_paper(width: number, height: number): WasmPtr;
+  balloon_paper(width: number, height: number, balloon: boolean | number): WasmPtr;
   balloon_paper_covers(): WasmBool;
   balloon_outline(width: number, height: number): WasmPtr;
   mask_cover_outline(width: number, height: number, reach: number): WasmPtr;
