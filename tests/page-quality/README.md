@@ -7,7 +7,7 @@ npm run build
 npm run test:page-quality            # all pages; add names to choose, for example: -- small tones
 ```
 
-It runs Studio's own code and models in Chromium, with **Without NVIDIA** and **Remove SFX** selected. The first run downloads the models. A page takes about 5 minutes on 4 CPU cores and less than a minute once the browser has kept what the detector found in it, so CI does not run it. The cleaned pages and every number are saved in `dist/page-quality/`.
+It runs Studio's own code and models in Chromium, with **Without NVIDIA** and **Remove SFX** selected. The first run downloads the models. A page takes about 5 minutes on 4 CPU cores and less than a minute once the browser has kept what this build found in it, so CI does not run it. The cleaned pages and every number are saved in `dist/page-quality/`.
 
 | Page | What it tests |
 | --- | --- |

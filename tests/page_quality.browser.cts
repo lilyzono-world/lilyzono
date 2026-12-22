@@ -3,13 +3,23 @@
 // tests/page-quality/README.md explains the numbers and how to draw the pages again.
 const { readFileSync, path, ROOT, DOCS_DIR, startStaticDocsServer, CdpClient, launchBrowser } = require('./helpers/browser-support.cts');
 const { buildSync } = require('esbuild');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { mkdirSync, rmSync, writeFileSync } = require('node:fs');
 
 const PAGES = path.join(__dirname, 'page-quality', 'pages');
 // Outside dist/site, so a build does not remove the downloaded models.
 const OUTPUT = path.join(ROOT, 'dist', 'page-quality');
 const KINDS = { balloon: 'Balloons', caption: 'Captions', free: 'Text on art', effect: 'Sound effects' };
+
+/** As in the build, so that a changed core or worker is not answered from the pages the browser kept. */
+const HASHED = {
+  __HASH_KOHARU_WASM__: 'koharu-page.wasm',
+  __HASH_KOHARU_LAYOUT_WORKER__: 'koharu-layout-worker.js',
+  __HASH_SCENE_GPU_WORKER__: 'scene-gpu-worker.js',
+  __HASH_GLYPH_GPU_WORKER__: 'glyph-gpu-worker.js',
+  __HASH_LAMA_GPU_WORKER__: 'lama-gpu-worker.js',
+};
+const assetHash = file => createHash('sha256').update(readFileSync(path.join(DOCS_DIR, 'assets', file))).digest('hex').slice(0, 8);
 
 function report(results) {
   const all = Object.values(results);
@@ -45,6 +55,7 @@ function report(results) {
   buildSync({
     stdin: { contents: draw ? "export * from './draw.js';" : "export * from './measure.js';", resolveDir: path.join(__dirname, 'page-quality') },
     bundle: true, format: 'esm', outfile: artifact,
+    define: Object.fromEntries(Object.entries(HASHED).map(([name, file]) => [name, JSON.stringify(assetHash(file))])),
   });
   mkdirSync(OUTPUT, { recursive: true });
   // The browser keeps the downloaded models by the site's address, so that stays the same between runs.
