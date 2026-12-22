@@ -1344,7 +1344,7 @@ const { createHash } = require('node:crypto');
     // The narrowest window of the desktop app: each row of buttons is one line and stays clear of the panel.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 780, height: 560, deviceScaleFactor: 1, mobile: false });
     await cdp.send('Page.navigate', { url: `${baseUrl}/?shell=desktop#studio-demo` });
-    await waitFor(() => cdp.evaluate(`document.documentElement.dataset.shell === 'desktop' &&
+    await waitFor(() => cdp.evaluate(`document.documentElement?.dataset.shell === 'desktop' &&
       Boolean(document.querySelector('.app-scope-switch')?.getClientRects().length) &&
       document.querySelectorAll('#file-list .page-select').length === 4`), 'the demo in the desktop layout');
     for (const lang of ['en', 'vi']) {
