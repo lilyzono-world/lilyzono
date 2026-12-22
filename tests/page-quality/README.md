@@ -1,6 +1,6 @@
 # Quality check on drawn pages
 
-Four pages drawn by [draw.ts](draw.ts), each with and without its text. The true words and the true picture behind every letter are known, so finding, reading and cleaning can be measured without a scan that may not be shared.
+Five pages drawn by [draw.ts](draw.ts), each with and without its text. The true words and the true picture behind every letter are known, so finding, reading and cleaning can be measured without a scan that may not be shared.
 
 ```sh
 npm run build
@@ -15,32 +15,33 @@ It runs Studio's own code and models in Chromium, with **Without NVIDIA** and **
 | `tones` | Words printed on grey tone, on black and in boxes |
 | `effects` | Drawn sounds over speed lines and hatching, with shouted dialogue |
 | `small` | Small handwriting, and drawings that look like text but are not |
+| `notes` | Small handwritten notes with a white edge, written over the outlines of balloons |
 
 ## Results
 
-Studio with the change that keeps speed lines from being painted over as a dot pattern, December 2026, in Chromium on Linux with 4 CPU cores. The Windows app runs the same models in its own engine; this check does not cover that engine.
+Studio in development after v0.9.9, December 2026, in Chromium on Linux with 4 CPU cores. The Windows app runs the same models in its own engine; this check does not cover that engine.
 
 | Text | Lines | Found | Characters read correctly | Removed |
 | --- | --- | --- | --- | --- |
-| Balloons | 13 | 13 | 100% | 13 |
+| Balloons | 22 | 22 | 98% | 22 |
 | Captions | 3 | 3 | 97% | 3 |
-| Text on art | 7 | 6 | 96% | 6 |
+| Text on art | 14 | 14 | 82% | 14 |
 | Sound effects | 4 | 4 | 33% | 4 |
 
 | Page | False regions | Pixels changed outside the text | Difference where text was |
 | --- | --- | --- | --- |
-| `balloons` | 0 | 0.004% | 0 |
-| `tones` | 0 | 0.115% | 4.3 |
-| `effects` | 0 | 0.296% | 16 |
-| `small` | 0 | 0.004% | 4.2 |
-
-Until this version the check also counted repainted pixels as left when they came out as dark as the letter had been, which happens wherever a line of the drawing passes behind it. By that count 5 lines of text on art and no sound effect were removed. The pictures are the same: on `effects` at most 0.1% of the pixels of a sound effect had been left alone.
+| `balloons` | 0 | 0% | 0 |
+| `tones` | 0 | 0.002% | 3.7 |
+| `effects` | 0 | 0% | 7.4 |
+| `small` | 0 | 0% | 0.1 |
+| `notes` | 0 | 0% | 2 |
 
 What went wrong:
 
 - `tones`: `三年後　東京駅` was read as `三年後、東京駅`.
-- `effects`: `ドドドド` was read as `ドキドキ`, `バキッ` as `バキキッ`, `ゴゴゴ` as `コンコ` and `ザッ` as `エァルソ`. The speed lines, hatching and dots drawn in their place differ from the true ones by 18 to 35 levels on average, counted where the letters were.
-- `small`: `てへっ` on screentone is not found and stays. `ねむい` was read as `おむい`.
+- `effects`: `ドドドド` was read as `ドキドキ`, `バキッ` as `バキキッ`, `ゴゴゴ` as `コンコ` and `ザッ` as `エァルソ`.
+- `small`: `ねむい` was read as `おむい` and `てへっ` as `で笑う`.
+- `notes`: `じー…` was read as `じーーー`. `ぽんっ`, written across the outline of a balloon, was taken for the end of the dialogue in it. Its letters are removed, but the outline stays open for about 40 px, where the tail begins.
 
 ## How it is counted
 
