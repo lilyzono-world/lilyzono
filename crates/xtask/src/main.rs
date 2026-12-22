@@ -8,8 +8,9 @@ use std::process::{Command, ExitCode};
 
 /// Built files and the size each may reach. Raise a limit in the change that needs it, and say
 /// why there. The page core was 2,710,796 bytes when it first got a limit; redrawing speed lines
-/// and following the strokes of letters brought it to 3.1 MB.
-const WASM_LIMITS: [(&str, u64); 1] = [("dist/site/assets/koharu-page.wasm", 3_300_000)];
+/// and following the strokes of letters brought it to 3.1 MB, and building the page pipeline for
+/// speed to 3.3 MB.
+const WASM_LIMITS: [(&str, u64); 1] = [("dist/site/assets/koharu-page.wasm", 3_500_000)];
 
 fn main() -> ExitCode {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
