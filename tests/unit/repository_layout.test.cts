@@ -63,6 +63,15 @@ test('the WASM build references a real crate manifest', () => {
   assert.match(build, /'dist\/site\/assets\/koharu-page\.wasm'/);
 });
 
+test('the licenses that go into the Windows package are there', () => {
+  const added = [...read('desktop/notices.py').matchAll(/\broot \/ '([^']+)' \/ '([^']+\.txt)'/g)];
+  assert.ok(added.length > 0, 'desktop/notices.py adds no license of its own');
+  for (const [, folder, file] of added) assertFile(`desktop/${folder}/${file}`);
+  for (const [, from] of read('.github/workflows/desktop.yml').matchAll(/Copy-Item (desktop\/\S+)/g)) {
+    assert.ok(existsSync(resolve(root, from.replace(/\/\*\.txt$/, ''))), `desktop.yml: missing ${from}`);
+  }
+});
+
 test('developer navigation has no broken local documentation links', () => {
   for (const document of [
     'README.md',

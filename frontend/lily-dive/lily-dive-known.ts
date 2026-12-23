@@ -4,7 +4,8 @@ import type { DiveOutcome } from './lily-dive-run.js';
 
 /** One thing LilyDive does without asking the model. */
 export type KnownStep = {
-  name: string;
+  /** As it is called now. The button that translates has the number of the open page in its name. */
+  readonly name: string;
   /** For a list, the option to choose. */
   option?: string;
   /** The user has not named it, so it is only worth a word when it is done. */
@@ -19,7 +20,7 @@ export type KnownStep = {
   lacks?(): string | undefined;
 };
 
-const doneText = ({ name, option }: KnownStep, already = false) => already
+const doneText = ({ name, option }: Pick<KnownStep, 'name' | 'option'>, already = false) => already
   ? option === undefined ? tf('dive.already', '“{name}” đã như vậy rồi.', { name }) : tf('dive.alreadyChosen', '“{name}” đang là “{option}” rồi.', { name, option })
   : option === undefined ? tf('dive.clicked', 'Đã bấm “{name}”.', { name }) : tf('dive.chosen', 'Đã chọn “{option}” trong “{name}”.', { name, option });
 
@@ -29,7 +30,8 @@ const doneText = ({ name, option }: KnownStep, already = false) => already
  */
 export class KnownRequest {
   readonly #done: string[] = [];
-  #asked = false;
+  /** The step pressed last, with the name its control had then. */
+  #asked: Pick<KnownStep, 'name' | 'option'> | undefined;
   constructor(private steps: KnownStep[]) {}
 
   /** The user said more: after this, or instead of it. */
@@ -37,14 +39,13 @@ export class KnownRequest {
 
   /** The next steps, or nothing when it takes the model to go on. */
   ask(controls: ReadonlyMap<number, { element: object }>, last: DiveOutcome | undefined): DiveStep[] | undefined {
-    const [asked] = this.steps;
-    if (this.#asked && asked && (last === 'done' || last === 'same')) {
-      this.#done.push(doneText(asked));
+    if (this.#asked && this.steps.length && (last === 'done' || last === 'same')) {
+      this.#done.push(doneText(this.#asked));
       this.steps = this.steps.slice(1);
     } else if (last === 'refused') {
       return this.#finish(t('dive.notAllowed', 'Không làm tiếp, vì bạn không cho phép.'));
     } else if (last === 'failed' || (last === 'same' && !this.#asked)) return undefined;
-    this.#asked = false;
+    this.#asked = undefined;
     while (this.steps[0]?.already()) {
       const [same, ...others] = this.steps;
       if (!same.aside) this.#done.push(doneText(same, true));
@@ -56,7 +57,7 @@ export class KnownRequest {
     const target = Array.from(controls).find(([, { element }]) => element === next?.element)?.[0];
     if (!next || target === undefined) return undefined;
     if (!next.last) return [{ action: 'click', target }];
-    this.#asked = true;
+    this.#asked = { name: step.name, option: step.option };
     const act: DiveStep = step.option === undefined ? { action: 'click', target } : { action: 'choose', target, text: step.option };
     return rest.length ? [act] : [act, ...this.#finish(doneText(step))];
   }
