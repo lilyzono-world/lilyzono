@@ -3,6 +3,7 @@
 ## Unreleased
 
 - LilyDive names the right page when it is done. After “translate page 2” with page 1 open, it did translate page 2 but said that it had pressed “Translate page 01”.
+- **Names and terms** takes two columns copied from Excel or Google Sheets. Before, a line with a tab between the original and the translation was reported as not used ([#79](https://github.com/lilyzono-world/lilyzono/issues/79)).
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

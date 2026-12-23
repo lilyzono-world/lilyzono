@@ -40,7 +40,7 @@ An image taller than 3,000 px and more than 2.5 times as tall as it is wide is s
 
 ### Names and terms
 
-Open **Dialogue → Names and terms** and write one `original = translation` per line, for example `凪 = Nagi`, up to 150 lines. Google Translate, an API key and the models on this computer use the list for every page you translate afterwards, also in **Batch**; Companion does not. Lines that cannot be used are named under the list. **Project quality** then points out dialogue that does not follow it.
+Open **Dialogue → Names and terms** and write one `original = translation` per line, for example `凪 = Nagi`, up to 150 lines. Two columns copied from Excel or Google Sheets can be pasted as they are. Google Translate, an API key and the models on this computer use the list for every page you translate afterwards, also in **Batch**; Companion does not. Lines that cannot be used are named under the list. **Project quality** then points out dialogue that does not follow it.
 
 The list is saved in the LZP project. To use it again for the next chapter, type a series name and choose **Save for this series**, then **Add the saved list** in the other project. Those lists stay on this computer.
 
