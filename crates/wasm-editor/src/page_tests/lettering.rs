@@ -46,7 +46,8 @@ fn text_wraps_inside_its_room_and_what_does_not_fit_is_reported() {
     let room = area([0.1, 0.1, 0.4, 0.3]);
     let entry = json!({"ja": "今日は", "translation": "Hello there", "kind": "dialogue",
         "room": room, "source": room});
-    let thin = with(&entry, json!({"room": area([0.1, 0.1, 0.101, 0.3])}));
+    let thin = area([0.1, 0.1, 0.101, 0.3]);
+    let thin = with(&entry, json!({"room": thin, "balloon": thin}));
     let empty = with(&entry, json!({"translation": ""}));
     let result = layout(json!({"width": 1000, "height": 800, "psdFont": "Arial",
         "entries": [entry, thin, empty]}));
@@ -152,11 +153,14 @@ fn english_splits_a_shared_balloon_and_hyphenates_at_a_readable_size() {
     let entries = [
         with(&entry("待て！", "Wait up!", &left), shared.clone()),
         with(&entry("だれ？", "Who is it?", &right), shared),
-        entry("信じられない", "Incredible!", &narrow),
+        with(
+            &entry("信じられない", "Incredible!", &narrow),
+            json!({"balloon": narrow}),
+        ),
     ];
     let result = layout(json!({"width": 1000, "height": 1000, "language": "en",
         "psdFont": "Arial", "entries": entries}));
-    assert_eq!(result["dialogueRooms"], json!([left, right, null]));
+    assert_eq!(result["dialogueRooms"], json!([left, right, narrow]));
     assert_eq!(result["overflow"], json!([]));
     let positions = &result["positions"];
     let first = &positions[0]["box"];
@@ -171,7 +175,7 @@ fn english_splits_a_shared_balloon_and_hyphenates_at_a_readable_size() {
 #[test]
 fn other_languages_are_lettered_like_english_and_split_at_their_own_syllables() {
     let narrow = area([0.7, 0.1, 0.88, 0.35]);
-    let entry = |text: &str, room: &Value| json!({"kind": "dialogue", "ja": "信じられない", "translation": text, "room": room, "source": room});
+    let entry = |text: &str, room: &Value| json!({"kind": "dialogue", "ja": "信じられない", "translation": text, "room": room, "source": room, "balloon": room});
     // Two short lines in roomy balloons set the size of the page.
     let short = [0.1, 0.5].map(|top| entry("Ah!", &area([0.1, top, 0.3, top + 0.26])));
     let word = |language: &str, text: &str| {

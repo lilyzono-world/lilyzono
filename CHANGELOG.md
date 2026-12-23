@@ -8,6 +8,7 @@
 - "Translate page 2 and page 3" translates both pages. Before, LilyDive translated page 2 and then only opened page 3. "Translate pages 2 to 5" works as well, for up to 10 pages.
 - In **Read**, LilyDive goes back to **Edit** by itself for what needs the tools. Before, "open the layers" or "translate page 2" needed a model there.
 - Choosing a drawing tool or a layer through LilyDive no longer asks for **Allow**; it changes nothing on the page.
+- Dialogue printed on the picture without a balloon is lettered at about the size of the print in every language, in a box that can be wider than the printed column. Before, only Vietnamese was; English and the other languages stayed inside the narrow Japanese column, often too small to read.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 
