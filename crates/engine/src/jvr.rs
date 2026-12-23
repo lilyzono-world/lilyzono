@@ -178,13 +178,15 @@ const fn llama(member: &'static str, bytes: u64, sha256: &'static str) -> Part {
     }
 }
 
-/// Layers go to the graphics card until 1 GB of it is left, the rest is
-/// computed by the processor. Quantising the cache costs no quality here.
+/// Layers go to the graphics card until 1.5 GB of it is left, the rest is
+/// computed by the processor. With 1 GB left, Windows moves part of the model to
+/// main memory while the app's window is open, and an 8 GB card writes 11 tokens
+/// a second instead of 36. Quantising the cache costs no quality here.
 const SETTINGS: &[&str] = &[
     "--fit",
     "on",
     "--fit-target",
-    "1024",
+    "1536",
     "-np",
     "1",
     "-fa",
