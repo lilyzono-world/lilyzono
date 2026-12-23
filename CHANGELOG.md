@@ -12,6 +12,7 @@
 - Dialogue printed on the picture without a balloon is lettered at about the size of the print in every language, in a box that can be wider than the printed column. Before, only Vietnamese was; English and the other languages stayed inside the narrow Japanese column, often too small to read.
 - Studio, the layer editor and Companion use the Windows engine to erase text when it is available. WebView2 no longer downloads a second copy of LaMa for those actions.
 - Erasing a note that overlaps a speech balloon's tail restores the missing outline without closing the tail opening.
+- White-outlined text on dark artwork no longer takes its fill from a nearby white balloon.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

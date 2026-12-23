@@ -191,7 +191,8 @@ pub fn paint_open(page: &[u8], mask: &[u8], width: usize, height: usize) -> Opti
     let paper: Vec<usize> = (open.iter().copied())
         .filter(|&i| light[i] >= PAPER)
         .collect();
-    if paper.is_empty() || paper.len() * 100 < open.len() * 96 || paper.len() * 8 < ring.count() {
+    let ring_count = ring.clone().count();
+    if paper.is_empty() || paper.len() * 100 < open.len() * 96 || paper.len() * 8 < ring_count {
         return None;
     }
     // Lines too faint to be followed.
@@ -199,6 +200,20 @@ pub fn paint_open(page: &[u8], mask: &[u8], width: usize, height: usize) -> Opti
     open.iter().for_each(|&i| faint[i] = light[i] < PAPER);
     if (parts(&faint, width, height, true).iter()).any(|part| part.len() >= SPECK) {
         return None;
+    }
+    // A thin glyph mask can cut only shallowly into a broad dark field. That
+    // does not make the field a passing line: excluding it from the sample can
+    // leave only a nearby balloon's paper and copy the keyline back unchanged.
+    // Measure the dark run's own thickness using only pixels outside the mask.
+    let dark = |i: usize| line[i] && !masked[i] && light[i] < LINE;
+    if ring.clone().filter(|&i| dark(i)).count() > ring_count / 2 {
+        let half_width = RING + EDGE;
+        let thickness = field(&|i| !dark(i));
+        let from_field = field(&|i| thickness[i] > half_width as f32);
+        let reach = (half_width + RING) as f32;
+        if ring.filter(|&i| dark(i) && from_field[i] <= reach).count() > ring_count / 2 {
+            return None;
+        }
     }
     let colour: [u8; 3] = std::array::from_fn(|channel| {
         let mut values: Vec<u8> = paper.iter().map(|&i| page[i * 4 + channel]).collect();
@@ -389,6 +404,54 @@ mod tests {
         assert_eq!(margin(20, |x, y| x >= 116 && (end(y) || end(y + 22))), None);
         // It goes on between the letters.
         assert_eq!(margin(20, |x, y| (36..40).contains(&x) && y < 30), None);
+    }
+
+    #[test]
+    fn outlined_glyph_over_a_dark_field_is_not_painted_with_the_balloon_paper() {
+        const W: usize = 64;
+        const H: usize = 88;
+        // Two narrow, white-edged marks over a dark drawing beside a white balloon.
+        let marks: [&[[f64; 2]]; 2] = [
+            &[[24., 18.], [25., 28.], [30., 33.], [39., 27.]],
+            &[
+                [26., 42.],
+                [36., 44.],
+                [29., 47.],
+                [36., 49.],
+                [32., 56.],
+                [25., 63.],
+            ],
+        ];
+        let mut page = Vec::new();
+        let mut mask = Vec::new();
+        for y in 0..H {
+            for x in 0..W {
+                let distance = marks.iter().flat_map(|mark| mark.windows(2)).fold(
+                    f64::INFINITY,
+                    |best, pair| {
+                        let [x0, y0] = pair[0];
+                        let [x1, y1] = pair[1];
+                        let (dx, dy) = (x1 - x0, y1 - y0);
+                        let (x, y) = (x as f64 - x0, y as f64 - y0);
+                        let along = ((x * dx + y * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+                        best.min((x - along * dx).powi(2) + (y - along * dy).powi(2))
+                    },
+                );
+                let edge = 36 + y.abs_diff(34).pow(2) / 450;
+                let shade = if distance <= 1. {
+                    18
+                } else if distance <= 4. {
+                    250
+                } else if x < edge {
+                    24
+                } else {
+                    252
+                };
+                page.extend([shade, shade, shade, 255]);
+                mask.extend([255, 255, 255, if distance <= 6.25 { 255 } else { 0 }]);
+            }
+        }
+        assert!(paint_open(&page, &mask, W, H).is_none());
     }
 
     #[test]
