@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- LilyDive names the right page when it is done. After “translate page 2” with page 1 open, it did translate page 2 but said that it had pressed “Translate page 01”.
+
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 
 - **ChatGPT needs no download any more.** **Continue with ChatGPT** opens OpenAI's page in your browser, and that is all. The app talks to OpenAI itself, through its [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source), instead of the Codex component of 172 MB (420 MB installed). Since npm changed its certificate on 20 December 2026 that component could not be downloaded at all. You have to sign in once more. The folders `codex-…` and `chatgpt-profile` in `%LOCALAPPDATA%\Lilyzono\agent` are no longer used and can be deleted.
