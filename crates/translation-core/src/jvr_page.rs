@@ -3,7 +3,8 @@
 //!
 //! JVR 7 and JVR 9 Quality think first, up to the budget the model is loaded with. JVR 7 Lite
 //! gains nothing from it, so it writes the scene and the speakers into its reply instead. JVR 7
-//! does both, and is told who spoke the lines of the pages before.
+//! does both, is told who spoke the lines of the pages before, and translates each page three
+//! times: a slip of the model rarely comes twice, so the draft most like the others is used.
 
 use crate::jvr_manga::{
     PageSummary, clean_jvr_translation_text, jvr_sfx_entry, repair_jvr_translation_text,
@@ -149,6 +150,15 @@ pub struct JvrAttempt {
     pub think: bool,
     pub temperature: f64,
     pub max_tokens: u32,
+    /// Ask for this instead of one reply where several can be written side by side.
+    pub drafts: Option<JvrDrafts>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JvrDrafts {
+    pub count: u32,
+    /// Higher than for one reply, or the drafts would share their mistakes.
+    pub temperature: f64,
 }
 
 fn attempts(think: bool, scene: bool) -> Vec<JvrAttempt> {
@@ -157,10 +167,17 @@ fn attempts(think: bool, scene: bool) -> Vec<JvrAttempt> {
         think,
         temperature,
         max_tokens,
+        drafts: None,
     };
     if think && scene {
         vec![
-            attempt(SCENE_SYSTEM, true, 0.2, 2200),
+            JvrAttempt {
+                drafts: Some(JvrDrafts {
+                    count: 3,
+                    temperature: 0.6,
+                }),
+                ..attempt(SCENE_SYSTEM, true, 0.2, 2200)
+            },
             attempt(SCENE_SYSTEM, false, 0.0, 1600),
             attempt(SCENE_SYSTEM, false, 0.4, 1600),
         ]
@@ -654,6 +671,69 @@ pub fn check_jvr_reply(plan: &JvrPlan, start: usize, end: usize, raw: &str) -> J
     }
 }
 
+impl JvrReply {
+    fn answer(&self) -> Option<&Lines> {
+        self.reply.lines.as_ref().or(self.reply.repaired.as_ref())
+    }
+}
+
+/// How often each run of one to four characters stands in a line.
+fn runs(text: &str) -> HashMap<Vec<char>, usize> {
+    let chars: Vec<char> = collapse_whitespace(&text.to_lowercase()).chars().collect();
+    let mut counts = HashMap::new();
+    for run in (1..=4).flat_map(|length| chars.windows(length)) {
+        *counts.entry(run.to_vec()).or_default() += 1;
+    }
+    counts
+}
+
+/// 1 for the same line, 0 for lines without a character in common.
+fn likeness(a: &HashMap<Vec<char>, usize>, b: &HashMap<Vec<char>, usize>) -> f64 {
+    let common: usize = (a.iter())
+        .map(|(run, count)| *count.min(b.get(run).unwrap_or(&0)))
+        .sum();
+    let total: usize = a.values().chain(b.values()).sum();
+    2.0 * common as f64 / total.max(1) as f64
+}
+
+/// Read every draft of `plan.rows[start..end]` and keep the one that is most like the others, as a
+/// whole, so that a page is not patched together from drafts that see its people differently.
+pub fn choose_jvr_draft(plan: &JvrPlan, start: usize, end: usize, raws: &[String]) -> JvrReply {
+    let mut drafts: Vec<JvrReply> = (raws.iter())
+        .map(|raw| check_jvr_reply(plan, start, end, raw))
+        .collect();
+    if drafts.iter().any(|draft| draft.reply.lines.is_some()) {
+        drafts.retain(|draft| draft.reply.lines.is_some());
+    } else if drafts.iter().any(|draft| draft.answer().is_some()) {
+        drafts.retain(|draft| draft.answer().is_some());
+    }
+    let read: Vec<Vec<_>> = (drafts.iter())
+        .map(|draft| {
+            (draft.answer().into_iter().flat_map(|lines| lines.values()))
+                .map(|line| runs(line.as_str().unwrap_or_default()))
+                .collect()
+        })
+        .collect();
+    let support = |draft: usize| -> f64 {
+        (read.iter().enumerate())
+            .filter(|(other, _)| *other != draft)
+            .flat_map(|(_, other)| read[draft].iter().zip(other))
+            .map(|(a, b)| likeness(a, b))
+            .sum()
+    };
+    let mut best = (0, f64::MIN);
+    for draft in 0..drafts.len() {
+        let support = support(draft);
+        if support > best.1 {
+            best = (draft, support);
+        }
+    }
+    if drafts.is_empty() {
+        return JvrReply::default();
+    }
+    drafts.swap_remove(best.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -885,6 +965,39 @@ mod tests {
         );
         assert_eq!(reply.speakers["B001"], "em → chị (em–chị)");
         assert_eq!(reply.reply.lines.unwrap()["B001"], "Trưởng ga đâu?");
+    }
+
+    #[test]
+    fn the_draft_most_like_the_others_is_used() {
+        let entries = json!([{ "ja": "駅はどこ？" }, { "ja": "あっち。" }]);
+        let request =
+            json!({ "entries": entries, "pages": [], "guide": "", "think": true, "scene": true });
+        let plan = plan_jvr_page(&serde_json::from_value(request).unwrap()).unwrap();
+        let drafts = plan.attempts[0].drafts.as_ref().unwrap();
+        assert_eq!((drafts.count, plan.attempts.len()), (3, 3));
+        assert!(plan.attempts[1..].iter().all(|a| a.drafts.is_none()));
+        let raw = |who: &str, first: &str, second: &str| {
+            format!("Scene| Hai người.\n1| {who}| {first}\n2| B → A (tôi–anh)| {second}")
+        };
+        let choose = |raws: &[String]| {
+            let reply = choose_jvr_draft(&plan, 0, 2, raws);
+            let first = reply.reply.lines.map(|lines| lines["B001"].clone());
+            (first, reply.speakers.get("B001").cloned())
+        };
+        let odd = raw(
+            "khách → chủ (tôi–anh)",
+            "Cái ga ở phía nào thế ạ?",
+            "Cứ thế.",
+        );
+        let one = raw("A → B (tôi–anh)", "Ga ở đâu vậy?", "Ở đằng kia.");
+        let two = raw("C → D (tôi–anh)", "Nhà ga ở đâu vậy?", "Ở đằng kia.");
+        let same = (Some("Ga ở đâu vậy?".into()), Some("A → B (tôi–anh)".into()));
+        assert_eq!(choose(&[odd.clone(), one.clone(), one.clone()]), same);
+        // A draft that is cut short does not count, and two alone cannot outvote each other.
+        assert_eq!(choose(&["1| Ga".into(), one.clone(), odd.clone()]), same);
+        assert_eq!(choose(&[one.clone(), two, String::new()]), same);
+        assert_eq!(choose(&[]), (None, None));
+        assert_eq!(choose(&["1| Ga".into()]), (None, None));
     }
 
     #[test]

@@ -396,11 +396,18 @@ export function importJvr9Model(files: File[], progress: ProgressCallback): Prom
   return task;
 }
 
+/** Several replies to one request, each as a choice of its own. Only llama.cpp in the app can write them. */
+interface Drafts {
+  count: number;
+  temperature: number;
+}
+
 /** Translates with llama.cpp in the Windows app; nothing where the model is WebView2's to run. */
 async function engineChat(
   model: JvrModel,
   { abortSignal, ...params }: ChatCompletionParams,
   progress: ProgressCallback,
+  drafts?: Drafts,
 ): Promise<ChatCompletionResponse | undefined> {
   const native = (await engineModelsNow())[model];
   if (!native) return undefined;
@@ -414,7 +421,12 @@ async function engineChat(
   const { label } = BROWSER_MODELS[model];
   progress(`${label} đang dịch trên thiết bị này…`);
   try {
-    return await engineJvrChat(model, { ...params, ...jvrReasoning(model), cache_prompt: false }, abortSignal) as ChatCompletionResponse;
+    return await engineJvrChat(model, {
+      ...params,
+      ...jvrReasoning(model),
+      ...(drafts ? { n: drafts.count, temperature: drafts.temperature } : {}),
+      cache_prompt: false,
+    }, abortSignal) as ChatCompletionResponse;
   } catch (error) {
     abortSignal?.throwIfAborted();
     throw new Error(`Không chạy được ${label} trên máy này. ${error instanceof Error ? error.message : String(error)}`);
@@ -423,14 +435,19 @@ async function engineChat(
 
 // One resident model and one generation at a time, including raw chapter jobs.
 // A rejected job must not poison subsequent requests.
-export function browserChat(model: BrowserTranslationModel, params: ChatCompletionParams, progress: ProgressCallback) {
+export function browserChat(
+  model: BrowserTranslationModel,
+  params: ChatCompletionParams,
+  progress: ProgressCallback,
+  drafts?: Drafts,
+) {
   const task = queue.then(async () => {
     // Reject multimodal requests before allocating memory or downloading JVR weights.
     if (isJvr(model) && params.messages.some(message => typeof message.content !== 'string')) {
       throw new Error('JVR chỉ dịch văn bản. Hãy nhận diện chữ bằng OCR của Lilyzono trước.');
     }
     if (isJvr(model)) {
-      const reply = await engineChat(model, params, progress);
+      const reply = await engineChat(model, params, progress, drafts);
       if (reply) return reply;
     }
     for (;;) {

@@ -46,7 +46,7 @@ export async function translateJvrPage(
   const doneBy: Lines = {};
 
   async function ask(
-    { systemPrompt, think, temperature, maxTokens }: WasmJvrAttempt,
+    { systemPrompt, think, temperature, maxTokens, drafts }: WasmJvrAttempt,
     content: string,
     start: number,
     end: number,
@@ -68,15 +68,16 @@ export async function translateJvrPage(
         abortSignal: signal,
       },
       progress,
+      drafts ?? undefined,
     );
     signal?.throwIfAborted();
-    const choice = reply.choices?.[0];
-    const raw = choice?.finish_reason === 'stop' ? (choice.message?.content ?? '') : '';
+    const raws = (reply.choices ?? []).map(choice =>
+      choice.finish_reason === 'stop' ? (choice.message?.content ?? '') : '');
     const { lines, repaired, speakers } = pageJson(core, TranslationJsonOp.JVR_PAGE_REPLY, {
       plan,
       start,
       end,
-      raw,
+      raws,
     });
     const answer = lines ?? repaired ?? undefined;
     if (answer) Object.assign(doneBy, speakers);

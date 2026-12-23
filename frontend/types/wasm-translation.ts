@@ -81,6 +81,8 @@ export interface WasmJvrAttempt {
   think: boolean;
   temperature: number;
   maxTokens: number;
+  /** Ask for this instead of one reply where several can be written side by side. */
+  drafts: { count: number; temperature: number } | null;
 }
 
 interface WasmJvrPlan {
@@ -154,7 +156,7 @@ export interface TranslationJsonContract {
     res: { ok: true; prompt: string } | { ok: false; error: string };
   };
   30: {
-    req: { plan: WasmJvrPlan; start: number; end: number; raw: string };
+    req: { plan: WasmJvrPlan; start: number; end: number; raws: string[] };
     res: WasmPageReply & { speakers: Record<string, string> };
   };
   32: {

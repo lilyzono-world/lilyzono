@@ -911,6 +911,7 @@ test('In the Windows app, JVR downloads into the engine and is run by it', async
   const requests = [];
   const messages = [];
   let model = { state: 'absent', bytes: 6_716_357_248 };
+  let jvr7 = 'absent';
   let reply = () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: '1| Chào.' } }] });
   let cached = [];
   const { app } = loadFrontend({
@@ -926,7 +927,7 @@ test('In the Windows app, JVR downloads into the engine and is run by it', async
       if (pathname === '/jvr') {
         const now = model;
         if (model.state === 'downloading') model = { ...model, state: 'ready' };
-        return Response.json({ 'jvr-9-quality': now, 'jvr': { state: 'absent', bytes: 11_026_638_144 } });
+        return Response.json({ 'jvr-9-quality': now, 'jvr': { state: jvr7, bytes: 11_026_638_144 } });
       }
       requests.push(`${options.method} ${pathname}${search}`);
       if (pathname === '/jvr/install') model = { ...model, state: 'downloading', done: 3_358_178_624 };
@@ -955,6 +956,17 @@ test('In the Windows app, JVR downloads into the engine and is run by it', async
   assert.deepEqual(requests.splice(0), [`POST /jvr/chat?model=${id}`]);
   assert.equal(asked.reasoning_budget_tokens, 768);
   assert.equal(asked.max_tokens, 9);
+  assert.equal(asked.n, undefined);
+
+  // JVR 7 writes three drafts at once, and the one most like the others is used.
+  jvr7 = 'ready';
+  const drafts = ['Đợi tớ với!', 'Chờ chút, đợi em!', 'Đợi em với!'].map((text, index) =>
+    ({ index, finish_reason: 'stop', message: { content: jvrReply('jvr', text) } }));
+  reply = body => { asked = body; return Response.json({ choices: drafts }); };
+  const page = await app.translateIndexPage([{ ja: '待って！' }], { language: 'vi', translationModel: 'jvr', pages: [], progress() {} });
+  assert.equal(page.entries[0].translation, 'Đợi em với!');
+  assert.deepEqual([asked.n, asked.temperature, asked.seed], [3, 0.6, 1412]);
+  assert.deepEqual(requests.splice(0), ['POST /jvr/chat?model=jvr']);
 
   reply = () => new Response('llama.cpp stopped', { status: 500 });
   await assert.rejects(app.browserChat(id, { messages: [] }, () => {}), /Không chạy được JVR 9 Quality trên máy này\. llama\.cpp stopped/);
