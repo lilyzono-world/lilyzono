@@ -24,6 +24,7 @@ const errors: Record<string, string> = {
   busy: 'Studio hoặc CLI đang bận.',
   timeout: 'Đã hết thời gian chờ.',
   failed: 'Không thực hiện được yêu cầu. Kiểm tra phiên đăng nhập, model và phiên bản CLI.',
+  install: 'Chưa tải được thành phần Codex. Kiểm tra mạng và dung lượng trống trên ổ đĩa rồi tải lại.',
   translator: 'Chọn bộ dịch trên máy (JVR, Index hoặc Hy-MT3) trong Cấu hình.',
   pages: 'Chưa có trang để xử lý hoặc xuất.',
   changed: 'Các trang đang mở đã thay đổi. Hãy gửi lại yêu cầu.',
@@ -472,12 +473,13 @@ export function setupStudioAgent(): void {
     } catch (error) {
       if (!signal.aborted) {
         if (operation !== 'logout') {
-          connection = emptyConnection();
+          // The component is still missing after a failed download, so signing in cannot work yet.
+          connection = { state: operation === 'install' ? 'missing' : 'ready', models: [] };
           currentView = 'connect';
           renderModels();
           resetChat();
         }
-        fail(error);
+        fail(operation === 'install' && error instanceof Error && error.message === 'failed' ? new Error('install') : error);
       }
     } finally {
       if (signal.aborted) {

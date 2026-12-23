@@ -356,6 +356,19 @@ test('ChatGPT runtime install and isolated login need separate explicit actions'
   assert.equal(f.get('agent-run').disabled, true);
 });
 
+test('a failed download says so and can be tried again instead of offering sign-in', async () => {
+  const f = fixture();
+  f.use(async (_url, options) => JSON.parse(options.body).operation === 'install'
+    ? Response.json({ error: 'failed' }, { status: 502 }) : Response.json({ state: 'missing', models: [] }));
+  await f.click('agent-connect-primary');
+  await f.click('agent-connect-install');
+  await f.settle();
+  assert.match(f.get('agent-status').textContent, /Chưa tải được thành phần Codex/);
+  assert.equal(f.get('agent-connect-install').hidden, false);
+  assert.equal(f.get('agent-connect-install').disabled, false);
+  assert.equal(f.get('agent-connect-primary').hidden, true);
+});
+
 test('a download shows its progress and can be cancelled', async () => {
   const f = fixture();
   f.use(async () => Response.json({ state: 'missing', models: [] }));

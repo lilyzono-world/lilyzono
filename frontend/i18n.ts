@@ -123,6 +123,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.agent.error.busy': 'Studio or the CLI is busy.',
   'dyn.agent.error.timeout': 'The operation timed out.',
   'dyn.agent.error.failed': 'Could not complete the request. Check sign-in, model availability, and CLI version.',
+  'dyn.agent.error.install': 'Could not download the Codex component. Check the network and the free disk space, then download it again.',
   'dyn.agent.error.translator': 'Select an on-device translator (JVR, Index or Hy-MT3) in Settings.',
   'dyn.agent.error.pages': 'No pages are ready to process or export.',
   'dyn.agent.error.stuck': 'LilyDive stopped because it repeated a step and nothing changed.',

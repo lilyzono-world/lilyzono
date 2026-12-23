@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **ChatGPT** can be connected again in the **Agent** tab. The Codex component it needs could not be downloaded since npm changed its certificate on 20 December 2026: the app checked it against a list of its own instead of the certificates Windows trusts. The download of app updates used the same list and now relies on Windows too.
+- A failed download of the Codex component says so and keeps its download button. The app used to ask you to check your sign-in and offered **Sign in to ChatGPT**, which could not work without the component.
 
 ## [v0.10.0](https://github.com/lilyzono-world/lilyzono/tree/v0.10.0) — LilyDive, Agent and six more languages
 
