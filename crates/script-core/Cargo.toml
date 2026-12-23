@@ -9,4 +9,4 @@ license = "Apache-2.0"
 serde = { version = "1", features = ["derive"] }
 regex = "1"
 roxmltree = "0.21"
-zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

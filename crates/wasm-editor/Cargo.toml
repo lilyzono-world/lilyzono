@@ -17,7 +17,7 @@ hypher = { version = "0.1.8", default-features = false, features = [
     "spanish",
 ] }
 lilyzono-script = { path = "../script-core" }
-zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 crc32fast = "1"
 lilyzono-psd = { path = "../psd" }
 lilyzono-pipeline = { path = "../pipeline" }
