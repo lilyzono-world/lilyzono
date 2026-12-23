@@ -108,11 +108,11 @@ const BREAK: &str = ";";
 const BEFORE: &str = "mở | mở ra | bấm | bấm vào | nhấn | nhấn vào | ấn | ấn vào | chọn | vào | xem | \
      chuyển | chuyển sang | chuyển qua | chuyển đến | đổi | đổi sang | sang | qua | đến | \
      tới | hãy | bạn | lily | lily ơi | lilydive | ê | ơi | làm ơn | vui lòng | giờ | \
-     bây giờ | dùng | sử dụng | tôi muốn | mình muốn | giúp | giúp tôi | giúp mình | cho | cho tôi | \
+     bây giờ | dùng | sử dụng | bảo | nhờ | kêu | tôi muốn | mình muốn | giúp | giúp tôi | giúp mình | cho | cho tôi | \
      cho mình | cho tôi xem | nút | tab | thẻ | mục | phần | menu | open | open up | click | \
      click on | press | select | choose | use | go to | go back to | switch | switch to | change | \
      change to | set | show | show me | view | please | can you | could you | i want to | \
-     now | the";
+     now | the | ask | have";
 const AFTER: &str = "đi | nhé | nha | nào | với | luôn | ngay | lại | lên | ra | giúp | giúp tôi | \
      giúp mình | giùm | giùm tôi | hộ | hộ tôi | cho tôi | cho mình | please | for me | \
      now | button | tab | menu";
@@ -250,6 +250,10 @@ const ALSO: &[(&str, &str)] = &[
         "google | google dịch | dịch google | google translate",
     ),
     (
+        "translator:chatgpt",
+        "chatgpt | chat gpt | chát gpt | chat g p t | gpt",
+    ),
+    (
         "export:pdf",
         "xuất pdf | lưu pdf | tải pdf | export pdf | save pdf | export a pdf",
     ),
@@ -304,6 +308,11 @@ const LISTS: &[(&[&str], &str)] = &[
 /// Between the name of a list and an option, and between work and a language.
 const INTO: &str = "sang | thành | là | qua | ra | to | into | as";
 const IN_LANGUAGE: &str = "sang | ra | thành | to | into";
+/// Between work and who does it, and the other way round, where there may also be nothing.
+const BY: &str = "bằng | với | with | using | by";
+const DOES: &str = "để | to";
+/// What the keys of the translators begin with.
+const TRANSLATOR: &str = "translator:";
 /// Before the number of a page: a name of the page, or where the work is.
 const PAGE: &str = "trang số | trang | page";
 const ON_PAGE: &str = "trang số | ở trang | trang | on page | page";
@@ -479,6 +488,8 @@ struct Book {
     last: Vec<String>,
     into: Vec<String>,
     in_language: Vec<String>,
+    by: Vec<String>,
+    does: Vec<String>,
     languages: Vec<Vec<String>>,
 }
 
@@ -516,6 +527,8 @@ impl Book {
             last: all(LAST),
             into: all(INTO),
             in_language: all(IN_LANGUAGE),
+            by: all(BY),
+            does: all(DOES),
             languages: LANGUAGES.iter().map(|names| all(names)).collect(),
         }
     }
@@ -713,12 +726,20 @@ impl Screen<'_> {
             .filter(|word| *word != BREAK)
             .collect();
         let words = words.join(" ");
+        let bare = || self.bare.get_or_init(|| Book::new(self.controls, bare));
+        // "Google Dịch" is a name first, and only then Google and what it is to do.
+        let by_translator = |book: &Book| {
+            let readings = book.readings(&words);
+            let mut parts = readings
+                .iter()
+                .filter_map(|reading| self.work_by_translator(book, reading, later));
+            parts.next().map(Ok)
+        };
         // Only when nothing is called exactly that, tones may be wrong.
         self.find(&self.book, &words, later)
-            .or_else(|| {
-                let bare = self.bare.get_or_init(|| Book::new(self.controls, bare));
-                self.find(bare, &words, later)
-            })
+            .or_else(|| self.find(bare(), &words, later))
+            .or_else(|| by_translator(&self.book))
+            .or_else(|| by_translator(bare()))
             .and_then(|found| found.ok())
     }
 
@@ -834,6 +855,63 @@ impl Screen<'_> {
         })
     }
 
+    /// "Dịch trang này bằng ChatGPT" and "Dùng ChatGPT dịch trang này": first the translator.
+    fn work_by_translator(&self, book: &Book, reading: &Reading, later: bool) -> Option<Part> {
+        let words = &reading.words;
+        let translators = self.controls.iter().zip(&book.called).enumerate();
+        let named = translators.filter(|(_, (control, _))| control.key.starts_with(TRANSLATOR));
+        let work = named.flat_map(|(i, (_, called))| {
+            called.names.iter().filter_map(move |(name, _)| {
+                let after = book.by.iter().find_map(|by| {
+                    let rest = without_end(words, name)?;
+                    without_end(rest, by)
+                });
+                let work = after.or_else(|| {
+                    let rest = without_start(words, name)?;
+                    let mut does = book.does.iter();
+                    Some(
+                        does.find_map(|word| without_start(rest, word))
+                            .unwrap_or(rest),
+                    )
+                })?;
+                Some((i, work))
+            })
+        });
+        let mut found: Option<(usize, Part)> = None;
+        for (i, work) in work {
+            // The pages may have been said after the translator.
+            let pages = match reading.pages {
+                Pages::Any => String::new(),
+                Pages::This => " trang này".to_string(),
+                Pages::All => " tất cả trang".to_string(),
+                Pages::One(page) => format!(" trang {page}"),
+            };
+            let work = format!("{work}{pages}");
+            let work: Vec<String> = work.split(' ').map(str::to_string).collect();
+            let Some(part) = self.part(&work, later) else {
+                continue;
+            };
+            if self.controls[part.acts.last()?.control].key != TRANSLATE {
+                continue;
+            }
+            match &found {
+                None => found = Some((i, part)),
+                Some((other, _)) if self.controls[*other].key == self.controls[i].key => {}
+                Some(_) => return None,
+            }
+        }
+        let (translator, mut part) = found?;
+        let choose = self.act(translator, None, None)?;
+        part.acts.insert(
+            0,
+            Act {
+                aside: true,
+                ..choose
+            },
+        );
+        Some(part)
+    }
+
     /// "Dịch trang này sang tiếng Anh": first the language, then the pages.
     fn work_in_language(&self, book: &Book, reading: &Reading, later: bool) -> Option<Part> {
         let mut words = book.in_language.iter();
@@ -852,8 +930,11 @@ impl Screen<'_> {
             return None;
         }
         let choose = self.act(i, Some(option), None)?;
+        // Every translator has a list of its own.
+        let translator = |act: &Act| self.controls[act.control].key.starts_with(TRANSLATOR);
+        let at = part.acts.iter().take_while(|act| translator(act)).count();
         part.acts.insert(
-            0,
+            at,
             Act {
                 aside: true,
                 ..choose
@@ -912,6 +993,7 @@ mod tests {
             button("studio-find-open", "Tìm và thay"),
             toggle("translator:free", "Google Dịch", false),
             toggle("translator:jvr-9-quality", "JVR 9 Quality", true),
+            toggle("translator:chatgpt", "GPT Listed", false),
             button("export:pdf", "Xuất PDF"),
             Control {
                 near: false,
@@ -1165,7 +1247,48 @@ mod tests {
             ("Use Google Translate", "translator:free"),
             ("Đổi sang Google Dịch đi", "translator:free"),
             ("Chọn JVR 9 Quality", "(translator:jvr-9-quality)"),
+            ("Dùng ChatGPT đi", "translator:chatgpt"),
+            ("Switch to GPT Listed", "translator:chatgpt"),
         ]);
+    }
+
+    #[test]
+    fn the_translator_can_be_said_with_the_work() {
+        let this = "translator:chatgpt, translate-submit-btn";
+        all(&[
+            ("Dịch trang này bằng ChatGPT", this),
+            ("Dịch bằng ChatGPT trang này đi", this),
+            ("Bảo ChatGPT dịch đi", this),
+            ("bao chat gpt dich trang nay", this),
+            ("Dùng ChatGPT để dịch trang này", this),
+            ("Ask ChatGPT to translate this page", this),
+            ("Translate this page with ChatGPT", this),
+            (
+                "Dịch trang 2 với Google Dịch rồi xuất PDF",
+                "translator:free, page:2, translate-submit-btn, export:pdf",
+            ),
+            (
+                "Dùng Google Dịch dịch tất cả các trang",
+                "translator:free, scope:all, translate-submit-btn",
+            ),
+            ("Dịch trang này bằng JVR 9 Quality", "translate-submit-btn"),
+            (
+                "Dịch trang này sang tiếng Anh bằng ChatGPT",
+                "translator:chatgpt, target=Tiếng Anh, translate-submit-btn",
+            ),
+            (
+                "Dịch trang này bằng ChatGPT sang tiếng Anh",
+                "translator:chatgpt, target=Tiếng Anh, translate-submit-btn",
+            ),
+        ]);
+        for request in [
+            "Dịch trang này bằng JVR",
+            "Đừng dùng ChatGPT dịch",
+            "Xóa chữ bằng ChatGPT",
+            "Dịch bằng tay",
+        ] {
+            assert_eq!(read(request), None, "{request}");
+        }
     }
 
     #[test]

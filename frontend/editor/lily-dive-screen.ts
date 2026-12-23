@@ -155,6 +155,7 @@ function keyOf(real: HTMLElement): string | undefined {
   if (format) return `export:${format}`;
   if (deskAction) return deskAction;
   if (scope) return `scope:${scope}`;
+  if (real.dataset.chatGpt !== undefined) return 'translator:chatgpt';
   if (translator) return `translator:${translator}`;
   if (real.matches('#free-target, #api-target, #local-target, #file-target')) return 'target';
   if (/-(?:next|prev)-page$/u.test(real.id)) return real.id.includes('next') ? 'page:next' : 'page:previous';

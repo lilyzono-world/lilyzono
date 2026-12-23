@@ -134,8 +134,12 @@ export function setupModelPicker(): void {
   }
 
   function render(): void {
+    const all = groups();
+    const plan = all.flatMap(([, choices]) => choices).filter(choice => choice.provider && choice.value !== undefined);
+    // The one meant by "ChatGPT" alone.
+    const chatGpt = plan.find(isCurrent) ?? plan[0];
     const query = search.value.trim().toLocaleLowerCase(getUiLanguage());
-    const sections = groups().flatMap(([title, choices]) => {
+    const sections = all.flatMap(([title, choices]) => {
       const found = choices.filter(choice =>
         `${title} ${choice.name} ${choice.note}`.toLocaleLowerCase(getUiLanguage()).includes(query));
       if (!found.length) return [];
@@ -147,6 +151,7 @@ export function setupModelPicker(): void {
         button.type = 'button';
         button.dataset.translator = choice.value ?? choice.mode;
         button.toggleAttribute('data-sign-in', choice.provider !== undefined && choice.value === undefined);
+        button.toggleAttribute('data-chat-gpt', choice === chatGpt);
         button.setAttribute('aria-pressed', String(isCurrent(choice)));
         const name = document.createElement('span');
         name.textContent = choice.name;
