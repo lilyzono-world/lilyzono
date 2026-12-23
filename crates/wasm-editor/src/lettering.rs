@@ -767,11 +767,10 @@ fn is_caption(item: &Value) -> bool {
         && item["manual"] != true
 }
 
-/// Vietnamese speech or thought printed on the picture at the size of ordinary
-/// dialogue, without a balloon.
-fn is_note(item: &Value, language: &Value) -> bool {
-    language == "vi"
-        && item["kind"] == "dialogue"
+/// Speech or thought printed on the picture at the size of ordinary dialogue,
+/// without a balloon.
+fn is_note(item: &Value) -> bool {
+    item["kind"] == "dialogue"
         && item["style"]["displayLettering"] != true
         && item["style"]["vertical"] != true
         && item["style"]["size"].is_null()
@@ -788,7 +787,6 @@ fn place_caption(
     lettering: &Lettering,
     w: f64,
     h: f64,
-    language: &Value,
 ) -> Option<Placed> {
     let item = &entries[index];
     let display = is_caption(item);
@@ -796,7 +794,7 @@ fn place_caption(
         if display {
             is_caption(entry)
         } else {
-            is_note(entry, language)
+            is_note(entry)
         }
     };
     let area = |value: &Value| {
@@ -858,7 +856,7 @@ fn place_caption(
             // Nothing is drawn for an empty line, so it takes no room.
             .filter(|&(other, entry)| other != index && drawn(entry))
             .filter_map(|(_, entry)| {
-                let caption = is_caption(entry) || is_note(entry, language);
+                let caption = is_caption(entry) || is_note(entry);
                 let area = area(&entry["balloon"]).or_else(|| area(&entry["source"]))?;
                 Some(caption::Neighbor { area, caption })
             })
@@ -1063,8 +1061,8 @@ fn layout_with(
                 Vec::new()
             },
         };
-        let caption = if is_caption(item) || is_note(item, &input["language"]) {
-            place_caption(entries, index, &lettering, w, h, &input["language"])
+        let caption = if is_caption(item) || is_note(item) {
+            place_caption(entries, index, &lettering, w, h)
         } else {
             None
         };
@@ -1168,7 +1166,7 @@ fn layout_with(
     let mut layers = Vec::new();
     let mut rooms = shares.to_vec();
     for (lettering, original, saved_fit) in letterings {
-        let fit = if lettering.english {
+        let fit = if lettering.english && !lettering.caption {
             let target = if uniform {
                 page_size
             } else {
@@ -1401,6 +1399,31 @@ mod tests {
         let room = &result["dialogueRooms"][0];
         let left = position["box"]["left"].as_f64().unwrap();
         assert!((room["left"].as_f64().unwrap() * 1000.0 - left).abs() < 1e-9);
+    }
+
+    /// The same in English, which other languages than Vietnamese are lettered like.
+    fn in_english(mut entry: Value, width: u32, height: u32, text: &str) -> Value {
+        entry["translation"] = json!(text);
+        entry["style"].as_object_mut().unwrap().remove("mangaVi");
+        let result = layout(&json!({
+            "width": width, "height": height, "language": "en", "font": "Arial", "entries": [entry]
+        }));
+        result.unwrap()["positions"][0].clone()
+    }
+
+    #[test]
+    fn english_on_the_picture_is_as_large_as_the_print_too() {
+        // In the printed column the title was set at 16 and the note at 6.
+        let title = in_english(caption(), 1000, 1000, "HOLY KNIGHT SKILL");
+        assert_eq!(title["size"], 75);
+        let (x, y) = center(&title);
+        assert!((x - 530.0).abs() <= 1.0 && (y - 380.0).abs() <= 1.0);
+        let text = "It is a little embarrassing…";
+        let aside = in_english(note(json!(18.0)), 800, 1100, text);
+        let size = aside["size"].as_f64().unwrap();
+        assert!((14.0..=18.0).contains(&size), "{size}");
+        assert!((center(&aside).0 - 664.0).abs() <= 1.0);
+        assert!(aside["stroke"].as_f64().unwrap() >= 2.0);
     }
 
     #[test]
