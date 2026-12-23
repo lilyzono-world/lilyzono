@@ -10,7 +10,7 @@ export type ConnectedProvider = 'chatgpt' | 'ollama' | 'lmstudio';
 export type AgentProvider = ExternalProvider | ConnectedProvider;
 export type AgentModel = { id: string; name: string };
 /** `register` signs in with another ChatGPT account than the last one. */
-export type ConnectOperation = 'status' | 'login' | 'register' | 'logout' | 'models';
+export type ConnectOperation = 'status' | 'login' | 'register' | 'private' | 'logout' | 'models';
 /** The account is the address of the ChatGPT account, also after signing out. */
 export type Connection = { state: 'ready' | 'connected'; models: AgentModel[]; account: string | null };
 export type AgentMessage = { role: 'user' | 'assistant'; text: string };
@@ -165,7 +165,7 @@ export async function requestAgentCancel(): Promise<void> {
 }
 
 export async function requestAgentConnection(provider: ConnectedProvider, operation: ConnectOperation, signal: AbortSignal): Promise<Connection> {
-  const timeouts = { status: 35_000, login: 310_000, register: 310_000, logout: 35_000, models: 35_000 };
+  const timeouts = { status: 35_000, login: 310_000, register: 310_000, private: 310_000, logout: 35_000, models: 35_000 };
   if (!isConnectedProvider(provider) || !Object.hasOwn(timeouts, operation) || (provider !== 'chatgpt' && operation !== 'models')) throw new Error('invalid');
   const value = record(await postAgent('connect', signal, { provider, operation }, timeouts[operation]));
   const { state, models, account } = value;

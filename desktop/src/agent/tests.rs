@@ -480,7 +480,7 @@ fn only_a_refusal_in_the_services_words_has_a_detail() {
 
 #[test]
 fn accepts_only_approved_connect_operations_and_dynamic_model_ids() {
-    for operation in ["status", "login", "register", "logout", "models"] {
+    for operation in ["status", "login", "register", "private", "logout", "models"] {
         let body = json!({"provider":"chatgpt","operation":operation}).to_string();
         assert!(matches!(
             parse_request(&request("/connect", body)),
@@ -493,7 +493,7 @@ fn accepts_only_approved_connect_operations_and_dynamic_model_ids() {
             parse_request(&request("/connect", allowed)),
             Ok(Call::Connect(_))
         ));
-        for operation in ["status", "login", "register", "logout"] {
+        for operation in ["status", "login", "register", "private", "logout"] {
             let body = json!({"provider":provider,"operation":operation}).to_string();
             assert_eq!(
                 parse_request(&request("/connect", body)),

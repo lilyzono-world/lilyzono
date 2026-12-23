@@ -247,10 +247,14 @@ impl ChatGpt {
                 let models = me.list(job)?;
                 Ok(me.connection(models))
             }
-            Operation::Login | Operation::Register => {
+            Operation::Login | Operation::Register | Operation::Private => {
                 me.sign_in(
-                    operation == Operation::Register,
-                    crate::desktop::open_link,
+                    operation != Operation::Login,
+                    if operation == Operation::Private {
+                        crate::desktop::open_private_link
+                    } else {
+                        crate::desktop::open_link
+                    },
                     job,
                 )?;
                 Ok(me.connection(Vec::new()))

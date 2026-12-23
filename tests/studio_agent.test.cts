@@ -354,6 +354,23 @@ test('one press signs in to ChatGPT, which then translates in place of Google as
   assert.equal(operations().at(-1), 'register');
 });
 
+test('a sign-in that is stuck in the browser is started again in a private window', async () => {
+  const f = fixture();
+  f.use((_url, options) => {
+    const { operation } = JSON.parse(options.body);
+    if (operation === 'login') return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)));
+    return Promise.resolve(Response.json({ state: 'connected', account: 'a@example.org', models: operation === 'models' ? [{ id: 'gpt-listed', name: 'Listed model' }] : [] }));
+  });
+  assert.deepEqual([f.get('agent-connect-private').hidden, f.get('agent-connect-private').disabled], [false, false]);
+  await f.click('agent-connect-primary');
+  assert.deepEqual([f.get('agent-connect-private').hidden, f.get('agent-connect-private').disabled], [false, false]);
+  await f.click('agent-connect-private');
+  await f.settle();
+  // The app has one sign-in at a time: the next one starts once the first is over there.
+  assert.deepEqual(f.calls.map(([route, body]) => body.operation ?? route), ['login', 'cancel', 'private', 'models']);
+  assert.deepEqual([f.get('agent-connect-private').hidden, f.translators], [true, ['gpt-listed']]);
+});
+
 test('signing in makes ChatGPT the translator, also when another one was picked before', async () => {
   const f = fixture();
   f.choice('agent-provider', 'claude');
@@ -445,7 +462,7 @@ test('a sign-in that nobody finished says what may have stopped it', async () =>
   const f = fixture();
   f.use(async () => Response.json({ error: 'timeout' }, { status: 504 }));
   await f.click('agent-connect-primary');
-  assert.match(f.get('agent-status').textContent, /workspace cá nhân.*quản trị viên/);
+  assert.match(f.get('agent-status').textContent, /cửa sổ riêng tư.*quản trị viên/);
   assert.equal(f.get('agent-connect-primary').hidden, false);
   // Listing the models has nothing to do with the browser.
   f.use(async (_url, options) => JSON.parse(options.body).operation === 'login'
@@ -459,7 +476,7 @@ test('waiting for the browser can be cancelled', async () => {
   let finish;
   f.use(() => new Promise(resolve => { finish = resolve; }));
   await f.click('agent-connect-primary');
-  assert.match(f.get('agent-connection-state').textContent, /trong trình duyệt.*tổ chức của bạn hạn chế.*All Open Source Software/);
+  assert.match(f.get('agent-connection-state').textContent, /trong trình duyệt.*cửa sổ riêng tư.*All Open Source Software/);
   assert.equal(f.get('agent-connect-cancel').hidden, false);
   await f.click('agent-connect-cancel');
   finish(Response.json({ error: 'cancelled' }, { status: 409 }));

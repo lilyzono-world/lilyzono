@@ -304,6 +304,8 @@ enum Operation {
     Login,
     /// Sign in with another account than the last one.
     Register,
+    /// The same in a private window, where the browser is signed in to nothing yet.
+    Private,
     Logout,
     Models,
 }
@@ -1038,7 +1040,10 @@ impl Agent {
             }
             Call::Chat(_) | Call::Dive(_) => PLAN_TIMEOUT,
             Call::Connect(connect)
-                if matches!(connect.operation, Operation::Login | Operation::Register) =>
+                if matches!(
+                    connect.operation,
+                    Operation::Login | Operation::Register | Operation::Private
+                ) =>
             {
                 LOGIN_TIMEOUT
             }
