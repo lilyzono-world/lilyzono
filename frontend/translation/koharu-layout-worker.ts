@@ -1,5 +1,6 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
 import { inferenceWeights } from '../local-typeset/inference-weights.js';
+import { reportModelDownloads } from '../local-typeset/model-fetch.js';
 import { editorCore, requireEditorCore } from '../local-typeset/wasm.js';
 import { relativeBox, letteringRooms } from '../local-typeset/geometry.js';
 import { requireOffscreen2d } from '../types/dom.js';
@@ -24,6 +25,7 @@ env.webgpu.powerPreference = 'high-performance';
 env.wasm.wasmPaths = { mjs: new URL(`/assets/${file}.mjs?v=${version}`, worker.location.origin).href,
   wasm: `https://cdn.jsdelivr.net/npm/onnxruntime-web@${version}/dist/${file}.wasm` };
 const progress = (message: string) => worker.postMessage({ progress: message });
+reportModelDownloads(progress);
 
 let model: InferenceSession | undefined;
 let device: GPUDevice | undefined;
@@ -67,7 +69,7 @@ async function detectPage(data: HighResRequest): Promise<void> {
     const rgba = ctx.getImageData(0, 0, width, height).data;
     const decoded = performance.now();
     // Inside Lilyzono Desktop the app's engine runs the model natively.
-    const native = useEngine && await engineReady('highres');
+    const native = useEngine && await engineReady('highres', progress);
     progress(native ? 'Koharu Layout HighRes trong app…' : 'Đang nạp Koharu Layout HighRes (~175 MB lần đầu)…');
     const warm = native || Boolean(model);
     let backend = data.cpu ? 'wasm' : 'webgpu';
@@ -81,7 +83,7 @@ async function detectPage(data: HighResRequest): Promise<void> {
     const page = native ? loadHighResPage(core, rgba, width, height) : undefined;
     const tensor = page ? undefined : prepareHighResInput(core, rgba, width, height);
     const ready = performance.now();
-    progress(`Koharu Layout HighRes · nhận diện chữ, SFX và mask trên ${data.cpu ? 'CPU' : 'GPU'}…`);
+    worker.postMessage({ progress: `Koharu Layout HighRes · nhận diện chữ, SFX và mask trên ${data.cpu ? 'CPU' : 'GPU'}…`, running: true });
     let layout: HighResLayout | undefined, logits: Float32Array | undefined, boxes: Float32Array | undefined;
     let nativeRun: Awaited<ReturnType<typeof engineHighResPage>> | undefined;
     if (page && await engineHasLayout()) {

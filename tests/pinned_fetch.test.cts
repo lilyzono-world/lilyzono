@@ -9,6 +9,7 @@ const pinned = 'https://huggingface.co/owner/ocr/resolve/abc123/tokenizer_config
 function setup(saved: string[], online = true) {
   const asked: { url: string; init: unknown }[] = [];
   const api = runInNewContext(code, {
+    AbortController, setTimeout, clearTimeout,
     caches: { open: async (name: string) => ({
       match: async (url: string) => name === 'models' && saved.includes(url) ? new Response('saved') : undefined,
     }) },
@@ -32,7 +33,7 @@ test('a request for main downloads the pinned revision when nothing is saved', a
   const { asked, get } = setup([]);
   const init = { headers: { Range: 'bytes=0-0' } };
   await get('https://huggingface.co/owner/ocr/resolve/main/tokenizer_config.json', init);
-  assert.deepEqual(asked, [{ url: pinned, init }]);
+  assert.deepEqual(asked.map(({ url, init }) => ({ url, headers: (init as RequestInit).headers })), [{ url: pinned, headers: init.headers }]);
 });
 
 test('other requests pass through unchanged', async () => {

@@ -1,7 +1,7 @@
 import { InferenceSession, Tensor } from 'onnxruntime-web';
 import type { ProgressCallback } from '../types/domain.js';
 import type { GlyphGpuWorkerResponse } from '../types/worker.js';
-import { inferenceWeights } from './inference-weights.js';
+import { inferenceWeights, saveWeights } from './inference-weights.js';
 
 const MODEL = 'https://huggingface.co/mayocream/comic-text-detector-onnx/resolve/a5d67ec772adef819ef5b0e7aa701fcf4c8bf74a/comic-text-detector.onnx';
 let detector: InferenceSession | undefined;
@@ -57,7 +57,10 @@ export async function predictGlyphs(
   progress: ProgressCallback,
   includeBlocks = false,
 ): Promise<GlyphPrediction> {
-  if (!detector && !gpuWorker) progress('Đang nạp model tách nét chữ (~95 MB lần đầu)…');
+  if (!detector && !gpuWorker) {
+    progress('Đang nạp model tách nét chữ (~95 MB lần đầu)…');
+    await saveWeights(MODEL);
+  }
   if (allowGpu && navigator.gpu) {
     try {
       const adapter = gpuWorker || (await navigator.gpu.requestAdapter());

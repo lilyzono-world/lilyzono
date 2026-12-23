@@ -8,6 +8,8 @@
  * so a page cleaned by the engine matches one cleaned in the browser.
  */
 import type { UiLanguage } from '../i18n.js';
+import { downloadMessage, PREPARING_MODEL } from '../local-typeset/model-fetch.js';
+import type { ProgressCallback } from '../types/domain.js';
 
 export const ENGINE_ORIGIN = 'https://lilyzono-engine.localhost';
 
@@ -56,6 +58,10 @@ export function withEngineFlag(url: string): string {
   return engineRequested() ? `${url}${url.includes('?') ? '&' : '?'}engine=1` : url;
 }
 
+const RECHECK_MS = 500;
+/** The app is stuck when its state stays the same this long. */
+const STUCK_MS = 120_000;
+
 let known: EngineStatus | undefined;
 let pending: Promise<EngineStatus | undefined> | undefined;
 let checkedAt = -Infinity;
@@ -63,22 +69,22 @@ let broken = false;
 
 /**
  * The engine's state. The first call also starts its preparation (model
- * download and loading) in the app. Rechecks every few seconds until ready.
+ * download and loading) in the app. Rechecks until ready.
  */
 export function engineStatus(): Promise<EngineStatus | undefined> {
   if (!engineRequested() || broken) return Promise.resolve(undefined);
   if (known?.state.phase === 'ready' || known?.state.phase === 'failed') return Promise.resolve(known);
   if (pending) return pending;
-  if (performance.now() - checkedAt < 3000) return Promise.resolve(known);
+  if (performance.now() - checkedAt < RECHECK_MS) return Promise.resolve(known);
   checkedAt = performance.now();
   pending = fetch(`${ENGINE_ORIGIN}/status`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
     .then(response => response.ok ? response.json() as Promise<EngineStatus> : undefined)
     .catch(() => undefined)
     .then(status => {
-      known = status;
+      known = status ?? known;
       // An app without the engine answers nothing; stop asking.
-      if (!status) broken = true;
-      return status;
+      if (!known) broken = true;
+      return known;
     })
     .finally(() => { pending = undefined; });
   return pending;
@@ -100,10 +106,23 @@ async function installPack(name: 'cuda' | 'openvino'): Promise<EnginePack> {
   return response.json() as Promise<EnginePack>;
 }
 
-/** True when the engine has this model loaded and has not failed in this context. */
-export async function engineReady(model: 'highres' | 'lama'): Promise<boolean> {
-  const status = await engineStatus();
-  return status?.state.phase === 'ready' && Boolean(status[model]);
+/**
+ * True when the engine has this model loaded and has not failed in this context. Waits while the app is still
+ * downloading or loading it: the browser would download its own copy and take minutes for the same page.
+ */
+export async function engineReady(model: 'highres' | 'lama', progress?: ProgressCallback): Promise<boolean> {
+  let last = '', since = performance.now();
+  for (;;) {
+    const status = await engineStatus();
+    if (status?.[model]) return true;
+    const state = status?.state;
+    if (!state || state.phase === 'ready' || state.phase === 'failed') return false;
+    const current = JSON.stringify(state);
+    if (current !== last) { last = current; since = performance.now(); }
+    else if (performance.now() - since > STUCK_MS) return false;
+    progress?.(state.phase === 'downloading' ? downloadMessage(state.received ?? 0, state.total ?? 0) : PREPARING_MODEL);
+    await new Promise(resolve => setTimeout(resolve, RECHECK_MS));
+  }
 }
 
 /** True when the engine can return a page's finished HighRes layout. */

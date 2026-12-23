@@ -29,7 +29,7 @@ You need 64-bit Windows 10 or 11.
 3. **Open** `Lilyzono.exe` in the extracted folder. The files in it have to stay together; for quick access make a shortcut instead of moving `Lilyzono.exe`.
 4. The builds are not code-signed, so Windows may show **"Windows protected your PC"** the first time. Click **More info**, then **Run anyway**. To be sure the file was not changed, compare its SHA-256 with the one on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest) before you open it.
 
-On the first start the app opens its **Quick guide** with a practice page. The first time you detect text it needs a connection to download the models; those for finding and removing text are about 380 MB.
+On the first start the app opens its **Quick guide** with a practice page. The first time you detect text it needs a connection to download the models; those for finding and removing text are about 380 MB, and the one that reads Japanese about 120 MB more.
 
 **The app does not open?**
 

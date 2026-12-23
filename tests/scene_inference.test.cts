@@ -8,7 +8,7 @@ const code = transformSync(readFileSync('frontend/local-typeset/scene-inference.
 }).code;
 
 function harness({ gpu = true, failure, query = '' } = {}) {
-  const calls = { workers: 0, terminated: 0, cpu: 0, cpuLoads: 0, disposed: 0, requests: [] };
+  const calls = { workers: 0, terminated: 0, cpu: 0, cpuLoads: 0, disposed: 0, saved: 0, requests: [] };
   const output = () => ({ data: new Float32Array([.25]), dims: [1, 40, 1], dispose() { calls.disposed++; } });
   class Worker {
     constructor() { calls.workers++; }
@@ -28,7 +28,10 @@ function harness({ gpu = true, failure, query = '' } = {}) {
         assert.equal(options.executionProviders[0], 'wasm'); calls.cpuLoads++;
         return { run: async ({ images }) => { calls.cpu++; assert.deepEqual(Array.from(images.data), [.5, .25, 1]); return { output0: output(), output1: output() }; } };
       } } };
-      if (name === './inference-weights.js') return { inferenceWeights: async () => new ArrayBuffer(0) };
+      if (name === './inference-weights.js') return {
+        saveWeights: async () => { assert.equal(calls.workers, 0, 'the time limit of the GPU worker does not cover the download'); calls.saved++; },
+        inferenceWeights: async () => new ArrayBuffer(0),
+      };
       throw Error(name);
     },
   });
@@ -39,7 +42,7 @@ function harness({ gpu = true, failure, query = '' } = {}) {
 test('scene GPU reuses its worker and transfers a copy while retaining CPU retry input', async () => {
   const h = harness();
   await h.predict(); await h.predict();
-  assert.equal(h.calls.workers, 1); assert.equal(h.calls.cpu, 0);
+  assert.equal(h.calls.workers, 1); assert.equal(h.calls.cpu, 0); assert.equal(h.calls.saved, 1);
   assert.notEqual(h.calls.requests[0].rgb.buffer, h.input.data.buffer);
   assert.deepEqual(Array.from(h.input.data), [.5, .25, 1]);
 });

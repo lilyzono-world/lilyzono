@@ -9,6 +9,8 @@ let retainedCpu = false;
 let idle: ReturnType<typeof setTimeout> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
 const LIMIT = 15 * 60_000;
+/** Three times what a page takes on an RTX 4060. A card whose memory another program holds takes over a minute. */
+const SLOW_GPU = 15_000;
 const pending = new Map<string, { listeners: ProgressCallback[]; result: Promise<DetectedLayoutEntry[]> }>();
 
 /** Serialize HighRes work off the OCR thread and retain one session across pages. */
@@ -51,9 +53,16 @@ async function layoutOnce(image: Blob, rtl: boolean, progress: ProgressCallback,
       if (failed) { worker.terminate(); if (retained === worker) retained = undefined; }
       else idle = setTimeout(() => { worker.terminate(); if (retained === worker) retained = undefined; }, cpu ? 150_000 : 90_000);
     };
-    const heartbeat = setInterval(() => progress(`Koharu Layout HighRes đang xử lý trên ${cpu ? 'CPU' : 'GPU'}…`), 15_000);
+    let started = Infinity;
+    const heartbeat = setInterval(() => {
+      const elapsed = performance.now() - started;
+      progress(!cpu && elapsed >= SLOW_GPU ? `Card đồ họa chạy chậm (${Math.round(elapsed / 1000)}s), có thể chương trình khác đang dùng`
+        : `Koharu Layout HighRes đang xử lý trên ${cpu ? 'CPU' : 'GPU'}…`);
+    }, 5_000);
     const deadline = setTimeout(() => { finish(true); reject(Error('Koharu Layout HighRes vượt quá thời gian xử lý.')); }, LIMIT);
     worker.onmessage = ({ data }) => {
+      // Only the model counts, not the download before it.
+      started = data.running ? performance.now() : Infinity;
       if (data.progress) { progress(data.progress); return; }
       finish(Boolean(data.error));
       if (data.error) reject(Error(data.error));

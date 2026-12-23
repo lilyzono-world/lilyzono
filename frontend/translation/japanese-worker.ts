@@ -2,6 +2,7 @@ import { env } from '@huggingface/transformers';
 import { env as visionEnv } from 'onnxruntime-web';
 import { type DetectedLayoutEntry, type SourceLanguage } from '../types/domain.js';
 import { type JapaneseWorkerRequest, type JapaneseWorkerResponse, type WorkerScope } from '../types/worker.js';
+import { reportModelDownloads } from '../local-typeset/model-fetch.js';
 import { recognizeCjkRegions } from './cjk-ocr.js';
 import { comicLayout } from './comic-layout.js';
 import { koharuLayout } from './koharu-layout.js';
@@ -26,6 +27,9 @@ onnxWasm.wasmPaths = {
 visionEnv.wasm.wasmPaths = onnxWasm.wasmPaths;
 
 const progress = (message: string): void => workerSelf.postMessage({ progress: message });
+// LaMa can go on downloading after the work that asked for it; that says nothing on the page.
+let working = 0;
+reportModelDownloads(message => { if (working) progress(message); });
 
 async function readPage(
   blob: Blob,
@@ -57,6 +61,7 @@ async function readPage(
 }
 
 workerSelf.onmessage = async ({ data }) => {
+  working++;
   try {
     let result: unknown;
     if (data.type === 'scene-mask') {
@@ -116,5 +121,7 @@ workerSelf.onmessage = async ({ data }) => {
         ? `Lỗi khởi tạo bộ xử lý ảnh/OCR của Lilyzono. Hãy tải lại trang. ${message}`
         : message || 'Không xử lý được ảnh. Hãy thử lại trang này.',
     });
+  } finally {
+    working--;
   }
 };

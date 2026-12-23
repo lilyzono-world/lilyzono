@@ -40,6 +40,29 @@ test('HighRes Medium bypasses the GPU and reuses a CPU worker until idle', async
   assert.equal(ended, 1);
 });
 
+test('HighRes says how long the model has run once the graphics card is slow, but not while it loads or on the CPU', async () => {
+  for (const cpuOnly of [false, true]) {
+    let now = 0, beat, worker;
+    const said = [];
+    const api = runInNewContext(code, {
+      crypto: webcrypto, Blob, structuredClone, location: { origin: 'https://test.local', search: '' },
+      console: { info() {}, warn() {} }, performance: { now: () => now },
+      navigator: { gpu: { requestAdapter: async () => ({ info: { vendor: 'nvidia' } }) } },
+      setTimeout: () => 0, clearTimeout() {}, setInterval(fn) { beat = fn; return 0; }, clearInterval() {},
+      Worker: class { constructor() { worker = this; } terminate() {} postMessage() {} },
+    });
+    const result = api.koharuLayout(new Blob(['page']), true, message => said.push(message), cpuOnly);
+    while (!worker) await new Promise(resolve => setImmediate(resolve));
+    const at = seconds => { now = seconds * 1000; beat(); return said.at(-1); };
+    assert.match(at(60), /đang xử lý/, 'loading');
+    worker.onmessage({ data: { progress: 'inference', running: true } });
+    assert.match(at(70), /đang xử lý/);
+    assert.match(at(80), cpuOnly ? /đang xử lý/ : /^Card đồ họa chạy chậm \(20s\)/);
+    worker.onmessage({ data: { result: [], metrics: { blocks: 0, inferenceMs: 1, totalMs: 1 } } });
+    await result;
+  }
+});
+
 function concurrentLayout(failFirst = false) {
   const requests = [];
   const api = runInNewContext(code, {

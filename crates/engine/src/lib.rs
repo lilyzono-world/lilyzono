@@ -131,6 +131,15 @@ struct Models {
     lama: [Option<Model>; 2],
 }
 
+impl Models {
+    fn slot(&mut self, kind: Kind, device: Device) -> &mut Option<Model> {
+        match kind {
+            Kind::HighRes => &mut self.highres[device.index()],
+            Kind::Lama => &mut self.lama[device.index()],
+        }
+    }
+}
+
 struct Masks {
     id: u64,
     logits: Vec<f32>,
@@ -141,6 +150,8 @@ pub struct Engine {
     models_dir: PathBuf,
     pins: [files::Pinned; 2],
     phase: Mutex<Phase>,
+    /// Held while a model is downloaded and opened, one at a time.
+    opening: Mutex<()>,
     env: Mutex<Option<Environment>>,
     models: Mutex<Models>,
     masks: Mutex<Option<Masks>>,
@@ -152,8 +163,8 @@ pub struct Engine {
     /// Indexed like [`PACKS`].
     installs: [Mutex<Install>; 2],
     /// What each model was opened with on the GPU, indexed by [`Kind`]. Kept
-    /// apart from `models`, which stays locked while a model is downloaded or
-    /// opened and while a page runs: Studio waits 3 seconds for /status.
+    /// apart from `models`, which stays locked while a page runs: Studio waits
+    /// 3 seconds for /status.
     loaded: [OnceLock<&'static str>; 2],
     speech: speech::Speech,
 }
@@ -280,6 +291,7 @@ impl Engine {
             models_dir,
             pins,
             phase: Mutex::new(Phase::Idle),
+            opening: Mutex::default(),
             env: Mutex::new(None),
             models: Mutex::new(Models::default()),
             masks: Mutex::new(None),
@@ -422,13 +434,20 @@ impl Engine {
     }
 
     fn model_path(&self, which: &files::Pinned) -> Result<PathBuf, String> {
-        files::ensure(&self.models_dir, which, |received, total| {
+        let before = self.phase();
+        let path = files::ensure(&self.models_dir, which, |received, total| {
             self.set_phase(Phase::Downloading {
                 file: which.name,
                 received,
                 total,
             })
-        })
+        });
+        // The download is over; opening the model comes next.
+        let mut phase = lock(&self.phase);
+        if matches!(*phase, Phase::Downloading { .. }) {
+            *phase = before;
+        }
+        path
     }
 
     /// Downloads both models and opens their GPU sessions once, in the
@@ -572,17 +591,22 @@ impl Engine {
         run: impl FnOnce(&mut Model) -> Result<R, String>,
     ) -> Result<R, String> {
         let mut models = lock(&self.models);
-        let slot = match kind {
-            Kind::HighRes => &mut models.highres[device.index()],
-            Kind::Lama => &mut models.lama[device.index()],
-        };
-        if slot.is_none() {
-            let model = slot.insert(self.open(kind, device)?);
-            if matches!(device, Device::Gpu) {
-                let _ = self.loaded[kind as usize].set(model.provider);
+        if models.slot(kind, device).is_none() {
+            // Pages go on with the models that are open while this one is
+            // downloaded and opened.
+            drop(models);
+            let _one = lock(&self.opening);
+            if lock(&self.models).slot(kind, device).is_none() {
+                let model = self.open(kind, device)?;
+                let provider = model.provider;
+                *lock(&self.models).slot(kind, device) = Some(model);
+                if matches!(device, Device::Gpu) {
+                    let _ = self.loaded[kind as usize].set(provider);
+                }
             }
+            models = lock(&self.models);
         }
-        run(slot.as_mut().expect("opened above"))
+        run(models.slot(kind, device).as_mut().expect("opened above"))
     }
 
     pub fn status(&self) -> Value {
@@ -1130,6 +1154,50 @@ mod tests {
             thread::sleep(std::time::Duration::from_millis(20));
         }
         panic!("expected a failed phase, got {:?}", e.phase());
+    }
+
+    #[test]
+    fn a_download_is_reported_and_is_over_when_the_file_is_there() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x.onnx", server.local_addr().unwrap());
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        thread::spawn(move || {
+            let mut stream = server.accept().unwrap().0;
+            let _ = stream.read(&mut [0; 1024]).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab")
+                .unwrap();
+            wait.recv().unwrap();
+            stream.write_all(b"c").unwrap();
+        });
+        let dir = std::env::temp_dir().join(format!("lilyzono-download-{}", std::process::id()));
+        let pinned = files::Pinned {
+            name: "x.onnx",
+            url: Box::leak(url.into_boxed_str()),
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            bytes: 3,
+        };
+        let e = Engine::with_models(PathBuf::from("/nonexistent"), dir.clone(), pinned, pinned);
+        e.set_phase(Phase::Loading);
+        let asked = Arc::clone(&e);
+        let path = thread::spawn(move || asked.model_path(&asked.pins[0]));
+        let halfway = Phase::Downloading {
+            file: "x.onnx",
+            received: 2,
+            total: 3,
+        };
+        for _ in 0..500 {
+            if e.phase() == halfway {
+                break;
+            }
+            thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(e.phase(), halfway);
+        go.send(()).unwrap();
+        assert_eq!(path.join().unwrap().unwrap(), dir.join("x.onnx"));
+        assert_eq!(e.phase(), Phase::Loading);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

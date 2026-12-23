@@ -1,3 +1,5 @@
+import { fetchModel } from './model-fetch.js';
+
 const CACHE = 'lilyzono-redraw-models-v1';
 const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
 const MAX_RETRY_AFTER_MS = 8_000;
@@ -16,7 +18,25 @@ function retryAfterMs(header: string | null): number | null {
     : null;
 }
 
-/** Download pinned ONNX/tokenizer weights with Cache Storage reuse, timeout, retries, and byte-length checks. */
+const saving = new Map<string, Promise<void>>();
+
+/**
+ * Downloads the weights that are not saved yet, once however many ask. A worker with a time limit is started after
+ * this and finds them in Cache Storage; otherwise the limit would end a slow download, and the next try would
+ * start it again.
+ */
+export function saveWeights(url: string): Promise<void> {
+  const current = saving.get(url);
+  if (current) return current;
+  const task = (async () => {
+    const cache = await globalThis.caches?.open(CACHE).catch(() => null);
+    if (cache && !await cache.match(url).catch(() => null)) await inferenceWeights(url);
+  })().finally(() => saving.delete(url));
+  saving.set(url, task);
+  return task;
+}
+
+/** Download pinned ONNX/tokenizer weights with Cache Storage reuse, retries, and byte-length checks. */
 export async function inferenceWeights(url: string): Promise<ArrayBuffer> {
   const cache = await globalThis.caches?.open(CACHE).catch(() => null);
   const saved = await cache?.match(url).catch(() => null);
@@ -33,10 +53,7 @@ export async function inferenceWeights(url: string): Promise<ArrayBuffer> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= 2; attempt++) {
     try {
-      const response = await fetch(url, {
-        credentials: 'omit',
-        signal: AbortSignal.timeout(120_000),
-      });
+      const response = await fetchModel(url, { credentials: 'omit' });
       if (!response.ok) {
         response.body?.cancel?.().catch(() => {});
         if (TRANSIENT_STATUSES.has(response.status) && attempt < 2) {
@@ -58,7 +75,7 @@ export async function inferenceWeights(url: string): Promise<ArrayBuffer> {
         }
       }
       // Cache only verified bytes; URL already pins the upstream commit revision.
-      if (cache && typeof Response === 'function') cache.put(url, new Response(bytes)).catch(() => {});
+      if (cache && typeof Response === 'function') await cache.put(url, new Response(bytes)).catch(() => {});
       return bytes;
     } catch (error) {
       lastError = error;

@@ -105,7 +105,7 @@ import {
 } from './cleanup-review.js';
 import { pixelBox, relativeBox } from './geometry.js';
 import { editorCore, tensors, uploadMask, uploadPixels } from './imaging.js';
-import { inferenceWeights } from './inference-weights.js';
+import { inferenceWeights, saveWeights } from './inference-weights.js';
 import { allowLamaWindows, MODEL_URL } from './lama-shape.js';
 import { disableEngine, engineLama, engineReady } from '../translation/native-engine.js';
 import { completeLetterKeylines } from './letter-keylines.js';
@@ -361,7 +361,7 @@ export function prepareLaMaForCleanup(cpuOnly = false): void {
   preparingLaMa = true;
   // The app's engine loads its own copy; skip the browser download then.
   const available = engineReady('lama').then(native => native ? undefined : cpuOnly ? false : canUseLamaGpu());
-  void available.then(supported => {
+  void available.then(async supported => {
     if (supported === undefined) return;
     if (!supported) {
       // Fetch early when there is headroom. Defer the 208 MB allocation on low memory devices.
@@ -369,6 +369,7 @@ export function prepareLaMaForCleanup(cpuOnly = false): void {
       if (!session && (memory ?? 0) >= 8) void fetchLaMaWeights().catch(() => {});
       return;
     }
+    await saveWeights(MODEL_URL);
     if (lamaGpuWorker) return;
     const worker = getLamaGpuWorker();
     const discard = () => {
@@ -902,7 +903,8 @@ export async function inpaintMask(
       ? redrawWindows(lamaPieces, width, height, true)
       : wideContextRedrawWindows(lamaPieces, width, height);
     if (!windows.length) return;
-    lamaEngine = await engineReady('lama') ? { cpu: cpuOnly } : undefined;
+    lamaEngine = await engineReady('lama', progress) ? { cpu: cpuOnly } : undefined;
+    if (!lamaEngine && !lamaGpuWorker && !session) await saveWeights(MODEL_URL);
     usedGpu = !lamaEngine && !cpuOnly && await canUseLamaGpu();
     let model: InferenceSession | null = null;
     if (lamaEngine) {
@@ -1821,6 +1823,7 @@ export async function cleanPage(
     const render = async (): Promise<void> => {
       let windows = wideContextRedrawWindows(ink, canvas.width, canvas.height);
       if (!windows.length) return;
+      if (!lamaGpuWorker && !session) await saveWeights(MODEL_URL);
       usedGpu = await canUseLamaGpu();
       let model: InferenceSession | null = null;
       if (usedGpu) {

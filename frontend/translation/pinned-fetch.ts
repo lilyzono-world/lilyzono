@@ -1,3 +1,5 @@
+import { fetchModel } from '../local-typeset/model-fetch.js';
+
 /**
  * Fetch for transformers.js that keeps a model on its pinned revision.
  *
@@ -14,10 +16,10 @@ export function pinnedFetch(
   const main = `https://huggingface.co/${model}/resolve/main/`;
   return async (input, init) => {
     const url = String(input);
-    if (!url.startsWith(main)) return fetch(input, init);
+    if (!url.startsWith(main)) return fetchModel(input, init);
     const pinned = `https://huggingface.co/${model}/resolve/${revision}/${url.slice(main.length)}`;
     const cache = await globalThis.caches?.open(cacheName).catch(() => undefined);
     const saved = await cache?.match(pinned).catch(() => undefined);
-    return saved ?? fetch(pinned, init);
+    return saved ?? fetchModel(pinned, init);
   };
 }

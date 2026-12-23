@@ -1,7 +1,7 @@
 import { InferenceSession, Tensor } from 'onnxruntime-web';
 import type { ProgressCallback } from '../types/domain.js';
 import type { SceneGpuWorkerResponse } from '../types/worker.js';
-import { inferenceWeights } from './inference-weights.js';
+import { inferenceWeights, saveWeights } from './inference-weights.js';
 
 const MODEL = 'https://huggingface.co/JustANormalTinkerer/hayai-yolo26l-segmentation/resolve/b9e00a9d1f95c408f6f42f2d10949f1c524d2345/model.onnx';
 let cpu: Promise<InferenceSession> | undefined;
@@ -47,7 +47,10 @@ function onGpu(input: Tensor): Promise<ScenePrediction> {
 }
 
 export async function predictScene(input: Tensor, progress: ProgressCallback): Promise<ScenePrediction> {
-  if (!cpu && !gpuWorker) progress('Đang tải bộ tách nét SFX và chữ cảnh (~113 MB lần đầu)…');
+  if (!cpu && !gpuWorker) {
+    progress('Đang tải bộ tách nét SFX và chữ cảnh (~113 MB lần đầu)…');
+    await saveWeights(MODEL);
+  }
   if (allowGpu && typeof Worker === 'function' && globalThis.navigator?.gpu) {
     try {
       const adapter = gpuWorker || await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });

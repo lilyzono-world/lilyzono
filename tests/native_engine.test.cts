@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{runInNewContext}=require('node:vm'),{bundleFrontend}=require('./helpers/bundle-frontend.cts');
 const code=bundleFrontend(`export * from './translation/native-engine.js';`)+'\nfrontend';
 
-function context(search:string,routes:Record<string,(init:any)=>any>){
+function context(search:string,routes:Record<string,(init:any)=>any>,clock?:{now:number}){
   const calls:string[]=[];
   const fetch=async(url:string,init:any={})=>{
     calls.push(`${init.method||'GET'} ${url}`);
@@ -11,7 +11,7 @@ function context(search:string,routes:Record<string,(init:any)=>any>){
     const {status=200,body,headers={}}=reply(init);
     return {ok:status<300,status,json:async()=>body,text:async()=>String(body),arrayBuffer:async()=>body.buffer,headers:{get:(k:string)=>headers[k]??null}};
   };
-  const api=runInNewContext(code,{location:{search},fetch,performance,AbortSignal,Blob,Float32Array,Uint32Array,Uint8Array,ArrayBuffer,console:{warn(){}}});
+  const api=runInNewContext(code,{location:{search},fetch,performance:clock?{now:()=>clock.now}:performance,setTimeout:clock?(fn:()=>void,ms:number)=>{clock.now+=ms;setImmediate(fn);}:setTimeout,AbortSignal,Blob,Float32Array,Uint32Array,Uint8Array,ArrayBuffer,console:{warn(){}}});
   return {api,calls};
 }
 const ready={engine:'0.1.0',state:{phase:'ready'},highres:'cuda',lama:'cuda'};
@@ -38,6 +38,26 @@ test('workers started from the app pass the flag on and use a ready engine',asyn
   const page=await api.engineHighResPage(new Uint8Array(2*3*3),2,3,true);
   assert.equal(page.id,'5');assert.equal(page.provider,'directml');assert.equal(page.labels.length,1500);assert.equal(page.boxes.length,1200);assert.equal(page.labels[0],18,'the RGB bytes are sent as they are');
   assert.ok(calls.includes('POST https://lilyzono-engine.localhost/highres/page?width=2&height=3&device=cpu'));
+});
+
+test('work waits for the models the app is still preparing instead of downloading them again',async()=>{
+  const loading={engine:'0.1.0',state:{phase:'loading'},highres:null,lama:null};
+  const states=[loading,{...loading,state:{phase:'downloading',file:'koharu-layout-highres.onnx',received:50e6,total:175e6}},null,loading,{...loading,highres:'directml'}];
+  const {api}=context('?engine=1',{'/status':()=>{const body=states.shift();if(!body&&states.length)throw new TypeError('timeout');return {body:body??ready};}},{now:0});
+  const said:string[]=[];
+  assert.equal(await api.engineReady('highres',(message:string)=>said.push(message)),true);
+  assert.deepEqual(said,['Đang nạp mô hình…','Đang tải mô hình lần đầu: 50/175 MB','Đang tải mô hình lần đầu: 50/175 MB','Đang nạp mô hình…']);
+  assert.equal(states.length,0,'HighRes is used while LaMa is still loading');
+  assert.equal(await api.engineReady('lama'),true);
+});
+
+test('the browser takes over when the app cannot prepare a model, or stops trying',async()=>{
+  const at=(state:any,clock={now:0})=>({api:context('?engine=1',{'/status':()=>({body:{engine:'0.1.0',state,highres:null,lama:null}})},clock).api,clock});
+  assert.equal(await at({phase:'failed',error:'no connection'}).api.engineReady('highres'),false);
+  assert.equal(await at({phase:'ready'}).api.engineReady('lama'),false,'no graphics card takes LaMa');
+  const stuck=at({phase:'downloading',file:'x',received:1,total:2});
+  assert.equal(await stuck.api.engineReady('highres'),false);
+  assert.ok(stuck.clock.now>=120_000&&stuck.clock.now<125_000,String(stuck.clock.now));
 });
 
 test('pack installs go through the engine',async()=>{
