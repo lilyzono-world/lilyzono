@@ -3,7 +3,7 @@ import { type ApiModelOption } from './api-providers.js';
 
 /** What the app answers instead of a result. */
 const CODES = ['missing', 'login', 'busy', 'timeout', 'failed', 'invalid', 'cancelled',
-  'network', 'unavailable', 'limit', 'plan', 'account', 'unrevoked', 'rejected'] as const;
+  'network', 'unavailable', 'limit', 'plan', 'ungranted', 'account', 'unrevoked', 'rejected'] as const;
 
 /** The message is one of the codes. The detail is the provider's own reason, when it gave one. */
 export class AgentError extends Error {
@@ -19,6 +19,7 @@ export const chatGptProblems: Record<string, string> = {
   unavailable: 'ChatGPT đang quá tải. Chờ một lát rồi thử lại.',
   limit: 'Đã dùng hết hạn mức của gói ChatGPT hoặc phần dành cho Lilyzono. Xem trong cài đặt ChatGPT, mục Usage.',
   plan: 'ChatGPT chưa cho Lilyzono dùng gói của bạn. Đăng nhập lại và đồng ý quyền này. Tài khoản công ty hoặc trường học có thể bị chặn.',
+  ungranted: 'Bạn đã đồng ý, nhưng OpenAI không cấp quyền cho Lilyzono và không nói lý do. Gói Free thường gặp lỗi này; các gói được hỗ trợ là Go, Plus, Pro và Business. Nếu bạn đã có gói trả tiền, hãy đăng xuất chatgpt.com trong trình duyệt rồi đăng nhập lại từ đây.',
   account: 'Đây không phải tài khoản ChatGPT đã dùng lần trước. Đăng nhập lại bằng tài khoản đó, hoặc bấm Dùng tài khoản khác.',
   rejected: 'Yêu cầu bị từ chối: {detail}',
 };

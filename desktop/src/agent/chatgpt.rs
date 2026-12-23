@@ -92,6 +92,15 @@ struct TokenReply {
     scope: Option<String>,
 }
 
+/// One trip to OpenAI's page. None of its secrets is used for another.
+struct Attempt {
+    link: Url,
+    redirect: String,
+    state: String,
+    nonce: String,
+    verifier: String,
+}
+
 /// Where OpenAI is. The tests have a server of their own.
 struct Service {
     auth: String,
@@ -180,7 +189,8 @@ impl Refusal {
                 _,
             ) => Error::Unavailable,
             _ if self.temporary() => Error::Unavailable,
-            // The service's own words say more than the app can.
+            // The service's own words say more than the app can, and its code more than nothing.
+            _ if self.message.trim().is_empty() => rejected(&self.code),
             _ => rejected(&self.message),
         }
     }
@@ -414,12 +424,49 @@ impl ChatGpt {
             account.host_id = format!("urn:uuid:{}", uuid()?);
             self.save(&account)?;
         }
-        let known = if another {
+        let mut known = if another {
             None
         } else {
             account.client_id.clone()
         };
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| Error::Failed)?;
+        let mut attempt = self.attempt(&listener, &account, known.as_deref())?;
+        open(attempt.link.as_str());
+
+        let result = loop {
+            let (mut browser, answer) = match wait_for_browser(&listener, &attempt.state, job) {
+                Ok(came_back) => came_back,
+                Err(error) => break Err(error),
+            };
+            let result = self.answered(&mut account, known.as_deref(), &attempt, answer, job);
+            // OpenAI may refuse the code of a new registration. Its documentation says to ask once
+            // more, with the ID it has just issued. The browser goes there from the same tab.
+            if result == Err(Error::Ungranted) && known.is_none() {
+                known.clone_from(&account.client_id);
+                attempt = self.attempt(&listener, &account, known.as_deref())?;
+                let _ = send_on(&mut browser, attempt.link.as_str());
+                continue;
+            }
+            // The page tells what came of it, so it is sent only now.
+            let _ = write_page(&mut browser, 200, result.is_ok());
+            break result;
+        };
+        // An ID that was used again and never led to a sign-in would keep the user from choosing
+        // another account: OpenAI takes it from the one it was issued for only.
+        if result.is_err() && known.is_some() && account.subject.is_none() {
+            account.client_id = None;
+            self.save(&account)?;
+        }
+        result
+    }
+
+    /// What is asked of OpenAI in the browser, with `known` as the app's ID or as a new app.
+    fn attempt(
+        &self,
+        listener: &TcpListener,
+        account: &Account,
+        known: Option<&str>,
+    ) -> Result<Attempt, Error> {
         let port = listener.local_addr().map_err(|_| Error::Failed)?.port();
         let redirect = format!("http://127.0.0.1:{port}{CALLBACK_PATH}");
         let (state, nonce, verifier) = (secret()?, secret()?, secret()?);
@@ -430,7 +477,7 @@ impl ChatGpt {
         {
             let mut query = link.query_pairs_mut();
             query
-                .append_pair("client_id", known.as_deref().unwrap_or(NEW_CLIENT))
+                .append_pair("client_id", known.unwrap_or(NEW_CLIENT))
                 .append_pair("ext_agent_host_id", &account.host_id)
                 .append_pair("response_type", "code")
                 .append_pair("redirect_uri", &redirect)
@@ -451,38 +498,47 @@ impl ChatGpt {
                 }
             }
         }
-        open(link.as_str());
+        Ok(Attempt {
+            link,
+            redirect,
+            state,
+            nonce,
+            verifier,
+        })
+    }
 
-        let (mut browser, answer) = wait_for_browser(&listener, &state, job)?;
-        let result = (|| {
-            let code = match answer {
-                Callback::Code { code, client } => {
-                    match (&known, client) {
-                        (Some(known), Some(client)) if *known != client => {
-                            return Err(Error::Account);
-                        }
-                        (Some(_), _) => {}
-                        (None, Some(client)) => {
-                            // From now on, also when the rest of this attempt fails.
-                            account = Account {
-                                host_id: account.host_id.clone(),
-                                client_id: Some(client),
-                                ..Account::default()
-                            };
-                            self.save(&account)?;
-                        }
-                        (None, None) => return Err(Error::Failed),
+    fn answered(
+        &self,
+        account: &mut Account,
+        known: Option<&str>,
+        attempt: &Attempt,
+        answer: Callback,
+        job: &Job,
+    ) -> Result<(), Error> {
+        let code = match answer {
+            Callback::Code { code, client } => {
+                match (known, client) {
+                    (Some(known), Some(client)) if *known != client => {
+                        return Err(Error::Account);
                     }
-                    code
+                    (Some(_), _) => {}
+                    (None, Some(client)) => {
+                        // From now on, also when the rest of this attempt fails.
+                        *account = Account {
+                            host_id: account.host_id.clone(),
+                            client_id: Some(client),
+                            ..Account::default()
+                        };
+                        self.save(account)?;
+                    }
+                    (None, None) => return Err(Error::Failed),
                 }
-                Callback::Declined => return Err(Error::Plan),
-                Callback::Failed(message) => return Err(rejected(&message)),
-            };
-            self.redeem(&mut account, &code, &verifier, &redirect, &nonce, job)
-        })();
-        // The page tells what came of it, so it is sent only now.
-        let _ = write_page(&mut browser, 200, result.is_ok());
-        result
+                code
+            }
+            Callback::Declined => return Err(Error::Plan),
+            Callback::Failed(message) => return Err(rejected(&message)),
+        };
+        self.redeem(account, &code, attempt, job)
     }
 
     /// Trades the browser's code for tokens and checks whose they are.
@@ -490,9 +546,7 @@ impl ChatGpt {
         &self,
         account: &mut Account,
         code: &str,
-        verifier: &str,
-        redirect: &str,
-        nonce: &str,
+        attempt: &Attempt,
         job: &Job,
     ) -> Result<(), Error> {
         let client = account.client_id.clone().ok_or(Error::Failed)?;
@@ -500,11 +554,16 @@ impl ChatGpt {
             ("grant_type", "authorization_code"),
             ("client_id", &client),
             ("code", code),
-            ("code_verifier", verifier),
-            ("redirect_uri", redirect),
+            ("code_verifier", &attempt.verifier),
+            ("redirect_uri", &attempt.redirect),
             ("resource", RESOURCE),
         ];
-        let reply = self.post_form("/api/accounts/oauth/token", &form, job)?;
+        let reply = match self.post_form("/api/accounts/oauth/token", &form, job) {
+            Err(Refused::By(refusal)) if refusal.code == "invalid_grant" => {
+                return Err(Error::Ungranted);
+            }
+            reply => reply?,
+        };
         let reply: TokenReply = serde_json::from_slice(&reply).map_err(|_| Error::Failed)?;
         let keys = format!("{}/.well-known/jwks.json", self.service.auth);
         let keys = self.get(&keys, None, job)?;
@@ -514,7 +573,7 @@ impl ChatGpt {
             &Expected {
                 issuer: &self.service.auth,
                 client: &client,
-                nonce,
+                nonce: &attempt.nonce,
                 now: now(),
             },
         )?;
@@ -979,6 +1038,16 @@ fn parse_callback(target: &str, state: &str) -> Option<Callback> {
         },
         (None, None) => Callback::Failed(String::new()),
     })
+}
+
+/// Sends the browser to `link` in place of a page.
+fn send_on(browser: &mut TcpStream, link: &str) -> std::io::Result<()> {
+    write!(
+        browser,
+        "HTTP/1.1 302 Found\r\nLocation: {link}\r\nContent-Length: 0\r\n\
+         Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n"
+    )?;
+    browser.flush()
 }
 
 /// The browser's language is not known to be the app's, so the page says it in both.

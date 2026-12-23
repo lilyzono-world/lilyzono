@@ -426,11 +426,93 @@ fn a_sign_in_that_is_declined_or_does_not_check_out_leaves_no_tokens() {
         assert_eq!(result, Err(error.clone()), "change {i}");
         let account = fixture.chatgpt.load();
         assert!(account.tokens.is_none(), "change {i}");
+        assert_eq!(account.client_id.as_deref(), Some(CLIENT), "change {i}");
         // The next attempt goes on with the registration this one made.
         let (_, link, _) = sign_in(&fixture, false, agrees(&nonce));
         assert_eq!(link["client_id"], CLIENT);
         assert_eq!(link.contains_key("prompt"), error == Error::Plan);
     }
+}
+
+type Link = HashMap<String, String>;
+
+/// A server that refuses the first `refusals` codes, the way OpenAI does. The browser agrees each
+/// time and follows where it is sent; its links and last page are given back.
+fn refuse_codes(refusals: usize) -> (Fixture, Result<(), Error>, Vec<Link>, String) {
+    let nonce: Arc<Mutex<String>> = Arc::default();
+    let issuer: Arc<Mutex<String>> = Arc::default();
+    let (its_nonce, its_issuer) = (Arc::clone(&nonce), Arc::clone(&issuer));
+    let fixture = Fixture::new(move |asked, before| match asked.path.as_str() {
+        "/api/accounts/oauth/token" if before < refusals => {
+            (400, json!({"error": "invalid_grant"}).to_string())
+        }
+        "/api/accounts/oauth/token" => {
+            let mut reply = token_reply("access-1", "refresh-1");
+            let claims = claims(&its_issuer.lock().unwrap(), &its_nonce.lock().unwrap());
+            reply["id_token"] = json!(sign(&json!({"alg": "RS256", "kid": "test"}), &claims));
+            (200, reply.to_string())
+        }
+        "/.well-known/jwks.json" => (200, keys().to_string()),
+        _ => (404, String::new()),
+    });
+    fixture
+        .chatgpt
+        .service
+        .auth
+        .clone_into(&mut issuer.lock().unwrap());
+    let (send, receive) = mpsc::channel();
+    let agree = agrees(&nonce);
+    let result = fixture.chatgpt.sign_in(
+        false,
+        move |link| {
+            let mut link = link.to_owned();
+            thread::spawn(move || {
+                let mut links = Vec::new();
+                loop {
+                    let page = browse(&link, &agree);
+                    let given = Url::parse(&link).unwrap();
+                    links.push(given.query_pairs().into_owned().collect());
+                    match page.split("Location: ").nth(1) {
+                        Some(rest) => rest.lines().next().unwrap().clone_into(&mut link),
+                        None => return send.send((links, page)).unwrap(),
+                    }
+                }
+            });
+        },
+        &job(),
+    );
+    let (links, page) = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+    (fixture, result, links, page)
+}
+
+#[test]
+fn a_new_registration_whose_code_is_refused_is_asked_for_once_more_with_its_id() {
+    let (fixture, result, links, page) = refuse_codes(1);
+    assert_eq!(result, Ok(()));
+    assert!(page.contains("Đã đăng nhập"));
+    let clients: Vec<&str> = links
+        .iter()
+        .map(|link| link["client_id"].as_str())
+        .collect();
+    assert_eq!(clients, ["dynamic_agent_client", CLIENT]);
+    assert!(!links[1].contains_key("agent_name_hint"));
+    assert_eq!(links[0]["ext_agent_host_id"], links[1]["ext_agent_host_id"]);
+    for secret in ["state", "nonce", "code_challenge"] {
+        assert_ne!(links[0][secret], links[1][secret]);
+    }
+    assert_eq!(fixture.asked("/api/accounts/oauth/token").len(), 2);
+    assert!(fixture.chatgpt.load().tokens.is_some());
+}
+
+#[test]
+fn an_id_that_never_led_to_a_sign_in_does_not_stand_in_the_way_of_another_account() {
+    let (fixture, result, links, page) = refuse_codes(2);
+    assert_eq!(result, Err(Error::Ungranted));
+    assert!(page.contains("Chưa đăng nhập được"));
+    assert_eq!(links.len(), 2);
+    let account = fixture.chatgpt.load();
+    assert_eq!((account.client_id, account.tokens), (None, None));
+    assert_eq!(account.host_id, links[0]["ext_agent_host_id"]);
 }
 
 #[test]
@@ -834,6 +916,12 @@ fn a_refusal_says_what_the_user_can_do() {
             Error::Rejected("No such model".into()),
         ),
         (404, json!("?"), Error::Failed),
+        // A code alone is still something to look up.
+        (
+            400,
+            json!({"error": "invalid_client"}),
+            Error::Rejected("invalid_client".into()),
+        ),
     ] {
         let text = body.to_string();
         let fixture = Fixture::new(move |_, _| (status, text.clone())).signed_in(3600);

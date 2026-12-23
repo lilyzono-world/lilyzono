@@ -420,7 +420,7 @@ test('the chat works on the pages that were named, or else on those chosen in St
 test('what ChatGPT refuses is said in words, and a sign-in that ended can be made again at once', async () => {
   for (const [error, detail, says, signedOut] of [
     ['login', undefined, /phiên đã hết hạn/, true], ['plan', undefined, /chưa cho Lilyzono dùng gói/, true],
-    ['limit', undefined, /hết hạn mức/, false], ['network', undefined, /Kiểm tra mạng/, false],
+    ['ungranted', undefined, /Gói Free thường gặp lỗi này/, false], ['limit', undefined, /hết hạn mức/, false], ['network', undefined, /Kiểm tra mạng/, false],
     ['rejected', 'Region not supported', /bị từ chối: Region not supported/, false],
   ]) {
     const f = fixture();

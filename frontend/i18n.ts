@@ -116,6 +116,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.agent.error.unavailable': 'ChatGPT is busy. Wait a moment and try again.',
   'dyn.agent.error.limit': 'Your ChatGPT plan, or the share set for Lilyzono, is used up. See Usage in ChatGPT settings.',
   'dyn.agent.error.plan': 'ChatGPT does not let Lilyzono use your plan yet. Sign in again and allow it. Work and school accounts may be blocked.',
+  'dyn.agent.error.ungranted': 'You agreed, but OpenAI gave Lilyzono no access and did not say why. This is common on the Free plan; Go, Plus, Pro and Business are supported. If you have a paid plan, sign out of chatgpt.com in your browser, then sign in again from here.',
   'dyn.agent.error.account': 'This is not the ChatGPT account used last time. Sign in with that account, or select Use another account.',
   'dyn.agent.error.unrevoked': 'Signed out on this computer, but ChatGPT did not confirm it. You can disconnect Lilyzono in ChatGPT settings.',
   'dyn.agent.error.rejected': 'The request was refused: {detail}',

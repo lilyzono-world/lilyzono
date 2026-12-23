@@ -105,6 +105,8 @@ enum Error {
     Limit,
     /// The app may not use the user's ChatGPT plan.
     Plan,
+    /// The user agreed, but OpenAI gave the app no tokens. It does not say why.
+    Ungranted,
     /// The user signed in with another ChatGPT account than the one this app is registered for.
     Account,
     /// Signed out here, but OpenAI did not confirm that the session has ended.
@@ -127,6 +129,7 @@ impl Error {
             Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
             Self::Limit => (StatusCode::TOO_MANY_REQUESTS, "limit"),
             Self::Plan => (StatusCode::FORBIDDEN, "plan"),
+            Self::Ungranted => (StatusCode::FORBIDDEN, "ungranted"),
             Self::Account => (StatusCode::CONFLICT, "account"),
             Self::Unrevoked => (StatusCode::BAD_GATEWAY, "unrevoked"),
             Self::Rejected(_) => (StatusCode::BAD_GATEWAY, "rejected"),
