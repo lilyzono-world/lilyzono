@@ -1620,7 +1620,8 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await diveOn(true);
     // Studio knows what is missing for a language that the translator does not have, and how to change that.
     const translator = await cdp.evaluate(`document.querySelector('#model-picker-list [aria-pressed="true"]').dataset.translator`);
-    await cdp.evaluate(`document.querySelector('#model-picker-list [data-translator="free"]').click()`);
+    // Chosen in the open list, as by hand; the closed list has to know it at once.
+    await cdp.evaluate(`document.getElementById('model-picker-toggle').click(); document.querySelector('#model-picker-list [data-translator="free"]').click()`);
     await typeOnBar('Dùng JVR 9 Quality');
     await barSays('Đã bấm “JVR 9 Quality”.');
     await typeOnBar('Dùng JVR 9 Quality');

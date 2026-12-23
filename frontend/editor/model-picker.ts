@@ -68,6 +68,8 @@ export function setupModelPicker(): void {
     if (panel.hidden) return;
     panel.hidden = true;
     search.value = '';
+    // While it was open the list was left as it was, also when a choice was made in it.
+    render();
     toggle.setAttribute('aria-expanded', 'false');
     if (restoreFocus) toggle.focus();
   }
