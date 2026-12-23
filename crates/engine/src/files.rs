@@ -46,8 +46,15 @@ pub(crate) fn http() -> ureq::Agent {
 
 pub fn digest(mut reader: impl Read) -> io::Result<String> {
     let mut hash = Sha256::new();
-    io::copy(&mut reader, &mut hash)?;
-    Ok(format!("{:x}", hash.finalize()))
+    let mut buffer = vec![0u8; 1 << 20];
+    loop {
+        let n = reader.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    Ok(hex::encode(hash.finalize()))
 }
 
 fn matches(file: &Pinned, path: &Path) -> bool {
@@ -97,7 +104,7 @@ pub fn ensure(
     }
     out.sync_all().map_err(|e| e.to_string())?;
     drop(out);
-    let actual = format!("{:x}", hash.finalize());
+    let actual = hex::encode(hash.finalize());
     if !file.sha256.is_empty() && actual != file.sha256 {
         let _ = fs::remove_file(&part);
         return Err(format!("SHA-256 mismatch for {}", file.name));
