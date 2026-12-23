@@ -8,5 +8,6 @@ description = "Developer tasks: WASM size limits and how much of the code is Rus
 
 [dependencies]
 serde_json = "1"
-sha2 = "0.10"
+hex = "0.4"
+sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
