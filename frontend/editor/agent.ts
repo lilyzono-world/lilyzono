@@ -162,7 +162,7 @@ export function setupStudioAgent(): void {
     if (expiryTimer !== undefined) window.clearTimeout(expiryTimer);
     expiryTimer = Number.isFinite(expiry) ? window.setTimeout(renderUsage, Math.min(2_147_483_647, Math.max(1, expiry - now))) : undefined;
     usageNote.textContent = current === 'chatgpt'
-      ? t('agent.chatgptUsage', 'Chat, LilyDive và dịch bằng ChatGPT đều tính vào gói ChatGPT của bạn. Xem mức đã dùng và đặt giới hạn cho Lilyzono trong cài đặt ChatGPT.')
+      ? t('agent.chatgptUsage', 'Chat, LilyDive và dịch bằng ChatGPT đều tính vào gói ChatGPT của bạn. OpenAI chưa cho ứng dụng đọc số % đã dùng của gói, nên Lilyzono không hiện được ở đây. Trang Usage của ChatGPT có số này, và là nơi đặt giới hạn cho Lilyzono.')
       : current === 'claude' ? five && week ? '' : t('agent.claudeUsage', 'Dữ liệu cập nhật khi CLI trả về sau tin nhắn. Xem thêm /usage trong Claude Code.')
         : current === 'gemini' ? t('agent.geminiUsage', 'Gemini CLI không báo hai chu kỳ này. Xem hạn mức của bạn bằng /stats trong CLI.')
           : t('agent.localUsage', 'Chế độ này không có hạn mức tài khoản 5 giờ hoặc tuần.');
