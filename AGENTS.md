@@ -2,7 +2,7 @@
 
 This repository develops and releases **only the Lilyzono Windows app**. The website link in the README is for reference. Do not develop or deploy the website from this repository.
 
-Rules that hold however the code is arranged. Where files live, commands and crate names are in [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture/repository-layout.md](docs/architecture/repository-layout.md) and each crate's README.
+Rules that hold however the code is arranged. Where files live, commands and crate names are in [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture/repository-layout.en.md](docs/architecture/repository-layout.en.md) and each crate's README.
 
 ## Where code goes
 

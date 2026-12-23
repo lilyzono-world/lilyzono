@@ -1,5 +1,7 @@
 # Redraw và dịch theo Koharu
 
+[English](koharu-pipeline.en.md) | **Tiếng Việt**
+
 ## Chọn GPU và tránh chạy lại HighRes — 11/12/2026
 
 - Truyền `GPUDevice` lấy từ adapter hiệu năng cao trực tiếp vào ONNX Runtime. Không đổi trọng số FP32, kích thước 1920, ngưỡng, nội suy hay các bước chỉnh/giãn mask. HighRes giữ layout tính toán NCHW sau khi thử NHWC trên Intel không nhanh hơn. LaMa dùng NHWC; thời gian tải/biên dịch lần đầu được tách khỏi hạn chờ các cửa sổ đã khởi tạo, có heartbeat và hạn tổng để không chờ vô hạn.

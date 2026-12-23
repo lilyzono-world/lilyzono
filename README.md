@@ -177,7 +177,7 @@ Rust does the processing; TypeScript draws the interface and passes data to it.
 | [frontend/](frontend/), [site/](site/) | The Studio interface, one folder per feature, such as [LilyDive](frontend/lily-dive/), and its static files |
 | [tests/](tests/), [tools/](tools/) | Unit and browser tests, and build scripts |
 
-More: [repository map](docs/architecture/repository-layout.md), [how the Windows app works](desktop/README.md), [other documents](docs/README.md).
+More: [repository map](docs/architecture/repository-layout.en.md), [how the Windows app works](desktop/README.md), [other documents](docs/README.md).
 
 ## Contributing
 
