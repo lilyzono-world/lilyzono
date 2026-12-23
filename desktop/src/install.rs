@@ -60,7 +60,7 @@ pub fn copy_hashed(
         progress(done);
     }
     out.flush()?;
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(hex::encode(hash.finalize()))
 }
 
 /// Unpacks the release ZIP into `staging` and returns the files it holds,

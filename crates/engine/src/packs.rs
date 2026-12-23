@@ -403,7 +403,7 @@ fn extract(
     }
     out.sync_all().map_err(|e| e.to_string())?;
     drop(out);
-    if written != part.bytes || format!("{:x}", hash.finalize()) != part.sha256 {
+    if written != part.bytes || hex::encode(hash.finalize()) != part.sha256 {
         let _ = fs::remove_file(&partial);
         return Err(format!("SHA-256 mismatch for {}", part.name()));
     }
