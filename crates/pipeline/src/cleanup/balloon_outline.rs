@@ -23,6 +23,8 @@ const UNSURE: f64 = 0.12;
 const WIDEST: f64 = 8.0;
 /// The outline may lie this far from where that direction puts it.
 const LOOSE: f64 = 2.5;
+/// The closest band used to find a stroke's contact with the mask.
+const TOUCH: f32 = 2.5;
 
 /// One end of the outline at the break: where it is, which way it leads on, its width, and the
 /// pixels this was read from.
@@ -54,6 +56,11 @@ impl End {
     }
 }
 
+struct StrokeContact {
+    ink: Vec<usize>,
+    candidates: Vec<usize>,
+}
+
 /// Transparent overlay for one HighRes balloon with a margin around it. Only
 /// the masked pixels of a supported arc replace the inpaint.
 pub fn repair(page: &[u8], mask: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
@@ -64,15 +71,16 @@ pub fn repair(page: &[u8], mask: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
     let dark: Vec<bool> = (0..n).map(|i| luma(page, 4 * i) < LINE).collect();
     let masked: Vec<bool> = (0..n).map(|i| mask[4 * i + 3] >= 128).collect();
     let centre = ((w - 1) as f64 / 2., (h - 1) as f64 / 2.);
-    let mut ends = ends(&dark, &masked, w, h);
-    ends.retain(|end| {
+    let (mut ends, contacts) = ends(&dark, &masked, w, h);
+    let paper_beside = |end: &End| {
         end.beside(centre).all(|(x, y)| {
             let (x, y) = (x.round(), y.round());
             let on_page = x >= 0. && y >= 0. && x < w as f64 && y < h as f64;
             let i = y.max(0.) as usize * w + x.max(0.) as usize;
             on_page && (masked[i] || luma(page, 4 * i) >= PAPER)
         })
-    });
+    };
+    ends.retain(paper_beside);
     let mut arcs = Vec::new();
     for (i, a) in ends.iter().enumerate() {
         for (j, b) in ends.iter().enumerate().skip(i + 1) {
@@ -98,6 +106,28 @@ pub fn repair(page: &[u8], mask: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
             draw(&mut out, &masked, &curve, [&ends[i], &ends[j]], w);
         }
     }
+    // A stroke connected to the tail can touch the mask along two different directions.
+    // Try its branches only when no pair of ordinary ends could be joined.
+    if !used.contains(&true) {
+        let best = ends
+            .iter()
+            .enumerate()
+            .flat_map(|(i, a)| {
+                branches(a, &contacts, &masked, w, h)
+                    .filter(paper_beside)
+                    .filter_map(move |b| {
+                        bridge([a, &b], centre).map(|(curve, cost)| (cost, i, b, curve))
+                    })
+            })
+            .filter(|(_, _, _, curve)| crossed(curve, &dark, &masked, w, h))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, i, b, curve)) = best {
+            draw(&mut out, &masked, &curve, [&ends[i], &b], w);
+            ends.push(b);
+            used[i] = true;
+            used.push(true);
+        }
+    }
     used.contains(&true).then(|| {
         let colour = ink(page, &ends, &used);
         for pixel in out.as_chunks_mut::<4>().0.iter_mut().filter(|p| p[3] > 0) {
@@ -109,32 +139,94 @@ pub fn repair(page: &[u8], mask: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
 
 /// Where strokes outside the mask run into it. Under the mask the outline is repainted, so
 /// what shows of it there does not count.
-fn ends(dark: &[bool], masked: &[bool], w: usize, h: usize) -> Vec<End> {
+fn ends(dark: &[bool], masked: &[bool], w: usize, h: usize) -> (Vec<End>, Vec<StrokeContact>) {
     let distance = masked.iter().map(|&m| if m { 0. } else { f32::INFINITY });
     let away = spread(distance.collect(), w, h);
     let open: Vec<bool> = (0..w * h).map(|i| dark[i] && !masked[i]).collect();
     let mut found: Vec<End> = Vec::new();
     // Dots of a screentone and pieces of letters are smaller than this.
+    let mut contacts = Vec::new();
     for part in parts(&open, w, h, true)
-        .iter()
+        .into_iter()
         .filter(|part| part.len() >= 24)
     {
+        let mut long = Vec::new();
         // Beside the mask first, then where the outline fades out before it.
-        for near in [2.5, 5.0] {
+        for near in [TOUCH, 5.0] {
             let mut touching = vec![false; w * h];
             part.iter().for_each(|&i| touching[i] = away[i] < near);
             for tip in parts(&touching, w, h, true) {
                 let sum = tip.iter().fold((0, 0), |s, i| (s.0 + i % w, s.1 + i / w));
                 let count = tip.len() as f64;
-                let tip = (sum.0 as f64 / count, sum.1 as f64 / count);
-                let known = |e: &End| (e.at.0 - tip.0).hypot(e.at.1 - tip.1) < 8.;
+                let middle = (sum.0 as f64 / count, sum.1 as f64 / count);
+                let known = |e: &End| (e.at.0 - middle.0).hypot(e.at.1 - middle.1) < 8.;
                 if !found.iter().any(known) {
-                    found.extend(end(part, tip, w));
+                    found.extend(end(&part, middle, w));
+                }
+                // A normal contact is only a few pixels wide. A contact extending
+                // beyond the fitting radius can contain a tail joined to the outline.
+                if near == TOUCH
+                    && tip.iter().any(|&p| {
+                        ((p % w) as f64 - middle.0).hypot((p / w) as f64 - middle.1) > REACH
+                    })
+                {
+                    long.extend(tip);
                 }
             }
         }
+        if !long.is_empty() {
+            contacts.push(StrokeContact {
+                ink: part,
+                candidates: long,
+            });
+        }
     }
-    found
+    (found, contacts)
+}
+
+/// At a long contact, look for ink trailing away from the opposite end. A tail
+/// going sideways into the gap should not contribute to this direction fit.
+fn branches<'a>(
+    a: &'a End,
+    contacts: &'a [StrokeContact],
+    masked: &'a [bool],
+    w: usize,
+    h: usize,
+) -> impl Iterator<Item = End> + 'a {
+    let point = move |i: usize| ((i % w) as f64, (i / w) as f64);
+    contacts.iter().flat_map(move |contact| {
+        contact.candidates.iter().filter_map(move |&i| {
+            let tip = point(i);
+            let v = (a.at.0 - tip.0, a.at.1 - tip.1);
+            let gap = v.0.hypot(v.1);
+            if !(MIN_GAP..=MAX_GAP).contains(&gap) {
+                return None;
+            }
+            let forward = (v.0 / gap, v.1 / gap);
+            let behind: Vec<_> = contact
+                .ink
+                .iter()
+                .copied()
+                .filter(|&p| {
+                    let p = point(p);
+                    let d = (p.0 - tip.0, p.1 - tip.1);
+                    d.0.hypot(d.1) <= REACH && d.0 * forward.0 + d.1 * forward.1 <= 1.
+                })
+                .collect();
+            let b = end(&behind, tip, w)?;
+            // Ignore ink that just runs along the edge of the mask.
+            (2..=5)
+                .all(|s| {
+                    let s = f64::from(s);
+                    let x = (b.at.0 + s * b.way.0).round();
+                    let y = (b.at.1 + s * b.way.1).round();
+                    (0. ..w as f64).contains(&x)
+                        && (0. ..h as f64).contains(&y)
+                        && masked[y as usize * w + x as usize]
+                })
+                .then_some(b)
+        })
+    })
 }
 
 /// An intentional opening extends beyond the mask or has no lettering at it. Requires the mask
@@ -369,6 +461,60 @@ mod tests {
                     assert!(alpha > 100, "{centre:?}: open at {},{}", i % W, i / W);
                 }
             }
+        }
+    }
+
+    /// A note ends along a tail where it joins the lower-left edge of the oval.
+    /// The mask touches the tail and the oval in one long connected contact.
+    fn at_tail(with_letters: bool, mask_split: bool) -> (Vec<u8>, Vec<u8>) {
+        let mut page = Vec::new();
+        let mut mask = vec![0; W * H * 4];
+        let join = (68., 273.);
+        let base = (7., 289.);
+        for y in 0..H {
+            for x in 0..W {
+                let p = (x as f64, y as f64);
+                let oval = off(x, y).abs() < 2.2 && (y < 280 || !(88..=96).contains(&x));
+                let tail = distance(p, base, join) < 2.2;
+                let edge = if p.0 <= join.0 {
+                    join.1 + (join.0 - p.0) * (base.1 - join.1) / (join.0 - base.0)
+                } else {
+                    join.1 + (p.0 - join.0) * 0.48
+                };
+                let covered = (27..105).contains(&x) && y >= 229 && p.1 < edge;
+                let letter =
+                    with_letters && (38..94).contains(&x) && (235..269).contains(&y) && y % 12 < 5;
+                let ink = if covered { letter } else { oval || tail };
+                let v = if ink { 0 } else { 255 };
+                page.extend([v, v, v, 255]);
+                if covered && (!mask_split || !(243..252).contains(&y)) {
+                    mask[4 * (y * W + x) + 3] = 255;
+                }
+            }
+        }
+        (page, mask)
+    }
+
+    #[test]
+    fn note_at_a_tail_joins_only_the_masked_outline() {
+        let (page, mask) = at_tail(true, false);
+        let layer = repair(&page, &mask, W, H).expect("missing arc at the tail");
+        for (i, p) in layer.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (i % W, i / W);
+            if p[3] != 0 {
+                assert!(mask[4 * i + 3] != 0, "painted outside the mask at {x},{y}");
+                assert!(off(x, y).abs() < 4., "painted beside the oval at {x},{y}");
+            }
+            if (232..270).contains(&y) && x < W / 2 && off(x, y).abs() < 0.45 {
+                assert!(p[3] > 100, "open arc at {x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn open_outline_beside_the_tail_stays_open() {
+        for (page, mask) in [at_tail(false, false), at_tail(true, true)] {
+            assert!(repair(&page, &mask, W, H).is_none());
         }
     }
 
