@@ -22,7 +22,7 @@ tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
 wry = { version = "0.58.2", default-features = false }
 # The versions wry uses, for WebView2 calls it does not offer.
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 ureq = { version = "3.6", default-features = false, features = ["native-tls"] }
 # Signing in with ChatGPT: random values, the signature of OpenAI's ID token and base64.
 ring = "0.17"
