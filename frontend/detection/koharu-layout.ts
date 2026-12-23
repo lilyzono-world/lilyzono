@@ -68,8 +68,6 @@ async function layoutOnce(image: Blob, rtl: boolean, progress: ProgressCallback,
       if (data.error) reject(Error(data.error));
       else {
         console.info('Koharu Layout HighRes', data.metrics);
-        // tests/pipeline_benchmark.browser.cts reads the stage timings from here.
-        if (/[?&]bench(?:&|$)/.test(globalThis.location?.search || '')) progress(`metrics ${JSON.stringify(data.metrics)}`);
         progress(`HighRes: ${data.metrics.blocks} khối · suy luận ${(data.metrics.inferenceMs / 1000).toFixed(1)} giây · tổng ${(data.metrics.totalMs / 1000).toFixed(1)} giây.`);
         resolve(data.result);
       }
