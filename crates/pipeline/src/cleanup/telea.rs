@@ -3,7 +3,7 @@
 //! are never changed.
 //!
 //! This is Studio's own variant, not OpenCV's `INPAINT_TELEA` (which
-//! crates/wasm-editor/telea.rs ports for paper fills): distances are stored
+//! crates/wasm-editor/src/telea.rs ports for paper fills): distances are stored
 //! as f32 but computed in f64, and the queue is a plain binary heap whose
 //! tie order decides which of two equal-time pixels is filled first.
 

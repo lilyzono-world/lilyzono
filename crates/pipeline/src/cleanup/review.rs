@@ -1,7 +1,7 @@
 //! Quality and residual ink review after cleanup.
 //!
 //! Ported from `frontend/cleanup/cleanup-review.ts` and the review
-//! kernels previously in `crates/wasm-editor/cleanup_ops.rs`. Arithmetic stays
+//! kernels previously in `crates/wasm-editor/src/cleanup_ops.rs`. Arithmetic stays
 //! in `f64` to match the original JavaScript and WASM implementations.
 
 use super::windows::Rect;
