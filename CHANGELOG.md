@@ -10,6 +10,9 @@
 - Studio says so when it translated pages on which it could read no dialogue, and when it left pages alone because they were translated before. The Agent chat used to say in both cases that the pages had been translated.
 - LilyDive no longer translates a page again and then stops with “repeated a step without any change” when the new translation reads the same as the old one.
 - Translating, scanning or removing text keeps the boxes you put on a page yourself. Before, a new scan dropped every box it did not find, with the text in it. Where the scan finds the same text, its box is used.
+- The sample comic has Japanese dialogue in its balloons, so that it can be scanned and translated like any other page, and no Vietnamese text in the drawings ([#84](https://github.com/lilyzono-world/lilyzono/issues/84)).
+- The page list no longer says **Typeset** for a page that was only opened for editing and has no text on it, such as three of the four sample pages.
+- Opening the sample in Vietnamese no longer changes the translator to JVR, which is a download of several GB.
 - **Usage** for ChatGPT links to ChatGPT's settings, which show what has been used and hold a limit for Lilyzono, instead of two bars in the app.
 - The app downloads its updates with the certificates Windows trusts instead of a list of its own.
 

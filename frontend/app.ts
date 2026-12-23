@@ -4,7 +4,7 @@ import { getUiLanguage, localize, setupUiLanguageToggle, t } from './i18n.js';
 import { setupStudioBatch } from './editor/batch.js';
 import { setupStudioAgent } from './editor/agent.js';
 import { setupOnboarding } from './onboarding.js';
-import { openProjectFile, saveStudioDraft, setTranslationMode, uploadTypeset } from './editor/form.js';
+import { openProjectFile, saveStudioDraft, uploadTypeset } from './editor/form.js';
 import { setupGlossary } from './editor/glossary.js';
 import { editorState } from './editor/state.js';
 import { setupEditor } from './editor/index.js';
@@ -86,8 +86,6 @@ function setupStudioSample(): void {
       await openProjectFile(new File([blob], 'studio-sample.lzp', { type: 'application/zip' }), sampleInUiLanguage);
       if (editorState.files.length === 4) {
         document.querySelectorAll<HTMLButtonElement>('#file-list .page-select')[2]?.click();
-        // JVR translates into Vietnamese only.
-        if (getUiLanguage() === 'vi') setTranslationMode('jvr');
         const boxes = maybeById<HTMLButtonElement>('canvas-toggle-boxes');
         if (window.matchMedia?.('(min-width: 761px)').matches && boxes?.getAttribute('aria-pressed') === 'true') boxes.click();
       }

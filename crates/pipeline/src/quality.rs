@@ -831,7 +831,8 @@ pub fn completed_stages(
         done.push("cleanup");
     }
     if full
-        || mode == Some("typeset")
+        // Opening a page to edit it by hand already sets this mode.
+        || (translated && mode == Some("typeset"))
         || saved.contains(&"typeset")
         || (translated && mode.is_none() && (ocr || script))
     {
@@ -908,7 +909,11 @@ mod tests {
         );
         assert_eq!(
             completed_stages(&["cleanup"], Some("typeset"), false, false, &[]),
-            ["cleanup", "typeset"]
+            ["cleanup"]
+        );
+        assert_eq!(
+            completed_stages(&["typeset"], Some("typeset"), false, false, &[]),
+            ["typeset"]
         );
         let all = ["detect", "cleanup", "typeset", "full"];
         assert_eq!(completed_stages(&["full"], None, false, false, &[]), all);
