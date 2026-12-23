@@ -132,10 +132,18 @@ let session: InferenceSession | undefined;
 let lamaWeights: Promise<ArrayBuffer> | undefined;
 let lamaGpuWorker: Worker | undefined;
 let preparingLaMa = false;
-let allowLamaGpu = !/[?&](?:cpu=1|lamaGpu=0)(?:&|$)/.test(globalThis.location?.search || '');
+const workerCpuOnly = /[?&]cpu=1(?:&|$)/.test(globalThis.location?.search || '');
+let allowLamaGpu = !workerCpuOnly && !/[?&]lamaGpu=0(?:&|$)/.test(globalThis.location?.search || '');
 let fixedWindows = false;
-/** Set while a cleanup pass sends LaMa windows to the app's engine. */
-let lamaEngine: { cpu: boolean } | undefined;
+
+type LamaBackend = { kind: 'engine' } | { kind: 'gpu' } | { kind: 'wasm'; session: InferenceSession };
+interface LamaPass {
+  cpuOnly: boolean;
+  browserCpuOnly: boolean;
+  backend: LamaBackend;
+}
+
+const usesFixedWindows = (pass: LamaPass): boolean => pass.backend.kind !== 'engine' && fixedWindows;
 
 interface VerifiedMaskRegion {
   source: PixelBox;
@@ -350,6 +358,56 @@ async function canUseLamaGpu(): Promise<boolean> {
   return false;
 }
 
+async function browserLaMa(cpuOnly: boolean, progress: ProgressCallback): Promise<LamaBackend> {
+  if (!lamaGpuWorker && !session) await saveWeights(MODEL_URL);
+  if (!cpuOnly && await canUseLamaGpu()) {
+    progress('Đang nạp LaMa Manga trên GPU…');
+    return { kind: 'gpu' };
+  }
+  if (!session) {
+    progress('Đang nạp LaMa Manga (~208 MB lần đầu)…');
+    await initializeLaMa(await fetchLaMaWeights());
+  }
+  return { kind: 'wasm', session: session! };
+}
+
+async function prefetchBrowserLaMa(): Promise<void> {
+  if (!await engineReady('lama') && !session) await fetchLaMaWeights();
+}
+
+async function startLaMa(cpuOnly: boolean, progress: ProgressCallback, browserCpuOnly = cpuOnly): Promise<LamaPass> {
+  if (await engineReady('lama', progress)) {
+    progress('LaMa Manga trong app…');
+    return { cpuOnly, browserCpuOnly, backend: { kind: 'engine' } };
+  }
+  return { cpuOnly, browserCpuOnly, backend: await browserLaMa(browserCpuOnly, progress) };
+}
+
+/** Retry with the existing browser fallbacks. Replan windows after switching to fixed input. */
+async function renderLaMa(pass: LamaPass, progress: ProgressCallback, render: () => Promise<void>): Promise<void> {
+  for (;;) {
+    try {
+      await render();
+      return;
+    } catch (error) {
+      if (pass.backend.kind === 'gpu') {
+        console.warn('Lilyzono WebGPU LaMa:', error);
+        allowLamaGpu = false;
+        lamaGpuWorker?.terminate();
+        lamaGpuWorker = undefined;
+      } else if (pass.backend.kind === 'wasm' && !fixedWindows) {
+        console.warn('Lilyzono adaptive LaMa:', error);
+        fixedWindows = true;
+        await pass.backend.session.release().catch(() => {});
+        session = undefined;
+      } else {
+        throw error;
+      }
+      pass.backend = await browserLaMa(pass.browserCpuOnly, progress);
+    }
+  }
+}
+
 function getLamaGpuWorker(): Worker {
   const lamaVersion = typeof __HASH_LAMA_GPU_WORKER__ === 'string' ? __HASH_LAMA_GPU_WORKER__ : 'dev';
   return lamaGpuWorker ??= new Worker(`/assets/lama-gpu-worker.js?v=${lamaVersion}`, { type: 'module' });
@@ -437,16 +495,18 @@ function runLaMaOnGpu(
 
 async function redraw(
   canvas: OffscreenCanvas,
-  { box, panel }: RedrawWindow,
+  window: RedrawWindow,
   regions: ReadonlyArray<{ box: PixelBox; drawMask: DrawMask }>,
-  model: InferenceSession | null,
+  pass: LamaPass,
   tile: OffscreenCanvas,
   progress: ProgressCallback,
   inferenceMargin = 0,
 ): Promise<DrawMask> {
+  const { box, panel } = window;
   const { left, top } = box;
   const nativeWidth = box.right - left, nativeHeight = box.bottom - top;
-  const { width, height } = redrawInputSize(box, fixedWindows);
+  const fixed = usesFixedWindows(pass);
+  const { width, height } = redrawInputSize(box, fixed);
   const sx = width / nativeWidth, sy = height / nativeHeight;
   const area = width * height;
   if (tile.width !== width || tile.height !== height) {
@@ -485,16 +545,23 @@ async function redraw(
   let output: Tensor | undefined;
   try {
     let outData: Float32Array;
-    if (lamaEngine) {
-      outData = await engineLama(rgb, inputMask!, width, height, lamaEngine.cpu);
-    } else if (model) {
+    if (pass.backend.kind === 'engine') {
+      try {
+        outData = await engineLama(rgb, inputMask!, width, height, pass.cpuOnly);
+      } catch (error) {
+        disableEngine(error);
+        pass.backend = await browserLaMa(pass.browserCpuOnly, progress);
+        // No patch has been applied. Take a fresh tensor view, using the browser's input size.
+        return redraw(canvas, window, regions, pass, tile, progress, inferenceMargin);
+      }
+    } else if (pass.backend.kind === 'wasm') {
       imageTensor = new Tensor('float32', rgb, [1, 3, height, width]);
       maskTensor = new Tensor('float32', inputMask!, [1, 1, height, width]);
-      ({ output } = await model.run({ image: imageTensor, mask: maskTensor }));
+      ({ output } = await pass.backend.session.run({ image: imageTensor, mask: maskTensor }));
       outData = output.data as Float32Array;
       if (outData.length !== area * 3) throw new Error('Kích thước đầu ra LaMa không khớp.');
     } else {
-      outData = await runLaMaOnGpu(rgb, inputMask!, width, height, fixedWindows, progress);
+      outData = await runLaMaOnGpu(rgb, inputMask!, width, height, fixed, progress);
     }
     wasmU8(core, core.prepare_rgba(area), area * 4).set(patch.data);
     uploadMask(core, maskPixels);
@@ -886,7 +953,6 @@ export async function inpaintMask(
   }
 
   const tile = new OffscreenCanvas(SIZE, SIZE);
-  let usedGpu = false;
   const restoreLocalScreentone = async (): Promise<void> => {
     if (!keepScreentone || !artworkRegions?.length) return;
     // A large block can span both regular tone and drawn edges. The whole
@@ -897,61 +963,22 @@ export async function inpaintMask(
       if (paint) maskedPatch(box, lamaPieces[piece].drawMask, paint)(layerCtx);
     }
   };
-  const renderMask = async (): Promise<void> => {
-    if (!lamaPieces.length) return;
-    const windows = fixedWindows
-      ? redrawWindows(lamaPieces, width, height, true)
-      : wideContextRedrawWindows(lamaPieces, width, height);
-    if (!windows.length) return;
-    lamaEngine = await engineReady('lama', progress) ? { cpu: cpuOnly } : undefined;
-    if (!lamaEngine && !lamaGpuWorker && !session) await saveWeights(MODEL_URL);
-    usedGpu = !lamaEngine && !cpuOnly && await canUseLamaGpu();
-    let model: InferenceSession | null = null;
-    if (lamaEngine) {
-      progress('LaMa Manga trong app…');
-    } else if (usedGpu) {
-      progress('Đang nạp LaMa Manga trên GPU…');
-    } else {
-      if (!session) {
-        progress('Đang nạp LaMa Manga (~208 MB lần đầu)…');
-        await initializeLaMa(await fetchLaMaWeights());
-      }
-      model = session!;
-    }
-    for (const [i, win] of windows.entries()) {
-      progress(`${usedGpu ? 'LaMa GPU' : 'LaMa'} · đang vá vùng Mask ${i + 1}/${windows.length}…`);
-      const margin = windowInferenceMargin(win.regions.map(piece => piece.box), artworkRegions);
-      const paint = await redraw(workCanvas, win, lamaPieces, model, tile, progress, margin);
-      for (const { box, drawMask } of win.regions) {
-        maskedPatch(box, drawMask, paint)(layerCtx);
-      }
-    }
-  };
-
   try {
     if (lamaPieces.length) {
-      try {
-        await renderMask();
-      } catch (error) {
-        if (lamaEngine) {
-          disableEngine(error);
-          lamaEngine = undefined;
-          await renderMask();
-        } else if (usedGpu) {
-          console.warn('Lilyzono WebGPU Mask LaMa:', error);
-          allowLamaGpu = false;
-          lamaGpuWorker?.terminate();
-          lamaGpuWorker = undefined;
-          await renderMask();
-        } else if (!fixedWindows && session) {
-          console.warn('Lilyzono adaptive Mask LaMa:', error);
-          fixedWindows = true;
-          await session.release().catch(() => {});
-          session = undefined;
-          await renderMask();
-        } else {
-          throw error;
-        }
+      const adaptive = wideContextRedrawWindows(lamaPieces, width, height);
+      if (adaptive.length) {
+        const pass = await startLaMa(cpuOnly, progress);
+        await renderLaMa(pass, progress, async () => {
+          const windows = usesFixedWindows(pass) ? redrawWindows(lamaPieces, width, height, true) : adaptive;
+          for (const [i, win] of windows.entries()) {
+            progress(`${pass.backend.kind === 'gpu' ? 'LaMa GPU' : 'LaMa'} · đang vá vùng Mask ${i + 1}/${windows.length}…`);
+            const margin = windowInferenceMargin(win.regions.map(piece => piece.box), artworkRegions);
+            const paint = await redraw(workCanvas, win, lamaPieces, pass, tile, progress, margin);
+            for (const { box, drawMask } of win.regions) {
+              maskedPatch(box, drawMask, paint)(layerCtx);
+            }
+          }
+        });
       }
     }
 
@@ -1374,10 +1401,10 @@ export async function cleanPage(
     art: OffscreenCanvas,
     window: RedrawWindow,
     ink: ReadonlyArray<{ box: PixelBox; drawMask: DrawMask }>,
-    model: InferenceSession | null,
+    pass: LamaPass,
   ): Promise<DrawMask> => {
     const began = performance.now();
-    const paint = await redraw(art, window, ink, model, tile, progress);
+    const paint = await redraw(art, window, ink, pass, tile, progress);
     budget?.record(pixelsIn(window.box), performance.now() - began);
     return paint;
   };
@@ -1625,7 +1652,7 @@ export async function cleanPage(
         remaining.length > 1 ||
         (discover && entries.some(entry => entry.kind === 'free_text')))
     ) {
-      fetchLaMaWeights().catch(() => {});
+      void prefetchBrowserLaMa().catch(() => {});
     }
     segmentation = await getSegmentation(original?.canvas || canvas, discover);
   }
@@ -1814,29 +1841,16 @@ export async function cleanPage(
       modelRegions.splice(0, modelRegions.length, ...afterTelea);
     }
   }
+  let lamaPass: LamaPass | undefined;
   if (modelRegions.length) {
     const ink = modelRegions.flatMap(region => {
       const box = inkBounds(region);
       return box ? [{ ...region, box }] : [];
     });
-    let usedGpu = false;
-    const render = async (): Promise<void> => {
-      let windows = wideContextRedrawWindows(ink, canvas.width, canvas.height);
-      if (!windows.length) return;
-      if (!lamaGpuWorker && !session) await saveWeights(MODEL_URL);
-      usedGpu = await canUseLamaGpu();
-      let model: InferenceSession | null = null;
-      if (usedGpu) {
-        progress('Đang nạp LaMa Manga trên GPU (~208 MB lần đầu)…');
-      } else {
-        if (!session) {
-          progress('Đang nạp LaMa Manga (~208 MB lần đầu)…');
-          await initializeLaMa(await fetchLaMaWeights());
-        }
-        model = session!;
-      }
-      if (fixedWindows) windows = redrawWindows(ink, canvas.width, canvas.height, true);
-      windows = windows.map(window => {
+    const adaptive = wideContextRedrawWindows(ink, canvas.width, canvas.height);
+    const render = async (pass: LamaPass): Promise<void> => {
+      const planned = usesFixedWindows(pass) ? redrawWindows(ink, canvas.width, canvas.height, true) : adaptive;
+      const windows = planned.map(window => {
         const matched = window.regions
           .map(piece => ink.find(item => item.index === piece.index))
           .filter((item): item is QueuedModelRegion => Boolean(item));
@@ -1846,13 +1860,13 @@ export async function cleanPage(
       const target = requireOffscreen2d(canvasPatch, { willReadFrequently: !!budget });
       const uncertain: Array<{ wider: RedrawWindow; score: number }> = [];
       for (const [index, window] of windows.entries()) {
-        progress(`${usedGpu ? 'LaMa GPU' : 'LaMa'} · phục hồi cụm chữ ${index + 1}/${windows.length}…`);
-        const paint = await timedRedraw(canvas, window, ink, model);
+        progress(`${pass.backend.kind === 'gpu' ? 'LaMa GPU' : 'LaMa'} · phục hồi cụm chữ ${index + 1}/${windows.length}…`);
+        const paint = await timedRedraw(canvas, window, ink, pass);
         for (const region of window.regions) {
           const apply = maskedPatch(region.box, region.drawMask, paint);
           apply(target); capture?.record(region.index!, region.box, apply);
         }
-        const wider = budget && !fixedWindows &&
+        const wider = budget && !usesFixedWindows(pass) &&
           seamReviewWindowFits(window.box) &&
           fullRedrawWindow(window, canvas.width, canvas.height);
         if (wider) {
@@ -1873,7 +1887,7 @@ export async function cleanPage(
             willReadFrequently: true,
           });
           const began = performance.now();
-          const paint = await timedRedraw(canvas, wider, ink, model);
+          const paint = await timedRedraw(canvas, wider, ink, pass);
           seamBudget.record(pixelsIn(wider.box), performance.now() - began);
           const edits = wider.regions.map(({ box, drawMask }) => maskedPatch(box, drawMask, paint));
           for (const apply of edits) apply(alternative);
@@ -1895,23 +1909,9 @@ export async function cleanPage(
       }
       patches.drawImage(canvasPatch, 0, 0);
     };
-    try {
-      await render();
-    } catch (error) {
-      if (usedGpu) {
-        console.warn('Lilyzono WebGPU LaMa:', error);
-        allowLamaGpu = false;
-        lamaGpuWorker?.terminate();
-        lamaGpuWorker = undefined;
-        await render();
-      } else {
-        if (fixedWindows || !session) throw error;
-        console.warn('Lilyzono adaptive LaMa:', error);
-        fixedWindows = true;
-        await session.release().catch(() => {});
-        session = undefined;
-        await render();
-      }
+    if (adaptive.length) {
+      const pass = lamaPass = await startLaMa(workerCpuOnly || strategy === 'medium', progress, workerCpuOnly);
+      await renderLaMa(pass, progress, () => render(pass));
     }
   }
   if (original && budget?.allows(3_000)) {
@@ -1950,12 +1950,21 @@ export async function cleanPage(
         next.drawImage(output.canvas, 0, 0);
         const tolerance = remainingPaperTolerance(item.kind === 'free_text', keepScreentone);
         let paint = await paperFill(output, box, drawMask, tolerance);
-        if (!paint && (session || (allowLamaGpu && lamaGpuWorker))) {
-          const [window] = fixedWindows
-            ? redrawWindows([item], canvas.width, canvas.height)
-            : compactRedrawWindows([item], canvas.width, canvas.height);
-          if (!budget.allows(budget.redrawTime(pixelsIn(window.box)))) continue;
-          paint = await timedRedraw(output.canvas, window, [item], session ?? null);
+        if (!paint) {
+          const warmed = session ? { kind: 'wasm' as const, session }
+            : allowLamaGpu && lamaGpuWorker ? { kind: 'gpu' as const } : undefined;
+          if (!lamaPass && warmed) {
+            const backend = await engineReady('lama', progress) ? { kind: 'engine' as const } : warmed;
+            lamaPass = { cpuOnly: workerCpuOnly || strategy === 'medium', browserCpuOnly: workerCpuOnly, backend };
+          }
+          const pass = lamaPass;
+          if (pass) {
+            const [window] = usesFixedWindows(pass)
+              ? redrawWindows([item], canvas.width, canvas.height)
+              : compactRedrawWindows([item], canvas.width, canvas.height);
+            if (!budget.allows(budget.redrawTime(pixelsIn(window.box)))) continue;
+            paint = await timedRedraw(output.canvas, window, [item], pass);
+          }
         }
         if (!paint) continue;
         const edit = maskedPatch(box, drawMask, paint);

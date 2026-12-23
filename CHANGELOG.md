@@ -10,6 +10,7 @@
 - In **Read**, LilyDive goes back to **Edit** by itself for what needs the tools. Before, "open the layers" or "translate page 2" needed a model there.
 - Choosing a drawing tool or a layer through LilyDive no longer asks for **Allow**; it changes nothing on the page.
 - Dialogue printed on the picture without a balloon is lettered at about the size of the print in every language, in a box that can be wider than the printed column. Before, only Vietnamese was; English and the other languages stayed inside the narrow Japanese column, often too small to read.
+- Studio, the layer editor and Companion use the Windows engine to erase text when it is available. WebView2 no longer downloads a second copy of LaMa for those actions.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 
