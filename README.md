@@ -2,7 +2,7 @@
 
 <h1 align="center">Lilyzono</h1>
 
-<p align="center">A free, open-source Windows app that translates manga, manhwa and manhua.<br>Say or type what you want, and <b>LilyDive</b> does it in the app.</p>
+<p align="center"><b>Say “translate page 2”, and LilyDive does it.</b><br>A free, open-source Windows app that translates manga, manhwa and manhua.</p>
 
 <p align="center">
   <a href="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml"><img src="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -14,11 +14,7 @@
 
 <p align="center">About 125 MB, for 64-bit Windows 10 and 11. No installer: extract the ZIP and open the app. <a href="#install">How to install</a></p>
 
-| Original | Text removed | Lettered |
-| --- | --- | --- |
-| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with English dialogue](docs/images/example-lettered-en.webp) |
-
-<p align="center"><sub>The app found and removed the text and lettered the page. The English lines were typed in, and the two captions on the drawing were given wider boxes by hand.<br>The page is shown with permission and is not covered by this repository's license.</sub></p>
+![LilyDive hears “Translate page two to English”, opens page 2 and translates it, and the speech bubble changes from Japanese to English](docs/images/lilydive-demo-en.webp)
 
 <p align="center"><a href="#lilydive">LilyDive</a> · <a href="#studio">Studio</a> · <a href="#companion">Companion</a> · <a href="#translators">Translators</a> · <a href="#install">Install</a> · <a href="#what-leaves-your-computer">What leaves your computer</a> · <a href="#build-from-source">Build from source</a></p>
 
@@ -33,8 +29,6 @@ If Lilyzono is useful to you, a star on this page helps other readers and transl
 ## LilyDive
 
 Press **LilyDive** in the top bar. A flower appears at the top of the window and the microphone turns on, so you can start talking, in English or Vietnamese. To type instead, click the flower.
-
-![LilyDive is asked to “translate page 2 to English and open the layers tab”: it chooses English, opens page 2, waits for Allow, translates the page and opens Layers](docs/images/lilydive-demo-en.webp)
 
 | You say | LilyDive |
 | --- | --- |
@@ -61,11 +55,17 @@ Press **LilyDive** in the top bar. A flower appears at the top of the window and
 
 LilyDive works in Studio only and does not control other programs.
 
-<sub>The recording runs in real time. It was made with a build after v0.10.1, the sample pages that come with the app and Google Translate, with the models already loaded.</sub>
+<sub>The recording at the top of this page runs in real time, on a laptop with an RTX 4060 and with the models already loaded. The request is spoken by a computer voice, and the line under the picture is a caption. **Auto** is on, so LilyDive does not wait for **Allow**. It was made with a build after v0.10.1, a sample page that comes with the app and Google Translate.</sub>
 
 ## Studio
 
 ![A page in the Studio: the Japanese text is found, removed and replaced with English](docs/images/example-demo-en.webp)
+
+| Original | Text removed | Lettered |
+| --- | --- | --- |
+| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with English dialogue](docs/images/example-lettered-en.webp) |
+
+<p align="center"><sub>The app found and removed the text and lettered the page. The English lines were typed in, and the two captions on the drawing were given wider boxes by hand.<br>The page is shown with permission and is not covered by this repository's license.</sub></p>
 
 1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP), up to 50 pages at a time. Long webtoon strips are split into pages in the gaps between panels.
 2. **Detect & OCR** finds balloons, text outside them and sound effects, and reads the original.
@@ -89,7 +89,7 @@ The [user guide](docs/guides/user-guide.md) explains each part.
 
 **How fast is it?** On a laptop with an RTX 4060, finding, removing and lettering the text of a page like the one in the recording took about 10 seconds, or 35 with the graphics card turned off. This was measured in version 0.9.3, without the time for translating.
 
-<sub>The recording shows the page at the top of this document, with the same typed lines and widened boxes, and leaves out the waiting. Both were made with a build after v0.9.9 and fonts that come with the app.</sub>
+<sub>The recording shows the page in the table, with the same typed lines and widened boxes, and leaves out the waiting. Both were made with a build after v0.9.9 and fonts that come with the app.</sub>
 
 ## Companion
 

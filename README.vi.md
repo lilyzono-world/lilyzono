@@ -2,7 +2,7 @@
 
 <h1 align="center">Lilyzono</h1>
 
-<p align="center">Ứng dụng Windows miễn phí, mã nguồn mở để dịch manga, manhwa và manhua.<br>Bạn nói hoặc gõ điều cần làm, <b>LilyDive</b> thao tác trong app thay bạn.</p>
+<p align="center"><b>Nói “dịch trang 2”, LilyDive làm cho bạn.</b><br>Ứng dụng Windows miễn phí, mã nguồn mở để dịch manga, manhwa và manhua.</p>
 
 <p align="center">
   <a href="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml"><img src="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -14,11 +14,7 @@
 
 <p align="center">Khoảng 125 MB, cho Windows 10 và 11 bản 64-bit. Không có bộ cài: giải nén ZIP rồi mở app là dùng được. <a href="#cài-app">Hướng dẫn chi tiết</a></p>
 
-| Ảnh gốc | Xóa chữ | Dàn chữ |
-| --- | --- | --- |
-| ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
-
-<p align="center"><sub>App tìm chữ, xóa chữ và dàn chữ. Lời Việt nhập tay.<br>Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.</sub></p>
+![Gõ “dịch trang 2” cho LilyDive: nó mở trang 2 rồi dịch, bóng thoại đổi từ tiếng Nhật sang tiếng Việt](docs/images/lilydive-demo-vi.webp)
 
 <p align="center"><a href="#lilydive">LilyDive</a> · <a href="#studio">Studio</a> · <a href="#đồng-hành">Đồng hành</a> · <a href="#bộ-dịch">Bộ dịch</a> · <a href="#cài-app">Cài app</a> · <a href="#dữ-liệu-nào-rời-khỏi-máy">Dữ liệu nào rời khỏi máy</a> · <a href="#dựng-từ-mã-nguồn">Dựng từ mã nguồn</a></p>
 
@@ -33,8 +29,6 @@ Nếu thấy Lilyzono có ích, bạn tặng repo một sao để nhiều ngư�
 ## LilyDive
 
 Bấm **LilyDive** ở thanh trên cùng. Một bông hoa hiện ở đầu cửa sổ và micro bật lên, bạn nói luôn được, bằng tiếng Việt hoặc tiếng Anh. Muốn gõ thì bấm vào bông hoa.
-
-![LilyDive nhận yêu cầu “dịch trang 2 sang tiếng Việt rồi mở lớp”: chọn tiếng Việt, mở trang 2, chờ bấm Cho phép, dịch trang rồi mở thẻ Lớp](docs/images/lilydive-demo-vi.webp)
 
 | Bạn nói | LilyDive |
 | --- | --- |
@@ -61,11 +55,17 @@ Bấm **LilyDive** ở thanh trên cùng. Một bông hoa hiện ở đầu cử
 
 LilyDive chỉ thao tác trong Studio, không điều khiển chương trình khác.
 
-<sub>Đoạn hình động chạy đúng tốc độ thật, quay bằng bản sau v0.10.1 với các trang mẫu có sẵn trong app và Google Dịch, khi model đã nạp xong.</sub>
+<sub>Đoạn hình động ở đầu trang chạy đúng tốc độ thật, trên laptop có RTX 4060 và khi model đã nạp xong. Ở đây yêu cầu được gõ; khi bật micro, bạn chỉ cần nói câu đó. Dòng chữ dưới hình là phụ đề. **Auto** đang bật nên LilyDive không chờ bấm **Cho phép**. Quay bằng bản sau v0.10.1 với một trang mẫu có sẵn trong app và Google Dịch.</sub>
 
 ## Studio
 
 ![Một trang truyện trong Studio: tìm chữ Nhật, xóa chữ rồi dàn lời Việt](docs/images/example-demo-vi.webp)
+
+| Ảnh gốc | Xóa chữ | Dàn chữ |
+| --- | --- | --- |
+| ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
+
+<p align="center"><sub>App tìm chữ, xóa chữ và dàn chữ. Lời Việt nhập tay.<br>Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.</sub></p>
 
 1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP), mỗi lần tối đa 50 trang. Dải webtoon dài được tách thành trang ở khoảng trống giữa các khung tranh.
 2. **Quét thoại** tìm bóng thoại, chữ ngoài bóng và chữ hiệu ứng, rồi đọc chữ gốc.
@@ -89,7 +89,7 @@ Cách dùng từng phần có trong [hướng dẫn sử dụng](docs/guides/huo
 
 **Nhanh đến đâu?** Trên laptop RTX 4060, quét, xóa và dàn chữ một trang như trong đoạn hình động mất khoảng 10 giây, hoặc 35 giây khi tắt card đồ họa. Số này đo ở bản 0.9.3, không tính thời gian dịch.
 
-<sub>Đoạn hình động dùng trang truyện ở đầu tài liệu này, lời Việt cũng nhập tay, và đã cắt thời gian chờ. Đoạn hình động và ảnh đã xóa chữ ở đầu trang làm bằng bản sau v0.9.9 với font đi kèm app; ảnh dàn chữ làm bằng app 0.9.4 với font cài trên máy.</sub>
+<sub>Đoạn hình động dùng trang truyện trong bảng, lời Việt cũng nhập tay, và đã cắt thời gian chờ. Đoạn hình động và ảnh đã xóa chữ làm bằng bản sau v0.9.9 với font đi kèm app; ảnh dàn chữ làm bằng app 0.9.4 với font cài trên máy.</sub>
 
 ## Đồng hành
 

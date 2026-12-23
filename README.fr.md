@@ -2,7 +2,7 @@
 
 <h1 align="center">Lilyzono</h1>
 
-<p align="center">Une application Windows gratuite et open source pour traduire des mangas, manhwa et manhua.<br>Dites ou tapez ce que vous voulez, et <b>LilyDive</b> le fait dans l'application.</p>
+<p align="center"><b>Dites « translate page 2 », et LilyDive le fait.</b><br>Une application Windows gratuite et open source pour traduire des mangas, manhwa et manhua.</p>
 
 <p align="center">
   <a href="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml"><img src="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -14,11 +14,7 @@
 
 <p align="center">Environ 125 Mo, pour Windows 10 et 11 en 64 bits. Pas d'installateur : extrayez le ZIP et ouvrez l'application. <a href="#installation">Comment installer</a></p>
 
-| Original | Texte retiré | Lettrage |
-| --- | --- | --- |
-| ![Page originale avec des dialogues en japonais](docs/images/example-raw.webp) | ![La même page sans le texte](docs/images/example-clean.webp) | ![La même page avec des dialogues en anglais](docs/images/example-lettered-en.webp) |
-
-<p align="center"><sub>L'application a trouvé et retiré le texte, puis lettré la page. Les répliques anglaises ont été tapées à la main, et les cadres des deux légendes sur le dessin ont été élargis à la main.<br>La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.</sub></p>
+![LilyDive entend « Translate page two to English », ouvre la page 2 et la traduit ; la bulle passe du japonais à l'anglais](docs/images/lilydive-demo-en.webp)
 
 <p align="center"><a href="#lilydive">LilyDive</a> · <a href="#studio">Studio</a> · <a href="#companion">Companion</a> · <a href="#traducteurs">Traducteurs</a> · <a href="#installation">Installation</a> · <a href="#ce-qui-quitte-votre-ordinateur">Ce qui quitte votre ordinateur</a> · <a href="#compiler-depuis-les-sources">Compiler depuis les sources</a></p>
 
@@ -33,8 +29,6 @@ Si Lilyzono vous est utile, une étoile sur cette page aide d'autres lecteurs et
 ## LilyDive
 
 Appuyez sur **LilyDive** dans la barre du haut. Une fleur apparaît en haut de la fenêtre et le micro s'allume : vous pouvez parler tout de suite, en anglais ou en vietnamien. Pour taper, cliquez sur la fleur.
-
-![On demande à LilyDive « translate page 2 to English and open the layers tab » : il choisit l'anglais, ouvre la page 2, attend Allow, traduit la page et ouvre Layers](docs/images/lilydive-demo-en.webp)
 
 | Vous dites | LilyDive |
 | --- | --- |
@@ -61,11 +55,17 @@ Appuyez sur **LilyDive** dans la barre du haut. Une fleur apparaît en haut de l
 
 LilyDive n'agit que dans Studio et ne contrôle aucun autre programme.
 
-<sub>L'enregistrement est en temps réel. Il a été fait avec une version postérieure à la v0.10.1, les pages d'exemple fournies avec l'application et Google Translate, les modèles étant déjà chargés.</sub>
+<sub>L'enregistrement en haut de cette page est en temps réel, sur un ordinateur portable avec une RTX 4060 et les modèles déjà chargés. La demande est dite par une voix de synthèse, et la ligne sous l'image est un sous-titre. **Auto** est activé : LilyDive n'attend donc pas **Allow**. Il a été fait avec une version postérieure à la v0.10.1, une page d'exemple fournie avec l'application et Google Translate.</sub>
 
 ## Studio
 
 ![Une page dans Studio : le texte japonais est trouvé, retiré et remplacé par de l'anglais](docs/images/example-demo-en.webp)
+
+| Original | Texte retiré | Lettrage |
+| --- | --- | --- |
+| ![Page originale avec des dialogues en japonais](docs/images/example-raw.webp) | ![La même page sans le texte](docs/images/example-clean.webp) | ![La même page avec des dialogues en anglais](docs/images/example-lettered-en.webp) |
+
+<p align="center"><sub>L'application a trouvé et retiré le texte, puis lettré la page. Les répliques anglaises ont été tapées à la main, et les cadres des deux légendes sur le dessin ont été élargis à la main.<br>La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.</sub></p>
 
 1. **Ouvrez** des images, un CBZ, ZIP, PDF, PSD/PSB ou un projet Lilyzono (LZP), jusqu'à 50 pages à la fois. Les longues bandes webtoon sont découpées en pages dans les espaces entre les cases.
 2. **Detect & OCR** trouve les bulles, le texte hors des bulles et les effets sonores, puis lit l'original.
@@ -89,7 +89,7 @@ Le [guide d'utilisation](docs/guides/user-guide.md) (en anglais) explique chaque
 
 **Est-ce rapide ?** Sur un portable avec une RTX 4060, trouver, retirer et lettrer le texte d'une page comme celle de l'enregistrement a pris environ 10 secondes, ou 35 avec la carte graphique désactivée. Mesuré dans la version 0.9.3, sans le temps de traduction.
 
-<sub>L'enregistrement montre la page placée en haut de ce document, avec les mêmes répliques tapées et les mêmes cadres élargis, sans les temps d'attente. Les deux ont été faits avec une version postérieure à la v0.9.9 et des polices fournies avec l'application.</sub>
+<sub>L'enregistrement montre la page du tableau, avec les mêmes répliques tapées et les mêmes cadres élargis, sans les temps d'attente. Les deux ont été faits avec une version postérieure à la v0.9.9 et des polices fournies avec l'application.</sub>
 
 ## Companion
 
