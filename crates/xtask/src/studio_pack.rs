@@ -34,7 +34,7 @@ pub fn run(root: &Path, output: &Path) -> Result<String, String> {
         let path = root.join("dist/app-fonts").join(&address);
         let bytes = fs::read(&path)
             .map_err(|e| format!("{address}: {e}, run node tools/fetch_app_fonts.ts"))?;
-        if format!("{:x}", Sha256::digest(&bytes)) != hash {
+        if hex::encode(Sha256::digest(&bytes)) != hash {
             return Err(format!("{address} does not match its pinned hash"));
         }
         entries.insert(address, path);
