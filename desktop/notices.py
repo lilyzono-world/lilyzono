@@ -27,7 +27,7 @@ for package in metadata['packages']:
     files = [p for p in sorted(folder.iterdir()) if p.is_file() and
              p.name.lower().startswith(('license', 'licence', 'copying', 'notice')) and p.suffix != '.spdx']
     if package['name'].startswith('webview2-com'):
-        files.append(root.parent / 'licenses' / 'webview2-rs.txt')
+        files.append(root / 'licenses' / 'webview2-rs.txt')
     if not files:
         raise RuntimeError('Missing license: ' + label)
     for path in files:

@@ -176,6 +176,13 @@ const optionsOf = (list: HTMLSelectElement) => Array.from(list.options).filter(o
 
 type NamedControl = RequestControl & { element: HTMLElement; light: boolean };
 
+/**
+ * Inside a closed menu nothing has an innerText. A translator has notes after its name, which the
+ * button of the list shows as well while that translator is chosen.
+ */
+const calledName = (element: HTMLElement) => element.dataset.translator ? tidy(element.querySelector('span')?.textContent)
+  : element.id === 'model-picker-toggle' ? tidy(element.title) : nameOf(element) || tidy(element.textContent);
+
 /** Every control of Studio that a request can name, also in closed menus and tabs. Those on screen come first. */
 function namedControls(): NamedControl[] {
   const keys = new Map<HTMLElement, string>();
@@ -185,10 +192,7 @@ function namedControls(): NamedControl[] {
     const real = pressed(element);
     if (!real || ruleOf(element) === 'never' || element.matches(':disabled') || real.matches(':disabled')) continue;
     if (element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !['checkbox', 'radio'].includes(element.type))) continue;
-    // Inside a closed menu nothing has an innerText. A translator has notes after its name, which
-    // the button of the list shows as well while that translator is chosen.
-    const name = element.dataset.translator ? tidy(element.querySelector('span')?.textContent)
-      : element.id === 'model-picker-toggle' ? tidy(element.title) : nameOf(element) || tidy(element.textContent);
+    const name = calledName(element);
     if (!name) continue;
     let key = keys.get(real);
     if (!key) keys.set(real, key = keyOf(real) ?? `other:${keys.size}`);
@@ -217,7 +221,7 @@ export function knownSteps(request: string): KnownStep[] | undefined {
       : namedControls().find(control => control.key === key && control.near && (wanted === undefined || control.options?.includes(wanted)))?.element;
     return {
       // A page button also tells the size and state of the page.
-      name: tidy(element.matches('.page-select') ? element.querySelector('strong')?.textContent : '') || name,
+      get name() { return tidy(element.matches('.page-select') ? element.querySelector('strong')?.textContent : '') || calledName(element) || name; },
       light, aside, option: wanted,
       already() {
         const here = place(), at = here ?? element;
