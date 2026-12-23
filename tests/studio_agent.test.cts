@@ -459,7 +459,7 @@ test('waiting for the browser can be cancelled', async () => {
   let finish;
   f.use(() => new Promise(resolve => { finish = resolve; }));
   await f.click('agent-connect-primary');
-  assert.match(f.get('agent-connection-state').textContent, /trong trình duyệt.*This app is unavailable.*quản trị viên/);
+  assert.match(f.get('agent-connection-state').textContent, /trong trình duyệt.*tổ chức của bạn hạn chế.*All Open Source Software/);
   assert.equal(f.get('agent-connect-cancel').hidden, false);
   await f.click('agent-connect-cancel');
   finish(Response.json({ error: 'cancelled' }, { status: 409 }));
