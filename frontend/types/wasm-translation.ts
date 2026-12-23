@@ -85,13 +85,14 @@ export interface WasmJvrAttempt {
 
 interface WasmJvrPlan {
   think: boolean;
+  scene: boolean;
   /** How to ask for a block, in turn, until a reply is complete. */
   attempts: WasmJvrAttempt[];
   rows: WasmJvrRow[];
   names: Array<[string, string]>;
   directives: string[];
   /** Bubbles of the pages before with their translation, oldest first. */
-  earlier: Array<[string, string]>;
+  earlier: Array<{ source: string; text: string; speaker: string }>;
   batches: Array<{ start: number; end: number }>;
 }
 
@@ -142,16 +143,19 @@ export interface TranslationJsonContract {
       pages: WasmPageSummary[];
       guide: string;
       think: boolean;
+      scene: boolean;
+      /** Who speaks to whom in lines translated before, by the bubble and its translation. */
+      speakers: Record<string, string>;
     };
     res: { ok: true; plan: WasmJvrPlan } | { ok: false; error: string };
   };
   29: {
-    req: { plan: WasmJvrPlan; start: number; end: number; done: Record<string, string> };
+    req: { plan: WasmJvrPlan; start: number; end: number; done: Record<string, string>; speakers: Record<string, string> };
     res: { ok: true; prompt: string } | { ok: false; error: string };
   };
   30: {
     req: { plan: WasmJvrPlan; start: number; end: number; raw: string };
-    res: WasmPageReply;
+    res: WasmPageReply & { speakers: Record<string, string> };
   };
   32: {
     req: { kind: 'structured_api_lines'; raw: unknown };

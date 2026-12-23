@@ -17,6 +17,7 @@ macro_rules! js_dot {
 pub mod api_key;
 pub mod jvr_manga;
 pub mod jvr_page;
+pub mod jvr_words;
 pub mod ops;
 pub mod page_lines;
 pub mod pronoun_memory;

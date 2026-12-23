@@ -54,6 +54,8 @@ struct JvrPromptReq {
     start: usize,
     end: usize,
     done: Lines,
+    #[serde(default)]
+    speakers: Lines,
 }
 
 #[derive(Deserialize)]
@@ -193,7 +195,7 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         29 => {
             let req: JvrPromptReq = serde_json::from_value(value.clone()).ok()?;
             Some(
-                match build_jvr_prompt(&req.plan, req.start, req.end, &req.done) {
+                match build_jvr_prompt(&req.plan, req.start, req.end, &req.done, &req.speakers) {
                     Ok(prompt) => json!({ "ok": true, "prompt": prompt }),
                     Err(error) => json!({ "ok": false, "error": error }),
                 },

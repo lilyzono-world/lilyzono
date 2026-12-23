@@ -10,12 +10,16 @@ export const isJvr = (model: string): model is JvrModel =>
   model === 'jvr' || model === 'jvr-lite' || model === 'jvr-9-quality';
 /** JVR 7 Lite translates no better after thinking, and it would think even when told not to. */
 export const jvrThinks = (model: JvrModel): boolean => model !== 'jvr-lite';
+/** Whether the reply names the scene and who speaks to whom; JVR 9 Quality gives the lines alone. */
+export const jvrNamesSpeakers = (model: JvrModel): boolean => model !== 'jvr-9-quality';
 const jvrReasoning = (model: JvrModel) => ({
   reasoning_format: 'deepseek' as const,
   ...(jvrThinks(model)
     ? {
         reasoning_budget_tokens: 768,
-        reasoning_budget_message: '\nDone thinking. Output ONLY the numbered Vietnamese lines now.',
+        reasoning_budget_message: jvrNamesSpeakers(model)
+          ? '\nDone thinking. Output ONLY the numbered lines now, in the form asked for.'
+          : '\nDone thinking. Output ONLY the numbered Vietnamese lines now.',
       }
     : { reasoning_budget_tokens: 0 }),
 });
@@ -32,7 +36,7 @@ export const BROWSER_MODELS = {
     label: 'JVR 7',
     sizeLabel: '~12,7 GB',
     minBytes: 13.3e9,
-    nCtx: 4096,
+    nCtx: 6144,
     url: 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q3_K_M.gguf',
   },
   'jvr-lite': {
@@ -120,14 +124,14 @@ async function prepareJvr9(url: string, signal: AbortSignal, progress: ProgressC
   await fetchJvr9(cache, signal, progress);
 }
 
-const engineModelsNow = async () => (await engineJvr().catch(() => undefined)) ?? {};
-
-/** Downloads a JVR model into the Windows app's own folder and waits for it. */
-async function installInEngine(model: BrowserTranslationModel, signal: AbortSignal, progress: ProgressCallback) {
 /** The size to show for a model: JVR 7 is a smaller file in the Windows app than in WebView2. */
 export const modelSize = (model: BrowserTranslationModel, engineBytes?: number): string =>
   engineBytes ? `~${(engineBytes / 1e9).toFixed(1).replace('.', ',')} GB` : BROWSER_MODELS[model].sizeLabel;
 
+const engineModelsNow = async () => (await engineJvr().catch(() => undefined)) ?? {};
+
+/** Downloads a JVR model into the Windows app's own folder and waits for it. */
+async function installInEngine(model: BrowserTranslationModel, signal: AbortSignal, progress: ProgressCallback) {
   const { label } = BROWSER_MODELS[model];
   const meter = transferMeter(amount => `Đang tải ${label}: ${amount}`, progress);
   const stop = () => { engineJvrDo('stop').catch(() => {}); };

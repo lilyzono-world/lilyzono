@@ -84,10 +84,10 @@ JVR 7 và JVR 9 Quality chạy bằng [llama.cpp](https://github.com/ggml-org/ll
 
 Cả ba phiên bản chỉ dịch sang **Tiếng Việt**:
 - Mỗi lượt gửi tối đa 12 bóng thoại đã đánh số.
-- JVR 9 Quality và JVR 7 suy luận trước khi dịch, tối đa 768 token mỗi lượt. JVR 7 Lite không suy luận dài: nó tóm tắt cảnh trong một câu và ghi ai nói với ai trước từng câu; chỉ phần lời thoại được dàn chữ.
-- Kèm theo là các câu gần nhất của những trang đã dịch trước đó, để giữ cách xưng hô và tên riêng. Hãy dịch các trang theo thứ tự truyện.
+- JVR 9 Quality và JVR 7 suy luận trước khi dịch, tối đa 768 token mỗi lượt. JVR 7 và JVR 7 Lite tóm tắt cảnh trong một câu và ghi ai nói với ai, xưng hô thế nào trước từng câu; chỉ phần lời thoại được dàn chữ.
+- Kèm theo là các câu gần nhất của những trang đã dịch trước đó, để giữ cách xưng hô và tên riêng. Với JVR 7, câu dịch từ lúc mở Studio còn kèm ai nói với ai. Hãy dịch các trang theo thứ tự truyện.
 - Danh sách tên và thuật ngữ của bạn được gửi kèm cho model. Chỉ những tên có trong trang mới được gửi.
-- Hiệu ứng âm thanh có trong từ điển 105 SFX Nhật → Việt được gợi ý sẵn. Câu còn tiếng Anh, phiên âm romaji hoặc lặp từ được sửa hoặc dịch lại; nếu vẫn thiếu, Studio báo ô cần kiểm tra.
+- Hiệu ứng âm thanh có trong từ điển 105 SFX Nhật → Việt được gợi ý sẵn. JVR 7 có từ điển riêng gồm 766 hiệu ứng, giữ đủ số nhịp, và 1.229 từ dễ dịch nhầm. Câu còn tiếng Anh, phiên âm romaji hoặc lặp từ được sửa hoặc dịch lại; nếu vẫn thiếu, Studio báo ô cần kiểm tra.
 
 ## Dùng API Key
 
