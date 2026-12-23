@@ -4,6 +4,11 @@ import { onStudioProcessingChange } from './form.js';
 import { getWorkbenchSelection } from './workbench.js';
 
 type Command = [vi: string, en: string, selector: string];
+/** Commands that open a page in the browser instead of pressing a control of Studio. */
+const LINKS: Record<string, string> = {
+  '@star': 'https://github.com/lilyzono-world/lilyzono',
+  '@licenses': 'software-licenses.html',
+};
 const selectedPage = () => document.querySelector<HTMLElement>('.canvas-results:not([hidden]) .qwen-page:not([hidden])');
 const commands: [string, string, Command[]][] = [
   ['Tệp', 'File', [
@@ -30,7 +35,7 @@ const commands: [string, string, Command[]][] = [
     ['Đổi nền sáng / tối', 'Toggle light / dark', '#theme-toggle'],
   ]],
   ['Trợ giúp', 'Help', [['Hướng dẫn', 'Quick guide', '#open-guide'], ['Phím tắt', 'Keyboard shortcuts', '#open-shortcuts'], ['Đổi ngôn ngữ', 'Switch language', '#ui-lang-toggle'],
-    ['Discord', 'Discord', '#join-discord'],
+    ['Discord', 'Discord', '#join-discord'], ['Tặng sao trên GitHub', 'Star on GitHub', '@star'],
     ['Giấy phép', 'Licenses', '@licenses']]],
 ];
 
@@ -66,9 +71,9 @@ export function setupDeskMenus(): void {
       const buttons = items.map(([v, e, selector]) => {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = local(v, e); b.dataset.command = selector;
         b.onclick = () => {
-          if (selector === '@licenses') {
+          if (LINKS[selector]) {
             close(true);
-            window.open('software-licenses.html', '_blank', 'noopener');
+            window.open(LINKS[selector], '_blank', 'noopener');
             return;
           }
           if (selector === '@page') {
@@ -87,7 +92,7 @@ export function setupDeskMenus(): void {
       });
       const refreshButtons = () => {
         for (const { b, selector } of buttons) {
-          if (selector === '@licenses') continue;
+          if (LINKS[selector]) continue;
           const el = selector === '@page' ? null : target(selector);
           b.disabled = selector === '@page' ? !selectedPage() : !el || el.matches(':disabled, [hidden]');
           if (el?.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', el.getAttribute('aria-pressed')!);

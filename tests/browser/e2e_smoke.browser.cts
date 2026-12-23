@@ -1845,6 +1845,15 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
       }, { once: true });
       discord.click();
       if (!inviteClicked || help.parentElement.open) throw Error('Discord menu command did not activate the invite');
+      const openWindow = window.open;
+      let opened;
+      window.open = (...args) => { opened = args; return null; };
+      help.click();
+      [...help.parentElement.querySelectorAll('button')].find(b => b.textContent === 'Tặng sao trên GitHub').click();
+      window.open = openWindow;
+      if (opened?.join(' ') !== 'https://github.com/lilyzono-world/lilyzono _blank noopener' || help.parentElement.open) {
+        throw Error('GitHub menu command opened ' + JSON.stringify(opened));
+      }
       const treeRows = document.querySelectorAll('.studio-layers-tree [data-layer-key]').length;
       const cleanStart = document.querySelector('#canvas-toggle-boxes').getAttribute('aria-pressed') === 'false';
       document.querySelector('.studio-layers-tree [data-layer-key="text-0"]').click();

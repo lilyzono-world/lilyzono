@@ -2,7 +2,7 @@
 
 <h1 align="center">Lilyzono</h1>
 
-<p align="center">Ứng dụng Windows để dịch manga, manhwa và manhua.<br>Bạn nói hoặc gõ điều cần làm, <b>LilyDive</b> thao tác trong app thay bạn.</p>
+<p align="center">Ứng dụng Windows miễn phí, mã nguồn mở để dịch manga, manhwa và manhua.<br>Bạn nói hoặc gõ điều cần làm, <b>LilyDive</b> thao tác trong app thay bạn.</p>
 
 <p align="center">
   <a href="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml"><img src="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -14,7 +14,11 @@
 
 <p align="center">Khoảng 125 MB, cho Windows 10 và 11 bản 64-bit. Không có bộ cài: giải nén ZIP rồi mở app là dùng được. <a href="#cài-app">Hướng dẫn chi tiết</a></p>
 
-![LilyDive nhận yêu cầu “dịch trang 2 sang tiếng Việt rồi mở lớp”: chọn tiếng Việt, mở trang 2, chờ bấm Cho phép, dịch trang rồi mở thẻ Lớp](docs/images/lilydive-demo-vi.webp)
+| Ảnh gốc | Xóa chữ | Dàn chữ |
+| --- | --- | --- |
+| ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
+
+<p align="center"><sub>App tìm chữ, xóa chữ và dàn chữ. Lời Việt nhập tay.<br>Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.</sub></p>
 
 <p align="center"><a href="#lilydive">LilyDive</a> · <a href="#studio">Studio</a> · <a href="#đồng-hành">Đồng hành</a> · <a href="#bộ-dịch">Bộ dịch</a> · <a href="#cài-app">Cài app</a> · <a href="#dữ-liệu-nào-rời-khỏi-máy">Dữ liệu nào rời khỏi máy</a> · <a href="#dựng-từ-mã-nguồn">Dựng từ mã nguồn</a></p>
 
@@ -24,9 +28,13 @@
 
 App tìm chữ, xóa chữ và dàn chữ ngay trên máy bạn, không gửi ảnh đi đâu. Tải model xong thì các bước này chạy được khi không có mạng. Không bắt buộc có card NVIDIA. Truyện tiếng Nhật, Hàn hoặc Trung dịch được sang tiếng Việt, Anh, Tây Ban Nha, Bồ Đào Nha, Indonesia, Pháp, Đức hoặc Ý, tùy [bộ dịch](#bộ-dịch) bạn chọn.
 
+Nếu thấy Lilyzono có ích, bạn tặng repo một sao để nhiều người đọc và dịch truyện tìm thấy app hơn.
+
 ## LilyDive
 
 Bấm **LilyDive** ở thanh trên cùng. Một bông hoa hiện ở đầu cửa sổ và micro bật lên, bạn nói luôn được, bằng tiếng Việt hoặc tiếng Anh. Muốn gõ thì bấm vào bông hoa.
+
+![LilyDive nhận yêu cầu “dịch trang 2 sang tiếng Việt rồi mở lớp”: chọn tiếng Việt, mở trang 2, chờ bấm Cho phép, dịch trang rồi mở thẻ Lớp](docs/images/lilydive-demo-vi.webp)
 
 | Bạn nói | LilyDive |
 | --- | --- |
@@ -59,10 +67,6 @@ LilyDive chỉ thao tác trong Studio, không điều khiển chương trình kh
 
 ![Một trang truyện trong Studio: tìm chữ Nhật, xóa chữ rồi dàn lời Việt](docs/images/example-demo-vi.webp)
 
-| Ảnh gốc | Xóa chữ | Dàn chữ |
-| --- | --- | --- |
-| ![Trang gốc có lời thoại tiếng Nhật](docs/images/example-raw.webp) | ![Cùng trang sau khi xóa chữ](docs/images/example-clean.webp) | ![Cùng trang với lời thoại tiếng Việt](docs/images/example-lettered.webp) |
-
 1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP), mỗi lần tối đa 50 trang. Dải webtoon dài được tách thành trang ở khoảng trống giữa các khung tranh.
 2. **Quét thoại** tìm bóng thoại, chữ ngoài bóng và chữ hiệu ứng, rồi đọc chữ gốc.
 3. **Xóa chữ** bỏ chữ gốc và vẽ lại nền phía sau.
@@ -83,9 +87,9 @@ Cách dùng từng phần có trong [hướng dẫn sử dụng](docs/guides/huo
 
 **App làm đúng đến đâu?** Trên [các trang vẽ sẵn để đo](tests/page-quality/README.md), app tìm và xóa đủ 22 dòng thoại trong bóng, đọc đúng 98% số chữ. Chữ nằm trên hình vẽ đọc đúng 82%, còn chữ hiệu ứng chỉ 33%, nên hãy xem lại phần này.
 
-**Nhanh đến đâu?** Trên laptop RTX 4060, quét, xóa và dàn chữ một trang như trên mất khoảng 10 giây, hoặc 35 giây khi tắt card đồ họa. Số này đo ở bản 0.9.3, không tính thời gian dịch.
+**Nhanh đến đâu?** Trên laptop RTX 4060, quét, xóa và dàn chữ một trang như trong đoạn hình động mất khoảng 10 giây, hoặc 35 giây khi tắt card đồ họa. Số này đo ở bản 0.9.3, không tính thời gian dịch.
 
-<sub>Trang truyện trong bảng và trong đoạn hình động được đăng với sự cho phép và không thuộc giấy phép của repo này. Lời Việt nhập tay. Đoạn hình động đã cắt thời gian chờ. Ảnh đã xóa chữ và đoạn hình động làm bằng bản sau v0.9.9 với font đi kèm app; ảnh dàn chữ làm bằng app 0.9.4 với font cài trên máy.</sub>
+<sub>Đoạn hình động dùng trang truyện ở đầu tài liệu này, lời Việt cũng nhập tay, và đã cắt thời gian chờ. Đoạn hình động và ảnh đã xóa chữ ở đầu trang làm bằng bản sau v0.9.9 với font đi kèm app; ảnh dàn chữ làm bằng app 0.9.4 với font cài trên máy.</sub>
 
 ## Đồng hành
 
@@ -182,6 +186,10 @@ Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu.
 ## Đóng góp
 
 Hỏi đáp và khoe trang đã làm tại [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) hoặc [Discord](https://discord.gg/H8TKBS5xdZ). [Báo lỗi và góp ý](https://github.com/lilyzono-world/lilyzono/issues/new/choose) bằng tiếng Việt hoặc tiếng Anh. Muốn sửa mã thì đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước. Lỗ hổng bảo mật xin báo riêng theo [SECURITY.md](SECURITY.md). Mọi người tham gia tuân theo [quy tắc ứng xử](CODE_OF_CONDUCT.md).
+
+## Dựa trên
+
+Lilyzono có được là nhờ công sức của nhiều người, trước hết là [Koharu](https://github.com/koharu-rs/koharu) của Mayo Takanashi và những người đóng góp: model bố cục của Koharu tìm chữ và bóng thoại, một phần mã dựng bố cục, xóa chữ và PSD ở đây chuyển thể từ Koharu. Nền tranh được vẽ lại bằng [LaMa Manga](https://huggingface.co/mayocream/lama-manga-onnx); chữ Nhật được đọc bằng [Manga OCR](https://huggingface.co/kha-white/manga-ocr-base) của Maciej Budyś và [Baberu OCR](https://huggingface.co/genshiai-daichi/baberu-ocr). [NOTICE.md](NOTICE.md) liệt kê từng model và thư viện kèm giấy phép.
 
 ## Giấy phép
 

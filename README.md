@@ -2,7 +2,7 @@
 
 <h1 align="center">Lilyzono</h1>
 
-<p align="center">A Windows app that translates manga, manhwa and manhua.<br>Say or type what you want, and <b>LilyDive</b> does it in the app.</p>
+<p align="center">A free, open-source Windows app that translates manga, manhwa and manhua.<br>Say or type what you want, and <b>LilyDive</b> does it in the app.</p>
 
 <p align="center">
   <a href="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml"><img src="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -14,7 +14,11 @@
 
 <p align="center">About 125 MB, for 64-bit Windows 10 and 11. No installer: extract the ZIP and open the app. <a href="#install">How to install</a></p>
 
-![LilyDive is asked to “translate page 2 to English and open the layers tab”: it chooses English, opens page 2, waits for Allow, translates the page and opens Layers](docs/images/lilydive-demo-en.webp)
+| Original | Text removed | Lettered |
+| --- | --- | --- |
+| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with English dialogue](docs/images/example-lettered-en.webp) |
+
+<p align="center"><sub>The app found and removed the text and lettered the page. The English lines were typed in, and the two captions on the drawing were given wider boxes by hand.<br>The page is shown with permission and is not covered by this repository's license.</sub></p>
 
 <p align="center"><a href="#lilydive">LilyDive</a> · <a href="#studio">Studio</a> · <a href="#companion">Companion</a> · <a href="#translators">Translators</a> · <a href="#install">Install</a> · <a href="#what-leaves-your-computer">What leaves your computer</a> · <a href="#build-from-source">Build from source</a></p>
 
@@ -24,9 +28,13 @@
 
 The app finds, removes and letters text on your computer and sends no picture anywhere for it. Once the models are downloaded, these steps work offline. An NVIDIA card is not required. Comics in Japanese, Korean or Chinese can be translated into Vietnamese, English, Spanish, Portuguese, Indonesian, French, German or Italian, depending on the [translator](#translators).
 
+If Lilyzono is useful to you, a star on this page helps other readers and translators find it.
+
 ## LilyDive
 
 Press **LilyDive** in the top bar. A flower appears at the top of the window and the microphone turns on, so you can start talking, in English or Vietnamese. To type instead, click the flower.
+
+![LilyDive is asked to “translate page 2 to English and open the layers tab”: it chooses English, opens page 2, waits for Allow, translates the page and opens Layers](docs/images/lilydive-demo-en.webp)
 
 | You say | LilyDive |
 | --- | --- |
@@ -59,10 +67,6 @@ LilyDive works in Studio only and does not control other programs.
 
 ![A page in the Studio: the Japanese text is found, removed and replaced with English](docs/images/example-demo-en.webp)
 
-| Original | Text removed | Lettered |
-| --- | --- | --- |
-| ![Original page with Japanese dialogue](docs/images/example-raw.webp) | ![The same page with the text removed](docs/images/example-clean.webp) | ![The same page with English dialogue](docs/images/example-lettered-en.webp) |
-
 1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP), up to 50 pages at a time. Long webtoon strips are split into pages in the gaps between panels.
 2. **Detect & OCR** finds balloons, text outside them and sound effects, and reads the original.
 3. **Clean text** removes the original text and redraws what is behind it.
@@ -83,9 +87,9 @@ The [user guide](docs/guides/user-guide.md) explains each part.
 
 **How well does it work?** On [pages drawn for measuring](tests/page-quality/README.md) it found and removed all 22 lines in balloons and read 98% of their characters correctly. It read 82% of text on artwork correctly, but only 33% of sound effects, so check those.
 
-**How fast is it?** On a laptop with an RTX 4060, finding, removing and lettering the text of a page like the one above took about 10 seconds, or 35 with the graphics card turned off. This was measured in version 0.9.3, without the time for translating.
+**How fast is it?** On a laptop with an RTX 4060, finding, removing and lettering the text of a page like the one in the recording took about 10 seconds, or 35 with the graphics card turned off. This was measured in version 0.9.3, without the time for translating.
 
-<sub>The manga page in the table and the recording is shown with permission and is not covered by this repository's license. The English lines were typed in, and the two captions on the drawing were given wider boxes by hand. The recording leaves out the waiting. Both were made with a build after v0.9.9 and fonts that come with the app.</sub>
+<sub>The recording shows the page at the top of this document, with the same typed lines and widened boxes, and leaves out the waiting. Both were made with a build after v0.9.9 and fonts that come with the app.</sub>
 
 ## Companion
 
@@ -182,6 +186,10 @@ More: [repository map](docs/architecture/repository-layout.en.md), [how the Wind
 ## Contributing
 
 Ask questions and show finished pages in [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) or on [Discord](https://discord.gg/H8TKBS5xdZ). [Report bugs and suggest ideas](https://github.com/lilyzono-world/lilyzono/issues/new/choose) in English or Vietnamese. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change code. Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Built on
+
+Lilyzono stands on the work of others, above all [Koharu](https://github.com/koharu-rs/koharu) by Mayo Takanashi and contributors: its layout model finds the text and balloons, and parts of its layout, cleanup and PSD code are adapted here. The drawing is repaired with [LaMa Manga](https://huggingface.co/mayocream/lama-manga-onnx), and Japanese is read with [Manga OCR](https://huggingface.co/kha-white/manga-ocr-base) by Maciej Budyś and [Baberu OCR](https://huggingface.co/genshiai-daichi/baberu-ocr). [NOTICE.md](NOTICE.md) lists every model and library with its license.
 
 ## License
 

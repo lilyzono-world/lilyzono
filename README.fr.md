@@ -2,7 +2,7 @@
 
 <h1 align="center">Lilyzono</h1>
 
-<p align="center">Une application Windows pour traduire des mangas, manhwa et manhua.<br>Dites ou tapez ce que vous voulez, et <b>LilyDive</b> le fait dans l'application.</p>
+<p align="center">Une application Windows gratuite et open source pour traduire des mangas, manhwa et manhua.<br>Dites ou tapez ce que vous voulez, et <b>LilyDive</b> le fait dans l'application.</p>
 
 <p align="center">
   <a href="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml"><img src="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -14,7 +14,11 @@
 
 <p align="center">Environ 125 Mo, pour Windows 10 et 11 en 64 bits. Pas d'installateur : extrayez le ZIP et ouvrez l'application. <a href="#installation">Comment installer</a></p>
 
-![On demande à LilyDive « translate page 2 to English and open the layers tab » : il choisit l'anglais, ouvre la page 2, attend Allow, traduit la page et ouvre Layers](docs/images/lilydive-demo-en.webp)
+| Original | Texte retiré | Lettrage |
+| --- | --- | --- |
+| ![Page originale avec des dialogues en japonais](docs/images/example-raw.webp) | ![La même page sans le texte](docs/images/example-clean.webp) | ![La même page avec des dialogues en anglais](docs/images/example-lettered-en.webp) |
+
+<p align="center"><sub>L'application a trouvé et retiré le texte, puis lettré la page. Les répliques anglaises ont été tapées à la main, et les cadres des deux légendes sur le dessin ont été élargis à la main.<br>La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.</sub></p>
 
 <p align="center"><a href="#lilydive">LilyDive</a> · <a href="#studio">Studio</a> · <a href="#companion">Companion</a> · <a href="#traducteurs">Traducteurs</a> · <a href="#installation">Installation</a> · <a href="#ce-qui-quitte-votre-ordinateur">Ce qui quitte votre ordinateur</a> · <a href="#compiler-depuis-les-sources">Compiler depuis les sources</a></p>
 
@@ -24,9 +28,13 @@
 
 L'application trouve, retire et lettre le texte sur votre ordinateur et n'envoie aucune image pour cela. Une fois les modèles téléchargés, ces étapes fonctionnent hors ligne. Une carte NVIDIA n'est pas nécessaire. Les bandes dessinées en japonais, en coréen ou en chinois peuvent être traduites en vietnamien, anglais, espagnol, portugais, indonésien, français, allemand ou italien, selon le [traducteur](#traducteurs). L'interface existe en vietnamien et en anglais ; les noms des boutons sont donnés ici en anglais.
 
+Si Lilyzono vous est utile, une étoile sur cette page aide d'autres lecteurs et traducteurs à le trouver.
+
 ## LilyDive
 
 Appuyez sur **LilyDive** dans la barre du haut. Une fleur apparaît en haut de la fenêtre et le micro s'allume : vous pouvez parler tout de suite, en anglais ou en vietnamien. Pour taper, cliquez sur la fleur.
+
+![On demande à LilyDive « translate page 2 to English and open the layers tab » : il choisit l'anglais, ouvre la page 2, attend Allow, traduit la page et ouvre Layers](docs/images/lilydive-demo-en.webp)
 
 | Vous dites | LilyDive |
 | --- | --- |
@@ -59,10 +67,6 @@ LilyDive n'agit que dans Studio et ne contrôle aucun autre programme.
 
 ![Une page dans Studio : le texte japonais est trouvé, retiré et remplacé par de l'anglais](docs/images/example-demo-en.webp)
 
-| Original | Texte retiré | Lettrage |
-| --- | --- | --- |
-| ![Page originale avec des dialogues en japonais](docs/images/example-raw.webp) | ![La même page sans le texte](docs/images/example-clean.webp) | ![La même page avec des dialogues en anglais](docs/images/example-lettered-en.webp) |
-
 1. **Ouvrez** des images, un CBZ, ZIP, PDF, PSD/PSB ou un projet Lilyzono (LZP), jusqu'à 50 pages à la fois. Les longues bandes webtoon sont découpées en pages dans les espaces entre les cases.
 2. **Detect & OCR** trouve les bulles, le texte hors des bulles et les effets sonores, puis lit l'original.
 3. **Clean text** retire le texte original et redessine ce qui se trouve derrière.
@@ -83,9 +87,9 @@ Le [guide d'utilisation](docs/guides/user-guide.md) (en anglais) explique chaque
 
 **Est-ce fiable ?** Sur des [pages dessinées pour la mesure](tests/page-quality/README.md), l'application a trouvé et retiré les 22 lignes placées dans des bulles et lu correctement 98 % de leurs caractères. Pour le texte posé sur le dessin, c'est 82 %, mais seulement 33 % pour les effets sonores : vérifiez-les.
 
-**Est-ce rapide ?** Sur un portable avec une RTX 4060, trouver, retirer et lettrer le texte d'une page comme celle ci-dessus a pris environ 10 secondes, ou 35 avec la carte graphique désactivée. Mesuré dans la version 0.9.3, sans le temps de traduction.
+**Est-ce rapide ?** Sur un portable avec une RTX 4060, trouver, retirer et lettrer le texte d'une page comme celle de l'enregistrement a pris environ 10 secondes, ou 35 avec la carte graphique désactivée. Mesuré dans la version 0.9.3, sans le temps de traduction.
 
-<sub>La page de manga du tableau et de l'enregistrement est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt. Les répliques anglaises ont été tapées à la main, et les cadres des deux légendes sur le dessin ont été élargis à la main. L'enregistrement ne montre pas les temps d'attente. Les deux ont été faits avec une version postérieure à la v0.9.9 et des polices fournies avec l'application.</sub>
+<sub>L'enregistrement montre la page placée en haut de ce document, avec les mêmes répliques tapées et les mêmes cadres élargis, sans les temps d'attente. Les deux ont été faits avec une version postérieure à la v0.9.9 et des polices fournies avec l'application.</sub>
 
 ## Companion
 
@@ -182,6 +186,10 @@ En savoir plus : [plan du dépôt](docs/architecture/repository-layout.en.md), [
 ## Contribuer
 
 Posez vos questions et montrez vos pages terminées dans [Discussions](https://github.com/lilyzono-world/lilyzono/discussions) ou sur [Discord](https://discord.gg/H8TKBS5xdZ). [Signalez les bugs et proposez des idées](https://github.com/lilyzono-world/lilyzono/issues/new/choose) en anglais ou en vietnamien. Lisez [CONTRIBUTING.md](CONTRIBUTING.md) avant de modifier le code. Signalez les failles de sécurité en privé, comme indiqué dans [SECURITY.md](SECURITY.md). Toute personne qui participe suit le [code de conduite](CODE_OF_CONDUCT.md).
+
+## Sur quoi repose Lilyzono
+
+Lilyzono s'appuie sur le travail d'autres personnes, avant tout sur [Koharu](https://github.com/koharu-rs/koharu) de Mayo Takanashi et de ses contributeurs : son modèle de mise en page trouve le texte et les bulles, et des parties de son code de mise en page, de nettoyage et de PSD sont adaptées ici. Le dessin est réparé avec [LaMa Manga](https://huggingface.co/mayocream/lama-manga-onnx), et le japonais est lu avec [Manga OCR](https://huggingface.co/kha-white/manga-ocr-base) de Maciej Budyś et [Baberu OCR](https://huggingface.co/genshiai-daichi/baberu-ocr). [NOTICE.md](NOTICE.md) liste chaque modèle et chaque bibliothèque avec sa licence.
 
 ## Licence
 

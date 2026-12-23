@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Help** has **Star on GitHub**, which opens the page of the project in your browser.
 - LilyDive names the right page when it is done. After “translate page 2” with page 1 open, it did translate page 2 but said that it had pressed “Translate page 01”.
 - **Names and terms** takes two columns copied from Excel or Google Sheets. Before, a line with a tab between the original and the translation was reported as not used ([#79](https://github.com/lilyzono-world/lilyzono/issues/79)).
 - LilyDive does many more everyday requests at once and without a model: "compare", "next page", "translate the next page", "exit fullscreen", "clean this page", "export it as PDF", "keep the sound effects", "read from left to right", "the comic is in Korean", "change the interface to English", "check the translation", "names and terms", and the same in Vietnamese. "Turn off the microphone", "close LilyDive", "open Companion" and "open the Agent tab" work too, while it is busy as well.
