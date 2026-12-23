@@ -24,8 +24,11 @@ export interface DiveHost<C extends DiveControl> {
   allow(control: C, step: DiveAction): Promise<boolean | 'spoke'>;
   /** Does the step. Returns why it did not work, or nothing. */
   act(control: C, step: DiveAction): Promise<string | undefined>;
-  /** Waits until Studio has done what the step asked for; longer for what may only be loading. */
-  settle(patient?: boolean): Promise<void>;
+  /**
+   * Waits until Studio has done what the step asked for; longer for what may only be loading. True
+   * if Studio had work to do, which counts as done even when the page reads the same after it.
+   */
+  settle(patient?: boolean): Promise<boolean>;
 }
 
 export const DIVE_STEPS = 40;
@@ -79,12 +82,13 @@ export async function runDive<C extends DiveControl>(host: DiveHost<C>, earlier:
     if (allowed !== true) { steps.push(`${done}: ${allowed ? 'not done, the user spoke instead of answering' : 'the user refused this'}`); return; }
     if (changed()) { steps.push(`${done}: not done, the control has changed`); return; }
     const problem = await host.act(control, step);
-    await host.settle();
+    let worked = await host.settle();
     let after = host.look().text;
     // What the step opens may still be loading.
-    if (!problem && after === before) { await host.settle(true); after = host.look().text; }
-    steps.push(problem ? `${done}: ${clip(problem, 60)}` : after === before ? `${done}: nothing on the screen changed` : `${done}: done`);
-    last = problem ? problem === TAKEN_OVER ? 'taken' : 'failed' : after === before ? 'same' : 'done';
+    if (!problem && after === before && !worked) { worked = await host.settle(true); after = host.look().text; }
+    steps.push(`${done}: ${problem ? clip(problem, 60) : after !== before ? 'done'
+      : worked ? 'done, Studio worked and the screen reads the same as before' : 'nothing on the screen changed'}`);
+    last = problem ? problem === TAKEN_OVER ? 'taken' : 'failed' : after === before && !worked ? 'same' : 'done';
     return last === 'done' ? after : undefined;
   };
   while (count < DIVE_STEPS) {

@@ -9,7 +9,7 @@ const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 /** Studio with a few buttons, where `answers` are the steps the model names in turn, one or several at a time. */
-function studio(answers, { rules = {}, allow = () => true, taken = () => false, said = () => undefined, act = () => undefined, stale = () => false } = {}) {
+function studio(answers, { rules = {}, allow = () => true, taken = () => false, said = () => undefined, act = () => undefined, stale = () => false, worked = false } = {}) {
   const log = [], asked = [], waits = [], outcomes = [];
   let state = 0;
   const names = ['Quét thoại', 'Xóa trang', 'API key'];
@@ -29,7 +29,7 @@ function studio(answers, { rules = {}, allow = () => true, taken = () => false, 
     said: () => said(asked.length),
     async allow(control, step) { log.push(`ask ${control.name}`); return allow(control, step); },
     async act(control, step) { log.push(`${step.action} ${control.name}`); const problem = act(control, step); if (problem !== 'nothing') state++; return problem === 'nothing' ? undefined : problem; },
-    async settle(patient) { waits.push(!!patient); },
+    async settle(patient) { waits.push(!!patient); return worked; },
   };
   return { host, log, asked, waits, outcomes };
 }
@@ -147,6 +147,14 @@ test('LilyDive waits longer when a step seems to have done nothing, and when the
   const s = studio([click(1), [click(1), { action: 'wait' }], finish], { act: (_, { target }) => s.asked.length === 1 ? 'nothing' : undefined });
   await runDive(s.host);
   assert.deepEqual(s.waits, [false, true, false, true]);
+});
+
+test('work that leaves the page as it reads counts as done, and is not waited for twice', async () => {
+  const s = studio([[click(1), click(2)], finish], { act: () => 'nothing', worked: true });
+  assert.equal(await runDive(s.host), 'Xong');
+  assert.deepEqual([s.log, s.waits], [['click Quét thoại', 'click Xóa trang'], [false, false]]);
+  assert.match(s.asked[1][0], /: done, Studio worked and the screen reads the same as before$/);
+  assert.equal(s.outcomes[1], 'done');
 });
 
 test('who names the next steps hears how the last one went', async () => {

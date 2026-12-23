@@ -503,11 +503,12 @@ const QUIET_MS = 100;
 /** Nothing has happened yet, and something may still come. */
 const PATIENT_MS = 350;
 
-/** Resolves once Studio has finished its work and the page has stopped changing. */
-async function settle(signal: AbortSignal, first = FIRST_MS): Promise<void> {
+/** Resolves once Studio has finished its work and the page has stopped changing, to whether it had work to do. */
+async function settle(signal: AbortSignal, first = FIRST_MS): Promise<boolean> {
   const pause = (ms: number) => new Promise(resolve => { window.setTimeout(resolve, ms); });
   await pause(first);
   let changed = true;
+  let worked = false;
   const observer = new MutationObserver(records => {
     changed ||= records.some(({ target }) => !(target instanceof Element && target.closest('.lily-dive, #dock-agent-panel')));
   });
@@ -516,11 +517,13 @@ async function settle(signal: AbortSignal, first = FIRST_MS): Promise<void> {
     for (let windows = 0; windows < 20 && (changed || editorState.processing); ) {
       signal.throwIfAborted();
       changed = editorState.processing;
+      worked ||= changed;
       if (!changed) windows++;
       await pause(QUIET_MS);
     }
   } finally { observer.disconnect(); }
   signal.throwIfAborted();
+  return worked;
 }
 
 /** Follows Studio's message line. The result is the error it has told of since, if any. */
