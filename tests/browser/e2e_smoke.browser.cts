@@ -424,34 +424,37 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
     await cdp.evaluate(`document.querySelector('dialog:modal').close()`);
     // Auto is off at first. Only the user's own click turns it on, and at a question it answers that one, too.
     const barAuto = () => cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.querySelector('.lily-dive-auto').checkVisibility(), localStorage.getItem('lilyzono.dive.auto')]`);
-    const tool = name => cdp.evaluate(`document.querySelector('[data-page-tool="${name}"]').ariaPressed`);
-    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Cọ vẽ"' }, { action: 'wait' }, { action: 'click', find: 'button "Tẩy nét vẽ"' }, { action: 'wait' }, { action: 'finish', text: 'Đã chọn tẩy' }])`);
+    const box = name => cdp.evaluate(`document.getElementById('studio-find-${name}').checked`);
+    await cdp.evaluate(`document.getElementById('studio-find-open').click()`);
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'checkbox "Phân biệt hoa thường"' }, { action: 'wait' }, { action: 'click', find: 'checkbox "Nguyên từ"' }, { action: 'wait' }, { action: 'finish', text: 'Đã chọn cả hai' }])`);
     await diveMode('confirm');
     await cdp.evaluate(`[...document.querySelectorAll('.lily-dive button')].find(item => item.textContent === 'Auto').click()`);
     assert.deepEqual(await barAuto(), ['confirm', false, null], 'A click by a script must not turn Auto on');
     await clickBar('Auto');
-    assert.equal(await diveResult(), 'Đã chọn tẩy');
-    assert.deepEqual([await tool('erase'), await barAuto()], ['true', ['idle', true, 'on']], JSON.stringify(await cdp.evaluate(`window.diveTest.steps.at(-1)`)));
+    assert.equal(await diveResult(), 'Đã chọn cả hai');
+    assert.deepEqual([await box('case'), await box('word'), await barAuto()], [true, true, ['idle', true, 'on']], JSON.stringify(await cdp.evaluate(`window.diveTest.steps.at(-1)`)));
     // Removing pages is asked about all the same.
-    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Tẩy nét vẽ"' }, { action: 'click', find: 'menu "Tệp"' }, { action: 'click', find: 'Bỏ tất cả trang' }, { action: 'finish', text: 'Vẫn hỏi' }])`);
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'checkbox "Nguyên từ"' }, { action: 'click', find: 'menu "Tệp"' }, { action: 'click', find: 'Bỏ tất cả trang' }, { action: 'finish', text: 'Vẫn hỏi' }])`);
     await diveMode('confirm');
-    assert.equal(await tool('erase'), 'false');
+    assert.equal(await box('word'), false);
     await clickBar('Không');
     assert.equal(await diveResult(), 'Vẫn hỏi');
     await clickBar('Auto');
     assert.deepEqual(await barAuto(), ['idle', false, 'off']);
-    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Cọ vẽ"' }, { action: 'finish', text: 'Lại hỏi' }])`);
+    await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'checkbox "Phân biệt hoa thường"' }, { action: 'finish', text: 'Lại hỏi' }])`);
     await diveMode('confirm');
     await clickBar('Không');
     assert.equal(await diveResult(), 'Lại hỏi');
-    assert.equal(await tool('brush'), 'false');
+    assert.equal(await box('case'), true, 'A step that was refused changes nothing');
+    await cdp.evaluate(`document.getElementById('studio-find-case').click(); document.getElementById('studio-find-open').click()`);
     // A request that only names a tab is done without the model.
     const asked = await cdp.evaluate(`window.diveTest.screens.length`);
+    await cdp.evaluate(`document.getElementById('dock-layers').click()`);
     await typeOnBar('Mở cấu hình nhé');
     await waitFor(() => cdp.evaluate(`window.diveTest.result === 'Đã bấm “Cấu hình”.'`), 'the named tab');
     assert.deepEqual(await cdp.evaluate(`[window.diveTest.screens.length, document.getElementById('dock-settings').ariaSelected]`), [asked, 'true']);
     // Neither does one that names several, also in a closed menu.
-    const known = async (text, answer) => { await typeOnBar(text); await waitFor(() => cdp.evaluate(`window.diveTest.result === '${answer}'`), text); };
+    const known = async (text, answer) => { await cdp.evaluate(`delete window.diveTest.result`); await typeOnBar(text); await waitFor(() => cdp.evaluate(`window.diveTest.result === '${answer}'`), text); };
     const dark = () => cdp.evaluate(`document.getElementById('theme-toggle').ariaPressed`);
     const theme = () => cdp.evaluate(`document.getElementById('theme-toggle').click()`);
     const wasDark = await dark() === 'true';
@@ -461,6 +464,17 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
     await known('Giao diện tối', '“Đổi nền sáng / tối” đã như vậy rồi.');
     await known('Giao diện sáng', 'Đã bấm “Đổi nền sáng / tối”.');
     if (wasDark) await theme();
+    // A tool changes nothing on the page by itself, so it is not asked about.
+    await known('Lấy cọ vẽ', 'Đã bấm “Cọ vẽ”.');
+    assert.equal(await cdp.evaluate(`document.querySelector('[data-page-tool="brush"]').ariaPressed`), 'true');
+    // Read hides the tools and tabs, and what needs them goes back to Edit.
+    await known('Chế độ đọc', 'Đã bấm “Đọc”.');
+    await known('Mở cấu hình', 'Đã bấm “Cấu hình”.');
+    assert.equal(await cdp.evaluate(`document.getElementById('mode-edit-tab').ariaSelected`), 'true');
+    // The Agent tab opens for the user's own words only; the model is never told of it.
+    await typeOnBar('Mở Agent');
+    await waitFor(() => cdp.evaluate(`document.getElementById('dock-agent').ariaSelected === 'true'`), 'the Agent tab');
+    await known('Mở cấu hình nhé', 'Đã bấm “Cấu hình”.');
     await known('Dịch sang tiếng Anh', 'Đã chọn “Tiếng Anh” trong “Dịch sang”.');
     await known('Dịch sang tiếng Việt', 'Đã chọn “Tiếng Việt” trong “Dịch sang”.');
     // It asks about the same steps as the model has to.

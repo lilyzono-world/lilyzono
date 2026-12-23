@@ -5,7 +5,6 @@ import { RequestJsonOp, type RequestControl, type SpokenCommand } from '../types
 import type { KnownStep } from './lily-dive-known.js';
 import type { DiveControl, DiveScreen } from './lily-dive-run.js';
 import { diveRule, type DiveRule } from './lily-dive-rules.js';
-import { isStudioReading } from '../app-mode.js';
 import { chosenTarget } from '../editor/process.js';
 import { editorState } from '../editor/state.js';
 
@@ -149,7 +148,7 @@ function wayTo(element: HTMLElement, hidden = new Map<HTMLElement, boolean>()): 
       // The tools of the project belong to a tab without being in its panel.
       const opener = at.dataset.tab ? maybeById(at.dataset.tab)
         : at.id && document.querySelector<HTMLElement>(`[aria-controls="${at.id}"]`);
-      const edit = isStudioReading() && !at.hidden && at.matches(NOT_IN_READ) ? maybeById('mode-edit-tab') : null;
+      const edit = document.body.classList.contains('is-studio-reading') && !at.hidden && at.matches(NOT_IN_READ) ? maybeById('mode-edit-tab') : null;
       if (!opener && !edit) return undefined;
       next = opener || edit!;
     }
