@@ -6,6 +6,7 @@ import { requestAgentCancel, requestAgentSteps, type AgentMessage, type AgentPro
 import { KnownRequest } from './lily-dive-known.js';
 import { brokenRequest, finishedRequest, runDive, TAKEN_OVER, type DiveAction } from './lily-dive-run.js';
 import { autoOn, barHost, knownSteps, openDialog, readDiveScreen, ruleOf, setAuto, spokenCommand, tidy, type Control } from './lily-dive-screen.js';
+import type { SpokenCommand } from '../types/wasm-request.js';
 import { requestStopProcessing } from '../editor/process.js';
 import { editorState } from '../editor/state.js';
 import { listen, Microphone } from './voice.js';
@@ -21,6 +22,12 @@ const CALM_MS = 5000;
 const EARLIER = 3;
 /** Quiet after which a request that LilyDive knows is done, if doing it too early harms nothing. */
 const LIGHT_SECONDS = 0.4;
+
+/**
+ * What these commands press. They leave the work alone, and the model is never told of the buttons,
+ * so only the user's own words get here.
+ */
+const BESIDE: Partial<Record<SpokenCommand, string>> = { close: 'lily-dive-toggle', companion: 'window-translate', agent: 'dock-agent' };
 
 /** Puts a value in like a user would, or says why the control did not take it. */
 function fill(element: HTMLElement, step: DiveAction): string | undefined {
@@ -327,7 +334,7 @@ class DiveBar {
           enough: text => {
             const command = spokenCommand(text);
             const now = command === 'stop' || (command === 'pause' && !this.#next) || (command === 'refuse' && this.#mode === 'confirm');
-            return now ? 0 : light ? LIGHT_SECONDS : undefined;
+            return now ? 0 : light || command === 'mute' || (command && BESIDE[command]) ? LIGHT_SECONDS : undefined;
           },
           ended: () => {
             this.#voice = 'busy';
@@ -359,6 +366,12 @@ class DiveBar {
     const command = text === null ? undefined : spokenCommand(text);
     // The sentence is over, so what waits next must not take it for one still being said.
     if (command === 'stop') { this.#mode = 'work'; this.#quit(); return; }
+    const beside = command && BESIDE[command];
+    if (command === 'mute' || beside) {
+      this.#back(before);
+      if (beside) maybeById(beside)?.click(); else this.#microphone?.abort();
+      return;
+    }
     if (this.#next) {
       const request = text !== null && !command;
       this.#taken = false;
@@ -384,6 +397,14 @@ class DiveBar {
     }
     if (text !== null && command !== 'resume') { this.#said.push(text); this.#taken = true; }
     this.#release();
+  }
+
+  /** Goes on as before the user spoke. */
+  #back(before: Mode) {
+    if (this.#next) { this.#taken = false; this.#mode = 'idle'; this.#render(); }
+    else if (this.#mode === 'confirm') this.#render();
+    else if (before === 'paused' || this.#mode === 'paused') this.#take(this.#held);
+    else this.#release();
   }
 
   #release() {

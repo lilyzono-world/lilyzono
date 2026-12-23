@@ -4,7 +4,7 @@ export const RequestJsonOp = {
 } as const;
 
 /** A word that acts at once when it is all the user said to LilyDive. */
-export type SpokenCommand = 'stop' | 'pause' | 'resume' | 'refuse' | 'allow';
+export type SpokenCommand = 'stop' | 'pause' | 'resume' | 'refuse' | 'allow' | 'mute' | 'close' | 'companion' | 'agent';
 
 /** Something in Studio that LilyDive can press or choose from; see crates/pipeline/src/request.rs. */
 export interface RequestControl {

@@ -23,7 +23,7 @@ const commands: [string, string, Command[]][] = [
     ['Lời thoại', 'Dialogue', '#dock-edit:not([hidden])'], ['Tìm và thay', 'Find and replace', '#studio-find-open'], ['Công cụ của trang', 'Page commands', '@page'],
   ]],
   ['Hiển thị', 'View', [
-    ['Thành phẩm', 'Rendered', '#canvas-view-modes [data-view-mode="rendered"]'], ['Bản sạch', 'Clean', '#canvas-view-modes [data-view-mode="clean"]'],
+    ['Thành phẩm', 'Rendered', '#canvas-view-modes [data-view-mode="rendered"]'], ['Bản sạch', 'Cleaned', '#canvas-view-modes [data-view-mode="clean"]'],
     ['Bản gốc', 'Original', '#canvas-view-modes [data-view-mode="original"]'], ['So sánh', 'Compare', '#canvas-view-modes [data-view-mode="split"]'],
     ['Lớp Mask', 'Mask', '#canvas-view-modes [data-view-mode="mask"]'], ['Khung thoại', 'Speech boxes', '#canvas-toggle-boxes'],
     ['Toàn màn hình', 'Fullscreen', '#canvas-fullscreen'], ['Ẩn / hiện dải trang', 'Toggle page strip', '#toggle-page-dock'],
