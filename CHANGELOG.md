@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- **ChatGPT** can be connected again in the **Agent** tab. The Codex component it needs could not be downloaded since npm changed its certificate on 20 December 2026: the app checked it against a list of its own instead of the certificates Windows trusts. The download of app updates used the same list and now relies on Windows too.
+
 ## [v0.10.0](https://github.com/lilyzono-world/lilyzono/tree/v0.10.0) — LilyDive, Agent and six more languages
 
 - Added **LilyDive**, which works in Studio for you. Press **LilyDive** in the top bar, then type or say what you want. Requests that name what is in Studio, such as “mở lớp rồi dịch trang 2” or “switch to Google Translate and translate page 2 into French”, are done at once on this computer, without a model and also when typed without Vietnamese tone marks. For the rest, the model chosen in the Agent tab presses buttons, fills in fields and checks the result of each step, for up to 40 steps a request. LilyDive then waits for the next request. A flower at the top of the window shows that it is on, with what it hears or does and a stop button right below. Click the flower to open or fold the message field, and drag it to move it. A click, scroll or key press takes over at once, and LilyDive goes on 5 seconds after your last input unless you pressed **Pause**. Esc breaks off the request, and a second Esc closes LilyDive. Removing pages, exporting, translating with Google or an API key, and any other button not known to be harmless wait for a click on **Allow**. The model gets the names of the buttons and the text in the fields on screen, including the dialogue, but no images and no API keys. LilyDive works only inside Studio, not in other programs. It opens without a connected model, and says so when a request needs one; you can connect it while LilyDive is open.

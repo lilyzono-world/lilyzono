@@ -166,18 +166,23 @@ pub fn offer(latest: Release, current: Version, skipped: Option<Version>) -> Opt
         .then_some(latest)
 }
 
-/// HTTPS client using the Windows certificate store. `timeout` covers a
-/// whole request, body included.
+/// TLS with the Windows certificate store. Without `root_certs` ureq accepts only
+/// a list of roots built into it, and refuses servers that Windows trusts.
+#[cfg(windows)]
+pub fn tls() -> ureq::tls::TlsConfig {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build()
+}
+
+/// HTTPS client for GitHub. `timeout` covers a whole request, body included.
 #[cfg(windows)]
 pub fn agent(timeout: std::time::Duration) -> ureq::Agent {
-    use ureq::tls::{TlsConfig, TlsProvider};
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
-        .tls_config(
-            TlsConfig::builder()
-                .provider(TlsProvider::NativeTls)
-                .build(),
-        )
+        .tls_config(tls())
         .build()
         .into()
 }
@@ -203,6 +208,17 @@ pub fn fetch_latest() -> Result<Release, Box<dyn std::error::Error + Send + Sync
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn downloads_trust_what_windows_trusts() {
+        use ureq::tls::{RootCerts, TlsProvider};
+        let agent = agent(std::time::Duration::from_secs(1));
+        for tls in [&tls(), agent.config().tls_config()] {
+            assert_eq!(tls.provider(), TlsProvider::NativeTls);
+            assert!(matches!(tls.root_certs(), RootCerts::PlatformVerifier));
+        }
+    }
 
     fn release(tag: &str) -> String {
         serde_json::json!({

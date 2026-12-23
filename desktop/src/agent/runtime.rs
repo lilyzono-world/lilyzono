@@ -163,16 +163,11 @@ fn copy_verified(
 }
 
 fn download(file: &mut File, job: &Job) -> Result<(), Error> {
-    use ureq::tls::{TlsConfig, TlsProvider};
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .max_redirects(0)
         .timeout_global(Some(job.time_left()?))
-        .tls_config(
-            TlsConfig::builder()
-                .provider(TlsProvider::NativeTls)
-                .build(),
-        )
+        .tls_config(crate::update::tls())
         .build()
         .into();
     let mut response = agent
