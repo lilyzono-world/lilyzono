@@ -17,7 +17,7 @@ const NEVER = [
 const FREE = [
   '[role="tab"], summary, button[aria-expanded], .page-select, #canvas-settings, #canvas-open-dialogue, #toggle-page-dock',
   '#canvas-prev-page, #canvas-next-page, #desk-prev-page, #desk-next-page, #process-all-pages, #app-scope-switch button',
-  '[data-view-mode], #desk-compare-btn, #compare-close, #canvas-toggle-boxes, #canvas-fullscreen',
+  '[data-page-tool], [data-layer-key], [data-view-mode], #desk-compare-btn, #compare-close, #canvas-toggle-boxes, #canvas-fullscreen',
   '#canvas-zoom-in, #canvas-zoom-out, #canvas-zoom-reset, #canvas-fit, [data-desk-action], #desk-zoom-slider',
   '#theme-toggle, #ui-language, #ui-lang-toggle, #open-guide, #open-shortcuts, #close-shortcuts, .guide-close',
   '#cancel-clear-pages, #cancel-close-page',

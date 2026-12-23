@@ -1,5 +1,7 @@
 # Bản đồ repository
 
+[English](repository-layout.en.md) | **Tiếng Việt**
+
 ## Nguyên tắc
 
 - Tách mã giao diện và thư viện; giữ module bên trong theo tính năng.

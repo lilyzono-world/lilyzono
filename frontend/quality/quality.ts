@@ -59,6 +59,8 @@ export function setupQualityTools(): void {
   // Outside the Layers tree: Workbench replaces that tree when choosing pages or tabs.
   const tools = element('section', 'studio-quality-tools');
   tools.id = 'studio-quality-tools';
+  // They are shown with this tab, though outside its panel.
+  tools.dataset.tab = 'dock-edit';
   const bar = element('div', 'studio-quality-bar');
   const toggle = button('studio_quality_open');
   toggle.id = 'studio-quality-open';

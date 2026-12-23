@@ -5,6 +5,7 @@ import { RequestJsonOp, type RequestControl, type SpokenCommand } from '../types
 import type { KnownStep } from './lily-dive-known.js';
 import type { DiveControl, DiveScreen } from './lily-dive-run.js';
 import { diveRule, type DiveRule } from './lily-dive-rules.js';
+import { isStudioReading } from '../app-mode.js';
 import { chosenTarget } from '../editor/process.js';
 import { editorState } from '../editor/state.js';
 
@@ -81,8 +82,10 @@ function describe(element: HTMLElement): { kind: string; state: string } {
 }
 
 function usable(element: HTMLElement): boolean {
+  // The list of languages lies transparent over its label, which is what the user sees.
+  const seen = (element.matches('select') && element.closest('label')) || element;
   return element.isConnected && !element.matches(':disabled') && !element.closest('[inert]') && element.getClientRects().length > 0
-    && element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    && element.checkVisibility({ checkVisibilityCSS: true }) && seen.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
 }
 
 export const openDialog = () => Array.from(document.querySelectorAll<HTMLDialogElement>('dialog:modal')).at(-1);
@@ -121,9 +124,12 @@ export function readDiveScreen(): DiveScreen<Control> {
   return { text: lines.join('\n'), controls };
 }
 
+/** What Read hides, as in the rule of studio-desk.css. Edit brings it back. */
+const NOT_IN_READ = '.header-actions, .project-tools, .page-dock, .inspector, .canvas-toolbar, .canvas-display-bar, .canvas-toolrail, .canvas-compare-bar, .canvas-footer, .text-style-bar';
+
 /**
  * The control itself, or what has to be pressed first to bring it up: the outermost menu or tab it
- * is in. `hidden` keeps what is hidden by itself, for the many controls in the same places.
+ * is in, or Edit while Studio is in Read. `hidden` keeps what is hidden by itself, for the many controls in the same places.
  */
 function wayTo(element: HTMLElement, hidden = new Map<HTMLElement, boolean>()): HTMLElement | undefined {
   if (usable(element)) return element;
@@ -140,9 +146,12 @@ function wayTo(element: HTMLElement, hidden = new Map<HTMLElement, boolean>()): 
       next = title;
       at = menu;
     } else if (isHidden(at)) {
-      const opener = at.id && document.querySelector<HTMLElement>(`[aria-controls="${at.id}"]`);
-      if (!opener) return undefined;
-      next = opener;
+      // The tools of the project belong to a tab without being in its panel.
+      const opener = at.dataset.tab ? maybeById(at.dataset.tab)
+        : at.id && document.querySelector<HTMLElement>(`[aria-controls="${at.id}"]`);
+      const edit = isStudioReading() && !at.hidden && at.matches(NOT_IN_READ) ? maybeById('mode-edit-tab') : null;
+      if (!opener && !edit) return undefined;
+      next = opener || edit!;
     }
   }
   return usable(next) ? next : undefined;
@@ -150,8 +159,13 @@ function wayTo(element: HTMLElement, hidden = new Map<HTMLElement, boolean>()): 
 
 /** The name of what a control does, in no language. A menu item has that of the control it presses. */
 function keyOf(real: HTMLElement): string | undefined {
-  const { viewMode, format, deskAction, scope, translator } = real.dataset;
+  const { viewMode, format, deskAction, scope, translator, pageTool, layerKey } = real.dataset;
   if (viewMode) return `view:${viewMode}`;
+  if (layerKey === 'original' || layerKey === 'clean' || layerKey === 'mask') return `view:${layerKey}`;
+  // This one also goes back from the comparison, and comes first.
+  if (real.id === 'desk-compare-btn') return 'view:split';
+  if (pageTool) return `tool:${pageTool}`;
+  if (real.id === 'desk-add-pages') return 'add-pages';
   if (format) return `export:${format}`;
   if (deskAction) return deskAction;
   if (scope) return `scope:${scope}`;
@@ -228,6 +242,8 @@ export function knownSteps(request: string): KnownStep[] | undefined {
         // Without a list the translator writes one language only.
         if (key === 'target' && !here) return optionsOf(element as HTMLSelectElement)[option ?? -1]?.value === chosenTarget(editorState.translationMode);
         if (at instanceof HTMLSelectElement) return optionsOf(at).indexOf(at.selectedOptions[0]) === option;
+        // An open tab the user cannot see still has to be brought up.
+        if (at.role === 'tab' && !usable(at)) return false;
         return on !== null && isOn(pressed(at) ?? at) === on;
       },
       next() {

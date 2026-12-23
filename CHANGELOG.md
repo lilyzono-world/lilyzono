@@ -3,6 +3,11 @@
 ## Unreleased
 
 - LilyDive names the right page when it is done. After “translate page 2” with page 1 open, it did translate page 2 but said that it had pressed “Translate page 01”.
+- **Names and terms** takes two columns copied from Excel or Google Sheets. Before, a line with a tab between the original and the translation was reported as not used ([#79](https://github.com/lilyzono-world/lilyzono/issues/79)).
+- LilyDive does many more everyday requests at once and without a model: "compare", "next page", "translate the next page", "exit fullscreen", "clean this page", "export it as PDF", "keep the sound effects", "read from left to right", "the comic is in Korean", "change the interface to English", "check the translation", "names and terms", and the same in Vietnamese. "Turn off the microphone", "close LilyDive", "open Companion" and "open the Agent tab" work too, while it is busy as well.
+- "Translate page 2 and page 3" translates both pages. Before, LilyDive translated page 2 and then only opened page 3. "Translate pages 2 to 5" works as well, for up to 10 pages.
+- In **Read**, LilyDive goes back to **Edit** by itself for what needs the tools. Before, "open the layers" or "translate page 2" needed a model there.
+- Choosing a drawing tool or a layer through LilyDive no longer asks for **Allow**; it changes nothing on the page.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

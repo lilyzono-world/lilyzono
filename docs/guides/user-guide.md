@@ -40,7 +40,7 @@ An image taller than 3,000 px and more than 2.5 times as tall as it is wide is s
 
 ### Names and terms
 
-Open **Dialogue → Names and terms** and write one `original = translation` per line, for example `凪 = Nagi`, up to 150 lines. Google Translate, an API key and the models on this computer use the list for every page you translate afterwards, also in **Batch**; Companion does not. Lines that cannot be used are named under the list. **Project quality** then points out dialogue that does not follow it.
+Open **Dialogue → Names and terms** and write one `original = translation` per line, for example `凪 = Nagi`, up to 150 lines. Two columns copied from Excel or Google Sheets can be pasted as they are. Google Translate, an API key and the models on this computer use the list for every page you translate afterwards, also in **Batch**; Companion does not. Lines that cannot be used are named under the list. **Project quality** then points out dialogue that does not follow it.
 
 The list is saved in the LZP project. To use it again for the next chapter, type a series name and choose **Save for this series**, then **Add the saved list** in the other project. Those lists stay on this computer.
 
@@ -93,7 +93,7 @@ Press **LilyDive** in the top bar, then type a request and press `Enter`, or say
 
 - **Without a model** it does requests that only name what is in Studio, one or several in a row: "open page 3 and show the layers", "switch to Google Translate and translate page 2 into French", "translate this page with ChatGPT". One word that means something else, such as "if" or "except", and the whole request needs a model.
 - **With a model** it can also do the rest. Open the **Agent** tab, choose ChatGPT, Ollama, LM Studio, Claude Code or Gemini CLI, connect it and pick a model. You can do this while LilyDive is open. The model gets the names of the buttons and the text in the fields on screen, including the dialogue, but no pictures and no API keys.
-- **To speak**, just talk, in Vietnamese or English. The microphone goes on with LilyDive, shown by a red dot, until you press **Turn microphone off**. Everything it hears is then taken as a request, so turn it off to talk to others. "Stop", "pause" and "go on" work at any time.
+- **To speak**, just talk, in Vietnamese or English. The microphone goes on with LilyDive, shown by a red dot, until you press **Turn microphone off**. Everything it hears is then taken as a request, so turn it off to talk to others. "Stop", "pause", "go on", "turn off the microphone" and "close LilyDive" work at any time.
 - **The flower** opens and folds the message field when you click it. Drag it to move it.
 - **Allow** is asked before exporting, translating with Google or an API key and every button not known to be harmless. It takes a click or a key press; saying yes does not count. **Auto** does without most of these questions.
 - **To take over**, click, scroll or press a key. LilyDive goes on 5 seconds after your last input; with **Pause** it waits until you let it go on. `Esc` stops the request, and a second `Esc` closes LilyDive.

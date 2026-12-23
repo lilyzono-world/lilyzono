@@ -1,6 +1,6 @@
 # Contributing to Lilyzono
 
-This repository is for the Lilyzono Windows app only. Studio runs in WebView2 from a local `studio.pack`. The website mentioned in the README is not developed or deployed here. Read the [repository map](docs/architecture/repository-layout.md) first; the [docs index](docs/README.md) lists the technical guides. Bạn có thể viết issue và PR bằng tiếng Việt.
+This repository is for the Lilyzono Windows app only. Studio runs in WebView2 from a local `studio.pack`. The website mentioned in the README is not developed or deployed here. Read the [repository map](docs/architecture/repository-layout.en.md) first; the [docs index](docs/README.md) lists the technical guides. Bạn có thể viết issue và PR bằng tiếng Việt.
 
 ## Set up
 

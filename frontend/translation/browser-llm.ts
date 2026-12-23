@@ -199,12 +199,12 @@ async function load(model: BrowserTranslationModel, progress: ProgressCallback):
   loadedModel = undefined;
   loadedUrl = undefined;
   progress(`Đang chuẩn bị ${spec.label} trên thiết bị này…`);
-  const instance = new Wllama({ default: '/assets/wllama/4.0.0/wllama.wasm' }, {
+  const instance = new Wllama({ default: '/assets/wllama/4.1.0/wllama.wasm' }, {
     allowOffline: true,
     suppressNativeLog: true,
     logger: { debug() {}, log() {}, warn() {}, error() {} },
   });
-  instance.setCompat({ wasm: '/assets/wllama/4.0.0/compat.wasm' });
+  instance.setCompat({ wasm: '/assets/wllama/4.1.0/compat.wasm' });
   const controller = new AbortController();
   activeDownload = controller;
   notifyDownloadState();

@@ -355,6 +355,10 @@ fn arrow_len(s: &str) -> usize {
     }
 }
 
+fn has_arrow(s: &str) -> bool {
+    s.char_indices().any(|(i, _)| arrow_len(&s[i..]) > 0)
+}
+
 fn split_glossary_row(row: &str) -> Option<(&str, &str)> {
     let mut s = js_trim(row);
     // Strip leading bullet `^[-*•]\s+`
@@ -366,6 +370,15 @@ fn split_glossary_row(row: &str) -> Option<(&str, &str)> {
         if trimmed.len() < after.len() {
             s = trimmed;
         }
+    }
+
+    // Two columns copied from a spreadsheet have a tab between them. Beside another separator it is
+    // white space, and with a third column there is no telling which one is the translation.
+    let mut columns = s.split('\t');
+    if let (Some(term), Some(translation), None) = (columns.next(), columns.next(), columns.next())
+        && ![term, translation].iter().any(|text| has_arrow(text))
+    {
+        return Some((js_trim(term), js_trim(translation)));
     }
 
     // Split on `\s*(?:→|->|=>|=)\s*`; accept rows with exactly one separator.
@@ -1097,6 +1110,13 @@ mod tests {
             "玲 -> Lei",
             "先輩 => Senpai/anh",
             "凪 → Nagi\r",
+            "蓮\tRen",
+            "- 東口\t East exit ",
+            "駅\t=\tGa",
+            "空\t=Sky",
+            "海\tBiển\tđi biển",
+            "山\t\tNúi",
+            "\tRừng",
         ]
         .join("\n");
         let glossary = read_glossary(&text);
@@ -1104,11 +1124,15 @@ mod tests {
             glossary.terms,
             vec![
                 ("ジョン・スミス".to_string(), "John Smith".to_string()),
+                ("東口".to_string(), "East exit".to_string()),
                 ("凪".to_string(), "Nagi".to_string()),
+                ("蓮".to_string(), "Ren".to_string()),
+                ("駅".to_string(), "Ga".to_string()),
+                ("空".to_string(), "Sky".to_string()),
             ]
         );
-        // No pair, two translations for one name, and a slash.
-        assert_eq!(glossary.ignored, vec![4, 5, 6, 7]);
+        // No pair, two translations for one name, a slash, and three columns or only one.
+        assert_eq!(glossary.ignored, vec![4, 5, 6, 7, 13, 14, 15]);
 
         let long: String = (0..GLOSSARY_MAX_TERMS + 2)
             .map(|n| format!("Name{n} = Tên{n}\n"))

@@ -159,8 +159,8 @@ export function setupGlossary(onChange: () => void): void {
     const count = found.terms.length;
     toggle.textContent = local('Tên và thuật ngữ', 'Names and terms') + (count ? ` (${count})` : '');
     help.textContent = local(
-      'Mỗi dòng ghi chữ gốc = cách dịch, tối đa 150 dòng. Các máy dịch dùng danh sách này cho trang đang mở và cho Theo lô. Danh sách được lưu trong tệp LZP.',
-      'One original = translation per line, up to 150. Every translator uses the list, for the open pages and in Batch. It is saved in the LZP file.');
+      'Mỗi dòng ghi chữ gốc = cách dịch, tối đa 150 dòng. Dán được hai cột chép từ Excel hoặc Google Trang tính. Các máy dịch dùng danh sách này cho trang đang mở và cho Theo lô. Danh sách được lưu trong tệp LZP.',
+      'One original = translation per line, up to 150. Two columns copied from Excel or Google Sheets can be pasted. Every translator uses the list, for the open pages and in Batch. It is saved in the LZP file.');
     textTitle.textContent = local('Danh sách', 'List');
     text.placeholder = '凪 = Nagi\nジョン・スミス = John Smith';
     const lines = found.ignored.slice(0, SHOWN_LINES).join(', ') + (found.ignored.length > SHOWN_LINES ? '…' : '');
