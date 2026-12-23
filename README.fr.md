@@ -20,13 +20,11 @@ Lilyzono est une application Windows pour traduire des mangas, manhwa et manhua 
 
 L'application trouve, retire et lettre le texte sur votre ordinateur et n'envoie aucune image pour cela. Une fois les modèles téléchargés, ces étapes fonctionnent hors ligne. Une carte NVIDIA n'est pas nécessaire. Les bandes dessinées en japonais, en coréen ou en chinois peuvent être traduites en vietnamien, anglais, espagnol, portugais, indonésien, français, allemand ou italien, selon le [traducteur](#traducteurs). L'interface existe en vietnamien et en anglais ; les noms des boutons sont donnés ici en anglais.
 
-> **La version à télécharger est actuellement la v0.9.9.** LilyDive, l'onglet Agent, **Scan chapter**, **Names and terms**, **Past lines** et les six langues autres que le vietnamien et l'anglais ne se trouvent que dans le code source de ce dépôt, pas dans la v0.9.9. La liste complète est sous **Unreleased** dans [CHANGELOG.md](CHANGELOG.md).
-
 ## Installation
 
 Il vous faut Windows 10 ou 11 en 64 bits.
 
-1. **Téléchargez** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (environ 46 Mo).
+1. **Téléchargez** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (environ 47 Mo).
 2. **Extrayez-le** : clic droit sur le fichier ZIP, puis **Extract All…** (**Extraire tout…**). N'ouvrez pas l'application à l'intérieur du ZIP. Gardez le dossier dans **Documents** ou sur le **Bureau**, pas dans `C:\Program Files`, où l'application ne peut pas se mettre à jour.
 3. **Ouvrez** `Lilyzono.exe` dans le dossier extrait. Les fichiers du dossier doivent rester ensemble ; pour y accéder plus vite, créez un raccourci au lieu de déplacer `Lilyzono.exe`.
 4. Les versions ne sont pas signées, donc Windows peut afficher **« Windows protected your PC »** (**« Windows a protégé votre ordinateur »**) la première fois. Cliquez sur **More info** (**Informations complémentaires**), puis sur **Run anyway** (**Exécuter quand même**). Pour être sûr que le fichier n'a pas été modifié, comparez son SHA-256 avec celui de la [page de la version](https://github.com/lilyzono-world/lilyzono/releases/latest) avant de l'ouvrir.
@@ -39,7 +37,7 @@ Au premier démarrage, l'application ouvre son **Quick guide** avec une page d'e
 - Rien ne se passe au double-clic : vérifiez que vous avez extrait le ZIP et que `Lilyzono.exe` se trouve à côté de `studio.pack`.
 - Toujours bloqué ? [Signalez-le](https://github.com/lilyzono-world/lilyzono/issues/new/choose) avec votre version de Windows et le message affiché.
 
-**Mettre à jour :** l'application affiche un avis quand une nouvelle version existe ; appuyez sur **Update** et elle la télécharge, la vérifie et l'installe. Si le bouton dit **Download**, prenez le nouveau ZIP et extrayez-le par-dessus l'ancien dossier.
+**Mettre à jour :** l'application affiche un avis quand une nouvelle version existe ; appuyez sur **Update** et elle la télécharge, la vérifie et l'installe. Si le bouton dit **Download**, prenez le nouveau ZIP et extrayez-le par-dessus l'ancien dossier. [CHANGELOG.md](CHANGELOG.md) indique, en anglais, ce qui a changé dans chaque version.
 
 **Désinstaller :** enregistrez vos projets et exportez vos pages, puis supprimez le dossier extrait. Les brouillons, les réglages et les modèles sont dans `%LOCALAPPDATA%\Lilyzono` ; supprimez aussi ce dossier pour tout effacer.
 

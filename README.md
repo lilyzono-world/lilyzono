@@ -20,13 +20,11 @@ Lilyzono is a Windows app for translating manga, manhwa and manhua:
 
 The app finds, removes and letters text on your computer and sends no picture anywhere for it. Once the models are downloaded, these steps work offline. An NVIDIA card is not required. Comics in Japanese, Korean or Chinese can be translated into Vietnamese, English, Spanish, Portuguese, Indonesian, French, German or Italian, depending on the [translator](#translators).
 
-> **The download is currently v0.9.9.** LilyDive, the Agent tab, **Scan chapter**, **Names and terms**, **Past lines** and the six languages besides Vietnamese and English are only in the source code here, not in v0.9.9. The full list is under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
-
 ## Install
 
 You need 64-bit Windows 10 or 11.
 
-1. **Download** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (about 46 MB).
+1. **Download** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (about 47 MB).
 2. **Extract it**: right-click the ZIP file and choose **Extract All…**. Do not open the app inside the ZIP. Keep the folder in **Documents** or on the **Desktop**, not in `C:\Program Files`, where the app cannot update itself.
 3. **Open** `Lilyzono.exe` in the extracted folder. The files in it have to stay together; for quick access make a shortcut instead of moving `Lilyzono.exe`.
 4. The builds are not code-signed, so Windows may show **"Windows protected your PC"** the first time. Click **More info**, then **Run anyway**. To be sure the file was not changed, compare its SHA-256 with the one on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest) before you open it.
@@ -39,7 +37,7 @@ On the first start the app opens its **Quick guide** with a practice page. The f
 - Nothing happens on a double-click: check that you extracted the ZIP and that `Lilyzono.exe` is next to `studio.pack`.
 - Still stuck? [Report it](https://github.com/lilyzono-world/lilyzono/issues/new/choose) with your Windows version and the message you saw.
 
-**Update:** the app shows a notice when there is a new version; press **Update** and it downloads, checks and installs it. If the button says **Download**, get the new ZIP and extract it over the old folder.
+**Update:** the app shows a notice when there is a new version; press **Update** and it downloads, checks and installs it. If the button says **Download**, get the new ZIP and extract it over the old folder. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 **Remove:** save your projects and export your pages, then delete the extracted folder. Drafts, settings and models are in `%LOCALAPPDATA%\Lilyzono`; delete that folder too to remove everything.
 

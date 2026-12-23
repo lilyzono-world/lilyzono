@@ -20,13 +20,11 @@ Lilyzono là ứng dụng Windows để dịch manga, manhwa và manhua:
 
 App tìm chữ, xóa chữ và dàn chữ ngay trên máy bạn, không gửi ảnh đi đâu. Tải model xong thì các bước này chạy được khi không có mạng. Không bắt buộc có card NVIDIA. Truyện tiếng Nhật, Hàn hoặc Trung dịch được sang tiếng Việt, Anh, Tây Ban Nha, Bồ Đào Nha, Indonesia, Pháp, Đức hoặc Ý, tùy [bộ dịch](#bộ-dịch) bạn chọn.
 
-> **Bản tải về hiện là v0.9.9.** LilyDive, thẻ Agent, **Quét chương**, **Tên và thuật ngữ**, **Câu đã dịch** và sáu ngôn ngữ ngoài tiếng Việt, tiếng Anh chỉ mới có trong mã nguồn ở đây, chưa có trong v0.9.9. Danh sách đầy đủ nằm ở mục **Unreleased** của [CHANGELOG.md](CHANGELOG.md).
-
 ## Cài app
 
 Cần Windows 10 hoặc 11 bản 64-bit.
 
-1. **Tải** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (khoảng 46 MB).
+1. **Tải** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (khoảng 47 MB).
 2. **Giải nén**: bấm chuột phải vào tệp ZIP, chọn **Extract All…** (**Trích xuất Tất cả…**). Đừng mở app ngay trong tệp ZIP. Để thư mục ở **Documents** hoặc **Desktop**, không để trong `C:\Program Files`, vì ở đó app không tự cập nhật được.
 3. **Mở** `Lilyzono.exe` trong thư mục vừa giải nén. Các tệp trong thư mục phải ở cùng nhau; muốn mở nhanh thì tạo lối tắt, đừng chuyển riêng `Lilyzono.exe`.
 4. Bản phát hành chưa ký số nên lần đầu Windows có thể hiện khung **"Windows protected your PC"** (**"Windows đã bảo vệ PC của bạn"**). Bấm **More info** (**Thêm thông tin**), rồi **Run anyway** (**Vẫn chạy**). Muốn chắc tệp không bị sửa, đối chiếu mã SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest) trước khi mở.
@@ -39,7 +37,7 @@ Lần đầu mở, app hiện **Hướng dẫn** với một trang tập. Lần 
 - Bấm đúp mà không thấy gì: kiểm tra đã giải nén chưa và `Lilyzono.exe` có nằm cạnh `studio.pack` không.
 - Vẫn lỗi thì [báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose), ghi phiên bản Windows và nội dung thông báo.
 
-**Cập nhật:** khi có bản mới, app hiện thông báo; bấm **Cập nhật** để app tải, kiểm tra và cài. Nếu nút là **Tải bản mới**, tải ZIP mới và giải nén đè lên thư mục cũ.
+**Cập nhật:** khi có bản mới, app hiện thông báo; bấm **Cập nhật** để app tải, kiểm tra và cài. Nếu nút là **Tải bản mới**, tải ZIP mới và giải nén đè lên thư mục cũ. Thay đổi của từng bản nằm trong [CHANGELOG.md](CHANGELOG.md).
 
 **Gỡ app:** lưu dự án và xuất ảnh trước, rồi xóa thư mục đã giải nén. Bản nháp, cài đặt và model nằm ở `%LOCALAPPDATA%\Lilyzono`; xóa cả thư mục đó nếu muốn bỏ hết.
 
