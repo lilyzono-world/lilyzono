@@ -56,16 +56,20 @@ fn dword(out: &mut Vec<u8>, n: u32) {
     out.extend(n.to_le_bytes());
 }
 
-fn header(out: &mut Vec<u8>, crc: u32, size: u32, len: u16) {
+/// Bit 11: the name is UTF-8. Without it, Windows Explorer reads the name in the code page of
+/// the system.
+const UTF8_NAME: u16 = 1 << 11;
+
+fn header(out: &mut Vec<u8>, crc: u32, size: u32, name: &[u8]) {
     word(out, 20);
-    word(out, 0); // flags
+    word(out, if name.is_ascii() { 0 } else { UTF8_NAME }); // flags
     word(out, 0); // store original image bytes
     word(out, 0);
     word(out, 33); // DOS date 1980-01-01
     dword(out, crc);
     dword(out, size);
     dword(out, size);
-    word(out, len);
+    word(out, name.len() as u16);
     word(out, 0); // extra field
 }
 
@@ -96,12 +100,12 @@ pub extern "C" fn zip_append(name_len: usize) -> usize {
         };
         zip.entry.clear();
         dword(&mut zip.entry, 0x04034b50);
-        header(&mut zip.entry, crc, size, name_len as u16);
+        header(&mut zip.entry, crc, size, name);
         zip.entry.extend(name);
 
         dword(&mut zip.directory, 0x02014b50);
         word(&mut zip.directory, 20);
-        header(&mut zip.directory, crc, size, name_len as u16);
+        header(&mut zip.directory, crc, size, name);
         word(&mut zip.directory, 0); // comment length
         word(&mut zip.directory, 0); // disk
         word(&mut zip.directory, 0); // internal attributes
@@ -154,4 +158,54 @@ pub extern "C" fn zip_rebase() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn zip_output() -> *const u8 {
     ARCHIVE.with_borrow(|zip| zip.entry.as_ptr())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Cursor, Read};
+
+    fn input(bytes: &[u8]) {
+        let buffer = zip_input(bytes.len());
+        // SAFETY: `zip_input` returns a buffer of this length, and nothing else uses it here.
+        unsafe { buffer.copy_from_nonoverlapping(bytes.as_ptr(), bytes.len()) };
+    }
+
+    fn output(len: usize) -> Vec<u8> {
+        assert_ne!(len, 0);
+        // SAFETY: the archive keeps `len` bytes at this address until the next call.
+        unsafe { std::slice::from_raw_parts(zip_output(), len) }.to_vec()
+    }
+
+    #[test]
+    fn names_outside_ascii_are_marked_as_utf_8() {
+        let names = [
+            "001-page.png",
+            "002-Chương 1 — Trang 2.png",
+            "003-第三話.png",
+        ];
+        zip_reset();
+        let mut archive = Vec::new();
+        for name in names {
+            input(b"image");
+            assert_eq!(zip_chunk(), 5);
+            input(name.as_bytes());
+            let local = output(zip_append(name.len()));
+            let flags = u16::from_le_bytes([local[6], local[7]]);
+            assert_eq!(flags, if name.is_ascii() { 0 } else { 0x0800 }, "{name}");
+            archive.extend(local);
+            archive.extend(b"image");
+        }
+        archive.extend(output(zip_finish()));
+
+        // The reader takes a name without the mark for code page 437, as Explorer may.
+        let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
+        for (i, name) in names.into_iter().enumerate() {
+            let mut file = zip.by_index(i).unwrap();
+            assert_eq!(file.name().unwrap(), name);
+            let mut body = Vec::new();
+            file.read_to_end(&mut body).unwrap();
+            assert_eq!(body, b"image");
+        }
+    }
 }

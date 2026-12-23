@@ -13,6 +13,7 @@
 - Studio, the layer editor and Companion use the Windows engine to erase text when it is available. WebView2 no longer downloads a second copy of LaMa for those actions.
 - Erasing a note that overlaps a speech balloon's tail restores the missing outline without closing the tail opening.
 - White-outlined text on dark artwork no longer takes its fill from a nearby white balloon.
+- Vietnamese and Japanese page names in exported ZIP and CBZ files are readable in Windows Explorer. Before, `—` showed as `ΓÇö`.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 
