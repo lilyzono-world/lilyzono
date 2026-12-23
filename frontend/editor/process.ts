@@ -83,7 +83,6 @@ interface DeviceJob {
     sfxMode: 'keep' | 'remove';
     sourceLang: SourceLanguage;
     target: TargetLanguage;
-    series?: string;
     /** Names and terms, one `name → translation` per line. */
     guide: string;
     pageCount: number;

@@ -328,7 +328,6 @@ export interface TypesetSettings {
   sourceLang?: SourceLanguage;
   language: TargetLanguage;
   target?: TargetLanguage;
-  guide?: string;
   instructions?: string;
   keepScreentone?: boolean;
   cleanupStrategy?: CleanupStrategy;
