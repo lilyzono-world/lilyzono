@@ -1,10 +1,10 @@
 {
-  "extends": "./tsconfig.json",
+  "extends": "../../tsconfig.json",
   "compilerOptions": {
     "types": [],
     "erasableSyntaxOnly": true
   },
   "include": [
-    "desktop/pages/**/*.ts"
+    "**/*.ts"
   ]
 }

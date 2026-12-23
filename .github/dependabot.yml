@@ -15,7 +15,7 @@ updates:
       npm:
         update-types: [minor, patch]
   - package-ecosystem: cargo
-    directories: [/crates/wasm-editor, /desktop]
+    directory: /
     schedule:
       interval: monthly
     groups:

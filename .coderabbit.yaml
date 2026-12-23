@@ -22,7 +22,7 @@ reviews:
     - "!package-lock.json"
     - "!**/*.onnx"
     - "!**/*.wasm"
-    - "!licenses/**"
+    - "!desktop/licenses/**"
     # Greptile reviews Rust sources and manifests (greptile.json).
     - "!**/*.rs"
     - "!**/Cargo.toml"

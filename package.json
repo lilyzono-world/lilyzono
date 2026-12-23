@@ -17,7 +17,7 @@
     "build:editor": "node tools/build_wasm_editor.ts",
     "build:web": "node tools/build_frontend.ts",
     "start": "node tools/serve.ts dist/site",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tools --noEmit && tsc -p desktop/pages --noEmit",
     "test": "node --test tests/*.test.cts",
     "test:typeset-browser": "node tests/lettering_containment.browser.cts",
     "test:e2e-browser": "node tests/e2e_smoke.browser.cts",

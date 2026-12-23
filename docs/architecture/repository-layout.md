@@ -27,7 +27,7 @@
 | [tests](../../tests/) | Unit test, browser test, helper và fixture |
 | [docs](../README.md) | Kiến trúc, hướng dẫn, nghiên cứu và tài liệu lịch sử |
 
-Các cấu hình chuẩn vẫn ở gốc: [Cargo](../../Cargo.toml), [npm](../../package.json) và [TypeScript](../../tsconfig.json).
+Cấu hình chung ở gốc: [Cargo](../../Cargo.toml), [npm](../../package.json) và [TypeScript](../../tsconfig.json). [tools](../../tools/tsconfig.json) và [desktop/pages](../../desktop/pages/tsconfig.json) có `tsconfig.json` riêng, kế thừa tệp ở gốc.
 
 ## Tìm mã giao diện theo tính năng
 

@@ -11,7 +11,7 @@ The Apache License 2.0 ([LICENSE](LICENSE)) applies to the original Lilyzono con
 - The input of the speech recognition models (`crates/engine/src/speech/fbank.rs`) follows the filter bank of [Kaldi](https://github.com/kaldi-asr/kaldi) (Apache-2.0) with the options of [icefall](https://github.com/k2-fsa/icefall) (Apache-2.0), whose greedy search the decoding (`transducer.rs`) follows.
 - Line breaking in English, Spanish, Portuguese, French and Italian uses [Hypher](https://github.com/typst/hypher) ([code and pattern notices](site/licenses/hypher.txt); [LGPL text](site/licenses/lgpl-3.0.txt)). Review applicable dependency terms, including hyphenation data, when distributing compiled builds.
 - Dependency versions and sources are locked in [package-lock.json](package-lock.json) and [Cargo.lock](Cargo.lock).
-- The Windows app uses [Tao](https://github.com/tauri-apps/tao) (Apache-2.0), [Wry](https://github.com/tauri-apps/wry) (MIT or Apache-2.0) and [webview2-com](licenses/webview2-rs.txt). Microsoft Edge WebView2 and its loader are subject to [Microsoft's terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution).
+- The Windows app uses [Tao](https://github.com/tauri-apps/tao) (Apache-2.0), [Wry](https://github.com/tauri-apps/wry) (MIT or Apache-2.0) and [webview2-com](desktop/licenses/webview2-rs.txt). Microsoft Edge WebView2 and its loader are subject to [Microsoft's terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution).
 
 ## Models
 

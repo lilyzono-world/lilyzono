@@ -47,7 +47,7 @@ test('frontend build entries and TypeScript include roots exist', () => {
       assert.ok(existsSync(resolve(root, dirname(tool), entry)), `${tool}: missing ${entry}`);
     }
   }
-  for (const config of ['tsconfig.json', 'tsconfig.tools.json']) {
+  for (const config of ['tsconfig.json', 'tools/tsconfig.json', 'desktop/pages/tsconfig.json']) {
     for (const pattern of JSON.parse(read(config)).include) {
       const prefix = pattern.split('*')[0].replace(/\/$/, '');
       assert.ok(existsSync(resolve(root, dirname(config), prefix)), `${config}: missing ${prefix}`);
