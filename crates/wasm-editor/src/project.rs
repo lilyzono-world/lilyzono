@@ -44,6 +44,10 @@ pub extern "C" fn project_open() -> bool {
             let Ok(file) = archive.by_index_raw(index) else {
                 return false;
             };
+            // project_list relies on every name being readable.
+            if file.name().is_err() {
+                return false;
+            }
             let Some(left) = remaining.checked_sub(file.size()) else {
                 return false;
             };
@@ -61,7 +65,7 @@ pub extern "C" fn project_list() -> usize {
         let Some(archive) = &project.archive else {
             return 0;
         };
-        for name in archive.file_names() {
+        for name in archive.file_names().flatten() {
             if !project.output.is_empty() {
                 project.output.push(b'\n');
             }
@@ -150,6 +154,35 @@ mod tests {
         let entry_len = project_entry();
         let data = PROJECT.with_borrow(|p| p.output[..entry_len].to_vec());
         assert_eq!(data, b"jpg-bytes");
+        project_reset();
+    }
+
+    /// Archives from tools that do not mark names as UTF-8 use code page 437.
+    #[test]
+    fn code_page_437_names_are_listed_and_opened() {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        writer.start_file("caf~.png", opts).unwrap();
+        writer.write_all(b"png-bytes").unwrap();
+        let mut zip_bytes = writer.finish().unwrap().into_inner();
+        for byte in &mut zip_bytes {
+            if *byte == b'~' {
+                *byte = 0x82;
+            }
+        }
+        let send = |bytes: &[u8]| unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), project_input(bytes.len()), bytes.len());
+        };
+        project_reset();
+        send(&zip_bytes);
+        assert!(project_open());
+        let length = project_list();
+        let list = PROJECT.with_borrow(|p| p.output[..length].to_vec());
+        assert_eq!(list, "café.png".as_bytes());
+        send("café.png".as_bytes());
+        let length = project_entry();
+        let data = PROJECT.with_borrow(|p| p.output[..length].to_vec());
+        assert_eq!(data, b"png-bytes");
         project_reset();
     }
 }

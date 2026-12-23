@@ -292,10 +292,13 @@ fn sheet_pages(archive: &mut Archive<'_>) -> Result<Pages, Error> {
     };
     let name = archive
         .file_names()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| UNREADABLE)?
+        .into_iter()
         .filter(|n| n.starts_with("xl/worksheets/sheet") && n.ends_with(".xml"))
         .min()
         .ok_or(UNREADABLE)?
-        .to_owned();
+        .into_owned();
     let xml = xml(archive, &name)?;
     let doc = Document::parse(&xml).map_err(|_| UNREADABLE)?;
     let mut rows = doc
