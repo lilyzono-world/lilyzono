@@ -247,14 +247,10 @@ impl ChatGpt {
                 let models = me.list(job)?;
                 Ok(me.connection(models))
             }
-            Operation::Login | Operation::Register | Operation::Private => {
+            Operation::Login | Operation::Register => {
                 me.sign_in(
-                    operation != Operation::Login,
-                    if operation == Operation::Private {
-                        crate::desktop::open_private_link
-                    } else {
-                        crate::desktop::open_link
-                    },
+                    operation == Operation::Register,
+                    crate::desktop::open_link,
                     job,
                 )?;
                 Ok(me.connection(Vec::new()))
@@ -434,7 +430,7 @@ impl ChatGpt {
             account.client_id.clone()
         };
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| Error::Failed)?;
-        let mut attempt = self.attempt(&listener, &account, known.as_deref())?;
+        let mut attempt = self.attempt(&listener, &account, known.as_deref(), false)?;
         open(attempt.link.as_str());
 
         let result = loop {
@@ -444,15 +440,21 @@ impl ChatGpt {
             };
             let result = self.answered(&mut account, known.as_deref(), &attempt, answer, job);
             // OpenAI may refuse the code of a new registration. Its documentation says to ask once
-            // more, with the ID it has just issued. The browser goes there from the same tab.
+            // more, with the ID it has just issued. Old sessions in the browser are a known cause,
+            // so the user signs in there anew. The page in between says so and leads there.
             if result == Err(Error::Ungranted) && known.is_none() {
                 known.clone_from(&account.client_id);
-                attempt = self.attempt(&listener, &account, known.as_deref())?;
-                let _ = send_on(&mut browser, attempt.link.as_str());
+                attempt = self.attempt(&listener, &account, known.as_deref(), true)?;
+                let _ = write_page(&mut browser, 200, &Page::Again(attempt.link.as_str()));
                 continue;
             }
             // The page tells what came of it, so it is sent only now.
-            let _ = write_page(&mut browser, 200, result.is_ok());
+            let page = if result.is_ok() {
+                Page::SignedIn
+            } else {
+                Page::Refused
+            };
+            let _ = write_page(&mut browser, 200, &page);
             break result;
         };
         // An ID that was used again and never led to a sign-in would keep the user from choosing
@@ -465,11 +467,13 @@ impl ChatGpt {
     }
 
     /// What is asked of OpenAI in the browser, with `known` as the app's ID or as a new app.
+    /// `anew` has the user sign in to OpenAI again, whatever sessions the browser still has.
     fn attempt(
         &self,
         listener: &TcpListener,
         account: &Account,
         known: Option<&str>,
+        anew: bool,
     ) -> Result<Attempt, Error> {
         let port = listener.local_addr().map_err(|_| Error::Failed)?.port();
         let redirect = format!("http://127.0.0.1:{port}{CALLBACK_PATH}");
@@ -492,12 +496,18 @@ impl ChatGpt {
                 .append_pair("code_challenge_method", "S256")
                 .append_pair("code_challenge", &challenge);
             if known.is_none() {
-                query.append_pair("agent_name_hint", APP_NAME);
+                // A registration belongs to one account and workspace. Without being asked, OpenAI
+                // takes the one the browser used last, which may be the user's work account.
+                query
+                    .append_pair("agent_name_hint", APP_NAME)
+                    .append_pair("prompt", "select_account");
             } else {
                 if let Some(email) = &account.email {
                     query.append_pair("login_hint", email);
                 }
-                if account.without_plan {
+                if anew {
+                    query.append_pair("prompt", "login");
+                } else if account.without_plan {
                     query.append_pair("prompt", "consent");
                 }
             }
@@ -991,7 +1001,7 @@ fn wait_for_browser(
                 match parse_callback(&target, state) {
                     Some(callback) => return Ok((browser, callback)),
                     None => {
-                        let _ = write_page(&mut browser, 404, false);
+                        let _ = write_page(&mut browser, 404, &Page::Missing);
                     }
                 }
             }
@@ -1044,28 +1054,37 @@ fn parse_callback(target: &str, state: &str) -> Option<Callback> {
     })
 }
 
-/// Sends the browser to `link` in place of a page.
-fn send_on(browser: &mut TcpStream, link: &str) -> std::io::Result<()> {
-    write!(
-        browser,
-        "HTTP/1.1 302 Found\r\nLocation: {link}\r\nContent-Length: 0\r\n\
-         Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n"
-    )?;
-    browser.flush()
+/// What the browser shows when it comes back to the app.
+enum Page<'a> {
+    SignedIn,
+    Refused,
+    /// OpenAI asks for one more sign-in, at this link.
+    Again(&'a str),
+    Missing,
 }
 
 /// The browser's language is not known to be the app's, so the page says it in both.
-fn write_page(browser: &mut TcpStream, status: u16, signed_in: bool) -> std::io::Result<()> {
-    let text = match (status, signed_in) {
-        (200, true) => {
+fn write_page(browser: &mut TcpStream, status: u16, page: &Page) -> std::io::Result<()> {
+    let text = match page {
+        Page::SignedIn => {
             "<h1>Đã đăng nhập ChatGPT cho Lilyzono</h1><p>Bạn có thể đóng trang này và quay lại ứng dụng.</p>\
-             <h2>Lilyzono is signed in to ChatGPT</h2><p>You can close this page and go back to the app.</p>"
+             <h2>Lilyzono is signed in to ChatGPT</h2><p>You can close this page and go back to the app.</p>".into()
         }
-        (200, false) => {
+        Page::Refused => {
             "<h1>Chưa đăng nhập được</h1><p>Hãy quay lại Lilyzono để xem lý do rồi thử lại.</p>\
-             <h2>Not signed in</h2><p>Go back to Lilyzono to see why, then try again.</p>"
+             <h2>Not signed in</h2><p>Go back to Lilyzono to see why, then try again.</p>".into()
         }
-        _ => "<h1>404</h1>",
+        Page::Again(link) => {
+            // The link is a parsed URL: of what HTML gives a meaning, only `&` is left in it.
+            let link = link.replace('&', "&amp;");
+            format!(
+                "<h1>Còn một bước nữa</h1><p>OpenAI cần bạn đăng nhập lại để cấp quyền. Hãy chọn đúng tài khoản vừa rồi.</p>\
+                 <p><a href=\"{link}\">Tiếp tục</a></p>\
+                 <h2>One more step</h2><p>OpenAI needs you to sign in again before it gives access. Use the same account as just now.</p>\
+                 <p><a href=\"{link}\">Continue</a></p>"
+            )
+        }
+        Page::Missing => "<h1>404</h1>".into(),
     };
     let page = format!(
         "<!doctype html><html lang=\"vi\"><meta charset=\"utf-8\"><title>Lilyzono</title>\

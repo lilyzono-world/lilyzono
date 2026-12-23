@@ -472,8 +472,8 @@ fn refuse_codes(refusals: usize) -> (Fixture, Result<(), Error>, Vec<Link>, Stri
                     let page = browse(&link, &agree);
                     let given = Url::parse(&link).unwrap();
                     links.push(given.query_pairs().into_owned().collect());
-                    match page.split("Location: ").nth(1) {
-                        Some(rest) => rest.lines().next().unwrap().clone_into(&mut link),
+                    match page.split("<a href=\"").nth(1) {
+                        Some(rest) => link = rest.split('"').next().unwrap().replace("&amp;", "&"),
                         None => return send.send((links, page)).unwrap(),
                     }
                 }
@@ -496,6 +496,9 @@ fn a_new_registration_whose_code_is_refused_is_asked_for_once_more_with_its_id()
         .collect();
     assert_eq!(clients, ["dynamic_agent_client", CLIENT]);
     assert!(!links[1].contains_key("agent_name_hint"));
+    // The account is chosen first, and signed in to anew the second time.
+    let prompts: Vec<&str> = links.iter().map(|link| link["prompt"].as_str()).collect();
+    assert_eq!(prompts, ["select_account", "login"]);
     assert_eq!(links[0]["ext_agent_host_id"], links[1]["ext_agent_host_id"]);
     for secret in ["state", "nonce", "code_challenge"] {
         assert_ne!(links[0][secret], links[1][secret]);

@@ -53,7 +53,8 @@ const MAX_MODELS: usize = 200;
 const PLAN_TIMEOUT: Duration = Duration::from_secs(90);
 /// Ollama and LM Studio may first load the model from disk, or run it on the CPU.
 const LOCAL_PLAN_TIMEOUT: Duration = Duration::from_secs(300);
-const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
+/// The user may have to sign in twice, each time with a second factor.
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(600);
 /// Studio has the user's own limit for a page, of 30 minutes at most, and cancels when it is over.
 const TRANSLATE_TIMEOUT: Duration = Duration::from_secs(31 * 60);
 /// How long a cancel request waits for the cancelled work to end.
@@ -304,8 +305,6 @@ enum Operation {
     Login,
     /// Sign in with another account than the last one.
     Register,
-    /// The same in a private window, where the browser is signed in to nothing yet.
-    Private,
     Logout,
     Models,
 }
@@ -1040,10 +1039,7 @@ impl Agent {
             }
             Call::Chat(_) | Call::Dive(_) => PLAN_TIMEOUT,
             Call::Connect(connect)
-                if matches!(
-                    connect.operation,
-                    Operation::Login | Operation::Register | Operation::Private
-                ) =>
+                if matches!(connect.operation, Operation::Login | Operation::Register) =>
             {
                 LOGIN_TIMEOUT
             }

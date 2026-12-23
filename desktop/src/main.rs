@@ -260,29 +260,6 @@ mod desktop {
         }
     }
 
-    /// In a private window of Edge, which comes with Windows. Without it, in the usual browser.
-    pub(crate) fn open_private_link(link: &str) {
-        let Some(url) = secure_link(link) else { return };
-        // A parsed URL has no quotes or spaces left, so it stays one argument.
-        let (program, arguments) = (wide("msedge.exe"), wide(&format!("--inprivate \"{url}\"")));
-        // SAFETY: both buffers end in a null and remain alive for the entire call; all other
-        // pointers are null.
-        let opened = unsafe {
-            ShellExecuteW(
-                ptr::null_mut(),
-                ptr::null(),
-                program.as_ptr(),
-                arguments.as_ptr(),
-                ptr::null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        // What it returns is an error up to 32.
-        if opened as isize <= 32 {
-            open_link(link);
-        }
-    }
-
     fn monitors(target: &EventLoopWindowTarget<UserEvent>) -> Vec<(i32, i32, u32, u32)> {
         target
             .available_monitors()

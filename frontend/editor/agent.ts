@@ -15,8 +15,6 @@ import { editorState } from './state.js';
 const names = { chatgpt: 'ChatGPT', ollama: 'Ollama', lmstudio: 'LM Studio', gemini: 'Gemini CLI', claude: 'Claude Code' };
 const views = ['connect', 'models', 'chat', 'usage'] as const;
 type View = typeof views[number];
-/** What waits for the user in the browser. */
-const signsIn = (operation?: ConnectOperation): boolean => operation === 'login' || operation === 'register' || operation === 'private';
 const emptyConnection = (account: string | null = null): Connection => ({ state: 'ready', models: [], account });
 const errors: Record<string, string> = {
   ...chatGptProblems,
@@ -28,7 +26,7 @@ const errors: Record<string, string> = {
   unrevoked: 'Đã đăng xuất trên máy này, nhưng ChatGPT chưa xác nhận. Bạn có thể ngắt kết nối Lilyzono trong cài đặt ChatGPT.',
   busy: 'Studio hoặc CLI đang bận.',
   timeout: 'Đã hết thời gian chờ.',
-  consent: 'OpenAI chưa trả lời sau 5 phút. Nếu trang của OpenAI báo lỗi hoặc không cho cấp quyền, hãy bấm Đăng nhập bằng cửa sổ riêng tư và chỉ đăng nhập tài khoản cá nhân ở đó. Với tài khoản công ty, trường học, quản trị viên cho phép tại Global Admin Console → External access → All Open Source Software (OSS) → Use ChatGPT plan.',
+  consent: 'OpenAI chưa trả lời sau 10 phút. Nếu trang của OpenAI không cho cấp quyền, hãy bấm lại và chọn tài khoản hoặc workspace cá nhân. Với tài khoản công ty, trường học, quản trị viên cho phép tại Global Admin Console → External access → All Open Source Software (OSS) → Use ChatGPT plan.',
   failed: 'Không thực hiện được yêu cầu. Kiểm tra phiên đăng nhập, model và phiên bản CLI.',
   studio: '{detail}',
   pages: 'Chưa có trang để xử lý hoặc xuất.',
@@ -62,7 +60,6 @@ export function setupStudioAgent(): void {
   const sections = views.map(id => ({ id, tab: byId<HTMLButtonElement>(`agent-tab-${id}`), content: byId(`agent-view-${id}`) }));
   const primary = byId<HTMLButtonElement>('agent-connect-primary');
   const other = byId<HTMLButtonElement>('agent-connect-other');
-  const privately = byId<HTMLButtonElement>('agent-connect-private');
   const logout = byId<HTMLButtonElement>('agent-connect-logout');
   const cancel = byId<HTMLButtonElement>('agent-connect-cancel');
   const modelRefresh = byId<HTMLButtonElement>('agent-model-refresh');
@@ -189,9 +186,7 @@ export function setupStudioAgent(): void {
     primary.textContent = chatGpt ? t('agent.signIn', 'Tiếp tục với ChatGPT') : t('agent.connectLocal', 'Kết nối');
     other.hidden = !chatGpt || linked || !connection.account;
     logout.hidden = !chatGpt || !linked;
-    const waiting = job?.kind === 'connect' && signsIn(job.operation);
-    // Also while OpenAI's page is open: that is where it turns out to be stuck.
-    privately.hidden = !chatGpt || linked;
+    const waiting = job?.kind === 'connect' && (job.operation === 'login' || job.operation === 'register');
     cancel.hidden = !waiting;
     cancel.disabled = !waiting || job?.controller.signal.aborted === true;
     modelRefresh.hidden = !dynamic || !linked;
@@ -202,7 +197,7 @@ export function setupStudioAgent(): void {
             : current === 'claude' ? t('agent.claudeInfo', 'Tùy chọn CLI riêng. Thiết lập trong Claude Code trước; Lilyzono không đăng nhập hoặc xác minh phiên từ Connect.')
               : t('agent.builtInInfo', 'Lệnh có sẵn chạy trong Studio, không cần tài khoản.');
     connectState.textContent = job?.kind === 'connect'
-      ? waiting ? t('agent.signInWait', 'Hoàn tất đăng nhập trong trình duyệt… Nếu trang của OpenAI báo lỗi hoặc không cho cấp quyền, hãy bấm Đăng nhập bằng cửa sổ riêng tư và chỉ đăng nhập tài khoản cá nhân ở đó. Với tài khoản công ty, trường học, quản trị viên cho phép tại Global Admin Console → External access → All Open Source Software (OSS) → Use ChatGPT plan.') : t('agent.connectWait', 'Đang kiểm tra kết nối…')
+      ? waiting ? t('agent.signInWait', 'Hoàn tất đăng nhập trong trình duyệt… Nếu trang của OpenAI báo tổ chức của bạn hạn chế ứng dụng này hoặc không cho cấp quyền, hãy bấm Hủy, làm lại và chọn tài khoản hoặc workspace cá nhân. Với tài khoản công ty, trường học, quản trị viên cho phép tại Global Admin Console → External access → All Open Source Software (OSS) → Use ChatGPT plan.') : t('agent.connectWait', 'Đang kiểm tra kết nối…')
       : !dynamic ? '' : linked ? connection.account ? tf('agent.connectedAs', 'Đã kết nối: {account}', { account: connection.account }) : t('agent.connected', 'Đã kết nối')
         : t('agent.notConnected', 'Chưa kết nối');
     modelNote.textContent = dynamic && !linked ? t('agent.chooseConnect', 'Hãy kết nối nhà cung cấp trong Connect.')
@@ -217,7 +212,6 @@ export function setupStudioAgent(): void {
       : t('agent.chatNotice', 'Model nhận tin nhắn và ngữ cảnh gần đây, không nhận ảnh. Không gửi thông tin bí mật.');
     // LilyDive opens without a model, and one can be connected while it is open.
     for (const control of [provider, model, primary, chatConnect, other, logout, modelRefresh]) control.disabled = busy || (!!diving && !!chosen);
-    privately.disabled = editorState.processing || (!!job && (!waiting || job.controller.signal.aborted)) || (!!diving && !!chosen);
     run.disabled = busy || !!diving || !canChat;
     diveInfo.hidden = !current;
     dive.disabled = !!job && !diving;
@@ -431,19 +425,12 @@ export function setupStudioAgent(): void {
   function welcome(operation: ConnectOperation) {
     saveChatGptModels(connection.models.map(({ id, name }) => ({ id, label: name })));
     const chosen = selectedModel();
-    if (!signsIn(operation) || !chosen) return;
+    if ((operation !== 'login' && operation !== 'register') || !chosen) return;
     if (!editorState.processing) translateWithChatGpt(chosen.id);
     note = { key: 'dyn.agent.plan', text: 'Bạn đang dùng gói ChatGPT của mình cho Lilyzono. Xem mức dùng trong thẻ Usage; đổi bộ dịch ở đầu trang.' };
   }
 
-  /** Settles once the last connection is over, in the app as well. */
-  let signingIn: Promise<void> = Promise.resolve();
-  function connect(operation: ConnectOperation, next: View = 'models'): Promise<void> {
-    if (job) return Promise.resolve();
-    return signingIn = connecting(operation, next);
-  }
-
-  async function connecting(operation: ConnectOperation, next: View) {
+  async function connect(operation: ConnectOperation, next: View = 'models') {
     const current = selected();
     if (job || !current || !isConnectedProvider(current)) return;
     const controller = new AbortController();
@@ -484,7 +471,7 @@ export function setupStudioAgent(): void {
         }
         if (current === 'chatgpt' && signedOut) saveChatGptModels([]);
         // OpenAI's page keeps its refusals to itself: the app only sees that nobody came back.
-        const unanswered = signsIn(active.operation) && error instanceof Error && error.message === 'timeout';
+        const unanswered = ['login', 'register'].includes(active.operation ?? '') && error instanceof Error && error.message === 'timeout';
         fail(unanswered ? new Error('consent') : error);
       }
     } finally {
@@ -539,15 +526,6 @@ export function setupStudioAgent(): void {
   // How the sign-in goes is told there.
   chatConnect.addEventListener('click', () => { show('connect'); primary.click(); });
   other.addEventListener('click', () => { if (selected() === 'chatgpt') void connect('register'); });
-  privately.addEventListener('click', async () => {
-    if (job) {
-      if (job.kind !== 'connect' || !signsIn(job.operation)) return;
-      job.controller.abort();
-      render();
-      await signingIn;
-    }
-    if (selected() === 'chatgpt') await connect('private');
-  });
   document.addEventListener('chatgptsignin', () => {
     if (!desktop || job) return;
     reconnect = false;

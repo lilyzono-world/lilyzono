@@ -19,7 +19,7 @@ export const chatGptProblems: Record<string, string> = {
   unavailable: 'ChatGPT đang quá tải. Chờ một lát rồi thử lại.',
   limit: 'Đã dùng hết hạn mức của gói ChatGPT hoặc phần dành cho Lilyzono. Xem trong cài đặt ChatGPT, mục Usage.',
   plan: 'ChatGPT chưa cho Lilyzono dùng gói của bạn. Đăng nhập lại và đồng ý quyền này. Tài khoản công ty hoặc trường học có thể bị chặn.',
-  ungranted: 'Bạn đã đồng ý, nhưng OpenAI không cấp quyền cho Lilyzono và không nói lý do. Gói Free thường gặp lỗi này; các gói được hỗ trợ là Go, Plus, Pro và Business. Nếu bạn đã có gói trả tiền, hãy bấm Đăng nhập bằng cửa sổ riêng tư: lỗi này còn do phiên cũ hoặc nhiều tài khoản trong trình duyệt.',
+  ungranted: 'Bạn đã đồng ý, nhưng OpenAI không cấp quyền cho Lilyzono và không nói lý do. Gói Free thường gặp lỗi này; các gói được hỗ trợ là Go, Plus, Pro và Business. Nếu bạn đã có gói trả tiền, hãy đăng nhập lại và chọn đúng tài khoản đó khi OpenAI hỏi.',
   account: 'Đây không phải tài khoản ChatGPT đã dùng lần trước. Đăng nhập lại bằng tài khoản đó, hoặc bấm Dùng tài khoản khác.',
   rejected: 'Yêu cầu bị từ chối: {detail}',
 };
