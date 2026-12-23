@@ -192,6 +192,16 @@ test('a request that only names controls is done without the model', () => {
   // That finish does not count after a step that changed nothing, which is no reason to ask the model either.
   assert.deepEqual(ask(request, 'same').map(({ action }) => action), ['finish']);
 
+  // A button is told by the name it had when it was pressed, which the step before it may have changed.
+  let page = 1;
+  const translate = { ...step('', tab), get name() { return `Dịch trang ${page}`; } };
+  request = known([step('Trang 2', list), translate, settings]);
+  ask(request);
+  page = 2;
+  ask(request, 'done');
+  page = 3;
+  assert.equal(ask(request, 'done')[1].text, 'Đã bấm “Trang 2”. Đã bấm “Dịch trang 2”. Đã bấm “Cấu hình”.');
+
   // A menu is opened first. One that does not open is for the model.
   request = known([exported]);
   assert.deepEqual(ask(request), [click(1)]);
