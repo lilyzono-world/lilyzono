@@ -44,7 +44,7 @@ function literals(code) {
     while (at < code.length) {
       const char = code[at];
       if (char === '"' || char === "'" || char === '`') {
-        const before = code.slice(Math.max(0, at - 1200), at);
+        const before = code.slice(Math.max(0, at - 2000), at);
         const text = char === '`' ? template() : quoted(char);
         found.push({ text, before });
       } else if (char === '/' && (code[at + 1] === '/' || code[at + 1] === '*')) {

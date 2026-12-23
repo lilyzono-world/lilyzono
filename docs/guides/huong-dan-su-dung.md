@@ -13,7 +13,7 @@ Chưa có tệp? Mở **Hướng dẫn** để thực hành trên một trang t�
 ### Mở, dịch và đọc
 
 1. Bấm **Chọn ảnh / CBZ**, kéo thả tệp hoặc dán ảnh bằng `Ctrl+V`. App mở ảnh, PDF, CBZ và ZIP; thêm trang nữa bằng **Thêm ảnh**.
-2. Bấm tên model trên thanh đầu trang để chọn cách dịch: **Google Dịch**, **ChatGPT** (đăng nhập bằng tài khoản ChatGPT, không cần API Key; đăng nhập xong thì ChatGPT là bộ dịch, đổi lại lúc nào cũng được), **API Key riêng** (Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc tùy chỉnh, có tùy chọn chỉ nhớ trong phiên), **JVR** (chuyên Nhật → Việt), **AI trên máy** (**Index-Translate 9B** / **Hy-MT3 1.8B**) hoặc bản dịch có sẵn (`.txt`, `.docx`, `.xlsx`).
+2. Bấm tên model trên thanh đầu trang để chọn cách dịch: **Google Dịch**, **ChatGPT** (đăng nhập bằng tài khoản ChatGPT, không cần API Key; đăng nhập xong thì ChatGPT là bộ dịch, đổi lại lúc nào cũng được; nếu trang của OpenAI báo "This app is unavailable" hoặc không cho cấp quyền thì chọn tài khoản hoặc workspace cá nhân, còn tài khoản công ty, trường học cần quản trị viên cho phép ứng dụng ngoài), **API Key riêng** (Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc tùy chỉnh, có tùy chọn chỉ nhớ trong phiên), **JVR** (chuyên Nhật → Việt), **AI trên máy** (**Index-Translate 9B** / **Hy-MT3 1.8B**) hoặc bản dịch có sẵn (`.txt`, `.docx`, `.xlsx`).
 3. **Xóa chữ** tìm vùng chữ và phục hồi nền; **Dàn chữ** dịch rồi đặt lời thoại vào khung. Chạy thử một trang trước khi xử lý mọi trang.
 4. Bấm **Đọc** để xem các trang toàn màn hình trên nền đen.
 

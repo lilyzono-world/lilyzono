@@ -441,12 +441,25 @@ test('what ChatGPT refuses is said in words, and a sign-in that ended can be mad
   assert.deepEqual([f.get('agent-connect-primary').hidden, f.stored.has('lilyzono.chatgpt.models')], [false, false]);
 });
 
+test('a sign-in that nobody finished says what may have stopped it', async () => {
+  const f = fixture();
+  f.use(async () => Response.json({ error: 'timeout' }, { status: 504 }));
+  await f.click('agent-connect-primary');
+  assert.match(f.get('agent-status').textContent, /workspace cá nhân.*quản trị viên/);
+  assert.equal(f.get('agent-connect-primary').hidden, false);
+  // Listing the models has nothing to do with the browser.
+  f.use(async (_url, options) => JSON.parse(options.body).operation === 'login'
+    ? Response.json({ state: 'connected', account: null, models: [] }) : Response.json({ error: 'timeout' }, { status: 504 }));
+  await f.click('agent-connect-primary');
+  assert.equal(f.get('agent-status').textContent, 'Đã hết thời gian chờ.');
+});
+
 test('waiting for the browser can be cancelled', async () => {
   const f = fixture();
   let finish;
   f.use(() => new Promise(resolve => { finish = resolve; }));
   await f.click('agent-connect-primary');
-  assert.match(f.get('agent-connection-state').textContent, /trong trình duyệt/);
+  assert.match(f.get('agent-connection-state').textContent, /trong trình duyệt.*This app is unavailable.*quản trị viên/);
   assert.equal(f.get('agent-connect-cancel').hidden, false);
   await f.click('agent-connect-cancel');
   finish(Response.json({ error: 'cancelled' }, { status: 409 }));

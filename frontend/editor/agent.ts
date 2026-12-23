@@ -26,6 +26,7 @@ const errors: Record<string, string> = {
   unrevoked: 'Đã đăng xuất trên máy này, nhưng ChatGPT chưa xác nhận. Bạn có thể ngắt kết nối Lilyzono trong cài đặt ChatGPT.',
   busy: 'Studio hoặc CLI đang bận.',
   timeout: 'Đã hết thời gian chờ.',
+  consent: 'OpenAI chưa trả lời sau 5 phút. Nếu trang của OpenAI không cho cấp quyền, hãy bấm lại và chọn tài khoản hoặc workspace cá nhân. Tài khoản công ty, trường học cần quản trị viên cho phép ứng dụng ngoài.',
   failed: 'Không thực hiện được yêu cầu. Kiểm tra phiên đăng nhập, model và phiên bản CLI.',
   studio: '{detail}',
   pages: 'Chưa có trang để xử lý hoặc xuất.',
@@ -196,7 +197,7 @@ export function setupStudioAgent(): void {
             : current === 'claude' ? t('agent.claudeInfo', 'Tùy chọn CLI riêng. Thiết lập trong Claude Code trước; Lilyzono không đăng nhập hoặc xác minh phiên từ Connect.')
               : t('agent.builtInInfo', 'Lệnh có sẵn chạy trong Studio, không cần tài khoản.');
     connectState.textContent = job?.kind === 'connect'
-      ? waiting ? t('agent.signInWait', 'Hoàn tất đăng nhập trong trình duyệt…') : t('agent.connectWait', 'Đang kiểm tra kết nối…')
+      ? waiting ? t('agent.signInWait', 'Hoàn tất đăng nhập trong trình duyệt… Nếu trang của OpenAI báo “This app is unavailable” hoặc không cho cấp quyền, hãy bấm Hủy, làm lại và chọn tài khoản hoặc workspace cá nhân. Tài khoản công ty, trường học cần quản trị viên cho phép ứng dụng ngoài.') : t('agent.connectWait', 'Đang kiểm tra kết nối…')
       : !dynamic ? '' : linked ? connection.account ? tf('agent.connectedAs', 'Đã kết nối: {account}', { account: connection.account }) : t('agent.connected', 'Đã kết nối')
         : t('agent.notConnected', 'Chưa kết nối');
     modelNote.textContent = dynamic && !linked ? t('agent.chooseConnect', 'Hãy kết nối nhà cung cấp trong Connect.')
@@ -469,7 +470,9 @@ export function setupStudioAgent(): void {
           if (!diving) resetChat();
         }
         if (current === 'chatgpt' && signedOut) saveChatGptModels([]);
-        fail(error);
+        // OpenAI's page keeps its refusals to itself: the app only sees that nobody came back.
+        const unanswered = ['login', 'register'].includes(active.operation ?? '') && error instanceof Error && error.message === 'timeout';
+        fail(unanswered ? new Error('consent') : error);
       }
     } finally {
       if (signal.aborted) {
