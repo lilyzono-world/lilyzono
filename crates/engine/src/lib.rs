@@ -38,6 +38,7 @@
 //!   reply; `/jvr/stop` breaks that or a download off, `/jvr/close` also frees
 //!   the graphics card and `/jvr/remove` deletes the models.
 
+mod cut;
 pub mod files;
 mod highres_ov;
 mod jvr;

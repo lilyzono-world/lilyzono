@@ -1,4 +1,4 @@
-import { localize, onUiLanguageChange, t, tf } from '../i18n.js';
+import { getUiLanguage, localize, onUiLanguageChange, t, tf } from '../i18n.js';
 import { defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
 import {
   API_PROVIDERS,
@@ -16,6 +16,7 @@ import {
   clearBrowserModelCache,
   importJvr9Model,
   inspectBrowserModels,
+  modelSize,
   installBrowserModel,
   onBrowserModelDownloadState,
   type BrowserModelStorageInfo,
@@ -208,13 +209,17 @@ export function setupSharedTranslationSettings(): void {
     const isLite = activeJvr === 'jvr-lite';
     const isJvr9Quality = activeJvr === 'jvr-9-quality';
     const installed = Boolean(latestInfo?.cachedModels.includes(activeJvr));
+    const jvr7Label = modelSize('jvr', latestInfo?.engineBytes.jvr);
+    const jvr7Size = getUiLanguage() === 'en' ? jvr7Label.replace(',', '.') : jvr7Label;
     if (jvrModelNote) {
       jvrModelNote.textContent = isJvr9Quality
         ? t('dyn.jvr.jvr9QualityPanelNote', 'JVR 9 Quality · Gemma 4 12B QAT (~6,7 GB · ≥ 12 GB RAM)')
         : isLite
           ? t('dyn.jvr.litePanelNote', 'JVR 7 Lite · Manga Nhật → Việt (~4,2 GB · ≥ 8 GB RAM)')
-          : t('dyn.jvr.fullPanelNote', 'JVR 7 · Manga Nhật → Việt (~12,7 GB · ≥ 20 GB RAM)');
+          : tf('dyn.jvr.fullPanelNote', 'JVR 7 · Manga Nhật → Việt ({size} · ≥ 20 GB RAM)', { size: jvr7Size });
     }
+    const jvr7Option = jvrModelEl?.querySelector?.('option[value="jvr"]');
+    if (jvr7Option) jvr7Option.textContent = `JVR 7 · ${jvr7Size} (≥ 20 GB RAM)`;
     if (jvrInstallBtn) {
       jvrInstallBtn.hidden = installed || downloadingModel;
       jvrInstallBtn.disabled = state.processing || downloadingModel;
@@ -237,7 +242,7 @@ export function setupSharedTranslationSettings(): void {
             ? t('dyn.jvr.notInstalledJvr9Quality', 'Chưa cài (~6,7 GB)')
             : isLite
               ? t('dyn.jvr.notInstalledLite', 'Chưa cài (~4,2 GB)')
-              : t('dyn.jvr.notInstalled', 'Chưa cài (~12,7 GB)');
+              : tf('dyn.jvr.notInstalled', 'Chưa cài ({size})', { size: jvr7Size });
         jvrStorageNote.textContent = `${prefix} · ${formatStorageNote(latestInfo, activeJvr)}`;
       }
     }

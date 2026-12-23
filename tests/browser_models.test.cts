@@ -920,7 +920,7 @@ test('In the Windows app, JVR downloads into the engine and is run by it', async
       if (pathname === '/jvr') {
         const now = model;
         if (model.state === 'downloading') model = { ...model, state: 'ready' };
-        return Response.json({ 'jvr-9-quality': now });
+        return Response.json({ 'jvr-9-quality': now, 'jvr': { state: 'absent', bytes: 11_026_638_144 } });
       }
       requests.push(`${options.method} ${pathname}${search}`);
       if (pathname === '/jvr/install') model = { ...model, state: 'downloading', done: 3_358_178_624 };
@@ -942,6 +942,10 @@ test('In the Windows app, JVR downloads into the engine and is run by it', async
   reply = body => { asked = body; return answer(); };
   const result = await app.browserChat(id, { messages: [{ role: 'user', content: '1: やあ' }], max_tokens: 9 }, () => {});
   assert.equal(result.choices[0].message.content, '1| Chào.');
+  assert.equal(info.engineBytes.jvr, 11_026_638_144);
+  await app.installBrowserModel('jvr', message => messages.push(message)).catch(() => {});
+  assert.ok(messages.includes('Đang chuẩn bị tải JVR 7 (~11,0 GB) về thiết bị…'));
+  assert.deepEqual(requests.splice(0), ['POST /jvr/install?model=jvr']);
   assert.deepEqual(requests.splice(0), [`POST /jvr/chat?model=${id}`]);
   assert.equal(asked.reasoning_budget_tokens, 768);
   assert.equal(asked.max_tokens, 9);

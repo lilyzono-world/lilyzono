@@ -115,7 +115,7 @@ Ajustements à la main dans le Studio :
 | --- | --- | --- | --- |
 | Google Translate | Japonais, coréen, chinois → les huit langues | En ligne | Rien, aucune clé |
 | Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude ou tout serveur compatible OpenAI | Japonais, coréen, chinois → les huit langues | En ligne | Votre propre clé API |
-| JVR 7 Lite, JVR 9 Quality, JVR 7 | Japonais → vietnamien | Sur votre appareil | Téléchargement de 4,2, 6,7 ou 12,7 Go ; 8, 12 ou 20 Go de RAM |
+| JVR 7 Lite, JVR 9 Quality, JVR 7 | Japonais → vietnamien | Sur votre appareil | Téléchargement de 4,2, 6,7 ou 11,0 Go ; 8, 12 ou 20 Go de RAM |
 | Hy-MT3 1.8B | Japonais → vietnamien ou anglais | Sur votre appareil | Environ 1,4 Go de téléchargement, 8 Go de RAM |
 | Index-Translate 9B | Japonais, coréen, chinois → vietnamien ou anglais | Sur votre appareil | 5,8 Go de téléchargement, 16 Go de RAM |
 

@@ -12,7 +12,9 @@
 //! [`IDLE`] without work so that it does not hold the graphics card.
 
 use crate::{
-    Install, files,
+    Install,
+    cut::{Cut, Experts},
+    files,
     files::Pinned,
     lock,
     packs::{self, Http, Part, Source},
@@ -183,8 +185,6 @@ const SETTINGS: &[&str] = &[
     "on",
     "--fit-target",
     "1024",
-    "-c",
-    "4096",
     "-np",
     "1",
     "-fa",
@@ -221,7 +221,8 @@ const fn weights(
     }
 }
 
-/// The files Studio pins in browser-llm.ts and jvr9-storage.ts.
+/// JVR 9 Quality is the file Studio pins in jvr9-storage.ts. JVR 7 is a better file than the one
+/// that fits WebView2, with 96 of the 128 experts in each layer.
 pub const MODELS: &[Model] = &[
     Model {
         id: "jvr-9-quality",
@@ -251,15 +252,24 @@ pub const MODELS: &[Model] = &[
                 "e532a03128040b33c66838d24ea338f2d744182e1537421c3888ed3d21ae99b8",
             ),
         ],
+        experts: None,
+        context: 4096,
     },
     Model {
         id: "jvr",
         files: &[weights(
-            "gemma-4-26B-A4B-it-UD-Q3_K_M.gguf",
-            "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q3_K_M.gguf",
-            12_728_497_888,
-            "811882f6df81c8ea204a5d382f196d6bd601245091786912d4c70df41cdfa052",
+            "JVR-7-26B-A4B-QAT-96-experts.gguf",
+            "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-qat-GGUF/resolve/7b92b5b28818151e8669af2e45e88d6086f490dd/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
+            11_026_638_144,
+            "49d6400f198a73b49dc8a5b05fef5d6adf49a9cf0f756a82d7c807d6956c625c",
         )],
+        // The rest got the least to do, by the squares of their inputs, while the whole model
+        // translated pages written for this count.
+        experts: Some(Experts {
+            header: 15_824_000,
+            keep: include_str!("../data/jvr7-experts.txt"),
+        }),
+        context: 6144,
     },
 ];
 
@@ -267,6 +277,11 @@ pub struct Model {
     /// Studio's name for it.
     pub id: &'static str,
     pub files: &'static [Pinned],
+    /// For a model that leaves out part of its experts. `files` then holds one file, with the
+    /// address of the published one and the size and checksum of what stays.
+    pub experts: Option<Experts>,
+    /// Tokens for the request, the thinking and the reply of the fullest page together.
+    pub context: usize,
 }
 
 fn model(id: &str) -> Result<&'static Model, String> {
@@ -399,7 +414,13 @@ impl Jvr {
         }
         let mut before = 0;
         for file in model.files {
-            download(&self.dir, file, &Http, &mut |received| {
+            let done = fs::metadata(self.dir.join(file.name)).is_ok_and(|m| m.len() == file.bytes);
+            let cut = match &model.experts {
+                Some(experts) if !done => Some(Cut::new(&Http, file.url, experts)?),
+                _ => None,
+            };
+            let source: &dyn Source = cut.as_ref().map_or(&Http, |cut| cut);
+            download(&self.dir, file, source, &mut |received| {
                 *lock(&self.install) = (
                     model.id,
                     Install::Running {
@@ -451,6 +472,7 @@ impl Jvr {
             .arg("--log-file")
             .arg(&log)
             .args(SETTINGS)
+            .args(["-c", &model.context.to_string()])
             .args(["-t", &threads().to_string()])
             .args(["--host", "127.0.0.1", "--port", &port.to_string()])
             // Not on the command line, which other programs can read.
@@ -763,7 +785,7 @@ mod tests {
             Ok(self.0.len() as u64)
         }
         /// Gives at most as many bytes per connection as the test allows.
-        fn range(&self, _: &str, start: u64, count: u64) -> Result<Box<dyn Read>, String> {
+        fn range(&self, _: &str, start: u64, count: u64) -> Result<Box<dyn Read + '_>, String> {
             let count = (count as usize).min(*lock(&self.1));
             let start = start as usize;
             Ok(Box::new(io::Cursor::new(
@@ -840,7 +862,8 @@ mod tests {
             assert!(model.bytes() > 4_000_000_000);
             for file in model.files {
                 assert_eq!(file.sha256.len(), 64);
-                assert!(file.url.ends_with(file.name) && file.url.contains("/resolve/"));
+                assert!(file.url.contains("/resolve/"));
+                assert!(file.url.ends_with(file.name) || model.experts.is_some());
             }
         }
         for part in RUNNER {

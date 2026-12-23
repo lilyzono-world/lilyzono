@@ -253,7 +253,7 @@ pub(crate) fn installed(dir: &Path, id: &str, parts: &[Part]) -> bool {
 pub trait Source {
     fn len(&self, url: &str) -> Result<u64, String>;
     /// Bytes `start..start + count`.
-    fn range(&self, url: &str, start: u64, count: u64) -> Result<Box<dyn Read>, String>;
+    fn range(&self, url: &str, start: u64, count: u64) -> Result<Box<dyn Read + '_>, String>;
 }
 
 pub struct Http;
@@ -271,7 +271,7 @@ impl Source for Http {
             .ok_or_else(|| format!("{url}: no length"))
     }
 
-    fn range(&self, url: &str, start: u64, count: u64) -> Result<Box<dyn Read>, String> {
+    fn range(&self, url: &str, start: u64, count: u64) -> Result<Box<dyn Read + '_>, String> {
         if count == 0 {
             return Ok(Box::new(io::empty()));
         }
@@ -290,7 +290,7 @@ impl Source for Http {
     }
 }
 
-fn read_all(mut reader: Box<dyn Read>) -> Result<Vec<u8>, String> {
+fn read_all(mut reader: Box<dyn Read + '_>) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     reader.read_to_end(&mut out).map_err(|e| e.to_string())?;
     Ok(out)
@@ -474,7 +474,7 @@ mod tests {
         fn len(&self, _: &str) -> Result<u64, String> {
             Ok(ZIP.len() as u64)
         }
-        fn range(&self, _: &str, start: u64, count: u64) -> Result<Box<dyn Read>, String> {
+        fn range(&self, _: &str, start: u64, count: u64) -> Result<Box<dyn Read + '_>, String> {
             let (start, count) = (start as usize, count as usize);
             Ok(Box::new(io::Cursor::new(
                 ZIP[start..start + count].to_vec(),

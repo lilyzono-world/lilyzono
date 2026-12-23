@@ -71,8 +71,8 @@ export interface BrowserModelStorageInfo {
   freeBytes: number | null;
   totalBytes: number;
   cachedModels: BrowserTranslationModel[];
-  /** JVR models saved by the Windows app, which runs them with llama.cpp instead of WebView2. */
-  engineModels: BrowserTranslationModel[];
+  /** Sizes of the JVR models the Windows app runs with llama.cpp instead of WebView2. */
+  engineBytes: Partial<Record<BrowserTranslationModel, number>>;
   /** Set when JVR 7 is saved in its larger file. */
   jvr7Url?: string;
   jvr9Url?: string;
@@ -124,6 +124,10 @@ const engineModelsNow = async () => (await engineJvr().catch(() => undefined)) ?
 
 /** Downloads a JVR model into the Windows app's own folder and waits for it. */
 async function installInEngine(model: BrowserTranslationModel, signal: AbortSignal, progress: ProgressCallback) {
+/** The size to show for a model: JVR 7 is a smaller file in the Windows app than in WebView2. */
+export const modelSize = (model: BrowserTranslationModel, engineBytes?: number): string =>
+  engineBytes ? `~${(engineBytes / 1e9).toFixed(1).replace('.', ',')} GB` : BROWSER_MODELS[model].sizeLabel;
+
   const { label } = BROWSER_MODELS[model];
   const meter = transferMeter(amount => `Đang tải ${label}: ${amount}`, progress);
   const stop = () => { engineJvrDo('stop').catch(() => {}); };
@@ -178,10 +182,11 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
     }
   }
 
-  const engineModels: BrowserTranslationModel[] = [];
+  const engineBytes: BrowserModelStorageInfo['engineBytes'] = {};
   for (const [model, { state, bytes }] of Object.entries(await engineModelsNow())) {
-    if (state !== 'ready' || !isJvr(model)) continue;
-    engineModels.push(model);
+    if (!isJvr(model)) continue;
+    engineBytes[model] = bytes;
+    if (state !== 'ready') continue;
     totalBytes += bytes;
     if (!cachedModels.includes(model)) cachedModels.push(model);
   }
@@ -198,7 +203,7 @@ export async function inspectBrowserModels(): Promise<BrowserModelStorageInfo> {
     freeBytes,
     totalBytes,
     cachedModels,
-    engineModels,
+    engineBytes,
     jvr7Url,
     jvr9Url,
     jvr9SavedBytes,
@@ -321,13 +326,13 @@ export function installBrowserModel(model: BrowserTranslationModel, progress: Pr
 }
 
 async function install(model: BrowserTranslationModel, progress: ProgressCallback): Promise<void> {
-  const native = Boolean((await engineModelsNow())[model]);
+  const native = (await engineModelsNow())[model];
   if (!native && typeof ModelManager !== 'function') {
     await load(model, progress);
     return;
   }
   const spec = native ? BROWSER_MODELS[model] : await ensureBrowserStorageReady(model, false);
-  progress(`Đang chuẩn bị tải ${spec.label} (${spec.sizeLabel}) về thiết bị…`);
+  progress(`Đang chuẩn bị tải ${spec.label} (${modelSize(model, native?.bytes)}) về thiết bị…`);
   const manager = new ModelManager({
     allowOffline: true,
     logger: { debug() {}, log() {}, warn() {}, error() {} },
