@@ -1,10 +1,10 @@
 import { setStudioReading } from '../app-mode.js';
 import { getUiLanguage, isFirstRun, onUiLanguageChange, t, tf, type UiLanguage } from '../i18n.js';
-import { readImageArchive, readProject } from '../local-typeset/project.js';
-import { createTypesetSession } from '../local-typeset/session.js';
-import { splitLongStrips } from '../local-typeset/strip-split.js';
+import { readImageArchive, readProject } from '../project/project.js';
+import { createTypesetSession } from './session.js';
+import { splitLongStrips } from '../project/strip-split.js';
 import { setStatus, setStatusProgress } from '../status.js';
-import { chatGptModels } from '../translation/native-agent.js';
+import { chatGptModels } from '../agent/native-agent.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
   cancelScheduledDraftSave,
@@ -12,8 +12,8 @@ import {
   loadDraft,
   peekDraft,
   scheduleDraftSave,
-} from './draft-store.js';
-import { setGlossary } from './glossary.js';
+} from '../project/draft-store.js';
+import { setGlossary } from '../translation/glossary.js';
 import { lockedTargetForModel, parseLocalModel } from './shared-settings.js';
 import { editorState as state, type TranslationMode } from './state.js';
 import { setWorkbenchBusy, updateWorkbenchFiles } from './workbench.js';

@@ -2,7 +2,7 @@
 //! looks at, which small sound effects to trust, and the regions that go on
 //! to OCR and lettering.
 //!
-//! These were in `frontend/translation/comic-layout.ts` and
+//! These were in `frontend/detection/comic-layout.ts` and
 //! `sfx-detections.ts` and keep their f64 arithmetic.
 
 use crate::cleanup::js_round;

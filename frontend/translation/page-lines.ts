@@ -1,4 +1,4 @@
-import { pageJson, requireEditorCore } from '../local-typeset/wasm.js';
+import { pageJson, requireEditorCore } from '../core/wasm.js';
 import { type DetectedLayoutEntry, type SourceLanguage } from '../types/domain.js';
 import {
   TranslationJsonOp,

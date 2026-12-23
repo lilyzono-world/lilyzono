@@ -7,8 +7,8 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const wasmModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
 
 const proBundle = bundleFrontend(`
-  export { setupPagePaint } from './local-typeset/page-paint.js';
-  export { setEditorCore } from './local-typeset/wasm.js';
+  export { setupPagePaint } from './editor/page-paint.js';
+  export { setEditorCore } from './core/wasm.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
 
 function createMockCanvasContext(canvas) {

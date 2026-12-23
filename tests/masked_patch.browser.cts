@@ -13,7 +13,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
   const ready=new Promise(resolve=>cdp.on('Page.loadEventFired',resolve));
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});await ready;
   const result=await cdp.evaluate(`(async()=>{
-   ${bundleFrontend("export { maskedPatch } from './local-typeset/masked-patch.js'; export { editorCore } from './local-typeset/wasm.js';")}
+   ${bundleFrontend("export { maskedPatch } from './cleanup/masked-patch.js'; export { editorCore } from './core/wasm.js';")}
    await frontend.editorCore();
    const size=160,ctx=new OffscreenCanvas(size,size).getContext('2d');
    const data=ctx.createImageData(size,size);

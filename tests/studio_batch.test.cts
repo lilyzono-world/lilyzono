@@ -8,12 +8,12 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const { loadedImage, pageModule } = require('./helpers/frontend-harness.cts');
 
 const core = bundleFrontend(`
-  export { createStudioBatchQueue, groupStudioBatch } from './editor/batch-queue.js';
-  export { buildStudioBatchExport } from './editor/batch-export.js';
-  export { clearDraft, loadDraft, saveDraftRecord, scheduleDraftSave } from './editor/draft-store.js';
-  export { readImageArchive } from './local-typeset/project.js';
-  export { setEditorCore } from './local-typeset/wasm.js';
-  export { createRawChapterArchive } from './local-typeset/archive.js';
+  export { createStudioBatchQueue, groupStudioBatch } from './batch/batch-queue.js';
+  export { buildStudioBatchExport } from './batch/batch-export.js';
+  export { clearDraft, loadDraft, saveDraftRecord, scheduleDraftSave } from './project/draft-store.js';
+  export { readImageArchive } from './project/project.js';
+  export { setEditorCore } from './core/wasm.js';
+  export { createRawChapterArchive } from './project/archive.js';
 `);
 function canvas() {
   return {
@@ -322,12 +322,12 @@ test('discard invalidates an in-flight snapshot and is ordered after an outstand
 
 function batchUiFixture() {
   const bundle = bundleFrontend(`
-    export { setupStudioBatch } from './editor/batch.js';
+    export { setupStudioBatch } from './batch/batch.js';
     export { prepareStudioBatch } from './editor/process.js';
     export { editorState } from './editor/state.js';
     export { setUiLanguage } from './i18n.js';
-    export { setEditorCore } from './local-typeset/wasm.js';
-  `, ['../local-typeset/session.js']);
+    export { setEditorCore } from './core/wasm.js';
+  `, ['../editor/session.js', './session.js']);
   const sessions = [];
   const downloads = [];
   function node(tag) {
@@ -366,7 +366,7 @@ function batchUiFixture() {
   const app = load(bundle, {
     document: { body, createElement: node, getElementById: get, addEventListener() {} },
     require(name) {
-      if (name === '../local-typeset/session.js') return {
+      if (name.endsWith('/session.js')) return {
         createTypesetSession(options) {
           const pages = [];
           const calls = [];
@@ -496,8 +496,8 @@ test('retranslating a restored page loads the core first', async () => {
   const bundle = bundleFrontend(`
     export { retranslateEntries } from './editor/process.js';
     export { editorState } from './editor/state.js';
-    export { loadedEditorCore } from './local-typeset/wasm.js';
-  `, ['../local-typeset/session.js']);
+    export { loadedEditorCore } from './core/wasm.js';
+  `, ['../editor/session.js', './session.js']);
   const requests = [];
   const app = runInNewContext(`${bundle}; frontend`, {
     Blob, URL, URLSearchParams, Response, TextEncoder, TextDecoder, AbortController, AbortSignal, setTimeout, clearTimeout,

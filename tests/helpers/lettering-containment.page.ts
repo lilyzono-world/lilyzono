@@ -1,6 +1,6 @@
 // Runs in the page of lettering_containment.browser.cts: renders each fixture and
 // compares every changed pixel with an independently drawn balloon interior.
-import { renderPage } from '../../frontend/local-typeset/lettering.ts';
+import { renderPage } from '../../frontend/lettering/lettering.ts';
 import { require2d } from '../../frontend/types/dom.ts';
 import {
   asNormalizedBox,

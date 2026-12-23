@@ -2,7 +2,7 @@ import { localize, t, tf } from './i18n.js';
 import {
   ENGINE_ORIGIN, engineInstallCuda, engineInstallOpenVino, engineStatus,
   type EnginePack, type EngineStatus,
-} from './translation/native-engine.js';
+} from './models/native-engine.js';
 import { maybeById } from './types/dom.js';
 
 /**
@@ -23,7 +23,7 @@ export function setupAppShell(): void {
     translate.addEventListener('click', async () => {
       translate.disabled = true;
       try {
-        const { callCompanion } = await import('./local-typeset/companion.js');
+        const { callCompanion } = await import('./companion/companion.js');
         await callCompanion();
       } finally {
         translate.disabled = false;

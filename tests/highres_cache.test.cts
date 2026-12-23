@@ -1,5 +1,5 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const {runInNewContext}=require('node:vm');const {bundleFrontend}=require('./helpers/bundle-frontend.cts');
-const code=bundleFrontend(`export * from './translation/highres-cache.js';`)+'\nfrontend';
+const code=bundleFrontend(`export * from './detection/highres-cache.js';`)+'\nfrontend';
 const storage=new Map();const cache={match:async k=>storage.get(k)?.clone(),put:async(k,v)=>{storage.set(k,v);},delete:async k=>storage.delete(k),keys:async()=>[...storage.keys()]};
 const fresh=()=>runInNewContext(code,{location:{origin:'https://test.local'},caches:{open:async()=>cache},structuredClone,Blob,Response,FormData});
 const entry=()=>[{kind:'dialogue',ja:'',source:{left:0,top:0,right:1,bottom:1},room:{left:0,top:0,right:1,bottom:1},layoutModel:'koharu-highres',layoutMask:{box:{left:0,top:0,right:2,bottom:2},blob:new Blob([Uint8Array.of(1,2,3)],{type:'image/png'})}}];

@@ -4,8 +4,8 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const bundle = bundleFrontend(
-  "export { callCompanion } from './local-typeset/companion.js';",
-  ['../i18n.js', './window-follow.js', './window-translation.js', '../editor/scan-import.js'],
+  "export { callCompanion } from './companion/companion.js';",
+  ['../i18n.js', './window-follow.js', './window-translation.js', './scan-import.js'],
 );
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
 
@@ -17,7 +17,7 @@ async function harness({ settingsError } = {}) {
     setTimeout: (go, ms) => { waits.push(ms); go(); },
     require: name => ({
       '../i18n.js': { t: key => key, localize: text => text, getUiLanguage: () => 'vi' },
-      '../editor/scan-import.js': { reviewScan: async (pages, review) => { calls.push(['review', ...pages, ...review]); } },
+      './scan-import.js': { reviewScan: async (pages, review) => { calls.push(['review', ...pages, ...review]); } },
       './window-follow.js': {
         scanPage: async (session, i) => `${session}/${i}`,
         releaseScan: async session => { calls.push(['release', session]); },

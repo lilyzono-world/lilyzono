@@ -1,4 +1,4 @@
-import { editorCore } from '../local-typeset/wasm.js';
+import { editorCore } from '../core/wasm.js';
 import { BROWSER_MODELS, browserChat, isJvr, type BrowserTranslationModel } from './browser-llm.js';
 import { translateJvrPage } from './jvr-page.js';
 import { bubbleId, checkPageReply, pageContext, type Lines } from './page-lines.js';

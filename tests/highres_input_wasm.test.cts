@@ -7,7 +7,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 // The resizing is tested in crates/pipeline; this checks the page and the
 // bands that cross the WASM boundary.
-const { loadHighResPage, prepareHighResInput } = runInThisContext(`(() => {${bundleFrontend(`export * from './translation/highres-input.js';`)}; return frontend; })()`);
+const { loadHighResPage, prepareHighResInput } = runInThisContext(`(() => {${bundleFrontend(`export * from './detection/highres-input.js';`)}; return frontend; })()`);
 const moduleBytes = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
 const core = new WebAssembly.Instance(new WebAssembly.Module(moduleBytes), { canvas: { measure: () => 0 } }).exports;
 

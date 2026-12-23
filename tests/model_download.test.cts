@@ -4,8 +4,8 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const code = bundleFrontend(`
-  export * from './local-typeset/model-fetch.js';
-  export * from './local-typeset/inference-weights.js';
+  export * from './models/model-fetch.js';
+  export * from './models/inference-weights.js';
 `) + '\nfrontend';
 const settled = () => new Promise(resolve => setImmediate(resolve));
 

@@ -18,7 +18,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await ready;
 
     const result = await cdp.evaluate(`(async () => {
-      ${bundleFrontend("export { splitLongStrips } from './local-typeset/strip-split.js';")}
+      ${bundleFrontend("export { splitLongStrips } from './project/strip-split.js';")}
       const width = 800, height = 20000;
       const ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
       // Panels of hatching between gutters that fade from white to blue, the way webtoons are laid out.

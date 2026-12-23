@@ -19,7 +19,7 @@ class RasterCanvas {
     };
   }
 }
-const app=runInNewContext(bundleFrontend("export { setEditorCore } from './local-typeset/wasm.js'; export {completeVerifiedEffect, completeWhiteEffectTail} from './local-typeset/scene-strokes.ts';")+'\nfrontend;',{
+const app=runInNewContext(bundleFrontend("export { setEditorCore } from './core/wasm.js'; export {completeVerifiedEffect, completeWhiteEffectTail} from './cleanup/scene-strokes.ts';")+'\nfrontend;',{
   OffscreenCanvas:RasterCanvas,ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height});}},
 });
 app.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);

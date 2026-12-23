@@ -1,6 +1,6 @@
 //! Preparing crops for MangaOCR and cleaning the text it returns.
 //!
-//! These were in `frontend/translation/manga-ocr.ts` and keep its f64
+//! These were in `frontend/ocr/manga-ocr.ts` and keep its f64
 //! arithmetic, JavaScript rounding and `Uint8ClampedArray` conversion, so the
 //! model sees the same pixels as before. The tokenizer and the confidence stay
 //! in TypeScript: the confidence uses `Math.exp` and `Math.log`, whose last

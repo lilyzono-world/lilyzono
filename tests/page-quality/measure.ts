@@ -1,5 +1,5 @@
 // Compares what Studio made of a drawn page with the true text and the picture without it.
-import { createTypesetSession } from '../../frontend/local-typeset/session.js';
+import { createTypesetSession } from '../../frontend/editor/session.js';
 import type { Line } from './draw.js';
 
 /** Text and its edge, as pixels that differ from the picture without text by more than this. */

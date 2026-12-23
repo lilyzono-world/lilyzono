@@ -5,7 +5,7 @@ const {runInNewContext}=require('node:vm');
 const {transformSync}=require('esbuild');
 const {bundleFrontend}=require('./helpers/bundle-frontend.cts');
 
-const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './local-typeset/wasm.js'; export {insertInReadingOrder,keepOwnBoxes} from './local-typeset/probes.js'; export {completedStages,matchesLayoutSettings} from './local-typeset/quality-check.js';")+'\nfrontend',{TextEncoder,TextDecoder});
+const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './core/wasm.js'; export {insertInReadingOrder,keepOwnBoxes} from './cleanup/probes.js'; export {completedStages,matchesLayoutSettings} from './quality/quality-check.js';")+'\nfrontend',{TextEncoder,TextDecoder});
 probes.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/site/assets/koharu-page.wasm')),{canvas:{measure:()=>0}}).exports);
 
 function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:[]}) {
@@ -16,26 +16,26 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
     return args[8] ? {...result,blocks:[...args[1],...result.added].flatMap((_,index)=>result.rejected.includes(index)?[]:[{index,mask:raster,cleanup:raster}])} : result;
   };
   const modules={
-    './geometry.js':{pixelBox:(box,w,h)=>({left:box.left*w,top:box.top*h,right:box.right*w,bottom:box.bottom*h})},
-    './wasm.js':{editorCore:async()=>({})},
-    './probes.js':probes,
-    './quality-check.js':probes,
-    '../translation/japanese-page.js':{cleanJapanesePage:cleanup,recognizeImageScene:async()=>[],detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
+    '../core/geometry.js':{pixelBox:(box,w,h)=>({left:box.left*w,top:box.top*h,right:box.right*w,bottom:box.bottom*h})},
+    '../core/wasm.js':{editorCore:async()=>({})},
+    '../cleanup/probes.js':probes,
+    '../quality/quality-check.js':probes,
+    '../page-worker/japanese-page.js':{cleanJapanesePage:cleanup,recognizeImageScene:async()=>[],detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
       stageCalls.push({stage,input});
       return input.entries.filter(e=>input.ids.includes(e.id)).map(e=>({id:e.id,geometry:JSON.stringify([e.source,e.balloon,e.panel,e.polygon,e.kind]),mask:{box:bounds,blob:new Blob()},...(stage==='inpaint'?{cleanup:{box:bounds,blob:new Blob()}}:{}),status:stage==='inpaint'?'cleaned':'detected'}));
     }},
     '../i18n.js':{t:(_key,text)=>text},
-    './gai-bang.js':{applyGaiBang:async(_image,entries)=>entries,applyInk:async(_image,entries)=>entries.map(e=>({...e,inked:true}))},
-    './lettering.js':{renderPage:async({entries})=>(rendered.push(entries),{preview:{toBlob:cb=>cb(new Blob())},overflow:[]})},
+    '../lettering/gai-bang.js':{applyGaiBang:async(_image,entries)=>entries,applyInk:async(_image,entries)=>entries.map(e=>({...e,inked:true}))},
+    '../lettering/lettering.js':{renderPage:async({entries})=>(rendered.push(entries),{preview:{toBlob:cb=>cb(new Blob())},overflow:[]})},
     './page-paint.js':{readPagePaint:async()=>null},
   };
   const sceneModule={exports:{}};
-  runInNewContext(transformSync(readFileSync('frontend/local-typeset/image-scene.ts','utf8'),{loader:'ts',format:'cjs'}).code,{module:sceneModule,exports:sceneModule.exports,require:()=>({}),crypto:require('node:crypto').webcrypto});
-  modules['./image-scene.js']={...sceneModule.exports,composeScene:async()=>new Blob()};
+  runInNewContext(transformSync(readFileSync('frontend/project/image-scene.ts','utf8'),{loader:'ts',format:'cjs'}).code,{module:sceneModule,exports:sceneModule.exports,require:()=>({}),crypto:require('node:crypto').webcrypto});
+  modules['../project/image-scene.js']={...sceneModule.exports,composeScene:async()=>new Blob()};
   const cleanupVersion={exports:{}};
-  runInNewContext(transformSync(readFileSync('frontend/local-typeset/cleanup-version.ts','utf8'),{loader:'ts',format:'cjs'}).code,{module:cleanupVersion,exports:cleanupVersion.exports});
-  modules['./cleanup-version.js']=cleanupVersion.exports;
-  const source=readFileSync('frontend/local-typeset/session.ts','utf8')+'\nexport {updatePage};';
+  runInNewContext(transformSync(readFileSync('frontend/cleanup/cleanup-version.ts','utf8'),{loader:'ts',format:'cjs'}).code,{module:cleanupVersion,exports:cleanupVersion.exports});
+  modules['../cleanup/cleanup-version.js']=cleanupVersion.exports;
+  const source=readFileSync('frontend/editor/session.ts','utf8')+'\nexport {updatePage};';
   const code=transformSync(source,{loader:'ts',format:'cjs'}).code;
   const module={exports};
   runInNewContext(code,{module,exports,require:name=>modules[name]||{},Blob,Date,createImageBitmap:async()=>({width:100,height:100,close(){}}),document:{addEventListener(){}},URL,console});

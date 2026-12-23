@@ -1,20 +1,20 @@
 import { setupAppShell } from './app-shell.js';
 import { setStudioReading, setupAppMode } from './app-mode.js';
 import { getUiLanguage, localize, setupUiLanguageToggle, t } from './i18n.js';
-import { setupStudioBatch } from './editor/batch.js';
-import { setupStudioAgent } from './editor/agent.js';
+import { setupStudioBatch } from './batch/batch.js';
+import { setupStudioAgent } from './agent/agent.js';
 import { setupOnboarding } from './onboarding.js';
 import { openProjectFile, saveStudioDraft, uploadTypeset } from './editor/form.js';
-import { setupGlossary } from './editor/glossary.js';
+import { setupGlossary } from './translation/glossary.js';
 import { editorState } from './editor/state.js';
 import { setupEditor } from './editor/index.js';
 import { setupDeskMenus } from './editor/desk-menus.js';
 import { setupModelPicker } from './editor/model-picker.js';
 import { setupSharedTranslationSettings } from './editor/shared-settings.js';
-import { setupPresetFonts } from './local-typeset/preset-fonts.js';
-import { setupFindReplace } from './local-typeset/find-replace.js';
-import { setupSeriesMemory } from './local-typeset/series-memory.js';
-import { setupQualityTools } from './local-typeset/quality.js';
+import { setupPresetFonts } from './lettering/preset-fonts.js';
+import { setupFindReplace } from './editor/find-replace.js';
+import { setupSeriesMemory } from './translation/series-memory.js';
+import { setupQualityTools } from './quality/quality.js';
 import { setStatus } from './status.js';
 import { maybeById } from './types/dom.js';
 

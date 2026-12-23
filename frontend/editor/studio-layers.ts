@@ -1,6 +1,6 @@
 import { t, tf } from '../i18n.js';
-import type { PageEditorHandle, PageViewMode } from '../local-typeset/session.js';
-import { studioFramesFor } from '../local-typeset/project.js';
+import type { PageEditorHandle, PageViewMode } from './session.js';
+import { studioFramesFor } from '../project/project.js';
 
 type LayersEditor = Pick<PageEditorHandle, 'hasCleanLayer' | 'hasPaintLayer' | 'hasMask' | 'dialogueEntries' | 'selectedDialogue' | 'viewMode'>;
 interface PageLayers {

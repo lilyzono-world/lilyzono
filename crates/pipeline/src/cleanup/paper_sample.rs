@@ -1,6 +1,6 @@
 //! Isolated white-dialogue ink extraction.
 //!
-//! Ported from `frontend/local-typeset/paper-sample.ts` (`whiteDialogueInkMask`). Keeps its f64
+//! Ported from `frontend/cleanup/paper-sample.ts` (`whiteDialogueInkMask`). Keeps its f64
 //! arithmetic so cleaned pages match byte for byte.
 
 const WHITE_DIALOGUE_MAX_AREA: usize = 160_000;

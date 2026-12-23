@@ -1,5 +1,5 @@
 import type { PageState } from './domain.js';
-import type { QualityReport } from '../local-typeset/quality-check.js';
+import type { QualityReport } from '../quality/quality-check.js';
 
 export const QualityJsonOp = {
   CHECK_PROJECT: 60,

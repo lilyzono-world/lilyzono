@@ -1,7 +1,7 @@
 //! Browser `TextDetector` box filtering, reading-order sorting and region
 //! assignment for Japanese, Korean, Chinese and auto source languages.
 //!
-//! Moved from `frontend/translation/native-ocr.ts`. Keeps f64 arithmetic,
+//! Moved from `frontend/ocr/native-ocr.ts`. Keeps f64 arithmetic,
 //! UTF-16 code-unit string semantics and V8's TimSort comparison order.
 
 use icu_properties::CodePointMapData;
@@ -63,7 +63,7 @@ fn has_hangul(units: &[u16]) -> bool {
     units.iter().copied().any(is_hangul_unit)
 }
 
-/// Matches `hasSourceScript` in `frontend/translation/source-scripts.ts`.
+/// Matches `hasSourceScript` in `frontend/ocr/source-scripts.ts`.
 pub fn has_source_script(text: &[u16], source_lang: SourceLang) -> bool {
     let trimmed = js_trim_u16(text);
     if trimmed.is_empty() {

@@ -6,9 +6,9 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 // Exercise the actual Studio form/selection path; intercept processing before any OCR or API work.
 const bundle = bundleFrontend(`
-  export { reviewScan } from './editor/scan-import.js';
+  export { reviewScan } from './companion/scan-import.js';
   export { editorState as state } from './editor/state.js';
-`, ['./process.js']);
+`, ['../editor/process.js']);
 const png = name => new File(['png'], `${name}.png`, { type: 'image/png' });
 
 function fixture() {
@@ -38,7 +38,7 @@ function fixture() {
   const app = runInNewContext(`${bundle}\nfrontend`, {
     File, Blob, TextEncoder, TextDecoder, AbortController, AbortSignal, setTimeout, clearTimeout,
     require(name) {
-      assert.equal(name, './process.js');
+      assert.equal(name, '../editor/process.js');
       return { runEditorProcess: async ({ pageIndices }) => calls.push([...pageIndices]) };
     },
     fetch: () => assert.fail('No network access during scan import'),

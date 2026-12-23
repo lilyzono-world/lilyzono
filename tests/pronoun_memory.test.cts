@@ -5,7 +5,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const bundle = bundleFrontend(`
-  export { setEditorCore } from './local-typeset/wasm.js';
+  export { setEditorCore } from './core/wasm.js';
   export {
     testApiKeyConnection,
     translatePageWithVisionApi,

@@ -1,6 +1,6 @@
 //! Checking whether OCR readings across views confirm Japanese lettering.
 //!
-//! Ported from `frontend/translation/japanese-evidence.ts`. Strings follow
+//! Ported from `frontend/ocr/japanese-evidence.ts`. Strings follow
 //! JavaScript's NFKC normalization, `\s` whitespace and UTF-16 code-unit
 //! lengths and slices so thresholds on `.length` and `.slice(...)` behave the
 //! same even when supplementary-plane characters appear.

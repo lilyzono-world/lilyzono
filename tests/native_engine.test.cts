@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{runInNewContext}=require('node:vm'),{bundleFrontend}=require('./helpers/bundle-frontend.cts');
-const code=bundleFrontend(`export * from './translation/native-engine.js';`)+'\nfrontend';
+const code=bundleFrontend(`export * from './models/native-engine.js';`)+'\nfrontend';
 
 function context(search:string,routes:Record<string,(init:any)=>any>,clock?:{now:number}){
   const calls:string[]=[];

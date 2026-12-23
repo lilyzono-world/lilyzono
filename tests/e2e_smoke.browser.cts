@@ -303,7 +303,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
     // LilyDive on the real controls, with a model whose answers are fixed here.
     await cdp.evaluate(`(() => {
-      ${bundleFrontend("export { lilyDive } from './editor/lily-dive.js';")}
+      ${bundleFrontend("export { lilyDive } from './lily-dive/lily-dive.js';")}
       const realFetch = window.fetch;
       const test = window.diveTest = { screens: [], steps: [], plan: [], chat: [], async restore() { await test.close(); window.fetch = realFetch; delete window.diveTest; } };
       window.fetch = async (url, options) => {

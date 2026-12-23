@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const bundle = bundleFrontend("export * from './local-typeset/window-follow.ts';");
+const bundle = bundleFrontend("export * from './companion/window-follow.ts';");
 
 function load(reply) {
   const calls = [];

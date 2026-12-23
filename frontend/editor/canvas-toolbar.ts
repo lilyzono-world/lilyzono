@@ -1,6 +1,6 @@
 import { localize } from '../i18n.js';
 import { isStudioReading } from '../app-mode.js';
-import { type PageTool } from '../local-typeset/session.js';
+import { type PageTool } from './session.js';
 import { setStatus } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import { altWheelZoom, attachTouchZoom, zoomAround } from './page-zoom.js';

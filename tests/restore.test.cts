@@ -16,7 +16,7 @@ test('LaMa GPU worker only loads the pinned model, reuses it and rejects an outp
       return { run: async () => ({ output: { data: output, dispose() { disposed++; } } }) };
     } },
   };
-  runInNewContext(bundleFrontend(`import './local-typeset/lama-gpu-worker.js';`, ['onnxruntime-web/webgpu']), {
+  runInNewContext(bundleFrontend(`import './cleanup/lama-gpu-worker.js';`, ['onnxruntime-web/webgpu']), {
     self, URL, Blob, AbortController, setTimeout, clearTimeout, performance, require: () => ort,
     navigator: { gpu: { requestAdapter: async () => ({ info: { vendor: 'nvidia' }, limits: {},
       features: new Set(), requestDevice: async () => ({}) }) } },

@@ -8,10 +8,10 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const wasmModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
 const evidenceContext = { TextEncoder, TextDecoder };
-runInNewContext(bundleFrontend("export { setEditorCore } from './local-typeset/wasm.js'; export * from './translation/japanese-evidence.js'; export * from './local-typeset/geometry.js'; export * from './local-typeset/probes.js'; export * from './local-typeset/cleanup-plan.js';"), evidenceContext);
+runInNewContext(bundleFrontend("export { setEditorCore } from './core/wasm.js'; export * from './ocr/japanese-evidence.js'; export * from './core/geometry.js'; export * from './cleanup/probes.js'; export * from './cleanup/cleanup-plan.js';"), evidenceContext);
 const evidence = evidenceContext.frontend;
 evidence.setEditorCore(new WebAssembly.Instance(wasmModule, { canvas: { measure: () => 0 } }).exports);
-const source = readFileSync(join(__dirname, '../frontend/local-typeset/cleanup.ts'), 'utf8');
+const source = readFileSync(join(__dirname, '../frontend/cleanup/cleanup.ts'), 'utf8');
 
 // Exercise the actual verification stage and its real evidence thresholds with
 // controlled model responses. Stop before repainting: these are decision tests,
@@ -60,16 +60,16 @@ async function verify(cases, code = compiled) {
   }
   const imports = {
     'onnxruntime-web': { env: { wasm: {} } },
-    '../translation/japanese-evidence.js': evidence,
-    '../translation/vision-runtime.js': { visionThreads: 1 },
+    '../ocr/japanese-evidence.js': evidence,
+    '../models/vision-runtime.js': { visionThreads: 1 },
     '../types/dom.js': { requireOffscreen2d: canvas => canvas.getContext('2d') },
     '../types/domain.js': { asPixelBox: b => b },
-    './geometry.js': evidence,
+    '../core/geometry.js': evidence,
     './probes.js': evidence,
     './cleanup-plan.js': evidence,
-    './imaging.js': { editorCore: async () => ({}) },
+    '../core/imaging.js': { editorCore: async () => ({}) },
     './redraw-windows.js': { MODEL_SIDE: 512 },
-    '../translation/manga-ocr.js': {
+    '../ocr/manga-ocr.js': {
       readCleanupRegion: async (image, bounds) => {
         if (image.inverse) {
           calls.inverseOCR++;
@@ -79,7 +79,7 @@ async function verify(cases, code = compiled) {
       },
       readMaskedCleanupRegion: async () => { calls.maskedOCR++; return unreadable; },
     },
-    '../translation/scene-ocr.js': {
+    '../ocr/scene-ocr.js': {
       readSceneText: async (_image, bounds) => row(bounds).whiteEvidence ?? unreadable,
     },
     './automatic-mask.js': {
@@ -102,7 +102,7 @@ async function verify(cases, code = compiled) {
       horizontalGlyphLines: () => [],
       refineCaptionMask: async (_image, value) => value,
     },
-    './scene-recovery.js': {
+    '../detection/scene-recovery.js': {
       recoverSceneRegions: async () => [],
       captionInk: async (_image, value) => value,
       sceneVerifier: () => async bounds => { calls.scene++; return Boolean(row(bounds).sceneAccepted); },

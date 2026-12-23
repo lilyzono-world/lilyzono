@@ -1,7 +1,7 @@
 import { localize, t, tf } from '../i18n.js';
-import { writePsd } from '../local-typeset/psd.js';
-import { editorCore } from '../local-typeset/wasm.js';
-import { cleanJapanesePage } from '../translation/japanese-page.js';
+import { writePsd } from '../project/psd.js';
+import { editorCore } from '../core/wasm.js';
+import { cleanJapanesePage } from '../page-worker/japanese-page.js';
 import { byId, require2d } from '../types/dom.js';
 import { asNormalizedBox, type LayerNode, type Polygon, type PsdDocument } from '../types/domain.js';
 import { type EditorCoreExports } from '../types/wasm.js';

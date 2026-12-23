@@ -9,19 +9,19 @@ const pageWasm = readFileSync(join(__dirname, '../../dist/site/assets/koharu-pag
 const pageModule = new WebAssembly.Module(pageWasm);
 
 const bundle = bundleFrontend(`
-  export { setEditorCore } from './local-typeset/wasm.js';
+  export { setEditorCore } from './core/wasm.js';
   export { altWheelZoom } from './editor/page-zoom.js';
   export { setupAppMode, connectStudioReading, isStudioReading } from './app-mode.js';
   export { setTranslationMode, setupTranslationSettings, uploadTypeset, openProjectFile, setupDropzone, setProcessing } from './editor/form.js';
   export { runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing, openManualPage, closeEditorPage } from './editor/process.js';
-  export { readImageArchive, readProject } from './local-typeset/project.js';
+  export { readImageArchive, readProject } from './project/project.js';
   export {
     importUserFonts,
     listAvailableFonts,
     vietnameseFallbackFont,
-  } from './local-typeset/preset-fonts.js';
-  export { createDialogueInspector } from './local-typeset/dialogue-inspector.js';
-  export { setupRoomEditor } from './local-typeset/room-editor.js';
+  } from './lettering/preset-fonts.js';
+  export { createDialogueInspector } from './editor/dialogue-inspector.js';
+  export { setupRoomEditor } from './editor/room-editor.js';
   export { editorState } from './editor/state.js';
   export {
     cancelScheduledDraftSave,
@@ -30,32 +30,32 @@ const bundle = bundleFrontend(`
     peekDraft,
     saveDraftRecord,
     scheduleDraftSave,
-  } from './editor/draft-store.js';
-  export { findSavedGlossary, glossaryGuide, saveGlossary } from './editor/glossary.js';
+  } from './project/draft-store.js';
+  export { findSavedGlossary, glossaryGuide, saveGlossary } from './translation/glossary.js';
   export { setupSharedTranslationSettings } from './editor/shared-settings.js';
-  export { WORKER_DEFAULT_IDLE_LIMIT } from './local-typeset/cleanup-limit.js';
-  export { scriptProvider } from './local-typeset/providers.js';
-  export { redrawWindows, compactRedrawWindows, fullRedrawWindow } from './local-typeset/redraw-windows.js';
-  export { confirmedMask } from './local-typeset/cleanup-review.js';
-  export { allowLamaWindows } from './local-typeset/lama-shape.js';
-  export { confirmedZoomEffect, effectViews, nextFaintEffect, regionTraits, supplementalEffects, uncertainEffects, wholeDetections, zoomView } from './translation/comic-detections.js';
-  export { numericCaptionEvidence, confirmedWhiteJapanese, confirmedJapanese, confirmedSceneJapanese, corroboratedJapaneseBlock, corroboratedJapanesePhrase, corroboratedOutlinedJapanese } from './translation/japanese-evidence.js';
-  export { fragmentOfUnverifiedCaption, overlapsExistingText } from './local-typeset/scene-recovery.js';
-  export { detectedGlyphBlocks } from './local-typeset/automatic-mask.js';
-  export { whiteInkView, whiteLetterMask } from './local-typeset/white-ink.js';
-  export { createRawChapterArchive } from './local-typeset/archive.js';
+  export { WORKER_DEFAULT_IDLE_LIMIT } from './cleanup/cleanup-limit.js';
+  export { scriptProvider } from './translation/providers.js';
+  export { redrawWindows, compactRedrawWindows, fullRedrawWindow } from './cleanup/redraw-windows.js';
+  export { confirmedMask } from './cleanup/cleanup-review.js';
+  export { allowLamaWindows } from './cleanup/lama-shape.js';
+  export { confirmedZoomEffect, effectViews, nextFaintEffect, regionTraits, supplementalEffects, uncertainEffects, wholeDetections, zoomView } from './detection/comic-detections.js';
+  export { numericCaptionEvidence, confirmedWhiteJapanese, confirmedJapanese, confirmedSceneJapanese, corroboratedJapaneseBlock, corroboratedJapanesePhrase, corroboratedOutlinedJapanese } from './ocr/japanese-evidence.js';
+  export { fragmentOfUnverifiedCaption, overlapsExistingText } from './detection/scene-recovery.js';
+  export { detectedGlyphBlocks } from './cleanup/automatic-mask.js';
+  export { whiteInkView, whiteLetterMask } from './cleanup/white-ink.js';
+  export { createRawChapterArchive } from './project/archive.js';
   export { EN_UI_STRINGS, getUiLanguage, localize, onUiLanguageChange, setUiLanguage, setupUiLanguageToggle, t, tf, toggleUiLanguage } from './i18n.js';
   export { EN_MESSAGES } from './messages-en.js';
-  export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
-  export { createTypesetSession, download, getPageEditor } from './local-typeset/session.js';
+  export { buildPdfFromJpegs } from './project/pdf-export.js';
+  export { createTypesetSession, download, getPageEditor } from './editor/session.js';
   export {
     cleanJapanesePage,
     readJapaneseLayout,
-  } from './translation/japanese-page.js';
+  } from './page-worker/japanese-page.js';
   export { translateIndexPage } from './translation/index-page.js';
   export { translateWithApiKey } from './translation/api-key.js';
   export { detectJvrPronounDrift } from './translation/jvr-manga.js';
-  export { inferenceWeights } from './local-typeset/inference-weights.js';
+  export { inferenceWeights } from './models/inference-weights.js';
   export { BROWSER_MODELS, browserChat, inspectBrowserModels, installBrowserModel, clearBrowserModelCache, abortBrowserModelDownload } from './translation/browser-llm.js';
   export { translatePageWithVisionApi } from './translation/api-key.js';
   export {
@@ -63,11 +63,11 @@ const bundle = bundleFrontend(`
     lineInput,
     loadLineDictionary,
     splitLines,
-  } from './translation/cjk-ocr.js';
-  export { hasSourceScript } from './translation/source-scripts.js';
-  export { requireEditorCore } from './local-typeset/wasm.js';
-  export { finishSceneText, loadSceneVocabulary, nextToken } from './translation/scene-ocr.js';
-  export { assignMultilangNativeText } from './translation/native-ocr.js';
+  } from './ocr/cjk-ocr.js';
+  export { hasSourceScript } from './ocr/source-scripts.js';
+  export { requireEditorCore } from './core/wasm.js';
+  export { finishSceneText, loadSceneVocabulary, nextToken } from './ocr/scene-ocr.js';
+  export { assignMultilangNativeText } from './ocr/native-ocr.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
 
 function mockElement() {

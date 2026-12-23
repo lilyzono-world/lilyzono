@@ -6,7 +6,7 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const pageModule = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
 const context = {};
-runInNewContext(bundleFrontend("export { setEditorCore } from './local-typeset/wasm.js'; export { letteringRooms } from './local-typeset/geometry.js';"), context);
+runInNewContext(bundleFrontend("export { setEditorCore } from './core/wasm.js'; export { letteringRooms } from './core/geometry.js';"), context);
 context.frontend.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
 
 // A tall balloon holding one narrow vertical Japanese column.
@@ -29,6 +29,6 @@ test('HighRes dialogue (label 0) needs the explicit flag; other regions keep the
 });
 
 test('the HighRes worker marks its dialogue regions', () => {
-  const worker = readFileSync(join(__dirname, '../frontend/translation/koharu-layout-worker.ts'), 'utf8');
+  const worker = readFileSync(join(__dirname, '../frontend/detection/koharu-layout-worker.ts'), 'utf8');
   assert.match(worker, /letteringRooms\(texts\.map\(d => \(\{ \.\.\.d\.box, dialogue: d\.label === 0 \}\)\)/);
 });

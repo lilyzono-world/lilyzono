@@ -1,6 +1,6 @@
 import { t } from '../i18n.js';
 import { type ApiKeyConfig, type ApiKeyProvider } from '../types/domain.js';
-import { chatGptModels, chatGptProblems } from './native-agent.js';
+import { chatGptModels, chatGptProblems } from '../agent/native-agent.js';
 
 export type ApiModelOption = { id: string; label: string };
 export type ApiConnectionResult =

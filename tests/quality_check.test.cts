@@ -5,8 +5,8 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const code = bundleFrontend(`
-  export { checkProjectQuality } from './local-typeset/quality-check.js';
-  export { setEditorCore } from './local-typeset/wasm.js';
+  export { checkProjectQuality } from './quality/quality-check.js';
+  export { setEditorCore } from './core/wasm.js';
 `);
 
 function loadUi(withCore = true) {

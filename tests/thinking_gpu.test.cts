@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {runInNewContext}=require('node:vm');
 const {bundleFrontend}=require('./helpers/bundle-frontend.cts');
-const source=bundleFrontend(`export * from './thinking-progress.js'; export * from './translation/gpu-device.js'; export { setUiLanguage } from './i18n.js';`)+'\nfrontend';
+const source=bundleFrontend(`export * from './thinking-progress.js'; export * from './models/gpu-device.js'; export { setUiLanguage } from './i18n.js';`)+'\nfrontend';
 test('Thinking progress is monotonic, stage-based and never pretends inference has finished',()=>{
  const api=runInNewContext(source,{}),out=[];const p=api.thinkingProgress(s=>out.push(s));
  p('Đang nạp Koharu Layout HighRes');p('Koharu Layout HighRes · nhận diện chữ, SFX và mask trên GPU…');

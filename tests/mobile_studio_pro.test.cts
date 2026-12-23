@@ -7,9 +7,9 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const { pageModule } = require('./helpers/frontend-harness.cts');
 
 const proBundle = bundleFrontend(`
-  export { setEditorCore } from './local-typeset/wasm.js';
+  export { setEditorCore } from './core/wasm.js';
   export { attachTouchZoom } from './editor/page-zoom.js';
-  export { createDialogueInspector } from './local-typeset/dialogue-inspector.js';
+  export { createDialogueInspector } from './editor/dialogue-inspector.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
 
 function createMockDom() {

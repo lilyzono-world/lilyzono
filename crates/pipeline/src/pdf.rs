@@ -1,8 +1,8 @@
 //! PDF 1.4 export (embedding full-bleed JPEG pages) and unencrypted image-PDF
 //! import (extracting JPEG and FlateDecode raster pages in reading order).
 //!
-//! Ported from `frontend/local-typeset/pdf-export.ts` and
-//! `frontend/local-typeset/pdf-import.ts`, keeping their JavaScript rounding,
+//! Ported from `frontend/project/pdf-export.ts` and
+//! `frontend/project/pdf-import.ts`, keeping their JavaScript rounding,
 //! Latin-1 byte classes, thresholds, and traversal order.
 
 use std::borrow::Cow;

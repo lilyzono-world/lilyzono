@@ -1,4 +1,4 @@
-//! Remaining pure geometry and size rules from `frontend/local-typeset/automatic-mask.ts`
+//! Remaining pure geometry and size rules from `frontend/cleanup/automatic-mask.ts`
 //! that complement [`super::glyphs`]: isolated scene ink bounds, glyph canvas/tile sizing,
 //! unclaimed mask clearing rectangles, and page-scale mask tightening patch planning.
 

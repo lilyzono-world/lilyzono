@@ -4,7 +4,7 @@
 //! different scans of a page found, and turning a box's prototype mix into
 //! a mask seed.
 //!
-//! These were `frontend/local-typeset/scene-regions.ts` and
+//! These were `frontend/detection/scene-regions.ts` and
 //! `spread-split.ts`. Arithmetic and rounding follow the old code; the
 //! model's output keeps its f32 values, and sums run in f64 as before.
 

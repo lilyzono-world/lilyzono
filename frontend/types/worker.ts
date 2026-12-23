@@ -8,7 +8,7 @@ import type {
   SourceLanguage,
   ImageBlock,
 } from './domain.js';
-import type { SceneStageInput } from '../local-typeset/scene-worker.js';
+import type { SceneStageInput } from '../page-worker/scene-worker.js';
 
 export interface WorkerScope<TIn, TOut> {
   readonly location: Location;

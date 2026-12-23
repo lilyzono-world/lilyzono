@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{runInNewContext}=require('node:vm'),{webcrypto}=require('node:crypto'),{bundleFrontend}=require('./helpers/bundle-frontend.cts');
-const code=bundleFrontend(`export {koharuLayout} from './translation/koharu-layout.js';`)+'\nfrontend';
+const code=bundleFrontend(`export {koharuLayout} from './detection/koharu-layout.js';`)+'\nfrontend';
 test('HighRes serializes tasks, reuses GPU worker and releases it on idle',async()=>{
  const timers=new Map();let next=0,created=0,ended=0,active=0,maxActive=0;
  const api=runInNewContext(code,{crypto:webcrypto,Blob,structuredClone,location:{origin:'https://test.local',search:''},console:{info(){},warn(){}},navigator:{gpu:{requestAdapter:async()=>({info:{vendor:'nvidia'}})}},

@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const code = `${bundleFrontend('export * from "./editor/voice.js";')}\nfrontend;`;
+const code = `${bundleFrontend('export * from "./lily-dive/voice.js";')}\nfrontend;`;
 const RATE = 16_000;
 
 /** Studio with a microphone that is always on, where every wait of the recorder is as much sound. */

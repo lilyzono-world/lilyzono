@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 const { transformSync } = require('esbuild');
-const code = transformSync(readFileSync('frontend/local-typeset/scene-inference.ts', 'utf8'), {
+const code = transformSync(readFileSync('frontend/detection/scene-inference.ts', 'utf8'), {
   loader: 'ts', format: 'cjs', target: 'es2020',
 }).code;
 
@@ -28,7 +28,7 @@ function harness({ gpu = true, failure, query = '' } = {}) {
         assert.equal(options.executionProviders[0], 'wasm'); calls.cpuLoads++;
         return { run: async ({ images }) => { calls.cpu++; assert.deepEqual(Array.from(images.data), [.5, .25, 1]); return { output0: output(), output1: output() }; } };
       } } };
-      if (name === './inference-weights.js') return {
+      if (name === '../models/inference-weights.js') return {
         saveWeights: async () => { assert.equal(calls.workers, 0, 'the time limit of the GPU worker does not cover the download'); calls.saved++; },
         inferenceWeights: async () => new ArrayBuffer(0),
       };

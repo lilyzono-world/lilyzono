@@ -1,14 +1,14 @@
-import { completedStages, matchesLayoutSettings } from '../local-typeset/quality-check.js';
-import { editorCore } from '../local-typeset/wasm.js';
+import { completedStages, matchesLayoutSettings } from '../quality/quality-check.js';
+import { editorCore } from '../core/wasm.js';
 import { t, tf } from '../i18n.js';
-import { cleanupLayoutDetector } from '../local-typeset/cleanup-version.js';
-import { googleProvider, readScript, scriptProvider, translateGoogleText } from '../local-typeset/providers.js';
-import { writeProject } from '../local-typeset/project.js';
-import { download, type TypesetSession } from '../local-typeset/session.js';
+import { cleanupLayoutDetector } from '../cleanup/cleanup-version.js';
+import { googleProvider, readScript, scriptProvider, translateGoogleText } from '../translation/providers.js';
+import { writeProject } from '../project/project.js';
+import { download, type TypesetSession } from './session.js';
 import { setStatus, setStatusProgress } from '../status.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { abortBrowserModelDownload } from '../translation/browser-llm.js';
-import { detectLayout, readJapaneseLayout } from '../translation/japanese-page.js';
+import { detectLayout, readJapaneseLayout } from '../page-worker/japanese-page.js';
 import {
   encodeBlobForVision,
   translatePageWithVisionApi,
@@ -31,8 +31,8 @@ import {
   type TranslationProvider,
   type TypesetSettings,
 } from '../types/domain.js';
-import type { BatchPlan, BatchStage } from './batch-queue.js';
-import { glossaryGuide } from './glossary.js';
+import type { BatchPlan, BatchStage } from '../batch/batch-queue.js';
+import { glossaryGuide } from '../translation/glossary.js';
 import { saveStudioDraft, setProcessing, updateTranslateButton, uploadTypeset } from './form.js';
 import {
   lockedTargetForModel,

@@ -1,5 +1,5 @@
 //! Font metadata (`name` table PostScript & family extraction) moved from
-//! `frontend/local-typeset/preset-fonts.ts`.
+//! `frontend/lettering/preset-fonts.ts`.
 
 use lilyzono_js_text::wtf16::js_trim_u16;
 

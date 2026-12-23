@@ -5,15 +5,15 @@ const { runInNewContext } = require('node:vm');
 const { buildSync } = require('esbuild');
 
 const bundle = buildSync({
-  entryPoints: [resolve(__dirname, '../frontend/local-typeset/window-translation.ts')],
+  entryPoints: [resolve(__dirname, '../frontend/companion/window-translation.ts')],
   bundle: true,
   format: 'iife',
   globalName: 'frontend',
   // Lower the external dynamic import to require so the VM can supply a model stub.
   supported: { 'dynamic-import': false },
   external: [
-    '../editor/process.js', '../i18n.js', '../translation/japanese-page.js', './live-pixels.js',
-    '../translation/index-page.js', '../translation/api-key.js', './gai-bang.js', './lettering.js', './providers.js',
+    '../editor/process.js', '../i18n.js', '../page-worker/japanese-page.js', './live-pixels.js',
+    '../translation/index-page.js', '../translation/api-key.js', '../lettering/gai-bang.js', '../lettering/lettering.js', '../translation/providers.js',
   ],
   write: false,
 }).outputFiles[0].text;
@@ -38,7 +38,7 @@ function load(overrides = {}) {
   const deps = {
     '../editor/process.js': { readStudioTranslationSettings: () => 'settings' in overrides ? overrides.settings : settings },
     '../i18n.js': { t: key => key },
-    '../translation/japanese-page.js': {
+    '../page-worker/japanese-page.js': {
       async readJapaneseLayout(...args) {
         calls.push(['ocr', ...args]);
         return overrides.readLayout ? overrides.readLayout() : [text('안녕'), text('かな'), text('  ')];
@@ -61,7 +61,7 @@ function load(overrides = {}) {
         return { entries: [text('안녕', { translation: 'Hello' })] };
       },
     },
-    './providers.js': {
+    '../translation/providers.js': {
       async translateWithGoogle(...args) {
         calls.push(['google', ...args]);
         return [text('안녕', { translation: 'Hello' })];
@@ -77,13 +77,13 @@ function load(overrides = {}) {
         return overlay;
       },
     },
-    './gai-bang.js': {
+    '../lettering/gai-bang.js': {
       async applyGaiBang(_image, entries) {
         calls.push(['effects', ...entries]);
         return entries.map(entry => ({ ...entry, corroboratedSmall: true }));
       },
     },
-    './lettering.js': {
+    '../lettering/lettering.js': {
       async renderPage(options) {
         calls.push(['render', options]);
         overrides.onRender?.();

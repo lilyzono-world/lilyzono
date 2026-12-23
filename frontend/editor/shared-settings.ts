@@ -1,5 +1,5 @@
 import { localize, onUiLanguageChange, t, tf } from '../i18n.js';
-import { defaultCleanupStrategy, processingMode } from '../local-typeset/cleanup-version.js';
+import { defaultCleanupStrategy, processingMode } from '../cleanup/cleanup-version.js';
 import {
   API_PROVIDERS,
   defaultApiTimeoutSeconds,
@@ -20,7 +20,7 @@ import {
   onBrowserModelDownloadState,
   type BrowserModelStorageInfo,
 } from '../translation/browser-llm.js';
-import { chatGptModels, hasNativeAgent, requestChatGptSignIn } from '../translation/native-agent.js';
+import { chatGptModels, hasNativeAgent, requestChatGptSignIn } from '../agent/native-agent.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
   type ApiKeyConfig,

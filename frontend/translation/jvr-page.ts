@@ -1,4 +1,4 @@
-import { editorCore, pageJson } from '../local-typeset/wasm.js';
+import { editorCore, pageJson } from '../core/wasm.js';
 import type { DetectedLayoutEntry, ProgressCallback } from '../types/domain.js';
 import { TranslationJsonOp, type WasmJvrAttempt, type WasmPageSummary } from '../types/wasm-translation.js';
 import { BROWSER_MODELS, browserChat, jvrThinks, type JvrModel } from './browser-llm.js';

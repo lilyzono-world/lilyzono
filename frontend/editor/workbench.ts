@@ -1,7 +1,7 @@
 import { connectStudioReading, isStudioReading, setStudioReading } from '../app-mode.js';
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
-import { type CompareLayout } from '../local-typeset/compare-picture.js';
-import { getPageEditor, type PageEditorHandle, type PageViewMode } from '../local-typeset/session.js';
+import { type CompareLayout } from './compare-picture.js';
+import { getPageEditor, type PageEditorHandle, type PageViewMode } from './session.js';
 import { setStatus } from '../status.js';
 import { byId, maybeById } from '../types/dom.js';
 import { barPlace } from './bar-place.js';

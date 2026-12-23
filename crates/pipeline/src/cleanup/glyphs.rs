@@ -3,7 +3,7 @@
 //! or columns, choosing the text blocks the model proposes, and trimming a
 //! drawn mask to its pixels.
 //!
-//! These were `frontend/local-typeset/automatic-mask.ts`. Masks are RGBA at
+//! These were `frontend/cleanup/automatic-mask.ts`. Masks are RGBA at
 //! the model's scale (`sx`, `sy` from page pixels); boxes are page pixels
 //! unless a function says otherwise. Arithmetic and rounding follow the old
 //! code.

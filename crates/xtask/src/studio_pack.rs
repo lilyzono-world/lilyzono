@@ -126,7 +126,7 @@ mod tests {
         let mut asked = 0;
         for file in [
             "frontend/pages/index.html",
-            "frontend/local-typeset/preset-fonts.ts",
+            "frontend/lettering/preset-fonts.ts",
         ] {
             let text = fs::read_to_string(root.join(file)).unwrap();
             for part in text.split("https://fonts.googleapis.com/css2").skip(1) {

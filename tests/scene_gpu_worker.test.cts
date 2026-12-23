@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 const { transformSync } = require('esbuild');
-const code = transformSync(readFileSync('frontend/local-typeset/scene-gpu-worker.ts', 'utf8'), {
+const code = transformSync(readFileSync('frontend/detection/scene-gpu-worker.ts', 'utf8'), {
   loader: 'ts', format: 'cjs', target: 'es2020',
 }).code;
 

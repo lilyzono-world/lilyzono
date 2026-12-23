@@ -1,7 +1,7 @@
 //! Reading sound effects and lettering on art with Baberu OCR: the model's
 //! input and the choice of each token.
 //!
-//! These were in `frontend/translation/scene-ocr.ts` and keep its f64
+//! These were in `frontend/ocr/scene-ocr.ts` and keep its f64
 //! arithmetic. Confidence stays in TypeScript because it needs `Math.exp` and
 //! `Math.log`, whose last digits differ between browsers.
 

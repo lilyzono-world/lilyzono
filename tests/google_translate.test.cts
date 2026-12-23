@@ -4,8 +4,8 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const bundle = bundleFrontend(
-  "export { translateWithGoogle } from './local-typeset/providers.js';",
-  ['../i18n.js', '../translation/japanese-page.js', './cleanup-version.js', './wasm.js'],
+  "export { translateWithGoogle } from './translation/providers.js';",
+  ['../i18n.js', '../page-worker/japanese-page.js', '../cleanup/cleanup-version.js', '../core/wasm.js'],
 );
 
 function load(fetch) {

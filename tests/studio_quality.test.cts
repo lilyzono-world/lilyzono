@@ -5,9 +5,9 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const { pageModule, pageWasm } = require('./helpers/frontend-harness.cts');
 
 const coreBundle = bundleFrontend(`
-  export { checkProjectQuality, editorIssuePositions, hasVisibleTranslation } from './local-typeset/quality-check.js';
-  export { setEditorCore } from './local-typeset/wasm.js';
-  export * from './local-typeset/quality-presets.js';
+  export { checkProjectQuality, editorIssuePositions, hasVisibleTranslation } from './quality/quality-check.js';
+  export { setEditorCore } from './core/wasm.js';
+  export * from './quality/quality-presets.js';
 `);
 
 function loadCore(withCore = true) {
@@ -88,14 +88,14 @@ test('series presets are separate and portable, and do not save fixed sizes or u
 });
 
 const uiBundle = bundleFrontend(`
-  export { setupQualityTools, warnStudioQualityBeforeExport } from './local-typeset/quality.js';
-  export { editorCore, setEditorCore } from './local-typeset/wasm.js';
+  export { setupQualityTools, warnStudioQualityBeforeExport } from './quality/quality.js';
+  export { editorCore, setEditorCore } from './core/wasm.js';
   export { setUiLanguage } from './i18n.js';
   export { editorState } from './editor/state.js';
-  export { setGlossary, setupGlossary } from './editor/glossary.js';
-  export { setupFindReplace } from './local-typeset/find-replace.js';
-  export { setupSeriesMemory } from './local-typeset/series-memory.js';
-`, ['../editor/workbench.js', './session.js', '../editor/series-memory-store.js']);
+  export { setGlossary, setupGlossary } from './translation/glossary.js';
+  export { setupFindReplace } from './editor/find-replace.js';
+  export { setupSeriesMemory } from './translation/series-memory.js';
+`, ['../editor/workbench.js', './workbench.js', '../editor/session.js', './session.js', './series-memory-store.js']);
 
 function harness({ preloadCore = true, fetch: customFetch } = {}) {
   let focused;
@@ -176,20 +176,23 @@ function harness({ preloadCore = true, fetch: customFetch } = {}) {
     handles.set(article, handle);
     return { article, handle };
   };
+  const workbench = { getWorkbenchSelection: () => selection };
+  const session = {
+    getPageEditor: article => handles.get(article),
+    groupMessage: (name, changed, later) => `${name} ${changed}/${later}`,
+  };
+  // Imported from frontend/editor and from the folders next to it.
   const modules = {
-    '../editor/workbench.js': {
-      getWorkbenchSelection: () => selection,
-    },
-    './session.js': {
-      getPageEditor: article => handles.get(article),
-      groupMessage: (name, changed, later) => `${name} ${changed}/${later}`,
-    },
+    '../editor/workbench.js': workbench,
+    './workbench.js': workbench,
+    '../editor/session.js': session,
+    './session.js': session,
   };
   const storage = memoryStorage();
   // IndexedDB in the browser.
   const series = new Map();
   class TooManySeriesError extends Error {}
-  modules['../editor/series-memory-store.js'] = {
+  modules['./series-memory-store.js'] = {
     SERIES_LIMIT: 50,
     TooManySeriesError,
     savedSeriesNames: async () => [...series.keys()],

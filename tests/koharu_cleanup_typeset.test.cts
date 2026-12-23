@@ -16,7 +16,7 @@ const koharuBundle = bundleFrontend(`
     readPageMask,
     restorePageMask,
     setupMaskEditor,
-  } from './local-typeset/mask-editor.js';
+  } from './editor/mask-editor.js';
   export { readCleanupStrategyFromDom } from './editor/shared-settings.js';
   export {
     createDialogueInspector,
@@ -24,17 +24,17 @@ const koharuBundle = bundleFrontend(`
     KOHARU_STYLE_PRESETS,
     loadCustomStylePresets,
     saveCustomStylePreset,
-  } from './local-typeset/dialogue-inspector.js';
+  } from './editor/dialogue-inspector.js';
   export {
     computeArcGlyphPlacements,
     computeRegionContrast,
     layOutVerticalColumns,
     measureTextWithSpacing,
-  } from './local-typeset/lettering.js';
-  export { BUILTIN_VI_FONTS, withRoleFonts } from './local-typeset/preset-fonts.js';
-  export { rgbToHex, setupPagePaint } from './local-typeset/page-paint.js';
-  export { readProject, writeProject } from './local-typeset/project.js';
-  export { setEditorCore } from './local-typeset/wasm.js';
+  } from './lettering/lettering.js';
+  export { BUILTIN_VI_FONTS, withRoleFonts } from './lettering/preset-fonts.js';
+  export { rgbToHex, setupPagePaint } from './editor/page-paint.js';
+  export { readProject, writeProject } from './project/project.js';
+  export { setEditorCore } from './core/wasm.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
 
 function createMockCanvasContext(canvas) {

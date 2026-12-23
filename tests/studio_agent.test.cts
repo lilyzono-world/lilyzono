@@ -3,9 +3,9 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
-const panel = bundleFrontend('export { setupStudioAgent } from "./editor/agent.js";', [
-  '../i18n.js', '../types/dom.js', './form.js', './process.js', './state.js', './lily-dive.js', './model-picker.js',
+const commands = bundleFrontend('export * from "./agent/agent-commands.js";');
+const panel = bundleFrontend('export { setupStudioAgent } from "./agent/agent.js";', [
+  '../i18n.js', '../types/dom.js', '../editor/form.js', '../editor/process.js', '../editor/state.js', '../lily-dive/lily-dive.js', '../editor/model-picker.js',
 ]);
 const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, Error, ...globals });
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -116,12 +116,12 @@ function fixture(stored = new Map()) {
   const mocks = {
     '../i18n.js': { t: (_, text) => text, tf: (_, text, vars) => text.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m), getUiLanguage: () => 'vi', onUiLanguageChange() {} },
     '../types/dom.js': { byId: get, maybeById: get },
-    './form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
-    './process.js': { requestStopProcessing() {}, chosenPages: () => state.chosen, openPage: () => [2],
+    '../editor/form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
+    '../editor/process.js': { requestStopProcessing() {}, chosenPages: () => state.chosen, openPage: () => [2],
       async runEditorProcess({ stage, pageIndices }) { stages.push(stage); ran.push(pageIndices ?? 'all'); return state.skipped ? 0 : state.files.length; } },
-    './model-picker.js': { translateWithChatGpt(model) { translators.push(model); state.translationMode = 'api'; get('model-picker-name').textContent = model; } },
-    './state.js': { editorState: state },
-    './lily-dive.js': { lilyDive: (...args) => dive(...args) },
+    '../editor/model-picker.js': { translateWithChatGpt(model) { translators.push(model); state.translationMode = 'api'; get('model-picker-name').textContent = model; } },
+    '../editor/state.js': { editorState: state },
+    '../lily-dive/lily-dive.js': { lilyDive: (...args) => dive(...args) },
   };
   load(panel, {
     __lilyzonoAgent: true, Event, crypto,

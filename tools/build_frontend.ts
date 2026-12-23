@@ -42,25 +42,25 @@ for (const file of [
 
 await build({
   ...options,
-  entryPoints: [fileURLToPath(new URL('../frontend/local-typeset/scene-gpu-worker.ts', import.meta.url))],
+  entryPoints: [fileURLToPath(new URL('../frontend/detection/scene-gpu-worker.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/site/assets/scene-gpu-worker.js', import.meta.url)),
   format: 'esm',
 });
 await build({
   ...options,
-  entryPoints: [fileURLToPath(new URL('../frontend/local-typeset/glyph-gpu-worker.ts', import.meta.url))],
+  entryPoints: [fileURLToPath(new URL('../frontend/cleanup/glyph-gpu-worker.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/site/assets/glyph-gpu-worker.js', import.meta.url)),
   format: 'esm',
 });
 await build({
   ...options,
-  entryPoints: [fileURLToPath(new URL('../frontend/local-typeset/lama-gpu-worker.ts', import.meta.url))],
+  entryPoints: [fileURLToPath(new URL('../frontend/cleanup/lama-gpu-worker.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/site/assets/lama-gpu-worker.js', import.meta.url)),
   format: 'esm',
 });
 await build({
   ...options,
-  entryPoints: [fileURLToPath(new URL('../frontend/editor/microphone.ts', import.meta.url))],
+  entryPoints: [fileURLToPath(new URL('../frontend/lily-dive/microphone.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/site/assets/microphone.js', import.meta.url)),
   format: 'iife',
 });
@@ -68,7 +68,7 @@ await build({
 await build({
   ...options,
   define: { __HASH_KOHARU_WASM__: JSON.stringify(assetHash('assets/koharu-page.wasm')) },
-  entryPoints: [fileURLToPath(new URL('../frontend/translation/koharu-layout-worker.ts', import.meta.url))],
+  entryPoints: [fileURLToPath(new URL('../frontend/detection/koharu-layout-worker.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/site/assets/koharu-layout-worker.js', import.meta.url)),
   format: 'esm',
 });
@@ -84,7 +84,7 @@ const baseDefine = {
 await build({
   ...options,
   define: baseDefine,
-  entryPoints: [fileURLToPath(new URL('../frontend/translation/japanese-worker.ts', import.meta.url))],
+  entryPoints: [fileURLToPath(new URL('../frontend/page-worker/japanese-worker.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/site/assets/ja-en-worker.js', import.meta.url)),
   format: 'esm',
 });

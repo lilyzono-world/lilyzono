@@ -2,7 +2,7 @@
 //! time: cutting a region into lines, laying vertical Chinese out
 //! horizontally, building the model's input and decoding what it returns.
 //!
-//! These were in `frontend/translation/cjk-ocr.ts` and keep its f64 arithmetic
+//! These were in `frontend/ocr/cjk-ocr.ts` and keep its f64 arithmetic
 //! and JavaScript rounding. Confidence stays in TypeScript because it needs
 //! `Math.exp`, whose last digits differ between browsers.
 //!

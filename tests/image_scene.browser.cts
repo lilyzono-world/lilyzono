@@ -5,7 +5,7 @@ const { randomUUID } = require('node:crypto');
 (async () => {
   const bundle = `scene-test-${randomUUID()}.js`;
   const artifact = path.join(DOCS_DIR, 'assets', bundle);
-  buildSync({ stdin: { contents: `export * from './local-typeset/image-scene.js'; export * from './local-typeset/cleanup-capture.js'; export * from './local-typeset/gai-bang.js'; export * from './local-typeset/project.js'; export * from './local-typeset/session.js'; export * from './local-typeset/lettering.js';`, resolveDir: path.join(ROOT, 'frontend') }, bundle: true, format: 'esm', outfile: artifact });
+  buildSync({ stdin: { contents: `export * from './project/image-scene.js'; export * from './cleanup/cleanup-capture.js'; export * from './lettering/gai-bang.js'; export * from './project/project.js'; export * from './editor/session.js'; export * from './lettering/lettering.js';`, resolveDir: path.join(ROOT, 'frontend') }, bundle: true, format: 'esm', outfile: artifact });
   const server = await startStaticDocsServer();
   const profileDir = mkdtempSync(path.join(tmpdir(), 'lilyzono-scene-'));
   let chrome, cdp;

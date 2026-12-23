@@ -7,7 +7,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 // The layout itself is tested in crates/pipeline; this checks the values
 // that cross the WASM boundary.
-const api = runInThisContext(`(() => {${bundleFrontend(`export * from './translation/highres-layout.js'; export { loadHighResPage } from './translation/highres-input.js';`)}; return frontend; })()`);
+const api = runInThisContext(`(() => {${bundleFrontend(`export * from './detection/highres-layout.js'; export { loadHighResPage } from './detection/highres-input.js';`)}; return frontend; })()`);
 const moduleBytes = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm'));
 const core = new WebAssembly.Instance(new WebAssembly.Module(moduleBytes), { canvas: { measure: () => 0 } }).exports;
 

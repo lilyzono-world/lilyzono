@@ -6,9 +6,9 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const bundle = bundleFrontend(`
-  export * from './editor/batch-export.js';
-  export { setEditorCore } from './local-typeset/wasm.js';
-  export { createRawChapterArchive } from './local-typeset/archive.js';
+  export * from './batch/batch-export.js';
+  export { setEditorCore } from './core/wasm.js';
+  export { createRawChapterArchive } from './project/archive.js';
 `);
 const wasm = new WebAssembly.Module(readFileSync(join(__dirname, '../dist/site/assets/koharu-page.wasm')));
 const nop = () => {};

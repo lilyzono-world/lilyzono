@@ -4,8 +4,8 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const bundle = bundleFrontend(`
-  export { splitAfterKey, splitInView } from './local-typeset/compare-view.js';
-  export { comparePicture, comparePlan } from './local-typeset/compare-picture.js';
+  export { splitAfterKey, splitInView } from './editor/compare-view.js';
+  export { comparePicture, comparePlan } from './editor/compare-picture.js';
 `);
 const { splitAfterKey, splitInView, comparePlan } = runInNewContext(`${bundle}; frontend`);
 const plain = value => JSON.parse(JSON.stringify(value));

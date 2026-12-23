@@ -99,7 +99,7 @@ export interface OcrEvidenceRead {
 }
 
 export interface CleanupResult {
-  blocks?: import('../local-typeset/cleanup-capture.js').CapturedCleanup[];
+  blocks?: import('../cleanup/cleanup-capture.js').CapturedCleanup[];
   overlay: Blob | null;
   skipped: number[];
   added: DialogueEntry[];

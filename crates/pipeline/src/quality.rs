@@ -2,7 +2,7 @@
 //! term consistency, numeric consistency, and rendered-to-editor issue index
 //! mapping.
 //!
-//! Ported from `frontend/local-typeset/quality-check.ts`. Normalization,
+//! Ported from `frontend/quality/quality-check.ts`. Normalization,
 //! whitespace, UTF-16 limits and regex boundaries follow JavaScript semantics
 //! so Studio and Reader produce identical diagnostics.
 

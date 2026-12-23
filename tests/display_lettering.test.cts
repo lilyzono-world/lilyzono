@@ -14,8 +14,8 @@ const column = { kind: 'dialogue', ja: '大発見！！', translation: 'bam', so
 
 // Use the real layout engine with an in-memory canvas and deterministic font availability.
 const studio = bundleFrontend(`
-  export { renderPage } from './local-typeset/lettering.js';
-  export { preparePresetFonts, importUserFonts } from './local-typeset/preset-fonts.js';
+  export { renderPage } from './lettering/lettering.js';
+  export { preparePresetFonts, importUserFonts } from './lettering/preset-fonts.js';
 `);
 function renderer(installed, { system = [], missing = [], web = [] } = {}) {
   const fonts = Object.assign(new Set(), { load: async font => web.filter(family => font.includes(`"${family}"`)) });

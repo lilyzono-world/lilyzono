@@ -1,7 +1,7 @@
 import { require2d } from '../types/dom.js';
 import { type LayerNode, type PsdDocument, type PsdExportLayer } from '../types/domain.js';
 import { type EditorCoreExports, wasmClampedCopy, wasmF64, wasmU8, wasmU8Copy } from '../types/wasm.js';
-import { requireEditorCore } from '../local-typeset/wasm.js';
+import { requireEditorCore } from '../core/wasm.js';
 
 export function canvas(width: number, height: number): HTMLCanvasElement {
   const result = document.createElement('canvas');

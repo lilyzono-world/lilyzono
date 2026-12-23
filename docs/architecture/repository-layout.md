@@ -31,14 +31,30 @@ Các cấu hình chuẩn vẫn ở gốc: [Cargo](../../Cargo.toml), [npm](../..
 
 ## Tìm mã giao diện theo tính năng
 
+Mỗi thư mục trong [frontend](../../frontend/) là một tính năng, gồm cả phần giao diện và phần gọi lõi Rust của nó.
+
 | Thư mục | Nội dung |
 | --- | --- |
-| [pages](../../frontend/pages/) | Khung HTML và các phần ghép của trang chính |
-| [editor](../../frontend/editor/) | Điều phối trình chỉnh sửa, form và trạng thái |
-| [local-typeset](../../frontend/local-typeset/) | Xử lý trang, xóa chữ, dàn chữ, dự án và xuất file |
-| [translation](../../frontend/translation/) | OCR, dịch trên thiết bị/API, model và worker |
+| [lily-dive](../../frontend/lily-dive/) | LilyDive: thanh lệnh, đọc màn hình Studio, quy tắc được phép bấm, thu tiếng nói |
+| [agent](../../frontend/agent/) | Thẻ Agent và lệnh gửi cho ChatGPT, Ollama, LM Studio, Claude Code, Gemini CLI qua app |
+| [editor](../../frontend/editor/) | Khung làm việc: trạng thái, form, chạy từng bước, phiên dàn chữ (`session`), sửa thoại, khung chữ, mask, so sánh, tìm và thay |
+| [batch](../../frontend/batch/) | Theo lô: hàng đợi và xuất nhiều chương |
+| [companion](../../frontend/companion/) | Đồng hành: dịch trên cửa sổ khác và quét chương |
+| [page-worker](../../frontend/page-worker/) | Worker xử lý trọn một trang và nơi gọi nó: tìm chữ, đọc chữ, xóa chữ |
+| [detection](../../frontend/detection/) | Tìm khung thoại và chữ: HighRes, bố cục trang, chữ ngoài khung thoại |
+| [ocr](../../frontend/ocr/) | Đọc chữ: MangaOCR, chữ Trung/Hàn, chữ ngoài khung thoại, bộ đọc chữ có sẵn trong trình duyệt |
+| [cleanup](../../frontend/cleanup/) | Xóa chữ: mask, giấy nền, vệt tốc độ, LaMa |
+| [lettering](../../frontend/lettering/) | Dàn chữ và font |
+| [translation](../../frontend/translation/) | Dịch bằng API, Google, model trên máy; tên và thuật ngữ, xưng hô, câu đã dịch của bộ truyện |
+| [quality](../../frontend/quality/) | Kiểm tra chất lượng và mẫu kiểu chữ |
+| [project](../../frontend/project/) | Dự án LZP, bản nháp, PSD, PDF, ZIP, cắt dải truyện dài |
 | [layer-editor](../../frontend/layer-editor/) | Chỉnh lớp ảnh |
+| [models](../../frontend/models/) | Tải và nạp model, chọn GPU, gọi engine của app Windows |
+| [core](../../frontend/core/) | Nạp lõi WASM và chuyển ảnh, tọa độ sang Rust |
+| [pages](../../frontend/pages/) | Khung HTML và các phần ghép của trang chính |
 | [types](../../frontend/types/) | Kiểu miền dữ liệu và khai báo chung |
+
+Ở gốc `frontend/` chỉ có phần dùng cho cả Studio: `app.ts` (điểm vào), `app-shell.ts` (khi chạy trong app Windows), `app-mode.ts` (Đọc/Chỉnh sửa), `onboarding.ts`, `theme.ts`, `status.ts`, `thinking-progress.ts` và chữ hai ngôn ngữ (`i18n.ts`, `messages-en.ts`).
 
 ## Mã nguồn và đầu ra build
 

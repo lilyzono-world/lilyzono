@@ -1,4 +1,4 @@
-import { pageJson, requireEditorCore } from '../local-typeset/wasm.js';
+import { pageJson, requireEditorCore } from '../core/wasm.js';
 import { type PageState } from '../types/domain.js';
 import { TranslationJsonOp, type WasmPageSummary } from '../types/wasm-translation.js';
 

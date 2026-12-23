@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
-const code = bundleFrontend(`export * from './translation/pinned-fetch.js';`) + '\nfrontend';
+const code = bundleFrontend(`export * from './models/pinned-fetch.js';`) + '\nfrontend';
 const pinned = 'https://huggingface.co/owner/ocr/resolve/abc123/tokenizer_config.json';
 
 function setup(saved: string[], online = true) {

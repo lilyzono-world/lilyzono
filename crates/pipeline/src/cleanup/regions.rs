@@ -2,7 +2,7 @@
 //! mask's edge before the redrawn patch is blended back.
 //!
 //! These were `extractMaskRegions`, `splitOversizedMaskBoxes` and
-//! `featherMaskAlpha` in `frontend/local-typeset/cleanup.ts`. They keep the
+//! `featherMaskAlpha` in `frontend/cleanup/cleanup.ts`. They keep the
 //! old order of boxes and JavaScript rounding.
 
 use super::alpha;

@@ -10,10 +10,10 @@ const pageWasm = readFileSync(join(__dirname, '../dist/site/assets/koharu-page.w
 const pageModule = new WebAssembly.Module(pageWasm);
 
 const pdfBundle = bundleFrontend(`
-  export { setEditorCore } from './local-typeset/wasm.js';
-  export { buildPdfFromJpegs } from './local-typeset/pdf-export.js';
-  export { isPdfFile, readPdfImageArchive } from './local-typeset/pdf-import.js';
-  export { readImageArchive } from './local-typeset/project.js';
+  export { setEditorCore } from './core/wasm.js';
+  export { buildPdfFromJpegs } from './project/pdf-export.js';
+  export { isPdfFile, readPdfImageArchive } from './project/pdf-import.js';
+  export { readImageArchive } from './project/project.js';
 `);
 
 function loadPdfTools(extra = {}) {

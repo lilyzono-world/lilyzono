@@ -24,7 +24,7 @@ import {
   validateApiBaseUrl,
   validateApiKeyConfig,
 } from './api-providers.js';
-import { AgentError, askChatGpt, chatGptError, saveChatGptModels } from './native-agent.js';
+import { AgentError, askChatGpt, chatGptError, saveChatGptModels } from '../agent/native-agent.js';
 import { bubbleId, checkPageReply, pageContext } from './page-lines.js';
 import {
   detectJvrJaPronounCues,
@@ -39,7 +39,7 @@ import {
   mergeChapterMemory,
   type StructuredMemoryUpdate,
 } from './pronoun-memory.js';
-import { editorCore, pageJson, requireEditorCore } from '../local-typeset/wasm.js';
+import { editorCore, pageJson, requireEditorCore } from '../core/wasm.js';
 import { t, tf } from '../i18n.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
 
@@ -702,7 +702,7 @@ async function pingOpenAiCompatible(config: ApiKeyConfig): Promise<void> {
 /** The list needs a sign-in that works, and unlike an answer it takes nothing from the plan. */
 async function testChatGptConnection(requested: string): Promise<ApiConnectionResult> {
   try {
-    const { requestAgentConnection } = await import('../editor/agent-commands.js');
+    const { requestAgentConnection } = await import('../agent/agent-commands.js');
     const connection = await requestAgentConnection('chatgpt', 'models', new AbortController().signal);
     const models = connection.models.map(({ id, name }) => ({ id, label: name }));
     if (!models.length) throw new AgentError('login');

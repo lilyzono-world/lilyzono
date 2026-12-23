@@ -1,5 +1,5 @@
 import { getUiLanguage, onUiLanguageChange, t } from '../i18n.js';
-import { chatGptModels, hasNativeAgent, requestChatGptSignIn } from '../translation/native-agent.js';
+import { chatGptModels, hasNativeAgent, requestChatGptSignIn } from '../agent/native-agent.js';
 import { byId, maybeById } from '../types/dom.js';
 import { type ApiKeyProvider } from '../types/domain.js';
 import { onStudioProcessingChange, setTranslationMode } from './form.js';

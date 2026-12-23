@@ -5,7 +5,7 @@ const { transformSync } = require('esbuild');
 const { runInNewContext } = require('node:vm');
 const compile = source => transformSync(source, { loader: 'ts', format: 'cjs' }).code;
 
-const backend = compile(readFileSync('frontend/local-typeset/cleanup.ts','utf8')+'\nexport {canUseLamaGpu,runLaMaOnGpu};');
+const backend = compile(readFileSync('frontend/cleanup/cleanup.ts','utf8')+'\nexport {canUseLamaGpu,runLaMaOnGpu};');
 async function choose({ query='', gpu=true, fallback=false, fails=false }={}) {
   let requests=0;const module={exports:{}};
   runInNewContext(backend,{
@@ -24,7 +24,7 @@ test('LaMa honors CPU overrides and rejects unavailable or fallback adapters',as
   }
 });
 
-const workerCode=compile(readFileSync('frontend/local-typeset/lama-gpu-worker.ts','utf8'));
+const workerCode=compile(readFileSync('frontend/cleanup/lama-gpu-worker.ts','utf8'));
 async function run({ wrongSize=false, fails=false, prepare=false, failedPreparation=false }={}) {
   let disposed=0,response,loads=0;
   const running = [];

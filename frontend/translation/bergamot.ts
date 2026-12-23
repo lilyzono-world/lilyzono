@@ -1,4 +1,4 @@
-import { editorCore, pageJson } from '../local-typeset/wasm.js';
+import { editorCore, pageJson } from '../core/wasm.js';
 import { type ProgressCallback } from '../types/domain.js';
 import { type EditorCoreExports, PageJsonOp } from '../types/wasm.js';
 import { mozillaBacking } from './bergamot-models.js';

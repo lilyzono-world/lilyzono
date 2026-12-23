@@ -4,8 +4,8 @@ const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
 const load = (src, globals = {}) => runInNewContext(`${src}\nfrontend;`, { AbortSignal, AbortController, Error, ...globals });
-const { runDive, brokenRequest, finishedRequest, DIVE_STEPS, TAKEN_OVER } = load(bundleFrontend('export * from "./editor/lily-dive-run.js";'));
-const commands = bundleFrontend('export * from "./editor/agent-commands.js";');
+const { runDive, brokenRequest, finishedRequest, DIVE_STEPS, TAKEN_OVER } = load(bundleFrontend('export * from "./lily-dive/lily-dive-run.js";'));
+const commands = bundleFrontend('export * from "./agent/agent-commands.js";');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 /** Studio with a few buttons, where `answers` are the steps the model names in turn, one or several at a time. */
@@ -174,7 +174,7 @@ test('who names the next steps hears how the last one went', async () => {
 });
 
 test('a request that only names controls is done without the model', () => {
-  const { KnownRequest } = load(bundleFrontend('export * from "./editor/lily-dive-known.js";'), { document: { documentElement: { lang: 'vi' } } });
+  const { KnownRequest } = load(bundleFrontend('export * from "./lily-dive/lily-dive-known.js";'), { document: { documentElement: { lang: 'vi' } } });
   const menu = {}, pdf = {}, tab = {}, list = {}, away = {};
   const controls = new Map([[1, { element: menu }], [2, { element: tab }], [3, { element: list }]]);
   const open = new Map([...controls, [4, { element: pdf }]]);

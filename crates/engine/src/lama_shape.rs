@@ -2,7 +2,7 @@
 //! derives its spatial size from the tensors it receives. Studio feeds windows
 //! of other sizes, so the input height and width become named dimensions. Each
 //! edit keeps the protobuf byte length, the same as `allowLamaWindows` in
-//! frontend/local-typeset/lama-shape.ts.
+//! frontend/cleanup/lama-shape.ts.
 
 #[derive(Clone, Copy)]
 struct Field {

@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 const context = {};
-runInNewContext(bundleFrontend("export { chooseVisionThreads } from './translation/vision-runtime.js';"), context);
+runInNewContext(bundleFrontend("export { chooseVisionThreads } from './models/vision-runtime.js';"), context);
 const choose = context.frontend.chooseVisionThreads;
 test('vision threads scale with CPU capacity while reserving resources for the reader', () => {
   assert.equal(choose({ cores: 16, memory: 8, isolated: true }), 8);
