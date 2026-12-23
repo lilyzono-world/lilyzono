@@ -1,5 +1,5 @@
 import { setStudioReading } from '../app-mode.js';
-import { getUiLanguage, isFirstRun, t, tf } from '../i18n.js';
+import { getUiLanguage, isFirstRun, onUiLanguageChange, t, tf, type UiLanguage } from '../i18n.js';
 import { readImageArchive, readProject } from '../local-typeset/project.js';
 import { createTypesetSession } from '../local-typeset/session.js';
 import { splitLongStrips } from '../local-typeset/strip-split.js';
@@ -252,7 +252,11 @@ interface WebPrefs {
   localTarget?: string;
   fileTarget?: string;
   apiTarget?: string;
+  /** Translate into the language of the interface, until the user picks another one. */
+  targetFollowsInterface?: boolean;
 }
+
+const TARGETS = { 'free-target': 'freeTarget', 'local-target': 'localTarget', 'file-target': 'fileTarget', 'api-target': 'apiTarget' } as const;
 
 export function readWebPrefs(): WebPrefs {
   try {
@@ -309,10 +313,23 @@ export function setupTranslationSettings(): void {
   const scriptFile = byId<HTMLInputElement>('translation-file');
   const scriptName = byId('script-file-name');
   const clearScript = byId<HTMLButtonElement>('clear-script-file');
-  // Someone who reads English most likely wants the comic in it as well.
-  if (isFirstRun() && getUiLanguage() === 'en') {
-    saveWebPrefs({ freeTarget: 'en', apiTarget: 'en', localTarget: 'en', fileTarget: 'en' });
+  // Someone who reads the interface in a language most likely wants the comic in it as well.
+  const translateInto = (language: UiLanguage): void => {
+    for (const [id, key] of Object.entries(TARGETS)) {
+      const target = maybeById<HTMLSelectElement>(id);
+      // It stays as it is for work that is under way.
+      if (!target || target.disabled) continue;
+      target.value = language;
+      saveWebPrefs({ [key]: language });
+    }
+  };
+  if (isFirstRun()) {
+    saveWebPrefs({ targetFollowsInterface: true });
+    translateInto(getUiLanguage());
   }
+  onUiLanguageChange(language => {
+    if (readWebPrefs().targetFollowsInterface) translateInto(language);
+  });
   const prefs = readWebPrefs();
 
   function renderScriptFile(): void {
@@ -355,10 +372,10 @@ export function setupTranslationSettings(): void {
   restoreSelect('sfx-mode', 'sfxMode', prefs.sfxMode);
   restoreSelect('source-lang', 'sourceLang', prefs.sourceLang);
   restoreSelect('reading-order', 'readingOrder', prefs.readingOrder);
-  restoreSelect('free-target', 'freeTarget', prefs.freeTarget);
-  restoreSelect('local-target', 'localTarget', prefs.localTarget);
-  restoreSelect('file-target', 'fileTarget', prefs.fileTarget);
-  restoreSelect('api-target', 'apiTarget', prefs.apiTarget);
+  for (const [id, key] of Object.entries(TARGETS)) {
+    restoreSelect(id, key, prefs[key]);
+    maybeById(id)?.addEventListener?.('change', () => saveWebPrefs({ targetFollowsInterface: false }));
+  }
   const keepScreentone = maybeById<HTMLInputElement>('keep-screentone');
   if (keepScreentone) {
     if (typeof prefs.keepScreentone === 'boolean') keepScreentone.checked = prefs.keepScreentone;

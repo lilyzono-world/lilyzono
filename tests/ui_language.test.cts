@@ -163,3 +163,26 @@ test('a first run in English also translates into English', () => {
   // An English interface chosen earlier says nothing about the comics.
   assert.equal(target({ languages: ['en-US'], stored: { 'lilyzono.ui.lang': 'en' } }), 'vi');
 });
+
+test('the language to translate into follows the interface until the user picks one', () => {
+  const start = options => {
+    const { app, fields, root } = studio(options);
+    const changed = [];
+    const select = { value: 'vi', options: ['vi', 'en', 'fr'].map(value => ({ value })), addEventListener: (_type, fn) => changed.push(fn) };
+    fields.set('free-target', select);
+    app.setupUiLanguageToggle(root);
+    app.setupTranslationSettings();
+    return { select, speak: language => { app.setUiLanguage(language, root); return select.value; },
+      pick: language => { select.value = language; changed.forEach(fn => fn()); } };
+  };
+  const first = start({ languages: ['en-US'] });
+  assert.equal(first.select.value, 'en');
+  assert.equal(first.speak('vi'), 'vi');
+  first.select.disabled = true;
+  assert.equal(first.speak('en'), 'vi', 'not in the middle of a translation');
+  first.select.disabled = false;
+  first.pick('fr');
+  assert.equal(first.speak('en'), 'fr');
+  const before = start({ languages: ['en-US'], stored: { 'lilyzono.ui.lang': 'vi' } });
+  assert.equal(before.speak('en'), 'vi', 'whoever used Lilyzono before keeps their setting');
+});

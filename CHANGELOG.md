@@ -18,6 +18,7 @@
 - Studio shows how much of a model has been downloaded, for example "Downloading the model, only the first time: 40/117 MB". Before, it stood at "Thinking 52%" until the download was over.
 - When the graphics card is slow, Studio says so while it scans a page. With another program holding 5.5 of the 8 GB of an RTX 4060, a page of 1411 × 2000 took 67 seconds, and Studio showed only "Thinking 10%".
 - The sample comic has Japanese dialogue in its balloons, so that it can be scanned and translated like any other page, and no Vietnamese text in the drawings ([#84](https://github.com/lilyzono-world/lilyzono/issues/84)).
+- **Translate to** follows the language of the interface until you pick another one. On a computer with English Windows, switching a new Lilyzono to Vietnamese used to leave the translation in English.
 - The page list no longer says **Typeset** for a page that was only opened for editing and has no text on it, such as three of the four sample pages.
 - Opening the sample in Vietnamese no longer changes the translator to JVR, which is a download of several GB.
 - **Usage** for ChatGPT links to ChatGPT's settings, which show what has been used and hold a limit for Lilyzono, instead of two bars in the app.
