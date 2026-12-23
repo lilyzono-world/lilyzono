@@ -10,16 +10,12 @@ export const isJvr = (model: string): model is JvrModel =>
   model === 'jvr' || model === 'jvr-lite' || model === 'jvr-9-quality';
 /** JVR 7 Lite translates no better after thinking, and it would think even when told not to. */
 export const jvrThinks = (model: JvrModel): boolean => model !== 'jvr-lite';
-/** Whether the reply names the scene and who speaks to whom; JVR 9 Quality gives the lines alone. */
-export const jvrNamesSpeakers = (model: JvrModel): boolean => model !== 'jvr-9-quality';
 const jvrReasoning = (model: JvrModel) => ({
   reasoning_format: 'deepseek' as const,
   ...(jvrThinks(model)
     ? {
         reasoning_budget_tokens: 768,
-        reasoning_budget_message: jvrNamesSpeakers(model)
-          ? '\nDone thinking. Output ONLY the numbered lines now, in the form asked for.'
-          : '\nDone thinking. Output ONLY the numbered Vietnamese lines now.',
+        reasoning_budget_message: '\nDone thinking. Output ONLY the numbered Vietnamese lines now.',
       }
     : { reasoning_budget_tokens: 0 }),
 });
@@ -36,7 +32,7 @@ export const BROWSER_MODELS = {
     label: 'JVR 7',
     sizeLabel: '~12,7 GB',
     minBytes: 13.3e9,
-    nCtx: 6144,
+    nCtx: 4096,
     url: 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q3_K_M.gguf',
   },
   'jvr-lite': {
@@ -396,18 +392,11 @@ export function importJvr9Model(files: File[], progress: ProgressCallback): Prom
   return task;
 }
 
-/** Several replies to one request, each as a choice of its own. Only llama.cpp in the app can write them. */
-interface Drafts {
-  count: number;
-  temperature: number;
-}
-
 /** Translates with llama.cpp in the Windows app; nothing where the model is WebView2's to run. */
 async function engineChat(
   model: JvrModel,
   { abortSignal, ...params }: ChatCompletionParams,
   progress: ProgressCallback,
-  drafts?: Drafts,
 ): Promise<ChatCompletionResponse | undefined> {
   const native = (await engineModelsNow())[model];
   if (!native) return undefined;
@@ -421,12 +410,7 @@ async function engineChat(
   const { label } = BROWSER_MODELS[model];
   progress(`${label} đang dịch trên thiết bị này…`);
   try {
-    return await engineJvrChat(model, {
-      ...params,
-      ...jvrReasoning(model),
-      ...(drafts ? { n: drafts.count, temperature: drafts.temperature } : {}),
-      cache_prompt: false,
-    }, abortSignal) as ChatCompletionResponse;
+    return await engineJvrChat(model, { ...params, ...jvrReasoning(model), cache_prompt: false }, abortSignal) as ChatCompletionResponse;
   } catch (error) {
     abortSignal?.throwIfAborted();
     throw new Error(`Không chạy được ${label} trên máy này. ${error instanceof Error ? error.message : String(error)}`);
@@ -435,19 +419,14 @@ async function engineChat(
 
 // One resident model and one generation at a time, including raw chapter jobs.
 // A rejected job must not poison subsequent requests.
-export function browserChat(
-  model: BrowserTranslationModel,
-  params: ChatCompletionParams,
-  progress: ProgressCallback,
-  drafts?: Drafts,
-) {
+export function browserChat(model: BrowserTranslationModel, params: ChatCompletionParams, progress: ProgressCallback) {
   const task = queue.then(async () => {
     // Reject multimodal requests before allocating memory or downloading JVR weights.
     if (isJvr(model) && params.messages.some(message => typeof message.content !== 'string')) {
       throw new Error('JVR chỉ dịch văn bản. Hãy nhận diện chữ bằng OCR của Lilyzono trước.');
     }
     if (isJvr(model)) {
-      const reply = await engineChat(model, params, progress, drafts);
+      const reply = await engineChat(model, params, progress);
       if (reply) return reply;
     }
     for (;;) {

@@ -22,7 +22,6 @@ use crate::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
     fs::{self, OpenOptions},
     io::{self, BufRead, BufReader, Read, Write},
     net::TcpListener,
@@ -186,6 +185,8 @@ const SETTINGS: &[&str] = &[
     "on",
     "--fit-target",
     "1024",
+    "-np",
+    "1",
     "-fa",
     "on",
     "-ctk",
@@ -253,7 +254,6 @@ pub const MODELS: &[Model] = &[
         ],
         experts: None,
         context: 4096,
-        slots: 1,
     },
     Model {
         id: "jvr",
@@ -269,8 +269,7 @@ pub const MODELS: &[Model] = &[
             header: 15_824_000,
             keep: include_str!("../data/jvr7-experts.txt"),
         }),
-        context: 12_288,
-        slots: 3,
+        context: 6144,
     },
 ];
 
@@ -281,11 +280,8 @@ pub struct Model {
     /// For a model that leaves out part of its experts. `files` then holds one file, with the
     /// address of the published one and the size and checksum of what stays.
     pub experts: Option<Experts>,
-    /// Tokens for the request of the fullest page with the thinking and the text of every reply.
+    /// Tokens for the request, the thinking and the reply of the fullest page together.
     pub context: usize,
-    /// How many replies to one request it can write at a time. They share the request, and
-    /// together they take less time than one after the other.
-    pub slots: usize,
 }
 
 fn model(id: &str) -> Result<&'static Model, String> {
@@ -476,8 +472,7 @@ impl Jvr {
             .arg("--log-file")
             .arg(&log)
             .args(SETTINGS)
-            .args(["-c", &model.context.to_string(), "--kv-unified"])
-            .args(["-np", &model.slots.to_string()])
+            .args(["-c", &model.context.to_string()])
             .args(["-t", &threads().to_string()])
             .args(["--host", "127.0.0.1", "--port", &port.to_string()])
             // Not on the command line, which other programs can read.
@@ -584,16 +579,9 @@ impl Jvr {
     }
 }
 
-/// Puts a streamed reply together in the form of one that is not streamed. With several replies
-/// to one request, each event says which of them it belongs to.
+/// Puts a streamed reply together in the form of one that is not streamed.
 fn gather(reader: impl BufRead, go_on: impl Fn() -> bool) -> Result<Value, String> {
-    #[derive(Default)]
-    struct Choice {
-        content: String,
-        finish: Value,
-        tokens: u64,
-    }
-    let mut choices: BTreeMap<u64, Choice> = BTreeMap::new();
+    let (mut content, mut finish, mut tokens) = (String::new(), Value::Null, 0u64);
     for line in reader.lines() {
         if !go_on() {
             return Err("Stopped".into());
@@ -609,36 +597,24 @@ fn gather(reader: impl BufRead, go_on: impl Fn() -> bool) -> Result<Value, Strin
         if let Some(error) = event.get("error") {
             return Err(format!("llama.cpp: {error}"));
         }
-        let Some(part) = event["choices"].get(0) else {
-            continue;
-        };
-        let choice = choices
-            .entry(part["index"].as_u64().unwrap_or(0))
-            .or_default();
-        if let Some(text) = part["delta"]["content"].as_str() {
-            choice.content += text;
+        let choice = &event["choices"][0];
+        if let Some(text) = choice["delta"]["content"].as_str() {
+            content += text;
         }
-        if !part["finish_reason"].is_null() {
-            choice.finish = part["finish_reason"].clone();
+        if !choice["finish_reason"].is_null() {
+            finish = choice["finish_reason"].clone();
         }
         if let Some(n) = event["timings"]["predicted_n"].as_u64() {
-            choice.tokens = n;
+            tokens = n;
         }
     }
-    if choices.is_empty() || choices.values().any(|choice| choice.finish.is_null()) {
+    if finish.is_null() {
         return Err("llama.cpp broke off its reply".into());
     }
-    let tokens: u64 = choices.values().map(|choice| choice.tokens).sum();
-    let choices: Vec<Value> = (choices.into_iter())
-        .map(|(index, choice)| {
-            json!({
-                "index": index,
-                "finish_reason": choice.finish,
-                "message": {"role": "assistant", "content": choice.content},
-            })
-        })
-        .collect();
-    Ok(json!({ "choices": choices, "usage": {"completion_tokens": tokens} }))
+    Ok(json!({
+        "choices": [{"finish_reason": finish, "message": {"role": "assistant", "content": content}}],
+        "usage": {"completion_tokens": tokens},
+    }))
 }
 
 /// Fetches `file` into `dir`, going on from what an earlier try left. The name
@@ -878,29 +854,6 @@ mod tests {
             .unwrap()];
         assert!(gather(cut.as_bytes(), || true).is_err());
         assert!(gather(&b"data: {\"error\":{\"message\":\"no\"}}\n"[..], || true).is_err());
-
-        let part = |index: u64, text: &str, finish: Value| {
-            let choice =
-                json!({"index": index, "delta": {"content": text}, "finish_reason": finish});
-            let timings = (!finish.is_null()).then(|| json!({"predicted_n": 4}));
-            format!(
-                "data: {}\n\n",
-                json!({"choices": [choice], "timings": timings})
-            )
-        };
-        let drafts = [
-            part(1, "1| Này ", Value::Null),
-            part(0, "1| Chào cậu", Value::Null),
-            part(1, "cậu", json!("length")),
-            part(0, "", json!("stop")),
-        ];
-        let reply = gather(drafts.concat().as_bytes(), || true).unwrap();
-        let said = |i: usize| (reply["choices"][i]["message"]["content"].as_str()).unwrap();
-        assert_eq!((said(0), said(1)), ("1| Chào cậu", "1| Này cậu"));
-        assert_eq!(reply["choices"][1]["finish_reason"], "length");
-        assert_eq!(reply["usage"]["completion_tokens"], 8);
-        let unfinished = drafts[..3].concat();
-        assert!(gather(unfinished.as_bytes(), || true).is_err());
     }
 
     #[test]

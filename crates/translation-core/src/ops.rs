@@ -8,7 +8,7 @@ use crate::{
         PageSummary, detect_jvr_ja_pronoun_cues, detect_jvr_pronoun_drift, lookup_jvr_sfx_hints,
         summarize_jvr_pronoun_lock,
     },
-    jvr_page::{JvrPageRequest, JvrPlan, build_jvr_prompt, choose_jvr_draft, plan_jvr_page},
+    jvr_page::{JvrPageRequest, JvrPlan, build_jvr_prompt, check_jvr_reply, plan_jvr_page},
     page_lines::{Lines, PageContextRequest, PageReplyRequest, check_page_reply, page_context},
     pronoun_memory::{
         ChapterPronounMemory, CharacterProfile, CharacterRelation, NormalizedBox, TurnLineInput,
@@ -54,8 +54,6 @@ struct JvrPromptReq {
     start: usize,
     end: usize,
     done: Lines,
-    #[serde(default)]
-    speakers: Lines,
 }
 
 #[derive(Deserialize)]
@@ -63,7 +61,7 @@ struct JvrReplyReq {
     plan: JvrPlan,
     start: usize,
     end: usize,
-    raws: Vec<String>,
+    raw: String,
 }
 
 #[derive(Deserialize)]
@@ -195,7 +193,7 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         29 => {
             let req: JvrPromptReq = serde_json::from_value(value.clone()).ok()?;
             Some(
-                match build_jvr_prompt(&req.plan, req.start, req.end, &req.done, &req.speakers) {
+                match build_jvr_prompt(&req.plan, req.start, req.end, &req.done) {
                     Ok(prompt) => json!({ "ok": true, "prompt": prompt }),
                     Err(error) => json!({ "ok": false, "error": error }),
                 },
@@ -204,7 +202,7 @@ pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
         30 => {
             let req: JvrReplyReq = serde_json::from_value(value.clone()).ok()?;
             Some(
-                serde_json::to_value(choose_jvr_draft(&req.plan, req.start, req.end, &req.raws))
+                serde_json::to_value(check_jvr_reply(&req.plan, req.start, req.end, &req.raw))
                     .ok()?,
             )
         }

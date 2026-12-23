@@ -227,7 +227,7 @@ test('JVR 7 loads the verified Gemma 4 26B A4B GGUF revision and translates dire
     browserLoad(url, options) { loads.push({ url, context: options.n_ctx }); },
     async browserCompletion(request) {
       requests.push(request);
-      return { choices: [{ finish_reason: 'stop', message: { content: jvrReply('jvr', 'Cảm ơn chị!') } }] };
+      return { choices: [{ finish_reason: 'stop', message: { content: '1| Cảm ơn chị!' } }] };
     },
   });
   const entries = [{ ja: 'ありがとう' }];
@@ -239,11 +239,11 @@ test('JVR 7 loads the verified Gemma 4 26B A4B GGUF revision and translates dire
   assert.equal(result.entries[0].translation, 'Cảm ơn chị!');
   assert.deepEqual(loads, [{
     url: 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q3_K_M.gguf',
-    context: 6144,
+    context: 4096,
   }]);
   assert.equal(requests[0].chat_template_kwargs?.enable_thinking, true);
   assert.match(requests[0].messages[0].content, /Japanese-to-Vietnamese manga translator/);
-  assert.match(requests[0].messages[1].content, /\n1: ありがとう$/);
+  assert.match(requests[0].messages[1].content, /\n1 \[role unspecified\]: ありがとう$/);
 });
 
 test('hy-mt3-vi translates JA->EN via Hy-MT3 then EN->VI locally and preserves English chapter history', async () => {
@@ -349,9 +349,9 @@ test('inspectBrowserModels recommends hy-mt3-vi on <=8GB devices and clearBrowse
   assert.ok(exits >= 0);
 });
 
-/** The numbered lines of a JVR reply: JVR 7 and JVR 7 Lite write the scene and the speakers before the text. */
-const jvrReply = (model, ...lines) => (model !== 'jvr-9-quality' ? ['Scene| Hai người nói chuyện.'] : [])
-  .concat(lines.map((line, i) => `${i + 1}| ${model !== 'jvr-9-quality' ? 'em → chị (em–chị)| ' : ''}${line}`))
+/** The numbered lines of a JVR reply: JVR 7 Lite writes the scene and the speakers before the text. */
+const jvrReply = (model, ...lines) => (model === 'jvr-lite' ? ['Scene| Hai người nói chuyện.'] : [])
+  .concat(lines.map((line, i) => `${i + 1}| ${model === 'jvr-lite' ? 'em → chị (em–chị)| ' : ''}${line}`))
   .join('\n');
 
 test('JVR models reject images before loading and send only numbered text to inference', async () => {
@@ -382,7 +382,7 @@ test('JVR models reject images before loading and send only numbered text to inf
   }
 });
 
-test('JVR 7 names the speakers, the larger models think, and all are told of the pages before', async () => {
+test('JVR 7 Lite names the speakers, the larger models think, and all are told of the pages before', async () => {
   const previous = { entries: [{ ja: 'お姉ちゃん、待って！', translation: 'Chị ơi, đợi em với!' }] };
   for (const translationModel of ['jvr', 'jvr-lite', 'jvr-9-quality']) {
     const requests = [];
@@ -404,7 +404,6 @@ test('JVR 7 names the speakers, the larger models think, and all are told of the
     assert.equal(requests[0].chat_template_kwargs.enable_thinking, thinks);
     assert.equal(loads[0].reasoning_budget_tokens, thinks ? 768 : 0);
     const { content } = requests[0].messages[1];
-    assert.equal(/Scene\| one Vietnamese sentence/.test(content), translationModel !== 'jvr-9-quality');
     assert.match(content, /お姉ちゃん、待って！ => Chị ơi, đợi em với!/);
     assert.match(content, /Style and address guide: Hai chị em/);
     assert.match(content, /\n1(?: \[role unspecified\])?: そっちは？\n2 \[sound effect, often "THÌNH THỊCH"\]: ドキッ$/);
@@ -416,30 +415,25 @@ test('a second request of a long page carries the lines of the first', async () 
   const { app } = loadFrontend({
     async browserCompletion(request) {
       requests.push(request);
-      const count = Number(/exactly (\d+) lines/.exec(request.messages[1].content)[1]);
-      const lines = Array.from({ length: count }, (_, i) => `Lượt ${requests.length} câu ${i + 1}.`);
-      return { choices: [{ finish_reason: 'stop', message: { content: jvrReply('jvr', ...lines) } }] };
+      const count = Number(/exactly (\d+) numbered/.exec(request.messages[1].content)[1]);
+      const lines = Array.from({ length: count }, (_, i) => `${i + 1}| Lượt ${requests.length} câu ${i + 1}.`);
+      return { choices: [{ finish_reason: 'stop', message: { content: lines.join('\n') } }] };
     },
   });
   const entries = Array.from({ length: 15 }, (_, i) => ({ ja: `台詞${i + 1}。` }));
   const page = await app.translateIndexPage(entries, { language: 'vi', translationModel: 'jvr', pages: [], progress() {} });
   assert.equal(requests.length, 2);
-  assert.match(requests[1].messages[1].content, /台詞12。 => em → chị \(em–chị\)\| Lượt 1 câu 12\./);
+  assert.match(requests[1].messages[1].content, /台詞12。 => Lượt 1 câu 12\./);
   assert.equal(page.entries[14].translation, 'Lượt 2 câu 3.');
-
-  // The next page is told who spoke, unless the line was changed by hand since.
-  const pages = [{ entries: [page.entries[13], { ...page.entries[14], translation: 'Câu sửa tay.' }] }];
-  await app.translateIndexPage([{ ja: 'またね。' }], { language: 'vi', translationModel: 'jvr', pages, progress() {} });
-  assert.match(requests[2].messages[1].content, /with who speaks to whom.*\n台詞14。 => em → chị \(em–chị\)\| Lượt 2 câu 2\.\n台詞15。 => Câu sửa tay\.\n/);
 });
 
 test('JVR keeps a line whose loop could be removed and asks again for English', async () => {
-  const replies = ['Tôi tôi tôi không biết', 'Wait, are you there?', 'Khoan, cậu có đó không?'];
+  const replies = ['1| Tôi tôi tôi không biết', '1| Wait, are you there?', '1| Khoan, cậu có đó không?'];
   const requests = [];
   const { app } = loadFrontend({
     async browserCompletion(request) {
       requests.push(request);
-      return { choices: [{ finish_reason: 'stop', message: { content: jvrReply('jvr', replies[requests.length - 1]) } }] };
+      return { choices: [{ finish_reason: 'stop', message: { content: replies[requests.length - 1] } }] };
     },
   });
   const options = { language: 'vi', translationModel: 'jvr', pages: [], progress() {} };
@@ -478,7 +472,7 @@ test('JVR asks again when a reply hands back the lines of the page before', asyn
   }
 });
 
-test('installBrowserModel downloads pinned JVR 7 weights (~12.7 GB) to OPFS without WASM load, and browserChat loads with n_ctx 6144', async () => {
+test('installBrowserModel downloads pinned JVR 7 weights (~12.7 GB) to OPFS without WASM load, and browserChat loads with n_ctx 4096', async () => {
   const downloadedUrls = [];
   const loadedUrls = [];
   const loadOptions = [];
@@ -511,7 +505,7 @@ test('installBrowserModel downloads pinned JVR 7 weights (~12.7 GB) to OPFS with
 
   await app.browserChat('jvr', { messages: [] }, () => {});
   assert.equal(loadedUrls.length, 1);
-  assert.equal(loadOptions[0].n_ctx, 6144);
+  assert.equal(loadOptions[0].n_ctx, 4096);
   assert.equal(chatCalls, 1);
 });
 
@@ -911,7 +905,6 @@ test('In the Windows app, JVR downloads into the engine and is run by it', async
   const requests = [];
   const messages = [];
   let model = { state: 'absent', bytes: 6_716_357_248 };
-  let jvr7 = 'absent';
   let reply = () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: '1| Chào.' } }] });
   let cached = [];
   const { app } = loadFrontend({
@@ -927,7 +920,7 @@ test('In the Windows app, JVR downloads into the engine and is run by it', async
       if (pathname === '/jvr') {
         const now = model;
         if (model.state === 'downloading') model = { ...model, state: 'ready' };
-        return Response.json({ 'jvr-9-quality': now, 'jvr': { state: jvr7, bytes: 11_026_638_144 } });
+        return Response.json({ 'jvr-9-quality': now, 'jvr': { state: 'absent', bytes: 11_026_638_144 } });
       }
       requests.push(`${options.method} ${pathname}${search}`);
       if (pathname === '/jvr/install') model = { ...model, state: 'downloading', done: 3_358_178_624 };
@@ -956,17 +949,6 @@ test('In the Windows app, JVR downloads into the engine and is run by it', async
   assert.deepEqual(requests.splice(0), [`POST /jvr/chat?model=${id}`]);
   assert.equal(asked.reasoning_budget_tokens, 768);
   assert.equal(asked.max_tokens, 9);
-  assert.equal(asked.n, undefined);
-
-  // JVR 7 writes three drafts at once, and the one most like the others is used.
-  jvr7 = 'ready';
-  const drafts = ['Đợi tớ với!', 'Chờ chút, đợi em!', 'Đợi em với!'].map((text, index) =>
-    ({ index, finish_reason: 'stop', message: { content: jvrReply('jvr', text) } }));
-  reply = body => { asked = body; return Response.json({ choices: drafts }); };
-  const page = await app.translateIndexPage([{ ja: '待って！' }], { language: 'vi', translationModel: 'jvr', pages: [], progress() {} });
-  assert.equal(page.entries[0].translation, 'Đợi em với!');
-  assert.deepEqual([asked.n, asked.temperature, asked.seed], [3, 0.6, 1412]);
-  assert.deepEqual(requests.splice(0), ['POST /jvr/chat?model=jvr']);
 
   reply = () => new Response('llama.cpp stopped', { status: 500 });
   await assert.rejects(app.browserChat(id, { messages: [] }, () => {}), /Không chạy được JVR 9 Quality trên máy này\. llama\.cpp stopped/);
