@@ -49,7 +49,7 @@ Clippy runs in CI with `-D warnings` for every crate in the root workspace.
 ## Rules
 
 1. One topic per pull request, from a feature branch. Fill in the pull request checklist; CI must pass. Pull requests are merged by maintainers once green.
-2. Add a regression test for behavior changes (`*.test.cts` for unit tests, `*.browser.cts` for browser tests). Prefer generated masks and synthetic geometry over scans.
+2. Add a regression test for behavior changes (`tests/unit/*.test.cts` for unit tests, `tests/browser/*.browser.cts` for browser tests). Prefer generated masks and synthetic geometry over scans.
 3. Never commit user images, manga pages you may not share, credentials, API keys, font files without an open license, model weights, `node_modules`, `target/` or `dist/`.
 4. Preserve upstream notices. Contributions must be compatible with the Apache License 2.0. A new model needs a pinned source, license information and a documented download path; add it to [NOTICE.md](NOTICE.md).
 5. When you move a file, update manifests, build tools, CI, test helpers and links in the same change.

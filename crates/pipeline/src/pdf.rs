@@ -1429,7 +1429,7 @@ pub fn extract_pdf_images(
 }
 
 // ---------------------------------------------------------------------------
-// Unit tests (ported from tests/pdf_import.test.cts + edge-case coverage)
+// Unit tests (ported from tests/unit/pdf_import.test.cts + edge-case coverage)
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]

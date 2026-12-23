@@ -3,7 +3,7 @@
  * the model runners, names in the edit history, layers of an exported PSD, and markup with a bare `data-i18n`.
  * Those places cannot know the interface language, so `localize` in i18n.ts looks the finished text up here when
  * it is shown. A key is the text exactly as it is written in the code, with `{0}`, `{1}`… for the parts filled in.
- * tests/ui_language.test.cts fails when a text is missing.
+ * tests/unit/ui_language.test.cts fails when a text is missing.
  */
 export const EN_MESSAGES: Record<string, string> = {
   // Page

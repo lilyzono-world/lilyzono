@@ -24,7 +24,7 @@
 | `dist/` | Đầu ra build, không commit: `dist/site` (đầu vào để đóng gói `studio.pack`), `dist/app-fonts` |
 | [desktop](../../desktop/) | App Windows (Rust, tao + wry WebView2); `desktop/pages/` là script TypeScript của màn hình mở app và thông báo cập nhật; `desktop/offline/` ghim font web đi kèm Studio trong `studio.pack` |
 | [tools](../../tools/) | Build, đóng gói và chuẩn bị phát hành |
-| [tests](../../tests/) | Unit test, browser test, helper và fixture |
+| [tests](../../tests/) | Unit test, test trình duyệt, helper và fixture |
 | [docs](../README.md) | Kiến trúc, hướng dẫn, nghiên cứu và tài liệu lịch sử |
 
 Cấu hình chung ở gốc: [Cargo](../../Cargo.toml), [npm](../../package.json) và [TypeScript](../../tsconfig.json). [tools](../../tools/tsconfig.json) và [desktop/pages](../../desktop/pages/tsconfig.json) có `tsconfig.json` riêng, kế thừa tệp ở gốc.
@@ -78,7 +78,7 @@ Build WASM trước build web khi có thay đổi Rust, vì HTML/worker và serv
 
 ## Kiểm thử và dữ liệu cục bộ
 
-Test viết bằng TypeScript dạng CommonJS (`.cts`), Node 22.18+ chạy trực tiếp không cần biên dịch. Unit test (`*.test.cts`, tên snake_case) và test trình duyệt (`*.browser.cts`) nằm trực tiếp trong [tests](../../tests/). Helper bundle nằm trong [tests/helpers](../../tests/helpers/); test frontend dùng chung môi trường giả lập trong [helpers/frontend-harness.cts](../../tests/helpers/frontend-harness.cts); test trình duyệt còn dùng [helpers/browser-support.cts](../../tests/helpers/browser-support.cts). Ảnh mẫu nằm trong [tests/fixtures](../../tests/fixtures/). Test cấu trúc kiểm tra đường dẫn manifest.
+Test viết bằng TypeScript dạng CommonJS (`.cts`), Node 22.18+ chạy trực tiếp không cần biên dịch. Unit test (`*.test.cts`, tên snake_case) nằm trong [tests/unit](../../tests/unit/), test trình duyệt (`*.browser.cts`) trong [tests/browser](../../tests/browser/), trang vẽ sẵn để đo chất lượng trong [tests/page-quality](../../tests/page-quality/). Helper bundle nằm trong [tests/helpers](../../tests/helpers/); test frontend dùng chung môi trường giả lập trong [helpers/frontend-harness.cts](../../tests/helpers/frontend-harness.cts); test trình duyệt còn dùng [helpers/browser-support.cts](../../tests/helpers/browser-support.cts). Ảnh mẫu nằm trong [tests/fixtures](../../tests/fixtures/). Test cấu trúc kiểm tra đường dẫn manifest.
 
 Các thư mục build, cache dependency, model và output không phải mã nguồn. Không di chuyển hay xóa chúng khi tổ chức lại repository. Font, ảnh và dữ liệu người dùng chưa được theo dõi cần được xử lý riêng, không dùng `git add .` một cách tự động.
 
