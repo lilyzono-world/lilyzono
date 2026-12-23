@@ -33,10 +33,11 @@ const MAX_SAMPLES: usize = 30 * fbank::RATE;
 const DETECTOR: &str = "silero-vad.onnx";
 const PARTS: [&str; 4] = ["encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"];
 
-/// The language of Studio's interface is a little likelier to be the one spoken. This much, on
-/// the scale of [`transducer::Said::sure`], counts only where both models are about as sure: of
-/// 80 sentences and 35 short commands 111 went to the right model without it.
-const EXPECTED: f64 = 0.015;
+/// The language of Studio's interface is likelier to be the one spoken. This much, on the scale of
+/// [`transducer::Said::sure`], counts where both models are about as sure. Of 179 recordings,
+/// most of one to two seconds, 175 went to the right model with it when they were in the expected
+/// language, 153 when they were in the other, and 168 without it.
+const EXPECTED: f64 = 0.033;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Language {
@@ -190,9 +191,12 @@ impl Speech {
         let turn = self.overtake();
         let late = || self.newest.load(SeqCst) != turn;
         let samples = &samples[..samples.len().min(MAX_SAMPLES)];
-        if !self.heard(env, samples)?.speech {
+        let heard = self.heard(env, samples)?;
+        if !heard.speech {
             return Ok(None);
         }
+        // Neither model is at home in long quiet, which would then decide between them.
+        let samples = &samples[heard.part];
         self.open(env)?;
         let mut slot = lock(&self.models);
         let Some(models) = slot.as_mut() else {

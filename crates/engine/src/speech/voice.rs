@@ -3,6 +3,7 @@
 
 use super::fbank::RATE;
 use ort::{session::Session, value::TensorRef};
+use std::ops::Range;
 
 const FRAME: usize = 512;
 /// The end of the frame before, which the model wants in front of each frame.
@@ -12,11 +13,20 @@ const SPEECH: f32 = 0.5;
 /// About 0.2 s. "Dừng lại" alone has 15 such frames; silence, room noise, mains
 /// hum and typing had none.
 const MIN_FRAMES: usize = 6;
+/// Kept before and after the speech, as words begin and end softer than the model notices.
+const MARGIN: usize = RATE * 3 / 10;
 
 pub struct Heard {
     pub speech: bool,
     /// Seconds since the last sound of speech, or since the start.
     pub quiet: f64,
+    /// The samples with the speech in them, without the quiet before and after.
+    pub part: Range<usize>,
+}
+
+/// What to keep of `len` samples with speech from `first` to `last`.
+fn part(first: usize, last: usize, len: usize) -> Range<usize> {
+    first.saturating_sub(MARGIN)..(last + MARGIN).min(len)
 }
 
 pub struct Detector {
@@ -25,6 +35,7 @@ pub struct Detector {
     sound: Vec<f32>,
     state: Vec<f32>,
     spoken: usize,
+    first: usize,
     last: usize,
 }
 
@@ -35,6 +46,7 @@ impl Detector {
             sound: Vec::new(),
             state: vec![0.0; STATE.iter().product()],
             spoken: 0,
+            first: 0,
             last: 0,
         }
     }
@@ -43,6 +55,7 @@ impl Detector {
         self.sound = Vec::new();
         self.state.fill(0.0);
         self.spoken = 0;
+        self.first = 0;
         self.last = 0;
     }
 
@@ -56,6 +69,9 @@ impl Detector {
             let spoken = self.frame(frame).inspect_err(|_| self.forget())?;
             self.sound.extend_from_slice(frame);
             if spoken {
+                if self.spoken == 0 {
+                    self.first = self.sound.len() - FRAME;
+                }
                 self.spoken += 1;
                 self.last = self.sound.len();
             }
@@ -63,6 +79,7 @@ impl Detector {
         Ok(Heard {
             speech: self.spoken >= MIN_FRAMES,
             quiet: (samples.len() - self.last) as f64 / RATE as f64,
+            part: part(self.first, self.last, samples.len()),
         })
     }
 
@@ -93,5 +110,20 @@ impl Detector {
         }
         self.state.copy_from_slice(next);
         Ok(spoken)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_quiet_around_the_speech_is_left_out() {
+        let second = RATE;
+        assert_eq!(
+            part(3 * second, 5 * second, 7 * second),
+            3 * second - MARGIN..5 * second + MARGIN
+        );
+        assert_eq!(part(100, 5 * second, 5 * second + 200), 0..5 * second + 200);
     }
 }

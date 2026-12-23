@@ -81,8 +81,19 @@ pub struct Transducer {
 #[derive(Debug, Default)]
 pub struct Said {
     pub text: String,
-    /// How sure the model is: the mean log probability of its choices, over all steps.
+    /// How sure the model is, see [`sureness`].
     pub sure: f64,
+}
+
+/// For a model that wrote nothing: less than any had for what it wrote.
+const NOTHING: f64 = -1.5;
+
+/// The mean log probability of the choices at all steps, and a tenth of that at the steps with a
+/// token. A model that knows the language rarely hesitates to go on, which the first tells; the
+/// second tells apart short words. `tokens` and `steps` are pairs of a sum and a count.
+fn sureness(steps: (f64, usize), tokens: (f64, usize)) -> f64 {
+    let mean = |(sum, count): (f64, usize)| (count > 0).then(|| sum / count as f64);
+    mean(steps).unwrap_or(NOTHING) + 0.1 * mean(tokens).unwrap_or(NOTHING)
 }
 
 /// The likeliest token and its log probability.
@@ -128,8 +139,7 @@ impl Transducer {
             .map_err(error)?;
         let width = shape[2] as usize;
         let mut said = Vec::new();
-        let mut sure = 0.0;
-        let count = steps.len() / width;
+        let (mut all, mut written) = ((0.0, 0), (0.0, 0));
         let mut last = START;
         let mut before = Self::remember(&mut self.decoder, last)?;
         for step in steps.chunks_exact(width) {
@@ -150,8 +160,9 @@ impl Transducer {
                 return Err("The speech model returned invalid numbers".into());
             }
             let (token, chance) = best(scores);
-            sure += chance / count as f64;
+            all = (all.0 + chance, all.1 + 1);
             if token != BLANK && token != UNKNOWN {
+                written = (written.0 + chance, written.1 + 1);
                 said.push(token);
                 last = [last[1], token as i64];
                 before = Self::remember(&mut self.decoder, last)?;
@@ -159,7 +170,7 @@ impl Transducer {
         }
         Ok(Said {
             text: self.tokens.text(&said),
-            sure,
+            sure: sureness(all, written),
         })
     }
 
@@ -196,6 +207,13 @@ mod tests {
         assert_eq!(token, 1);
         let e = std::f64::consts::E;
         assert!((chance - (e / (1.0 + 2.0 * e)).ln()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn hesitating_and_doubtful_words_both_count_against_a_model() {
+        assert!((sureness((-1.0, 50), (-0.6, 3)) - -0.04).abs() < 1e-12);
+        assert!(sureness((-1.0, 50), (-1.2, 3)) < sureness((-1.0, 50), (-0.6, 3)));
+        assert!(sureness((-0.5, 50), (0.0, 0)) < sureness((-1.0, 50), (-0.6, 3)));
     }
 
     #[test]
