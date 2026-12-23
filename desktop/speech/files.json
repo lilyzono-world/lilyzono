@@ -1,0 +1,38 @@
+{
+  "vi-encoder.onnx": {
+    "url": "https://huggingface.co/zzasdf/viet_iter3_pseudo_label/resolve/e827965a37aab92a4455566fac49c0e80a23afef/exp/encoder-epoch-12-avg-8.int8.onnx",
+    "sha256": "b3abdef7a660fea7faf5e076b3c7613b0fc98406707103784d018189bb522124"
+  },
+  "vi-decoder.onnx": {
+    "url": "https://huggingface.co/zzasdf/viet_iter3_pseudo_label/resolve/e827965a37aab92a4455566fac49c0e80a23afef/exp/decoder-epoch-12-avg-8.int8.onnx",
+    "sha256": "0cf67da076d09c78b47c39de5fee80cb6608593db8eaf1b6ca9fd0d818220677"
+  },
+  "vi-joiner.onnx": {
+    "url": "https://huggingface.co/zzasdf/viet_iter3_pseudo_label/resolve/e827965a37aab92a4455566fac49c0e80a23afef/exp/joiner-epoch-12-avg-8.int8.onnx",
+    "sha256": "38ec49e1c18e4feb0cad4de13e25c83a866cf56f4a66f22e8ff579d591a69a46"
+  },
+  "vi-tokens.txt": {
+    "url": "https://huggingface.co/zzasdf/viet_iter3_pseudo_label/resolve/e827965a37aab92a4455566fac49c0e80a23afef/data/Vietnam_bpe_2000_new/tokens.txt",
+    "sha256": "f536d03c2e95ebd2930cf0abec88e823bd17d3c1933da7ae6a82db3b80605e15"
+  },
+  "en-encoder.onnx": {
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26/resolve/e8add5377a6cb7b629b5a0e08d6afe7a73442814/encoder-epoch-99-avg-1.int8.onnx",
+    "sha256": "3a6ac78a31cc2c60ca8c1e2e2f43c878fbbcaf051ada4900e0a42ef8ba53d375"
+  },
+  "en-decoder.onnx": {
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26/resolve/e8add5377a6cb7b629b5a0e08d6afe7a73442814/decoder-epoch-99-avg-1.int8.onnx",
+    "sha256": "f462ab9189ba6f9b2658774e6bf3d651913de54a3833655dc5e093e2f5e4c2b6"
+  },
+  "en-joiner.onnx": {
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26/resolve/e8add5377a6cb7b629b5a0e08d6afe7a73442814/joiner-epoch-99-avg-1.int8.onnx",
+    "sha256": "6b183b6ec656e4d3ca6b86d0aeca992dac14df80aae6b416d7c068d0ff2bd4d7"
+  },
+  "en-tokens.txt": {
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26/resolve/e8add5377a6cb7b629b5a0e08d6afe7a73442814/tokens.txt",
+    "sha256": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb"
+  },
+  "silero-vad.onnx": {
+    "url": "https://huggingface.co/onnx-community/silero-vad/resolve/e71cae966052b992a7eca6b17738916ce0eca4ec/onnx/model.onnx",
+    "sha256": "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808"
+  }
+}

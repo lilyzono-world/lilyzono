@@ -7,6 +7,8 @@
  * The engine and Studio's WASM core share their processing (crates/pipeline),
  * so a page cleaned by the engine matches one cleaned in the browser.
  */
+import type { UiLanguage } from '../i18n.js';
+
 export const ENGINE_ORIGIN = 'https://lilyzono-engine.localhost';
 
 const FLAG = /[?&]engine=1(?:&|$)/;
@@ -22,17 +24,8 @@ export interface EngineStatus {
   openvino?: EnginePack | null;
   /** Runs the whole HighRes layout (/highres/layout); absent before app 0.9. */
   layout?: boolean;
-  /** Has the /speech routes; absent in app 0.9.9 and earlier. */
+  /** The app came with the speech models, for the /speech routes. */
   speech?: boolean;
-}
-
-/** An optional speech model: `done` of `bytes` while it downloads. */
-/** The optional download that turns speech into text. */
-export interface EngineSpeech {
-  state: 'absent' | 'downloading' | 'ready' | 'failed';
-  bytes: number;
-  done?: number;
-  error?: string;
 }
 
 /**
@@ -118,22 +111,19 @@ export async function engineHasLayout(): Promise<boolean> {
   return (await engineStatus())?.layout === true;
 }
 
-/** State of the speech models, or nothing when the app has none or is still starting. */
-export async function engineSpeech(): Promise<EngineSpeech | undefined> {
-  const status = await engineStatus();
-  // Once HighRes is open the engine knows what the speech model runs on. LaMa takes longer.
-  if (!status?.speech || !(status.highres || ['ready', 'failed'].includes(status.state.phase))) return undefined;
-  const response = await fetch(`${ENGINE_ORIGIN}/speech`, { cache: 'no-store' });
-  return response.ok ? response.json() as Promise<EngineSpeech> : undefined;
+/** True when the app came with the speech models. They need neither the graphics card nor the page models. */
+export async function engineHasSpeech(): Promise<boolean> {
+  return (await engineStatus())?.speech === true;
 }
 
-export async function engineInstallSpeech(): Promise<EngineSpeech> {
-  return (await post('/speech/install', '')).json() as Promise<EngineSpeech>;
-}
-
-/** Loads the speech model, so that it is ready when the user has finished speaking. */
+/** Loads the speech models, so that they are ready when the user has finished speaking. */
 export async function engineOpenListening(): Promise<void> {
-  await post('/speech/listen/open', '');
+  await post('/speech/open', '');
+}
+
+/** Frees the speech models. */
+export async function engineCloseListening(): Promise<void> {
+  await post('/speech/close', '');
 }
 
 /** Whether anyone spoke in these samples (mono, 16 kHz), and the seconds of quiet since. */
@@ -141,14 +131,9 @@ export async function engineHeard(samples: Float32Array): Promise<{ speech: bool
   return (await post('/speech/heard', owned(samples))).json() as Promise<{ speech: boolean; quiet: number }>;
 }
 
-/** Lets the engine work ahead on a recording that still goes on, so that the whole of it takes less time. */
-export async function engineDraft(samples: Float32Array): Promise<void> {
-  await post('/speech/draft', owned(samples));
-}
-
-/** What was said in these samples, or null when nobody spoke. No samples free the model. */
-export async function engineListen(samples: Float32Array): Promise<string | null> {
-  return ((await (await post('/speech/listen', owned(samples))).json()) as { text: string | null }).text;
+/** What was said in these samples, or null when nobody spoke. Both languages of Studio are understood; `language` is the likelier one. */
+export async function engineListen(samples: Float32Array, language: UiLanguage): Promise<string | null> {
+  return ((await (await post(`/speech/listen?language=${language}`, owned(samples))).json()) as { text: string | null }).text;
 }
 
 /** Stops using the engine in this context after an error; the browser path takes over. */

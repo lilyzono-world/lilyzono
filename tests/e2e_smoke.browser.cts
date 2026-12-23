@@ -1537,17 +1537,15 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
 
     // The narrowest window of the desktop app: each row of buttons is one line and stays clear of the panel.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 780, height: 560, deviceScaleFactor: 1, mobile: false });
-    // What the app answers. The model's download ends when the test says so.
+    // What the app answers. Windows refuses the microphone until the test says otherwise.
     const { identifier: appStub } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
       window.__lilyzonoAgent = true;
       const realFetch = window.fetch;
-      const app = window.appTest = { plan: [], goals: [], installs: 0, speech: { state: 'absent', bytes: 566758675 } };
+      const app = window.appTest = { plan: [], goals: [], refused: true };
       window.fetch = async (url, options) => {
         const { hostname, pathname } = new URL(url, location.href);
         if (hostname === 'lilyzono-engine.localhost') {
           if (pathname === '/status') return Response.json({ engine: 'test', state: { phase: 'ready' }, highres: null, lama: null, speech: true });
-          if (pathname === '/speech') return Response.json(app.speech);
-          if (pathname === '/speech/install') { app.installs++; return Response.json(app.speech = { ...app.speech, state: 'downloading', done: 141689669 }); }
           // Someone speaks while the test has a sentence for them, then says nothing for 'quiet' seconds, or for as many as each check hears.
           if (pathname === '/speech/heard') {
             const { saying } = app;
@@ -1557,8 +1555,8 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
             app.said = saying.text;
             return Response.json({ speech: true, quiet });
           }
-          if (pathname === '/speech/listen/open') return Response.json({});
-          if (pathname === '/speech/listen') return Response.json({ text: options.body.length || options.body.byteLength ? app.said : null });
+          if (pathname === '/speech/listen') return Response.json({ text: app.said });
+          if (pathname.startsWith('/speech/')) return Response.json({});
           return new Response('', { status: 404 });
         }
         if (hostname !== 'lilyzono-agent.localhost') return realFetch(url, options);
@@ -1574,6 +1572,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
       };
       // The sound of a silent source, through the app's own recorder.
       navigator.mediaDevices.getUserMedia = async () => {
+        if (app.refused) throw new DOMException('denied', 'NotAllowedError');
         const context = new AudioContext(), source = new ConstantSourceNode(context, { offset: 0 }), sink = context.createMediaStreamDestination();
         source.connect(sink); source.start();
         return app.stream = sink.stream;
@@ -1652,7 +1651,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await pressDive();
     await diveOn(true);
     assert.deepEqual(await cdp.evaluate(`[document.querySelector('.lily-dive').dataset.mode, document.activeElement === document.querySelector('.lily-dive input'),
-      document.querySelector('.lily-dive p').textContent, document.getElementById('agent-command').disabled]`), ['idle', true, 'Bạn muốn làm gì?', true]);
+      document.querySelector('.lily-dive p').textContent.startsWith('Bạn muốn làm gì?'), document.getElementById('agent-command').disabled]`), ['idle', true, true, true]);
     // At the top over the canvas, clear of the button that turns it off, whatever the width.
     const orb = () => cdp.evaluate(`(async () => {
       for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
@@ -1671,11 +1670,8 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     const pressOrb = async () => { const { x, y } = await orb(); await point('mousePressed', x, y); await point('mouseReleased', x, y); };
     const unfolded = open => waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive-orb').ariaExpanded === '${open}' && document.querySelector('.lily-dive input').checkVisibility() === ${open}`), `the row ${open ? 'unfolded' : 'folded'}`);
     await unfolded(true);
-    await barSays('Tải phần nghe (567 MB)');
-    assert.equal(await cdp.evaluate(`appTest.installs`), 0, 'Nothing is downloaded before the user asks');
-    // Typing works while the speech model downloads, and a failed request leaves LilyDive open.
-    await clickBar('Tải phần nghe (567 MB)');
-    await barSays('Đang tải phần nghe… 25%');
+    // Typing works without a microphone, and a failed request leaves LilyDive open.
+    await barSays('Không dùng được micro.');
     await cdp.evaluate(`appTest.plan = [{ action: 'finish', text: 'Đã quét' }, { error: 'timeout' }]`);
     await typeOnBar('Tìm thoại trên trang');
     await barSays('Đã quét');
@@ -1683,8 +1679,8 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await barSays('Đã hết thời gian chờ');
     await diveMode('idle');
     assert.doesNotMatch(await cdp.evaluate(`appTest.screen`), /LilyDive|Agent/);
-    // Once downloaded, the microphone goes on by itself; without it, LilyDive stays.
-    await cdp.evaluate(`appTest.speech = { state: 'ready', bytes: 566758675 }`);
+    await cdp.evaluate(`appTest.refused = false`);
+    await clickBar('Bật micro');
     await waitFor(() => cdp.evaluate(`document.querySelector('.lily-dive-hears p')?.textContent.endsWith(' · Đang nghe…')`), 'the microphone is on');
     // Then only the flower and its pill are left. A press unfolds the row and folds it, unless there are words in it.
     await unfolded(false);

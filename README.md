@@ -24,7 +24,7 @@ The app finds, removes and letters text on your computer and sends no picture an
 
 You need 64-bit Windows 10 or 11.
 
-1. **Download** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (about 47 MB).
+1. **Download** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (about 126 MB).
 2. **Extract it**: right-click the ZIP file and choose **Extract All…**. Do not open the app inside the ZIP. Keep the folder in **Documents** or on the **Desktop**, not in `C:\Program Files`, where the app cannot update itself.
 3. **Open** `Lilyzono.exe` in the extracted folder. The files in it have to stay together; for quick access make a shortcut instead of moving `Lilyzono.exe`.
 4. The builds are not code-signed, so Windows may show **"Windows protected your PC"** the first time. Click **More info**, then **Run anyway**. To be sure the file was not changed, compare its SHA-256 with the one on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest) before you open it.
@@ -82,7 +82,7 @@ Press **LilyDive** in the top bar, then type or say what you want, in English or
 - **You decide.** Exporting, translating over the network and every button not known to be harmless wait until you click **Allow**. **Auto** skips most of these questions, but LilyDive always asks before removing pages, deleting saved data, large downloads and choosing files.
 - **A click, scroll or key press gives you back control** at once. `Esc` stops the request, and a second `Esc` closes LilyDive.
 
-Speech recognition is a separate download: 567 MB on a computer with a graphics card the app can use, 252 MB without one. Sound is processed on your computer, is not saved and is not sent anywhere. On an i7-13650HX with an RTX 4060 Laptop, a short command was recognized in 0.31 to 0.45 seconds; it takes longer while another program uses the graphics card. It does mishear: on 25 recordings of Vietnamese speakers the large model got 11% of the words wrong and the small one 24%.
+Speech recognition is part of the app: nothing to download and no graphics card needed. It understands Vietnamese and English and tells them apart by itself. Sound is processed on your computer, is not saved and is not sent anywhere. On an i7-13650HX a short command was recognized in about 0.1 seconds and a sentence of 11 seconds in 0.3. It does mishear: of 80 recordings of people reading Vietnamese it got 8.7% of the words wrong, and of 60 in English 13.1%.
 
 LilyDive works in Studio only and does not control other programs.
 

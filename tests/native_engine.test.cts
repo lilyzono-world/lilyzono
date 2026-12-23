@@ -69,44 +69,33 @@ test('an app without the engine, or a failing engine, falls back to the browser'
   assert.equal(await failing.api.engineReady('lama'),false);
 });
 
-test('speech goes to its own routes, and only in an app that has them',async()=>{
-  const parts={state:'absent',bytes:566758675};
+test('speech goes to its own routes, whatever became of the page models',async()=>{
   const sent:any={};
   const keep=(name:string,reply:any)=>(init:any)=>{sent[name]=init.body;return reply;};
   const {api,calls}=context('?engine=1',{
-    '/status':()=>({body:{...ready,speech:true}}),
-    '/speech':()=>({body:parts}),
-    '/speech/install':()=>({body:{...parts,state:'downloading',done:0}}),
-    '/speech/listen/open':()=>({body:parts}),
+    '/status':()=>({body:{...ready,speech:true,highres:null,state:{phase:'loading'}}}),
+    '/speech/open':()=>({body:{}}),
     '/speech/heard':keep('heard',{body:{speech:true,quiet:0.5}}),
-    '/speech/listen':keep('listen',{body:{text:'Mở cài đặt'}}),
+    '/speech/listen':keep('listen',{body:{text:'Open settings'}}),
+    '/speech/close':()=>({body:{}}),
   });
-  assert.deepEqual(await api.engineSpeech(),parts);
-  assert.equal((await api.engineInstallSpeech()).state,'downloading');
+  assert.equal(await api.engineHasSpeech(),true);
   await api.engineOpenListening();
   const samples=new Float32Array([0.25,1]);
   assert.deepEqual(await api.engineHeard(samples),{speech:true,quiet:0.5});
-  assert.equal(await api.engineListen(samples),'Mở cài đặt');
+  assert.equal(await api.engineListen(samples,'en'),'Open settings');
+  await api.engineCloseListening();
   assert.deepEqual([[...sent.heard],[...sent.listen]],[[0.25,1],[0.25,1]]);
-  assert.deepEqual(calls.map(call=>call.replace('https://lilyzono-engine.localhost','')),['GET /status','GET /speech','POST /speech/install',
-    'POST /speech/listen/open','POST /speech/heard','POST /speech/listen']);
+  assert.deepEqual(calls.map(call=>call.replace('https://lilyzono-engine.localhost','')),['GET /status',
+    'POST /speech/open','POST /speech/heard','POST /speech/listen?language=en','POST /speech/close']);
 });
 
-test('speech is not asked for without its routes or before the engine has started, and errors reach the caller',async()=>{
-  for(const status of [ready,{...ready,speech:true,highres:null,state:{phase:'loading'}}]){
-    const {api,calls}=context('?engine=1',{'/status':()=>({body:status}),'/speech':()=>({body:{}})});
-    assert.equal(await api.engineSpeech(),undefined);
-    assert.equal(calls.length,1);
-  }
-  // It need not wait for LaMa.
-  const early=context('?engine=1',{'/status':()=>({body:{...ready,speech:true,highres:'directml',lama:null,state:{phase:'loading'}}}),'/speech':()=>({body:'parts'})});
-  assert.equal(await early.api.engineSpeech(),'parts');
-  // Without a usable page model the engine still has the small speech model.
-  const slow=context('?engine=1',{'/status':()=>({body:{...ready,speech:true,state:{phase:'failed'}}}),'/speech':()=>({body:'parts'})});
-  assert.equal(await slow.api.engineSpeech(),'parts');
-  const fail=()=>({status:500,body:'The speech model is not downloaded'});
-  const {api}=context('?engine=1',{'/speech/listen':fail,'/speech/listen/open':fail,'/speech/heard':fail,'/speech/install':fail});
+test('an app without the speech models says so, and errors reach the caller',async()=>{
+  for(const status of [ready,{...ready,speech:false}])
+    assert.equal(await context('?engine=1',{'/status':()=>({body:status})}).api.engineHasSpeech(),false);
+  const fail=()=>({status:500,body:'The model is damaged'});
+  const {api}=context('?engine=1',{'/speech/listen':fail,'/speech/open':fail,'/speech/heard':fail});
   const samples=new Float32Array(1);
-  for(const call of [()=>api.engineListen(samples),()=>api.engineOpenListening(),()=>api.engineHeard(samples),()=>api.engineInstallSpeech()])
-    await assert.rejects(call(),/not downloaded/);
+  for(const call of [()=>api.engineListen(samples,'vi'),()=>api.engineOpenListening(),()=>api.engineHeard(samples)])
+    await assert.rejects(call(),/damaged/);
 });

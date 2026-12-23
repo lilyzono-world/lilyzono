@@ -14,9 +14,10 @@ function studio({ heard = () => ({ speech: false, quiet: 0 }), text = 'Quét tho
   const fetch = async (url, { body }) => {
     const route = url.replace('https://lilyzono-engine.localhost/speech/', '');
     if (route === 'heard') return reply(heard(body.length / RATE));
-    log.push(route === 'listen/open' ? route : `${route} ${body.length / RATE}`);
-    if (route === 'listen/open') { await open(); return reply({}); }
-    await recognize(route);
+    log.push(body.length ? `${route} ${body.length / RATE}` : route);
+    if (route.startsWith('open')) await open();
+    if (!route.startsWith('listen')) return reply({});
+    await recognize();
     return reply({ text });
   };
   class AudioContext {
@@ -55,9 +56,9 @@ test('a recording ends when the user has been quiet for a while', async () => {
   const { listen, log, audio } = studio({ heard: seconds => ({ speech: seconds > 0.5, quiet: Math.max(0, seconds - 2) }) });
   const told = [];
   assert.equal(await listen({ begun: () => told.push('begun'), ended: () => told.push('ended') }), 'Quét thoại');
-  // Recognized while they speak and after 0.1 seconds of quiet, and taken after 0.6. The model is freed with the microphone.
+  // Recognized after 0.1 seconds of quiet, and taken after 0.6. The model is freed with the microphone.
   await settled();
-  assert.deepEqual(log, ['listen/open', 'draft 1.55', 'listen 2.1', 'listen 0']);
+  assert.deepEqual(log, ['open', 'listen?language=vi 2.1', 'close']);
   assert.deepEqual(told, ['begun', 'ended']);
   assert.deepEqual([audio.stopped, audio.contexts[0].state, audio.contexts[0].sampleRate], [1, 'closed', RATE]);
 });
@@ -66,24 +67,10 @@ test('someone who only paused is heard to the end', async () => {
   // Speech until 2 seconds, a pause of half a second, then speech until 4 seconds.
   const quiet = seconds => seconds <= 2 ? 0 : seconds < 2.5 ? seconds - 2 : Math.max(0, seconds - 4);
   const heard = seconds => ({ speech: true, quiet: quiet(seconds) });
-  const quick = studio({ heard });
-  await quick.listen();
-  assert.deepEqual(quick.log.slice(0, 6), ['listen/open', 'draft 1.05', 'listen 2.1', 'draft 3.1', 'listen 4.15', 'listen 0']);
-  // A slow engine gets one draft at a time, but the whole recording at once.
-  const slow = studio({ heard: seconds => ({ speech: true, quiet: Math.max(0, seconds - 4) }), text: 'nháp',
-    recognize: () => slow.seconds() < 4 ? new Promise(() => undefined) : undefined });
-  assert.equal(await slow.listen(), 'nháp');
-  assert.deepEqual(slow.log.slice(0, 3), ['listen/open', 'draft 1.05', 'listen 4.15']);
-});
-
-test('words of a draft are not told, and its error does not end the recording', async () => {
-  const told = [];
-  let asked = 0;
-  const { listen } = studio({ heard: seconds => ({ speech: true, quiet: Math.max(0, seconds - 2) }),
-    recognize: async route => { asked++; if (route === 'draft') throw new Error('no memory'); } });
-  assert.equal(await listen({ heard: words => told.push(words), enough: () => 0 }), 'Quét thoại');
-  // The draft, the whole and the end of the microphone.
-  assert.deepEqual([asked, told], [3, ['Quét thoại']]);
+  const { listen, log } = studio({ heard });
+  await listen();
+  await settled();
+  assert.deepEqual(log, ['open', 'listen?language=vi 2.1', 'listen?language=vi 4.15', 'close']);
 });
 
 test('words heard in a pause are told, and a command among them counts at once', async () => {
@@ -106,7 +93,7 @@ test('words heard in a pause are told, and a command among them counts at once',
 test('a recording ends at the limit of the model', async () => {
   const long = studio({ heard: () => ({ speech: true, quiet: 0 }) });
   await long.listen();
-  assert.equal(long.log.at(-2), 'listen 29');
+  assert.equal(long.log[1], 'listen?language=vi 29');
 });
 
 test('the microphone waits for as long as nobody speaks, and keeps little of it', async () => {
@@ -118,8 +105,7 @@ test('the microphone waits for as long as nobody speaks, and keeps little of it'
   assert.equal(await listen(), 'Quét thoại');
   assert.ok(longest <= 7, `${longest} s sent at once`);
   await settled();
-  assert.deepEqual(log.filter(line => !line.startsWith('draft')).length, 3);
-  assert.deepEqual([log[0], log.at(-1)], ['listen/open', 'listen 0']);
+  assert.deepEqual([log.length, log[0], log.at(-1)], [3, 'open', 'close']);
 });
 
 test('cancelling turns the microphone off and frees the model once it has loaded', async () => {
@@ -130,10 +116,10 @@ test('cancelling turns the microphone off and frees the model once it has loaded
   await assert.rejects(listen({ signal: stop.signal }), { name: 'AbortError' });
   assert.deepEqual([audio.stopped, audio.contexts[0].state], [1, 'closed']);
   await settled();
-  assert.deepEqual(log, ['listen/open']);
+  assert.deepEqual(log, ['open']);
   loaded();
   await settled();
-  assert.deepEqual(log, ['listen/open', 'listen 0']);
+  assert.deepEqual(log, ['open', 'close']);
 });
 
 test('stopping during recognition turns the microphone off at once', async () => {

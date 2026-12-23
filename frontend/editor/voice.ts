@@ -1,7 +1,8 @@
-import { engineDraft, engineHeard, engineListen, engineOpenListening } from '../translation/native-engine.js';
+import { getUiLanguage } from '../i18n.js';
+import { engineCloseListening, engineHeard, engineListen, engineOpenListening } from '../translation/native-engine.js';
 
 const LISTEN_RATE = 16_000;
-/** The speech model takes 30 seconds at a time. */
+/** The engine takes 30 seconds at a time. */
 const MAX_SECONDS = 29;
 /**
  * Quiet after which the user has finished, and after which the words are recognized already in case
@@ -10,8 +11,6 @@ const MAX_SECONDS = 29;
  */
 const DONE_SECONDS = 0.6;
 const EARLY_SECONDS = 0.1;
-/** While the user speaks, the engine gets the recording so far each time this much was added. */
-const DRAFT_SECONDS = 1;
 /** Without any sound from the microphone for this long, not even silence, it does not work. */
 const DEAD_CHECKS = 60;
 /** Until someone speaks, only the last second is kept, for the start of the first word. */
@@ -29,12 +28,12 @@ function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   });
 }
 
-/** The user's microphone, on until `close`. The speech model is loaded for as long. */
+/** The user's microphone, on until `close`. The speech models are loaded for as long. */
 export class Microphone {
   #chunks: Float32Array[] = [];
   /** Chunks received so far. */
   received = 0;
-  /** Resolves once the speech model is loaded. */
+  /** Resolves once the speech models are loaded. */
   readonly model = engineOpenListening();
   #closed = false;
   private constructor(private readonly stream: MediaStream, private readonly context: AudioContext) {
@@ -91,8 +90,8 @@ export class Microphone {
     this.#closed = true;
     for (const track of this.stream.getTracks()) track.stop();
     void this.context.close();
-    // It may still be loading; it is freed once it has.
-    void this.model.then(() => engineListen(new Float32Array())).catch(() => undefined);
+    // They may still be loading; they are freed once they have.
+    void this.model.finally(engineCloseListening).catch(() => undefined);
   }
 }
 
@@ -117,8 +116,6 @@ export async function listen(microphone: Microphone, { signal, begun, ended, hea
   signal.addEventListener('abort', off);
   let spoken = false;
   let early: Recognition | undefined;
-  let drafting = false;
-  let drafted = 0;
   let received = microphone.received;
   let dead = 0;
   try {
@@ -133,7 +130,6 @@ export async function listen(microphone: Microphone, { signal, begun, ended, hea
       const { speech, quiet } = await until(signal, engineHeard(samples));
       if (speech && !spoken) {
         spoken = true;
-        drafted = seconds;
         begun?.();
       }
       if (!spoken) {
@@ -145,19 +141,13 @@ export async function listen(microphone: Microphone, { signal, begun, ended, hea
       const done = quiet >= DONE_SECONDS || seconds >= MAX_SECONDS;
       // The engine drops the work on a recording as soon as it gets a newer one.
       if (!early && (done || quiet >= EARLY_SECONDS)) {
-        drafted = seconds;
-        const text = microphone.model.then(() => engineListen(samples));
+        const text = microphone.model.then(() => engineListen(samples, getUiLanguage()));
         const recognition: Recognition = { length: samples.length, text };
         early = recognition;
         text.then(words => {
           recognition.words = words;
           if (words && early === recognition && !signal.aborted) heard?.(words);
         }, () => undefined);
-      } else if (!early && !drafting && seconds - drafted >= DRAFT_SECONDS) {
-        drafting = true;
-        drafted = seconds;
-        // An error comes again with the whole recording.
-        microphone.model.then(() => engineDraft(samples)).catch(() => undefined).finally(() => { drafting = false; });
       }
       if (!early || !(done || (early.words && quiet >= (enough?.(early.words) ?? DONE_SECONDS)))) continue;
       ended?.();

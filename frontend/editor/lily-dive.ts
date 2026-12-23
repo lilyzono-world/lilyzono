@@ -1,6 +1,6 @@
 import { onUiLanguageChange, t, tf } from '../i18n.js';
 import { editorCore } from '../local-typeset/wasm.js';
-import { engineInstallSpeech, engineSpeech, type EngineSpeech } from '../translation/native-engine.js';
+import { engineHasSpeech } from '../translation/native-engine.js';
 import { maybeById } from '../types/dom.js';
 import { requestAgentCancel, requestAgentSteps, type AgentMessage, type AgentProvider } from './agent-commands.js';
 import { KnownRequest } from './lily-dive-known.js';
@@ -68,7 +68,7 @@ class DiveBar {
   readonly #allow = this.#button('btn-primary', () => t('dive.allow', 'Cho phép'));
   readonly #refuse = this.#button('btn-secondary', () => t('dive.refuse', 'Không'));
   readonly #resume = this.#button('btn-primary', () => t('dive.resume', 'Để LilyDive làm tiếp'));
-  readonly #talk = this.#button('btn-secondary', () => this.#talkLabel());
+  readonly #talk = this.#button('btn-secondary', () => this.#microphone ? t('voice.off', 'Tắt micro') : t('voice.on', 'Bật micro'));
   readonly #pause = this.#button('btn-secondary', () => t('dive.pause', 'Tạm dừng'));
   readonly #auto = this.#button('btn-secondary', () => t('dive.auto', 'Auto'));
   /** Tells that Auto is on, also while the row is folded away. */
@@ -97,11 +97,8 @@ class DiveBar {
   #hears = false;
   /** The user is speaking, or their words are being recognized. */
   #voice: 'speaking' | 'busy' | undefined;
-  /** The optional speech model; nothing in an app without it, or while the engine starts. */
-  #speech: EngineSpeech | undefined;
-  #speechTimer: number | undefined;
-  /** The microphone goes on by itself when LilyDive opens, or once its model is downloaded. */
-  #wanted = true;
+  /** Whether the app can recognize speech. */
+  #speech = false;
   #notice: (() => string) | undefined;
   readonly #said: string[] = [];
   #closed = false;
@@ -177,8 +174,7 @@ class DiveBar {
     this.#talk.addEventListener('click', event => {
       if (!event.isTrusted) return;
       if (this.#microphone) this.#microphone.abort();
-      else if (this.#speech?.state === 'ready') void this.#listen();
-      else void this.#install();
+      else void this.#listen();
     });
     this.#stop.addEventListener('click', () => this.#quit());
     this.#orb.addEventListener('pointerdown', event => this.#drag(event));
@@ -195,7 +191,11 @@ class DiveBar {
     this.#offLanguage = onUiLanguageChange(() => this.#render());
     this.#render();
     this.#field.focus();
-    void this.#followSpeech();
+    // The microphone goes on with LilyDive.
+    void engineHasSpeech().then(has => {
+      this.#speech = has;
+      if (has && !this.#closed) void this.#listen();
+    });
     this.#sizes.observe(this.#bar);
     const canvas = document.querySelector('.canvas-board');
     if (canvas) this.#sizes.observe(canvas);
@@ -212,7 +212,7 @@ class DiveBar {
   }
 
   /** The row to type in is there. It never goes away with words in it. */
-  get #open(): boolean { return this.#field.value !== '' || (this.#unfolded ?? !this.#microphone); }
+  get #open(): boolean { return this.#field.value !== '' || (this.#unfolded ?? !this.#hears); }
 
   #unfold(open: boolean) {
     this.#unfolded = open;
@@ -292,44 +292,10 @@ class DiveBar {
     this.#next = undefined;
   }
 
-  #talkLabel(): string {
-    if (this.#microphone) return t('voice.off', 'Tắt micro');
-    const { state, bytes = 0, done = 0 } = this.#speech ?? {};
-    return !state || state === 'ready' ? t('voice.on', 'Bật micro')
-      : state === 'downloading' ? tf('voice.downloading', 'Đang tải phần nghe… {percent}%', { percent: Math.floor(done / bytes * 100) })
-        : tf('voice.download', 'Tải phần nghe ({size} MB)', { size: Math.round(bytes / 1e6) });
-  }
-
-  /** Follows the download of the speech model, and turns the microphone on when it may. */
-  async #followSpeech() {
-    window.clearTimeout(this.#speechTimer);
-    const before = this.#speech?.state;
-    const speech = await engineSpeech().catch(() => undefined);
-    if (this.#closed) return;
-    this.#speech = speech ?? this.#speech;
-    const state = this.#speech?.state;
-    if (before === 'downloading' && state === 'failed') this.#downloadFailed();
-    if (state === 'ready' && this.#wanted && !this.#microphone) void this.#listen();
-    if (!state || state === 'downloading') this.#speechTimer = window.setTimeout(() => void this.#followSpeech(), 1000);
-    this.#render();
-  }
-
-  async #install() {
-    this.#notice = undefined;
-    this.#wanted = true;
-    try { this.#speech = await engineInstallSpeech(); } catch { this.#downloadFailed(); }
-    void this.#followSpeech();
-  }
-
-  #downloadFailed() {
-    this.#notice = () => t('voice.downloadFailed', 'Không tải được phần nghe. Kiểm tra mạng và dung lượng đĩa rồi thử lại.');
-  }
-
   /** Listens until the microphone is turned off. The work goes on until the user speaks. */
   async #listen() {
     const off = new AbortController();
     this.#microphone = off;
-    this.#wanted = false;
     this.#notice = undefined;
     this.#render();
     let microphone: Microphone | undefined;
@@ -378,8 +344,6 @@ class DiveBar {
         const lost = error instanceof Error && error.message === 'microphone';
         this.#notice = () => lost ? t('voice.noMicrophone', 'Không dùng được micro. Kiểm tra quyền dùng micro trong Windows.')
           : t('voice.failed', 'Không nhận ra được lời nói. Micro đã tắt.');
-        // The graphics card may have failed, which takes another model.
-        void this.#followSpeech();
       }
     } finally {
       microphone?.close();
@@ -454,7 +418,6 @@ class DiveBar {
     this.#pause.hidden = this.#mode === 'paused' ? this.#held : this.#mode !== 'work' || !open;
     this.#field.hidden = !open;
     this.#talk.hidden = !open || !this.#speech;
-    this.#talk.disabled = this.#speech?.state === 'downloading';
     this.#auto.hidden = !open && !(this.#mode === 'confirm' && !autoOn() && this.#autoAllows());
     this.#auto.ariaPressed = String(autoOn());
     this.#sign.hidden = !autoOn();
@@ -517,7 +480,6 @@ class DiveBar {
     this.#closed = true;
     this.#microphone?.abort();
     window.clearTimeout(this.#calm);
-    window.clearTimeout(this.#speechTimer);
     for (const type of INPUT) window.removeEventListener(type, this.#input, { capture: true });
     window.removeEventListener('resize', this.#put);
     this.#sizes.disconnect();

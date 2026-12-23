@@ -24,7 +24,7 @@ L'application trouve, retire et lettre le texte sur votre ordinateur et n'envoie
 
 Il vous faut Windows 10 ou 11 en 64 bits.
 
-1. **Téléchargez** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (environ 47 Mo).
+1. **Téléchargez** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (environ 126 Mo).
 2. **Extrayez-le** : clic droit sur le fichier ZIP, puis **Extract All…** (**Extraire tout…**). N'ouvrez pas l'application à l'intérieur du ZIP. Gardez le dossier dans **Documents** ou sur le **Bureau**, pas dans `C:\Program Files`, où l'application ne peut pas se mettre à jour.
 3. **Ouvrez** `Lilyzono.exe` dans le dossier extrait. Les fichiers du dossier doivent rester ensemble ; pour y accéder plus vite, créez un raccourci au lieu de déplacer `Lilyzono.exe`.
 4. Les versions ne sont pas signées, donc Windows peut afficher **« Windows protected your PC »** (**« Windows a protégé votre ordinateur »**) la première fois. Cliquez sur **More info** (**Informations complémentaires**), puis sur **Run anyway** (**Exécuter quand même**). Pour être sûr que le fichier n'a pas été modifié, comparez son SHA-256 avec celui de la [page de la version](https://github.com/lilyzono-world/lilyzono/releases/latest) avant de l'ouvrir.
@@ -82,7 +82,7 @@ Appuyez sur **LilyDive** dans la barre du haut, puis tapez ou dites ce que vous 
 - **C'est vous qui décidez.** Exporter, traduire par Internet et tout bouton dont on ne sait pas qu'il est sans risque attendent que vous cliquiez sur **Allow**. **Auto** évite la plupart de ces questions, mais LilyDive demande toujours avant de retirer des pages, de supprimer des données enregistrées, de lancer un gros téléchargement ou de choisir des fichiers.
 - **Un clic, un défilement ou une touche vous rend la main** aussitôt. `Esc` arrête la demande, et un second `Esc` ferme LilyDive.
 
-La reconnaissance vocale se télécharge à part : 567 Mo sur un ordinateur dont l'application peut utiliser la carte graphique, 252 Mo sinon. Le son est traité sur votre ordinateur, n'est pas enregistré et n'est envoyé nulle part. Sur un i7-13650HX avec une RTX 4060 Laptop, une commande courte a été reconnue en 0,31 à 0,45 seconde ; c'est plus long quand un autre programme utilise la carte graphique. Il y a des erreurs : sur 25 enregistrements de locuteurs vietnamiens, le grand modèle s'est trompé sur 11 % des mots et le petit sur 24 %.
+La reconnaissance vocale fait partie de l'application : rien à télécharger, et aucune carte graphique n'est nécessaire. Elle comprend le vietnamien et l'anglais et les distingue d'elle-même. Le son est traité sur votre ordinateur, n'est pas enregistré et n'est envoyé nulle part. Sur un i7-13650HX, une commande courte a été reconnue en 0,1 seconde environ et une phrase de 11 secondes en 0,3 seconde. Il y a des erreurs : sur 80 enregistrements de personnes lisant du vietnamien, 8,7 % des mots étaient faux, et sur 60 en anglais, 13,1 %.
 
 LilyDive n'agit que dans Studio et ne contrôle aucun autre programme.
 

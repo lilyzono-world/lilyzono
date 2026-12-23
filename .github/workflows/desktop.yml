@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/fetch_speech_models.ts', 'tools/fetch_pinned.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/fetch_speech_models.ts', 'tools/fetch_pinned.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -76,7 +76,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not collect dependency notices' }
           New-Item -ItemType Directory -Force engine-runtime/licenses/fonts | Out-Null
           Copy-Item desktop/offline/licenses/*.txt engine-runtime/licenses/fonts
-          Compress-Archive -Path target/release/Lilyzono.exe, target/release/studio.pack, engine-runtime/onnxruntime.dll, engine-runtime/DirectML.dll, engine-runtime/licenses, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
+          Copy-Item desktop/speech/LICENSE.txt engine-runtime/licenses/speech-models.txt
+          Compress-Archive -Path target/release/Lilyzono.exe, target/release/studio.pack, target/release/speech, engine-runtime/onnxruntime.dll, engine-runtime/DirectML.dll, engine-runtime/licenses, LICENSE, NOTICE.md, desktop/README.md, ThirdPartyNotices.txt -DestinationPath $file
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $file" | Set-Content "$file.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v7

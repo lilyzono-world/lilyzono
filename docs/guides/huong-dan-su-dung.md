@@ -37,7 +37,7 @@ Bấm **LilyDive** ở thanh trên cùng, gõ yêu cầu rồi nhấn `Enter`, h
 
 - **Không cần model** nếu yêu cầu chỉ gọi tên những thứ có trong Studio, một hoặc nhiều việc nối nhau: "mở trang 3 rồi mở lớp", "đổi sang Google Dịch rồi dịch trang 2 sang tiếng Anh". Gõ không dấu cũng được. Chỉ cần một từ mang ý khác, như "nếu" hay "trừ", thì cả yêu cầu phải nhờ model.
 - **Có model** thì làm được cả phần còn lại. Mở thẻ **Agent**, chọn ChatGPT, Ollama, LM Studio, Claude Code hoặc Gemini CLI, kết nối rồi chọn model; làm được cả khi LilyDive đang mở. Model nhận tên các nút và chữ trong các ô đang hiện, gồm cả lời thoại, nhưng không nhận ảnh và API Key.
-- **Muốn nói** thì bấm **Tải phần nghe** một lần. Từ đó micro bật cùng LilyDive, có chấm đỏ, đến khi bạn bấm **Tắt micro**. Mọi lời nghe được đều tính là yêu cầu, nên hãy tắt micro khi nói chuyện với người khác. "Dừng lại", "tạm dừng" và "làm tiếp" dùng được bất cứ lúc nào.
+- **Muốn nói** thì cứ nói, tiếng Việt hoặc tiếng Anh. Micro bật cùng LilyDive, có chấm đỏ, đến khi bạn bấm **Tắt micro**. Mọi lời nghe được đều tính là yêu cầu, nên hãy tắt micro khi nói chuyện với người khác. "Dừng lại", "tạm dừng" và "làm tiếp" dùng được bất cứ lúc nào.
 - **Bấm bông hoa** để mở hoặc gấp ô nhắn, kéo để dời chỗ.
 - **Cho phép** được hỏi trước khi xuất tệp, dịch qua mạng và bấm nút chưa chắc vô hại. Phải bấm chuột hoặc phím; nói "đồng ý" không tính. **Auto** bỏ qua phần lớn câu hỏi này.
 - **Muốn tự làm** thì bấm chuột, cuộn hoặc gõ phím. Ngừng tay 5 giây thì LilyDive làm tiếp; bấm **Tạm dừng** thì nó chờ đến khi bạn cho làm tiếp. `Esc` dừng yêu cầu, thêm lần nữa thì tắt LilyDive.

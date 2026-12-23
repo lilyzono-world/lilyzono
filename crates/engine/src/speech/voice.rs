@@ -1,7 +1,7 @@
-//! Whether anyone speaks in a recording, with Silero VAD 5. Whisper cannot
-//! tell: for silence and for typing it makes up sentences.
+//! Whether anyone speaks in a recording, with Silero VAD 5. A speech model alone
+//! may make words of noise and typing.
 
-use super::mel::RATE;
+use super::fbank::RATE;
 use ort::{session::Session, value::TensorRef};
 
 const FRAME: usize = 512;

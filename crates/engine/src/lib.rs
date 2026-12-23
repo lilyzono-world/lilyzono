@@ -24,16 +24,13 @@
 //!   `"layout": true`; Studio uses the two calls above with older apps.
 //! - `POST /lama?width=W&height=H&device=gpu|cpu` takes RGB (3xHxW) followed
 //!   by the mask (HxW) as f32 and returns the 3xHxW output.
-//! - `GET /speech` tells whether the optional speech models are downloaded, and
-//!   `POST /speech/install` downloads them. `/status` reports
-//!   `"speech": true` in apps that have these.
-//! - `POST /speech/listen` takes mono 16 kHz f32 samples and returns
-//!   `{"text": ...}`, null when nobody spoke or a newer recording came before
-//!   it was done. `POST /speech/draft` takes the beginning of a recording that
-//!   still goes on, so that the whole takes less time. `POST /speech/listen/open`
-//!   loads the model ahead of it. It stays loaded until `/speech/listen` gets an
-//!   empty body. `POST /speech/heard` takes the samples so far and returns
-//!   `{"speech": bool, "quiet": seconds}`.
+//! - `POST /speech/listen?language=vi` (or `en`) takes mono 16 kHz f32 samples and
+//!   returns `{"text": ...}`, null when nobody spoke or when a newer recording came
+//!   before it was done. The language is the likelier one; both are understood.
+//!   `POST /speech/open` loads the models ahead of it, and they stay loaded until
+//!   `POST /speech/close`. `POST /speech/heard` takes the samples
+//!   so far and returns `{"speech": bool, "quiet": seconds}`. `/status` reports
+//!   `"speech": true` when the app came with these models.
 
 pub mod files;
 mod highres_ov;
@@ -158,7 +155,7 @@ pub struct Engine {
     /// apart from `models`, which stays locked while a model is downloaded or
     /// opened and while a page runs: Studio waits 3 seconds for /status.
     loaded: [OnceLock<&'static str>; 2],
-    speech: Arc<speech::Speech>,
+    speech: speech::Speech,
 }
 
 /// The optional runtimes (see [`packs`]), in order of preference.
@@ -276,9 +273,10 @@ impl Engine {
 
     fn raw(runtime: PathBuf, models_dir: PathBuf, pins: [files::Pinned; 2]) -> Engine {
         Engine {
-            runtime,
             loaded: Default::default(),
-            speech: Arc::new(speech::Speech::new(&models_dir)),
+            // The app ships these models next to its own ONNX Runtime.
+            speech: speech::Speech::new(runtime.with_file_name("speech")),
+            runtime,
             models_dir,
             pins,
             phase: Mutex::new(Phase::Idle),
@@ -303,10 +301,10 @@ impl Engine {
                 && pack.installed(&dir)
                 && !dir.join(packs::FAILED).exists()
         });
-        let runtime = active.map_or(runtime, |pack| {
-            packs_dir.join(pack.dir).join("onnxruntime.dll")
-        });
         let mut engine = Self::raw(runtime, models_dir, [files::HIGHRES, files::LAMA]);
+        if let Some(pack) = active {
+            engine.runtime = packs_dir.join(pack.dir).join("onnxruntime.dll");
+        }
         engine.packs_dir = Some(packs_dir);
         engine.active = active;
         Arc::new(engine)
@@ -613,57 +611,37 @@ impl Engine {
             // older apps answer no such field.
             "layout": true,
             // The same for the /speech routes.
-            "speech": true,
-        })
-    }
-
-    /// What the speech models run on: the graphics card when HighRes does. They need not wait for
-    /// LaMa, which is opened after it.
-    fn speech_runtime(&self) -> Result<speech::Runtime, String> {
-        let provider = match self.loaded[Kind::HighRes as usize].get() {
-            Some(provider) => provider,
-            None if matches!(self.phase(), Phase::Failed(_)) => "cpu",
-            None => return Err("The engine is still starting".into()),
-        };
-        Ok(speech::Runtime {
-            env: self.environment()?,
-            provider,
+            "speech": self.speech.there(),
         })
     }
 
     fn handle_speech(&self, request: &Request) -> Result<(Vec<u8>, &'static str), String> {
-        let runtime = self.speech_runtime()?;
-        let status = || {
-            let status = self.speech.status(runtime.provider).to_string();
-            (status.into_bytes(), "application/json")
-        };
         let action = request.path.trim_start_matches("/speech");
-        match (request.method.as_str(), action) {
-            ("GET", "") => Ok(status()),
-            ("POST", "/install") => {
-                self.speech.install(runtime.provider);
-                Ok(status())
+        let answer = match (request.method.as_str(), action) {
+            ("POST", "/open") => {
+                self.speech.open(&self.environment()?)?;
+                json!({})
             }
-            ("POST", "/listen/open") => {
-                self.speech.open(&runtime)?;
-                Ok(status())
+            ("POST", "/close") => {
+                self.speech.close();
+                json!({})
             }
             ("POST", "/heard") => {
-                let heard = self.speech.heard(&runtime, &f32s(&request.body)?)?;
-                let body = json!({"speech": heard.speech, "quiet": heard.quiet}).to_string();
-                Ok((body.into_bytes(), "application/json"))
-            }
-            ("POST", "/draft") => {
-                self.speech.draft(&runtime, &f32s(&request.body)?)?;
-                Ok((b"{}".to_vec(), "application/json"))
+                let samples = f32s(&request.body)?;
+                let heard = self.speech.heard(&self.environment()?, &samples)?;
+                json!({"speech": heard.speech, "quiet": heard.quiet})
             }
             ("POST", "/listen") => {
-                let text = self.speech.listen(&runtime, &f32s(&request.body)?)?;
-                let body = json!({"text": text}).to_string();
-                Ok((body.into_bytes(), "application/json"))
+                let samples = f32s(&request.body)?;
+                let expected = param(&request.query, "language")
+                    .and_then(speech::Language::parse)
+                    .ok_or("Expected ?language=vi or ?language=en")?;
+                let env = self.environment()?;
+                json!({"text": self.speech.listen(&env, &samples, expected)?})
             }
-            _ => Err("No such speech request".into()),
-        }
+            _ => return Err("No such speech request".into()),
+        };
+        Ok((answer.to_string().into_bytes(), "application/json"))
     }
 
     /// Runs HighRes: class logits then boxes, what `keep` takes from those and

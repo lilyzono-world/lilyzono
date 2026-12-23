@@ -24,7 +24,7 @@ App tìm chữ, xóa chữ và dàn chữ ngay trên máy bạn, không gửi �
 
 Cần Windows 10 hoặc 11 bản 64-bit.
 
-1. **Tải** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (khoảng 47 MB).
+1. **Tải** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (khoảng 126 MB).
 2. **Giải nén**: bấm chuột phải vào tệp ZIP, chọn **Extract All…** (**Trích xuất Tất cả…**). Đừng mở app ngay trong tệp ZIP. Để thư mục ở **Documents** hoặc **Desktop**, không để trong `C:\Program Files`, vì ở đó app không tự cập nhật được.
 3. **Mở** `Lilyzono.exe` trong thư mục vừa giải nén. Các tệp trong thư mục phải ở cùng nhau; muốn mở nhanh thì tạo lối tắt, đừng chuyển riêng `Lilyzono.exe`.
 4. Bản phát hành chưa ký số nên lần đầu Windows có thể hiện khung **"Windows protected your PC"** (**"Windows đã bảo vệ PC của bạn"**). Bấm **More info** (**Thêm thông tin**), rồi **Run anyway** (**Vẫn chạy**). Muốn chắc tệp không bị sửa, đối chiếu mã SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest) trước khi mở.
@@ -82,7 +82,7 @@ Bấm **LilyDive** ở thanh trên cùng rồi gõ hoặc nói điều bạn mu�
 - **Bạn vẫn là người quyết định.** Xuất tệp, dịch qua mạng và mọi nút chưa chắc vô hại đều chờ bạn bấm **Cho phép**. **Auto** bỏ qua phần lớn câu hỏi, nhưng xóa trang, xóa dữ liệu đã lưu, tải gói lớn và chọn tệp thì luôn hỏi.
 - **Bấm chuột, cuộn hoặc gõ phím là giành lại quyền** ngay. `Esc` dừng yêu cầu, bấm thêm lần nữa thì tắt LilyDive.
 
-Phần nghe giọng nói tải riêng: 567 MB cho máy có card đồ họa app dùng được, 252 MB cho máy không có. Âm thanh được xử lý trên máy bạn, không lưu lại và không gửi đi. Trên i7-13650HX và RTX 4060 Laptop, một câu lệnh ngắn được nhận ra trong 0,31–0,45 giây; lâu hơn nếu chương trình khác đang dùng card đồ họa. App vẫn nghe nhầm: trên 25 bản thu người Việt, model lớn sai 11% số từ, model nhỏ sai 24%.
+Phần nghe giọng nói có sẵn trong app, không phải tải thêm và không cần card đồ họa. App hiểu tiếng Việt và tiếng Anh, tự biết bạn đang nói tiếng nào. Âm thanh được xử lý trên máy bạn, không lưu lại và không gửi đi. Trên i7-13650HX, một câu lệnh ngắn được nhận ra trong khoảng 0,1 giây, một câu dài 11 giây trong 0,3 giây. App vẫn nghe nhầm: trên 80 bản thu người đọc tiếng Việt, sai 8,7% số từ; trên 60 bản tiếng Anh, sai 13,1%.
 
 LilyDive chỉ thao tác trong Studio, không điều khiển chương trình khác.
 
