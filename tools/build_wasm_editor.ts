@@ -9,6 +9,10 @@ const artifact = join(target, 'wasm32-unknown-unknown/wasm/lilyzono_page.wasm');
 buildRelease([
   '--profile', 'wasm', '--manifest-path', 'crates/wasm-editor/Cargo.toml',
   '--target', 'wasm32-unknown-unknown', '--target-dir', target,
-], artifact);
+], artifact, [
+  // zip depends on getrandom for encrypting. Studio only reads archives, and getrandom's
+  // default for browsers needs JavaScript functions from wasm-bindgen that Studio does not have.
+  '--cfg', 'getrandom_backend="unsupported"',
+]);
 mkdirSync(dirname(destination), { recursive: true });
 copyFileSync(artifact, destination);

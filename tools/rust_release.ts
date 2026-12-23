@@ -27,13 +27,13 @@ export function checkPaths(bytes: Buffer, mappings: string[][]) {
   }
 }
 
-export function buildRelease(args: string[], output: string) {
+export function buildRelease(args: string[], output: string, flags: string[] = []) {
   const name = process.platform === 'win32' ? 'cargo.exe' : 'cargo';
   const installed = join(cargoHome, 'bin', name);
   const cargo = process.env.CARGO || (existsSync(installed) ? installed : name);
   execFileSync(cargo, ['build', '--locked', ...args], {
     cwd: root, stdio: 'inherit',
-    env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: releaseFlags(process.env, paths) },
+    env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: [releaseFlags(process.env, paths), ...flags].join('\x1f') },
   });
   checkPaths(readFileSync(resolve(root, output)), paths);
 }
