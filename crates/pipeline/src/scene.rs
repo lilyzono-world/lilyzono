@@ -454,6 +454,15 @@ pub fn covered_by_existing(source: Rect, existing: &[Existing]) -> bool {
     })
 }
 
+/// Which of the boxes a user put on the page a fresh scan did not find: those where no found box
+/// holds half of theirs or lies half inside it. Returns indices into `own`.
+pub fn not_found(own: &[Rect], found: &[Rect]) -> Vec<usize> {
+    let same = |a: Rect, b: Rect| coverage(a, b) >= 0.5 || coverage(b, a) >= 0.5;
+    (0..own.len())
+        .filter(|&i| !found.iter().any(|&other| same(own[i], other)))
+        .collect()
+}
+
 /// Whether `source` lies inside a rejected caption without being most of it.
 /// Cleaning a few readable words would punch holes in the caption; effects
 /// are exempt unless the caption is to be kept.
@@ -756,6 +765,26 @@ mod tests {
             Rect::new(101.0, 20.0, 142.0, 109.0),
             &verified
         ));
+    }
+
+    #[test]
+    fn a_scan_finds_a_box_it_holds_half_of() {
+        let own = [
+            Rect::new(0.0, 0.0, 100.0, 100.0),
+            Rect::new(200.0, 0.0, 300.0, 100.0),
+            Rect::new(0.0, 200.0, 100.0, 300.0),
+            Rect::new(200.0, 200.0, 300.0, 300.0),
+        ];
+        let found = [
+            // Text inside a room drawn around it.
+            Rect::new(40.0, 40.0, 60.0, 60.0),
+            // Exactly half of the second, and a corner of the third.
+            Rect::new(250.0, 0.0, 400.0, 100.0),
+            Rect::new(60.0, 260.0, 160.0, 360.0),
+        ];
+        assert_eq!(not_found(&own, &found), [2, 3]);
+        assert_eq!(not_found(&own, &[]), [0, 1, 2, 3]);
+        assert!(not_found(&[], &found).is_empty());
     }
 
     #[test]

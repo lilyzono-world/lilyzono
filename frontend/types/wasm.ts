@@ -177,6 +177,8 @@ export interface EditorCoreExports
   line_probes(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number): number;
   line_probe_matches(index: number): WasmBool;
   reading_order_insert(kept: number, rtl: boolean): void;
+  /** The scan's boxes, then the user's own; writes which of the latter it did not find. */
+  boxes_not_found(found: number): number;
   prepare_scene_masks(len: number): WasmPtr;
   scene_masks_agree(len: number): WasmBool;
   scene_widened(left: number, top: number, right: number, bottom: number, pageWidth: number, pageHeight: number): void;

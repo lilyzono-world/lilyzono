@@ -50,3 +50,12 @@ export function insertInReadingOrder<T extends { source: RawBox }>(
   core.reading_order_insert(entries.length, rtl);
   return Array.from(wasmF64(core, core.scene_output(), all.length), index => all[index]);
 }
+
+/** What a scan found, and with it the user's own boxes where it found nothing. */
+export function keepOwnBoxes<T extends { source: RawBox }>(found: ReadonlyArray<T>, own: ReadonlyArray<T>, rtl: boolean): T[] {
+  const core = requireEditorCore();
+  loadBoxes(core, [...found, ...own].map(entry => entry.source));
+  const count = core.boxes_not_found(found.length);
+  const kept = Array.from(wasmF64(core, core.scene_output(), count), index => own[index]);
+  return insertInReadingOrder(found, kept, rtl);
+}

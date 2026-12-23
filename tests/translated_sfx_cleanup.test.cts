@@ -5,7 +5,7 @@ const {runInNewContext}=require('node:vm');
 const {transformSync}=require('esbuild');
 const {bundleFrontend}=require('./helpers/bundle-frontend.cts');
 
-const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './local-typeset/wasm.js'; export {insertInReadingOrder} from './local-typeset/probes.js'; export {completedStages,matchesLayoutSettings} from './local-typeset/quality-check.js';")+'\nfrontend',{TextEncoder,TextDecoder});
+const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './local-typeset/wasm.js'; export {insertInReadingOrder,keepOwnBoxes} from './local-typeset/probes.js'; export {completedStages,matchesLayoutSettings} from './local-typeset/quality-check.js';")+'\nfrontend',{TextEncoder,TextDecoder});
 probes.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/site/assets/koharu-page.wasm')),{canvas:{measure:()=>0}}).exports);
 
 function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:[]}) {
@@ -333,4 +333,29 @@ test('lines the user types get their ink after a scan, text removal and letterin
   assert.deepEqual(await inked(s=>s.appendLettering(new Blob(),{language:'vi',draft},null,()=>{})),[true]);
   const provider=async()=>draft;
   assert.deepEqual(await inked(s=>s.appendLettering(new Blob(),{language:'vi',provider},null,()=>{})),[false],'a translated page gets the whole font profile');
+});
+
+test('scanning a page again keeps the boxes the user put on it, unless the scan found text there',async()=>{
+  const at=top=>({left:.1,top,right:.2,bottom:top+.05}),own=(id,top,ja,translation)=>entry('dialogue',ja,translation,{id,manual:true,source:at(top),room:at(top)});
+  const image=new Blob(),draft={ocr:true,entries:[
+    entry('dialogue','はい','Vâng',{id:'scanned'}),own('found',.12,'はい','Ừ'),own('typed',.4,'','Tự gõ'),own('source',.6,'行こう','Đi'),
+  ]};
+  const settings={language:'vi',pageIndex:0},ids=page=>Array.from(page.entries,e=>[e.manual?e.id:'',e.ja,e.translation]);
+  const page=async(run)=>{
+    const h=sessionHarness(),session=h.createTypesetSession();
+    await session.appendLettering(image,{...settings,draft},null,()=>{});
+    await run(session);
+    assert.equal(session.completed,1);
+    return (await session.exportPages())[0];
+  };
+  const kept=[['typed','','Tự gõ'],['source','行こう','Đi']];
+  // The harness finds はい and ゴ at the top of the page.
+  assert.deepEqual(ids(await page(s=>s.appendDetect(image,settings,null,()=>{}))),[['','はい',''],['','ゴ',''],...kept]);
+  assert.deepEqual(ids(await page(s=>s.appendCleanup(image,settings,null,()=>{}))),[['','はい',''],['','ゴ',''],...kept]);
+  // Google gets what the scan read, and with it the user's box that says what it translates.
+  let known;
+  const provider=async(_image,_progress,regions)=>{known=Array.from(regions,r=>r.ja);return {ocr:true,entries:regions.map(r=>({...r,translation:`${r.ja}!`}))};};
+  assert.deepEqual(ids(await page(s=>s.append(image,{...settings,provider,scanFirst:true},null,()=>{}))),
+    [['','はい','はい!'],['','ゴ','ゴ!'],['typed','','Tự gõ'],['source','行こう','行こう!']]);
+  assert.deepEqual(known,['はい','ゴ','行こう']);
 });

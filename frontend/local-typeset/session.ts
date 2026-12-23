@@ -45,7 +45,7 @@ import { captureSeriesStyle, type SeriesStylePreset } from './quality-presets.js
 import { setupRoomEditor } from './room-editor.js';
 import { hasBlockGeometry, blockGeometry, commitScene, composeScene, emptyScene, identifyBlocks, replaceScene, sceneBlock, sceneRenderKey, travelScene, writableEntries } from './image-scene.js';
 import { cleanupLayoutDetector, defaultCleanupStrategy, LIGHT_CLEANUP } from './cleanup-version.js';
-import { insertInReadingOrder } from './probes.js';
+import { insertInReadingOrder, keepOwnBoxes } from './probes.js';
 import { editorCore } from './wasm.js';
 
 async function prepareImageScene(page: PageState, input: DialogueEntry[], progress: ProgressCallback, detect = true): Promise<DialogueEntry[]> {
@@ -1518,6 +1518,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     sessionOptions?.onMutate?.();
   }
 
+  /** The boxes the user put on a page. Scanning it again must not lose them. */
+  async function ownBoxes(image: File, index: number | undefined): Promise<DialogueEntry[]> {
+    const page = pages.find((other, i) => other.image === image && (other.index ?? i) === (index ?? i));
+    await page?.flush?.();
+    return page?.entries.filter(entry => entry.manual) ?? [];
+  }
+
   function reset(): void {
     sessionGeneration++;
     for (const page of pages) page.close?.();
@@ -1764,11 +1771,14 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         { prepareCleanup: !layoutDetector, cpuOnly: cleanupStrategy === 'medium', detector: layoutDetector },
       );
       if (gen !== sessionGeneration) return;
-      let entries: DialogueEntry[] = detected.map(region => ({
+      const own = await ownBoxes(image, pageIndex);
+      await editorCore();
+      if (gen !== sessionGeneration) return;
+      let entries: DialogueEntry[] = keepOwnBoxes(detected.map(region => ({
         ...region,
         ja: region.ja ?? '',
         translation: region.translation ?? '',
-      }));
+      })), own, readingOrder !== 'ltr');
       entries = await applyInk(image, entries);
       if (gen !== sessionGeneration) return;
       if (layoutDetector) {
@@ -1871,7 +1881,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         page.entries = page.entries.map(entry => ({ ...entry, ja: texts.get(entry.id!) ?? entry.ja }));
         if (gen !== sessionGeneration) return;
       }
-      page.entries = await applyInk(image, page.entries);
+      const own = await ownBoxes(image, pageIndex);
+      await editorCore();
+      if (gen !== sessionGeneration) return;
+      page.entries = await applyInk(image, keepOwnBoxes(page.entries, own, readingOrder !== 'ltr'));
       if (gen !== sessionGeneration) return;
       // Scan/OCR leaves the background intact.
       page.cleanKey = sceneRenderKey(page.scene!, page.entries);
@@ -1944,6 +1957,12 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         ...(pageIndex !== undefined ? { index: pageIndex } : {}),
         font: 'Arial',
       });
+      const own = await ownBoxes(image, pageIndex);
+      await editorCore();
+      if (gen !== sessionGeneration) return;
+      // The user's boxes with source text are translated with the page. The others keep what was typed.
+      const withOwnText = (found: DetectedLayoutEntry[]) =>
+        keepOwnBoxes(found, own.filter(entry => entry.ja.trim()), readingOrder !== 'ltr');
       if (cleanupStrategy !== 'safe' && (!provider || scanFirst) && !apiKeyConfig && !page.recognized) {
         const layout = await detectLayout(image, readingOrder !== 'ltr', false, progress, undefined, sfxMode, effectiveSourceLang, { cpuOnly: cleanupStrategy === 'medium' });
         if (gen !== sessionGeneration) return;
@@ -1951,11 +1970,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         const sources = await recognizeImageScene({ image, entries: page.recognized as DialogueEntry[], scene: page.scene!, sourceLang: effectiveSourceLang }, progress);
         if (gen !== sessionGeneration) return;
         const texts = new Map(sources.map(source => [source.id, source.text]));
-        page.recognized = page.recognized.map(region => ({ ...region, ja: texts.get(region.id!) ?? region.ja }));
-      }
-      if (!provider && pageIndex !== undefined) {
-        await editorCore();
-        if (gen !== sessionGeneration) return;
+        page.recognized = withOwnText(page.recognized.map(region => ({ ...region, ja: texts.get(region.id!) ?? region.ja })));
       }
       const contextPages = provider ? pages : previousChapterPages(pages, pageIndex);
       if (provider) {
@@ -2026,6 +2041,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
             );
           }
           if (gen !== sessionGeneration) return;
+          page.recognized = withOwnText(page.recognized);
           page.translated = await translateWithApiKey(page.recognized, {
             language,
             sourceLang: effectiveSourceLang,
@@ -2052,6 +2068,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           cleanupStrategy === 'medium',
           layoutDetector,
         );
+        page.recognized = withOwnText(page.recognized);
       }
       if (gen !== sessionGeneration) return;
       if (!page.translated) {
@@ -2089,9 +2106,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       page.script = page.translated.script === true;
       page.ocr = !provider || page.translated.ocr === true;
       progress('Đang dựng trang đã dàn chữ…');
-      page.styled ??= await applyGaiBang(image, sfxMode === 'keep'
+      page.styled ??= await applyGaiBang(image, keepOwnBoxes(sfxMode === 'keep'
         ? page.translated.entries.filter(entry => entry.kind !== 'free_text' || entry.manual || entry.polygon)
-        : page.translated.entries);
+        : page.translated.entries, own, readingOrder !== 'ltr'));
       if (gen !== sessionGeneration) return;
       if (layoutDetector && !page.scene) {
         page.styled = await prepareImageScene(page, page.styled, progress, false);

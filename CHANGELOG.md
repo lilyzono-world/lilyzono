@@ -9,6 +9,7 @@
 - Asked to translate, the Agent chat uses the translator that is chosen, whichever it is, and says which one it was. When it fails, the chat shows Studio's own reason instead of a general message.
 - Studio says so when it translated pages on which it could read no dialogue, and when it left pages alone because they were translated before. The Agent chat used to say in both cases that the pages had been translated.
 - LilyDive no longer translates a page again and then stops with “repeated a step without any change” when the new translation reads the same as the old one.
+- Translating, scanning or removing text keeps the boxes you put on a page yourself. Before, a new scan dropped every box it did not find, with the text in it. Where the scan finds the same text, its box is used.
 - **Usage** for ChatGPT links to ChatGPT's settings, which show what has been used and hold a limit for Lilyzono, instead of two bars in the app.
 - The app downloads its updates with the certificates Windows trusts instead of a list of its own.
 

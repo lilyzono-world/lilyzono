@@ -6,7 +6,7 @@ use super::detection::{effect_is_line, effect_is_ruled_tone, effect_is_speedline
 use super::scene_regions::{edges, with_input, write_output};
 use lilyzono_pipeline::cleanup::probes::{self, LineKind, LineProbe};
 use lilyzono_pipeline::cleanup::windows::Rect;
-use lilyzono_pipeline::reading_order;
+use lilyzono_pipeline::{reading_order, scene};
 use std::cell::RefCell;
 
 thread_local! {
@@ -143,4 +143,17 @@ pub extern "C" fn reading_order_insert(kept: usize, rtl: bool) {
         reading_order::insert(kept, added, rtl)
     });
     write_output(order.into_iter().map(|index| index as f64));
+}
+
+/// The input holds the boxes a scan found, `found` of them, and then the user's own. Writes which
+/// of the latter the scan did not find, as indices into them, and returns how many.
+#[unsafe(no_mangle)]
+pub extern "C" fn boxes_not_found(found: usize) -> usize {
+    let missing = with_input(|boxes| {
+        let (found, own) = boxes.split_at(found.min(boxes.len()));
+        scene::not_found(own, found)
+    });
+    let count = missing.len();
+    write_output(missing.into_iter().map(|index| index as f64));
+    count
 }
