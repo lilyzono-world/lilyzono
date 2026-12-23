@@ -10,7 +10,7 @@ const NEVER = [
   '#dock-agent-panel, #dock-agent-panel *, #dock-agent, #lily-dive-toggle, .lily-dive, .lily-dive *',
   // The key field is a plain text field while the user has it shown.
   '#api-key, input[type="password"], input[type="file"], #api-key-toggle, #api-key-clear, #api-key-session-only, #api-base-url',
-  'a[href], [data-cors-server], #brand-home, #window-translate, #app-update-reload, #app-update-dismiss',
+  '[data-sign-in], a[href], [data-cors-server], #brand-home, #window-translate, #app-update-reload, #app-update-dismiss',
 ].join(', ');
 
 /** Shows something else, works on this computer, or changes a field that can be changed back. */
@@ -46,10 +46,12 @@ const AUTO = [
 /** Among them, and still asked about: it deletes or replaces what is saved, or opens a file dialog. */
 const NOT_AUTO = '[data-action="preset_delete"], #studio-names-save, #studio-style-capture, #studio-memory-delete, #layer-add';
 
-export function diveRule(control: Pick<Element, 'matches'>, translationMode: string, auto: boolean): DiveRule {
+/** `translator` is the translation mode, or `chatgpt` when that is the API chosen. */
+export function diveRule(control: Pick<Element, 'matches'>, translator: string, auto: boolean): DiveRule {
   if (control.matches(NEVER)) return 'never';
   if (auto && control.matches(AUTO) && !control.matches(NOT_AUTO)) return 'free';
-  // Google and the API get the text of the page, and an API may cost money.
-  if (control.matches('#translate-submit-btn')) return translationMode === 'local' || translationMode === 'jvr' ? 'free' : 'confirm';
+  // Google and an API get the text of the page, and an API may cost money. ChatGPT gets it too, but
+  // the user has signed in for exactly this and asks it from here.
+  if (control.matches('#translate-submit-btn')) return ['local', 'jvr', 'chatgpt'].includes(translator) ? 'free' : 'confirm';
   return control.matches(FREE) ? 'free' : 'confirm';
 }

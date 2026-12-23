@@ -94,7 +94,7 @@ Press **LilyDive** in the top bar, then type a request and press `Enter`, or say
 - **With a model** it can also do the rest. Open the **Agent** tab, choose ChatGPT, Ollama, LM Studio, Claude Code or Gemini CLI, connect it and pick a model. You can do this while LilyDive is open. The model gets the names of the buttons and the text in the fields on screen, including the dialogue, but no pictures and no API keys.
 - **To speak**, just talk, in Vietnamese or English. The microphone goes on with LilyDive, shown by a red dot, until you press **Turn microphone off**. Everything it hears is then taken as a request, so turn it off to talk to others. "Stop", "pause" and "go on" work at any time.
 - **The flower** opens and folds the message field when you click it. Drag it to move it.
-- **Allow** is asked before exporting, translating over the network and every button not known to be harmless. It takes a click or a key press; saying yes does not count. **Auto** does without most of these questions.
+- **Allow** is asked before exporting, translating with Google or an API key and every button not known to be harmless. It takes a click or a key press; saying yes does not count. **Auto** does without most of these questions.
 - **To take over**, click, scroll or press a key. LilyDive goes on 5 seconds after your last input; with **Pause** it waits until you let it go on. `Esc` stops the request, and a second `Esc` closes LilyDive.
 
 ## Read without importing
@@ -103,6 +103,6 @@ Press **LilyDive** in the top bar, then type a request and press `Enter`, or say
 
 ## What leaves the computer
 
-Finding, removing and lettering text happen on your computer. Only the translator you choose may send something: Google Translate and API providers receive the text, and an API model that reads pictures receives the page picture in the Studio. With a model on this computer nothing is sent. What you write in the **Agent** tab goes to the model you connected there, and so do the requests LilyDive cannot do by itself. Speech is recognized on your computer. The models themselves are downloaded once from Hugging Face; [NOTICE.md](../../NOTICE.md#models) lists them with their licenses.
+Finding, removing and lettering text happen on your computer. Only the translator you choose may send something: Google Translate, ChatGPT and API providers receive the text, and a model that reads pictures receives the page picture in the Studio. With a model on this computer nothing is sent. What you write in the **Agent** tab goes to the model you connected there, and so do the requests LilyDive cannot do by itself. Speech is recognized on your computer. The models themselves are downloaded once from Hugging Face; [NOTICE.md](../../NOTICE.md#models) lists them with their licenses.
 
 Only process works you have the right to use.

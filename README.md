@@ -79,7 +79,7 @@ Press **LilyDive** in the top bar, then type or say what you want, in English or
 
 - **What Studio has a name for is done at once**, on your computer, without an AI model: "open page 3 and show the layers", "switch to Google Translate and translate page 2 into French".
 - **Other requests need a model** connected in the **Agent** tab: ChatGPT, Ollama, LM Studio, Claude Code or Gemini CLI. The model chooses the steps, and Studio checks each one before doing it.
-- **You decide.** Exporting, translating over the network and every button not known to be harmless wait until you click **Allow**. **Auto** skips most of these questions, but LilyDive always asks before removing pages, deleting saved data, large downloads and choosing files.
+- **You decide.** Exporting, translating with Google or an API key and every button not known to be harmless wait until you click **Allow**. **Auto** skips most of these questions, but LilyDive always asks before removing pages, deleting saved data, large downloads and choosing files.
 - **A click, scroll or key press gives you back control** at once. `Esc` stops the request, and a second `Esc` closes LilyDive.
 
 Speech recognition is part of the app: nothing to download and no graphics card needed. It understands Vietnamese and English and tells them apart by itself. Sound is processed on your computer, is not saved and is not sent anywhere. On an i7-13650HX a short command was recognized in about 0.1 seconds and a sentence of 11 seconds in 0.3. It does mishear: of 80 recordings of people reading Vietnamese it got 8.7% of the words wrong, and of 60 in English 13.1%.
@@ -90,7 +90,7 @@ LilyDive works in Studio only and does not control other programs.
 
 Read in your browser or comic reader as usual. When you stop scrolling, Lilyzono translates the part in view; when you scroll on, the translation goes away.
 
-1. In Studio, choose Google Translate, an API key or a model on your computer, then click **Companion**.
+1. In Studio, choose Google Translate, ChatGPT, an API key or a model on your computer, then click **Companion**.
 2. Choose the window your comic is open in. Drag over the preview to mark the comic, or keep the whole window.
 3. Click **Start translating**. You can minimize Studio.
 
@@ -107,6 +107,7 @@ Read in your browser or comic reader as usual. When you stop scrolling, Lilyzono
 | Translator | Languages | Runs | Needs |
 | --- | --- | --- | --- |
 | Google Translate | Japanese, Korean, Chinese → all eight languages | Online | No key |
+| ChatGPT | Japanese, Korean, Chinese → all eight languages | Online | Signing in with your ChatGPT account. It uses your plan, without an API key |
 | Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude or an OpenAI-compatible server | Japanese, Korean, Chinese → all eight languages | Online | Your own API key |
 | JVR 9 Quality (selected first) | Japanese → Vietnamese | On your computer | 6.7 GB download, 12 GB RAM |
 | JVR 7 Lite | Japanese → Vietnamese | On your computer | 4.2 GB download, 8 GB RAM |
@@ -122,7 +123,7 @@ The eight languages are Vietnamese, English, Spanish, Portuguese (Brazil), Indon
 | --- | --- |
 | Detect & OCR, Clean text, Typeset, speech recognition, a translation model on your computer | Nothing |
 | Google Translate | The dialogue |
-| An API key | The dialogue. In Studio, a model that can read pictures also gets the page picture; in Companion it does not |
+| ChatGPT or an API key | The dialogue. In Studio, a model that can read pictures also gets the page picture; in Companion it does not |
 | Chat in the Agent tab | Your message and the recent chat, to the model you connected |
 | LilyDive, when a request needs a model | Your request, the names of the buttons and the text in the fields on screen, including the dialogue. No pictures and no API keys |
 

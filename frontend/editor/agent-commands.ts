@@ -1,14 +1,18 @@
+import { postAgent } from '../translation/native-agent.js';
+
 export const externalModels = {
   gemini: ['default', 'auto', 'pro', 'flash', 'flash-lite'],
   claude: ['default', 'sonnet', 'opus', 'haiku'],
 } as const;
 
 export type ExternalProvider = keyof typeof externalModels;
-export type ConnectedProvider = 'codex' | 'ollama' | 'lmstudio';
+export type ConnectedProvider = 'chatgpt' | 'ollama' | 'lmstudio';
 export type AgentProvider = ExternalProvider | ConnectedProvider;
 export type AgentModel = { id: string; name: string };
-export type ConnectOperation = 'status' | 'install' | 'login' | 'logout' | 'models';
-export type Connection = { state: 'missing' | 'ready' | 'connected'; models: AgentModel[] };
+/** `register` signs in with another ChatGPT account than the last one. */
+export type ConnectOperation = 'status' | 'login' | 'register' | 'logout' | 'models';
+/** The account is the address of the ChatGPT account, also after signing out. */
+export type Connection = { state: 'ready' | 'connected'; models: AgentModel[]; account: string | null };
 export type AgentMessage = { role: 'user' | 'assistant'; text: string };
 export type AgentPlan = { action: 'reply'; text: string } | { action: 'translate' | 'detect' | 'cleanup' | 'export' };
 /** One step of LilyDive. A target is the number of a control on the screen it was sent. */
@@ -18,7 +22,7 @@ export type AgentWindow = { usedPercent: number; resetsAt: number | null };
 export type AgentLimits = { fiveHour: AgentWindow | null; weekly: AgentWindow | null };
 
 export function isConnectedProvider(value: string): value is ConnectedProvider {
-  return value === 'codex' || value === 'ollama' || value === 'lmstudio';
+  return value === 'chatgpt' || value === 'ollama' || value === 'lmstudio';
 }
 
 export function isAgentProvider(value: string): value is AgentProvider {
@@ -90,10 +94,6 @@ export function parseAgentCommand(input: string): AgentPlan {
   throw new Error('command');
 }
 
-export function requireAgentLocalTranslator(mode: string): void {
-  if (mode !== 'local' && mode !== 'jvr') throw new Error('translator');
-}
-
 function limitWindow(value: unknown): AgentWindow | null {
   if (value === null) return null;
   const window = record(value);
@@ -108,31 +108,6 @@ function validateLimits(value: unknown): AgentLimits {
   const limits = record(value);
   if (!exact(limits, 'fiveHour', 'weekly')) throw new Error('invalid');
   return { fiveHour: limitWindow(limits.fiveHour), weekly: limitWindow(limits.weekly) };
-}
-
-const nativeErrors = ['missing', 'login', 'busy', 'timeout', 'failed', 'invalid', 'cancelled'] as const;
-
-async function postAgent(route: 'chat' | 'dive' | 'limits' | 'connect' | 'cancel' | 'progress', signal: AbortSignal, body: object, timeout: number): Promise<unknown> {
-  const combined = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
-  let response: Response;
-  let result: unknown;
-  try {
-    combined.throwIfAborted();
-    response = await fetch(`https://lilyzono-agent.localhost/${route}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: combined,
-    });
-    result = await response.json();
-    combined.throwIfAborted();
-  } catch (error) {
-    if (signal.aborted) throw error;
-    throw new Error(combined.aborted ? 'timeout' : 'failed');
-  }
-  if (result && typeof result === 'object' && 'error' in result) {
-    throw new Error(nativeErrors.find(code => code === result.error) ?? 'failed');
-  }
-  if (!response.ok) throw new Error('failed');
-  return result;
 }
 
 // A little longer than the app's own limits, so its answer arrives first.
@@ -176,29 +151,18 @@ export async function requestAgentChat(provider: AgentProvider, model: string, i
   return { plan, limits };
 }
 
-export async function requestAgentLimits(signal: AbortSignal): Promise<AgentLimits> {
-  return validateLimits(await postAgent('limits', signal, { provider: 'codex' }, 25_000));
-}
-
 /** Ends the request the app is working on. Resolves once the app takes the next one. */
 export async function requestAgentCancel(): Promise<void> {
   await postAgent('cancel', new AbortController().signal, {}, 10_000);
 }
 
-/** Percent of the component downloaded, or null when nothing is running. */
-export async function requestAgentProgress(signal: AbortSignal): Promise<number | null> {
-  const value = record(await postAgent('progress', signal, {}, 10_000));
-  const { percent } = value;
-  if (!exact(value, 'percent') || (percent !== null && (typeof percent !== 'number' || !(percent >= 0 && percent <= 100)))) throw new Error('invalid');
-  return percent;
-}
-
 export async function requestAgentConnection(provider: ConnectedProvider, operation: ConnectOperation, signal: AbortSignal): Promise<Connection> {
-  const timeouts = { status: 25_000, install: 1_810_000, login: 310_000, logout: 25_000, models: 25_000 };
-  if (!isConnectedProvider(provider) || !Object.hasOwn(timeouts, operation) || (provider !== 'codex' && operation !== 'models')) throw new Error('invalid');
+  const timeouts = { status: 35_000, login: 310_000, register: 310_000, logout: 35_000, models: 35_000 };
+  if (!isConnectedProvider(provider) || !Object.hasOwn(timeouts, operation) || (provider !== 'chatgpt' && operation !== 'models')) throw new Error('invalid');
   const value = record(await postAgent('connect', signal, { provider, operation }, timeouts[operation]));
-  const { state, models } = value;
-  if (!exact(value, 'state', 'models') || (state !== 'missing' && state !== 'ready' && state !== 'connected')
+  const { state, models, account } = value;
+  if (!exact(value, 'state', 'models', 'account') || (state !== 'ready' && state !== 'connected')
+    || (account !== null && (typeof account !== 'string' || /\p{Cc}/u.test(account)))
     || !Array.isArray(models) || models.length > 200 || (state !== 'connected' && models.length)) throw new Error('invalid');
   const seen = new Set<string>();
   const catalog = models.map(value => {
@@ -208,7 +172,7 @@ export async function requestAgentConnection(provider: ConnectedProvider, operat
     seen.add(model.id);
     return { id: model.id, name: textValue(model.name, 160) };
   });
-  return { state, models: catalog };
+  return { state, models: catalog, account };
 }
 
 const CHOICE_KEY = 'lilyzono.agent.choice';

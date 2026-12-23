@@ -24,6 +24,7 @@ import {
   validateApiBaseUrl,
   validateApiKeyConfig,
 } from './api-providers.js';
+import { AgentError, askChatGpt, chatGptError, saveChatGptModels } from './native-agent.js';
 import { bubbleId, checkPageReply, pageContext } from './page-lines.js';
 import {
   detectJvrJaPronounCues,
@@ -419,6 +420,41 @@ async function callClaude(
   return postClaude(config, system, messages);
 }
 
+/** Sent by the app with the user's sign-in. There is nothing to retry here: the app has done so. */
+async function callChatGpt(
+  config: ApiRequest,
+  system: string,
+  turns: Turn[],
+  userText: string,
+  image?: EncodedVisionImage | null,
+  needsImage = false,
+): Promise<unknown> {
+  const ask = (picture?: EncodedVisionImage | null) => askChatGpt({
+    model: config.model,
+    instructions: system,
+    // The core's turns also hold the lines by key, and the app refuses a field it does not know.
+    turns: turns.map(({ input, output }) => ({ input, output })),
+    text: userText,
+    image: picture ? `data:${picture.mimeType};base64,${picture.base64}` : null,
+    quick: Boolean(config.companion),
+  }, translationTimeout(config), config.signal);
+  try {
+    const { text, usage } = await ask(image).catch((error: unknown) => {
+      const refused = image && error instanceof AgentError && error.message === 'rejected' && /image|vision|multimodal/i.test(error.detail);
+      if (!refused) throw error;
+      if (needsImage) throw new VisionUnsupportedError(`Model "${config.model}" không hỗ trợ Vision.`);
+      return ask();
+    });
+    reportUsage(config, usage?.input, usage?.output);
+    return extractJsonObject(text);
+  } catch (error) {
+    throw chatGptError(error);
+  }
+}
+
+const translatorOf = ({ provider }: ApiKeyConfig) => provider === 'chatgpt' ? callChatGpt
+  : provider === 'gemini' ? callGemini : provider === 'claude' ? callClaude : callOpenAiCompatible;
+
 async function callOpenAiCompatible(
   config: ApiRequest,
   system: string,
@@ -663,8 +699,23 @@ async function pingOpenAiCompatible(config: ApiKeyConfig): Promise<void> {
   }
 }
 
+/** The list needs a sign-in that works, and unlike an answer it takes nothing from the plan. */
+async function testChatGptConnection(requested: string): Promise<ApiConnectionResult> {
+  try {
+    const { requestAgentConnection } = await import('../editor/agent-commands.js');
+    const connection = await requestAgentConnection('chatgpt', 'models', new AbortController().signal);
+    const models = connection.models.map(({ id, name }) => ({ id, label: name }));
+    if (!models.length) throw new AgentError('login');
+    saveChatGptModels(models);
+    return { ok: true, model: models.some(model => model.id === requested) ? requested : models[0].id, models };
+  } catch (error) {
+    return { ok: false, error: (chatGptError(error) as Error).message, models: [] };
+  }
+}
+
 /** Verify the API key, discover available provider models, and return a merged selectable list. */
 export async function testApiKeyConnection(rawConfig: ApiKeyConfig): Promise<ApiConnectionResult> {
+  if (rawConfig.provider === 'chatgpt') return testChatGptConnection(rawConfig.model.trim());
   let provider: ApiKeyProvider;
   let apiKey: string;
   let baseUrl: string | undefined;
@@ -762,8 +813,7 @@ async function translateCompanion(
   const core = requireEditorCore();
   const { source } = pageContext(entries, [], sourceLang);
   const translations: Record<string, string> = {};
-  const translate = config.provider === 'gemini' ? callGemini
-    : config.provider === 'claude' ? callClaude : callOpenAiCompatible;
+  const translate = translatorOf(config);
   for (let attempt = 0; attempt < 2 && Object.keys(source).length; attempt++) {
     config.signal?.throwIfAborted();
     const promptRequest = {
@@ -902,8 +952,7 @@ export async function translateWithApiKey(
       : initialPrompt.system;
     const activeTurns = withHistory ? turns : [];
     const activeImage = attempt === 0 ? annotatedImage : withHistory ? annotatedImage : null;
-    const translate = config.provider === 'gemini' ? callGemini
-      : config.provider === 'claude' ? callClaude : callOpenAiCompatible;
+    const translate = translatorOf(config);
     const raw = await waitForTranslation(config, options.progress, () =>
       translate(config, system, activeTurns, initialPrompt.userPayload, activeImage));
     const extracted = extractStructuredApiLines(raw);
@@ -1042,6 +1091,8 @@ async function callVisionApi(
   system: string,
   userPrompt: string,
 ): Promise<unknown> {
+  if (config.provider === 'chatgpt') return callChatGpt(config, system, [], userPrompt, encoded, true);
+
   if (config.provider === 'gemini') {
     const payload = JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },

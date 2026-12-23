@@ -1,11 +1,15 @@
 import { getUiLanguage, onUiLanguageChange, t } from '../i18n.js';
+import { chatGptModels, hasNativeAgent, requestChatGptSignIn } from '../translation/native-agent.js';
 import { byId, maybeById } from '../types/dom.js';
+import { type ApiKeyProvider } from '../types/domain.js';
 import { onStudioProcessingChange, setTranslationMode } from './form.js';
 import { showTranslatorSettings } from './settings-tabs.js';
 import { editorState as state } from './state.js';
 
 interface ModelChoice {
   mode: 'free' | 'api' | 'jvr' | 'local' | 'file';
+  /** Left out for the provider that is set up in Settings. */
+  provider?: ApiKeyProvider;
   /** Value in the mode's model select; modes with a single translator have none. */
   value?: string;
   name: string;
@@ -23,10 +27,40 @@ function choicesOf(mode: keyof typeof MODEL_SELECTS): ModelChoice[] {
   });
 }
 
+/** The models of the user's ChatGPT plan, or how to get them. */
+function chatGptChoices(): ModelChoice[] {
+  const chatGpt = { mode: 'api', provider: 'chatgpt' } as const;
+  const models = chatGptModels();
+  return models.length ? models.map(({ id, label }) => ({ ...chatGpt, value: id, name: label, note: '' }))
+    : [{ ...chatGpt, name: t('agent.signIn', 'Tiếp tục với ChatGPT'), note: t('studio.pickerChatGpt', 'Dùng gói ChatGPT của bạn, không cần key') }];
+}
+
+const apiProvider = () => byId<HTMLSelectElement>('api-provider');
+
 function isCurrent(choice: ModelChoice): boolean {
   if (choice.mode !== state.translationMode) return false;
+  if (choice.provider && choice.provider !== apiProvider().value) return false;
   return choice.value === undefined ||
     choice.value === byId<HTMLSelectElement>(MODEL_SELECTS[choice.mode as keyof typeof MODEL_SELECTS]).value;
+}
+
+function change(id: string, value: string): void {
+  const select = byId<HTMLSelectElement>(id);
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** Makes this the translator, in Settings as well. */
+function chooseTranslator({ mode, provider, value }: Pick<ModelChoice, 'mode' | 'provider' | 'value'>): void {
+  if (provider && provider !== apiProvider().value) change('api-provider', provider);
+  setTranslationMode(mode);
+  if (value !== undefined) change(MODEL_SELECTS[mode as keyof typeof MODEL_SELECTS], value);
+}
+
+/** Has ChatGPT translate from now on, into the language that was chosen for Google. */
+export function translateWithChatGpt(model: string): void {
+  change('api-target', byId<HTMLSelectElement>('free-target').value);
+  chooseTranslator({ mode: 'api', provider: 'chatgpt', value: model });
 }
 
 /** The Studio header's list of translators. The settings tab stays the one place that stores the choice. */
@@ -41,12 +75,14 @@ export function setupModelPicker(): void {
   const empty = byId('model-picker-empty');
 
   function groups(): Array<[string, ModelChoice[]]> {
-    const provider = byId<HTMLSelectElement>('api-provider').selectedOptions[0]?.text ?? 'API';
+    const provider = apiProvider();
     return [
+      ...(hasNativeAgent() ? [['ChatGPT', chatGptChoices()] satisfies [string, ModelChoice[]]] : []),
       [t('studio.pickerOnline', 'Trực tuyến'), [
         { mode: 'free', name: t('dyn.mode.free', 'Google Dịch'), note: t('studio.pickerFree', 'Miễn phí, không cần key') },
       ]],
-      [`${provider} · API Key`, choicesOf('api')],
+      ...(provider.value === 'chatgpt' ? []
+        : [[`${provider.selectedOptions[0]?.text ?? 'API'} · API Key`, choicesOf('api')] satisfies [string, ModelChoice[]]]),
       ['JVR', choicesOf('jvr')],
       [t('studio.onDeviceBadge', 'Trên máy'), choicesOf('local')],
       [t('studio.pickerOther', 'Khác'), [
@@ -59,7 +95,8 @@ export function setupModelPicker(): void {
     const choice = groups().flatMap(([, choices]) => choices).find(isCurrent);
     const custom = choice?.value === CUSTOM_MODEL ? byId<HTMLInputElement>('api-model-custom').value.trim() : '';
     // "(recommended)" helps in the list, not once it is chosen.
-    current.textContent = custom || choice?.name.replace(/\s*\([^)]*\)$/, '') || t('header.config', 'Cấu hình');
+    const signedOut = choice?.provider && choice.value === undefined ? 'ChatGPT' : '';
+    current.textContent = custom || signedOut || choice?.name.replace(/\s*\([^)]*\)$/, '') || t('header.config', 'Cấu hình');
     // LilyDive reads the list also while it is closed.
     if (panel.hidden) render();
   }
@@ -82,17 +119,17 @@ export function setupModelPicker(): void {
   }
 
   function choose(choice: ModelChoice): void {
-    setTranslationMode(choice.mode);
-    if (choice.value !== undefined) {
-      const select = byId<HTMLSelectElement>(MODEL_SELECTS[choice.mode as keyof typeof MODEL_SELECTS]);
-      select.value = choice.value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+    if (choice.provider && choice.value === undefined) {
+      close(true);
+      requestChatGptSignIn();
+      return;
     }
+    chooseTranslator(choice);
     syncName();
     close(true);
     // These choices are not usable until something else is filled in.
     if (choice.value === CUSTOM_MODEL) openSettings('api-model-custom');
-    else if (choice.mode === 'api' && !byId<HTMLInputElement>('api-key').value) openSettings('api-key');
+    else if (choice.mode === 'api' && !choice.provider && !byId<HTMLInputElement>('api-key').value) openSettings('api-key');
     else if (choice.mode === 'file') openSettings('translation-text');
   }
 
@@ -109,6 +146,7 @@ export function setupModelPicker(): void {
         const button = document.createElement('button');
         button.type = 'button';
         button.dataset.translator = choice.value ?? choice.mode;
+        button.toggleAttribute('data-sign-in', choice.provider !== undefined && choice.value === undefined);
         button.setAttribute('aria-pressed', String(isCurrent(choice)));
         const name = document.createElement('span');
         name.textContent = choice.name;
@@ -168,6 +206,7 @@ export function setupModelPicker(): void {
     if (!root.contains(event.target as Node)) close();
   });
   document.addEventListener('translationmodechange', syncName);
+  document.addEventListener('chatgptmodelschange', syncName);
   // Settings keep several selects in step; read the result once they have all run.
   document.addEventListener('change', () => queueMicrotask(syncName));
   new MutationObserver(syncName).observe(byId('api-model'), { childList: true });

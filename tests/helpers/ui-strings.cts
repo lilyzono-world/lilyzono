@@ -47,8 +47,13 @@ function literals(code) {
         const before = code.slice(Math.max(0, at - 1200), at);
         const text = char === '`' ? template() : quoted(char);
         found.push({ text, before });
+      } else if (char === '/' && (code[at + 1] === '/' || code[at + 1] === '*')) {
+        // esbuild keeps the comments inside an expression, where an apostrophe does not open a string.
+        const [close, length] = code[at + 1] === '/' ? ['\n', 1] : ['*/', 2];
+        const stop = code.indexOf(close, at + 2);
+        at = stop < 0 ? code.length : stop + length;
       } else if (char === '/' && /(?:[(,=:[!&|?{};>]|\breturn|^)\s*$/u.test(code.slice(Math.max(0, at - 12), at))) {
-        // esbuild drops comments, so a slash here starts a regular expression.
+        // A slash here starts a regular expression.
         let group = false;
         for (at++; group || code[at] !== '/'; at++) {
           if (code[at] === '\\') at++;

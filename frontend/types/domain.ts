@@ -310,7 +310,8 @@ export type TranslationProvider = (
 
 export type LocalTranslationMode = 'index-translate-9b' | 'jvr' | 'jvr-lite' | 'jvr-9-quality' | 'hy-mt3-vi' | 'hy-mt3';
 export type SfxMode = 'keep' | 'remove';
-export type ApiKeyProvider = 'gemini' | 'openai' | 'openrouter' | 'deepseek' | 'groq' | 'claude' | 'custom';
+/** ChatGPT is asked through the app with the user's own sign-in, the others with a key. */
+export type ApiKeyProvider = 'chatgpt' | 'gemini' | 'openai' | 'openrouter' | 'deepseek' | 'groq' | 'claude' | 'custom';
 
 export interface ApiKeyConfig {
   provider: ApiKeyProvider;

@@ -1,31 +1,33 @@
 import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
+import { AgentError, chatGptProblems, endsSignIn, hasNativeAgent, saveChatGptModels } from '../translation/native-agent.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
   agentCommand, externalModels, isAgentProvider, isConnectedProvider, parseAgentCommand, readAgentChoice,
-  requestAgentCancel, requestAgentChat, requestAgentConnection, requestAgentLimits, requestAgentProgress,
-  requireAgentLocalTranslator, saveAgentChoice, type AgentLimits, type AgentMessage,
+  requestAgentCancel, requestAgentChat, requestAgentConnection, saveAgentChoice, type AgentLimits, type AgentMessage,
   type AgentPlan, type AgentProvider, type AgentWindow, type Connection, type ConnectOperation,
 } from './agent-commands.js';
 import { lilyDive } from './lily-dive.js';
 import { onStudioProcessingChange, setProcessing, uploadTypeset } from './form.js';
+import { translateWithChatGpt } from './model-picker.js';
 import { requestStopProcessing, runEditorProcess } from './process.js';
 import { editorState } from './state.js';
 
-const names = { codex: 'ChatGPT (Codex)', ollama: 'Ollama', lmstudio: 'LM Studio', gemini: 'Gemini CLI', claude: 'Claude Code' };
+const names = { chatgpt: 'ChatGPT', ollama: 'Ollama', lmstudio: 'LM Studio', gemini: 'Gemini CLI', claude: 'Claude Code' };
 const views = ['connect', 'models', 'chat', 'usage'] as const;
 type View = typeof views[number];
-const emptyConnection = (): Connection => ({ state: 'ready', models: [] });
+const emptyConnection = (account: string | null = null): Connection => ({ state: 'ready', models: [], account });
 const errors: Record<string, string> = {
+  ...chatGptProblems,
   invalid: 'Tin nhắn hoặc phản hồi Agent không hợp lệ.',
   command: 'Không nhận ra lệnh. Hãy dùng một trong các mẫu trong hội thoại.',
   missing: 'Không tìm thấy {agent} tại vị trí cài đặt được hỗ trợ.',
   offline: 'Không kết nối được {agent}. Hãy mở {agent}, bật máy chủ trên máy rồi thử lại.',
-  login: 'Hãy kiểm tra đăng nhập trong Connect.',
+  signin: 'Hãy kiểm tra đăng nhập trong Connect.',
+  unrevoked: 'Đã đăng xuất trên máy này, nhưng ChatGPT chưa xác nhận. Bạn có thể ngắt kết nối Lilyzono trong cài đặt ChatGPT.',
   busy: 'Studio hoặc CLI đang bận.',
   timeout: 'Đã hết thời gian chờ.',
   failed: 'Không thực hiện được yêu cầu. Kiểm tra phiên đăng nhập, model và phiên bản CLI.',
-  install: 'Chưa tải được thành phần Codex. Kiểm tra mạng và dung lượng trống trên ổ đĩa rồi tải lại.',
-  translator: 'Chọn bộ dịch trên máy (JVR, Index hoặc Hy-MT3) trong Cấu hình.',
+  studio: '{detail}',
   pages: 'Chưa có trang để xử lý hoặc xuất.',
   changed: 'Các trang đang mở đã thay đổi. Hãy gửi lại yêu cầu.',
   stuck: 'LilyDive lặp lại một bước mà không có gì thay đổi nên đã dừng.',
@@ -33,8 +35,8 @@ const errors: Record<string, string> = {
   model: 'Việc này LilyDive cần một model đã kết nối. Hãy kết nối nhà cung cấp và chọn model.',
 };
 
-type Job = { controller: AbortController; kind: 'chat' | 'usage' | 'connect'; operation?: ConnectOperation; percent?: number };
-type Note = { key: string; text: string; error?: boolean };
+type Job = { controller: AbortController; kind: 'chat' | 'connect'; operation?: ConnectOperation };
+type Note = { key: string; text: string; error?: boolean; vars?: Record<string, string> };
 
 export function setupStudioAgent(): void {
   const panel = maybeById('dock-agent-panel');
@@ -54,35 +56,31 @@ export function setupStudioAgent(): void {
   const examples = byId('agent-examples');
   const sections = views.map(id => ({ id, tab: byId<HTMLButtonElement>(`agent-tab-${id}`), content: byId(`agent-view-${id}`) }));
   const primary = byId<HTMLButtonElement>('agent-connect-primary');
-  const install = byId<HTMLButtonElement>('agent-connect-install');
-  const check = byId<HTMLButtonElement>('agent-connect-check');
+  const other = byId<HTMLButtonElement>('agent-connect-other');
   const logout = byId<HTMLButtonElement>('agent-connect-logout');
   const cancel = byId<HTMLButtonElement>('agent-connect-cancel');
   const modelRefresh = byId<HTMLButtonElement>('agent-model-refresh');
   const openChat = byId<HTMLButtonElement>('agent-start-chat');
   const connectState = byId('agent-connection-state');
   const connectInfo = byId('agent-connect-info');
-  const installInfo = byId('agent-install-info');
   const modelNote = byId('agent-model-note');
   const activeModel = byId('agent-active-model');
   const usageWindows = byId('agent-usage-windows');
-  const refresh = byId<HTMLButtonElement>('agent-usage-refresh');
+  const usageLink = byId<HTMLAnchorElement>('agent-usage-link');
   const usageNote = byId('agent-usage-note');
   const windows = (['five', 'week'] as const).map(id => ({
     meter: byId<HTMLMeterElement>(`agent-usage-${id}-meter`),
     value: byId(`agent-usage-${id}-value`), reset: byId(`agent-usage-${id}-reset`),
   }));
-  const desktop = document.documentElement.dataset.shell === 'desktop' &&
-    (globalThis as { __lilyzonoAgent?: boolean }).__lilyzonoAgent === true;
+  const desktop = document.documentElement.dataset.shell === 'desktop' && hasNativeAgent();
   for (const option of provider.options) if (isAgentProvider(option.value)) option.disabled = !desktop;
   const remembered = desktop ? readAgentChoice() : null;
-  provider.value = desktop ? remembered?.provider ?? 'codex' : 'local';
+  provider.value = desktop ? remembered?.provider ?? 'chatgpt' : 'local';
   const choices: Partial<Record<AgentProvider, string>> = {};
   if (remembered?.model) choices[remembered.provider] = remembered.model;
   let reconnect = remembered?.connected === true;
   let currentView: View = desktop ? 'connect' : 'chat';
   let connection = emptyConnection();
-  let checked = false;
   const entries: AgentMessage[] = [];
   const history: AgentMessage[] = [];
   let job: Job | undefined;
@@ -91,7 +89,6 @@ export function setupStudioAgent(): void {
   let processingPages = false;
   let note: Note | undefined;
   let limits: AgentLimits | null = null;
-  let usageError = false;
   let expiryTimer: number | undefined;
 
   const selected = (): AgentProvider | null => desktop && isAgentProvider(provider.value) ? provider.value : null;
@@ -132,9 +129,8 @@ export function setupStudioAgent(): void {
 
   function renderUsage() {
     const current = selected();
-    usageWindows.hidden = !(current === 'codex' || current === 'claude');
-    refresh.hidden = current !== 'codex' || connection.state !== 'connected';
-    refresh.disabled = !!job || !!diving || editorState.processing;
+    usageWindows.hidden = current !== 'claude';
+    usageLink.hidden = current !== 'chatgpt';
     const now = Date.now();
     const locale = getUiLanguage() === 'vi' ? 'vi-VN' : 'en';
     let expiry = Infinity;
@@ -162,11 +158,8 @@ export function setupStudioAgent(): void {
     const week = display(limits?.weekly, 1);
     if (expiryTimer !== undefined) window.clearTimeout(expiryTimer);
     expiryTimer = Number.isFinite(expiry) ? window.setTimeout(renderUsage, Math.min(2_147_483_647, Math.max(1, expiry - now))) : undefined;
-    usageNote.textContent = current === 'codex'
-      ? job?.kind === 'usage' ? t('agent.usageLoading', 'Đang đọc hạn mức…')
-        : usageError ? t('agent.usageFailed', 'Không đọc được hạn mức. Kiểm tra đăng nhập rồi thử lại.')
-          : connection.state === 'connected' ? t('agent.codexUsage', 'Hạn mức tài khoản ChatGPT; không riêng model đang chọn.')
-            : t('agent.usageConnect', 'Đăng nhập ChatGPT trong Connect để xem hạn mức.')
+    usageNote.textContent = current === 'chatgpt'
+      ? t('agent.chatgptUsage', 'Chat, LilyDive và dịch bằng ChatGPT đều tính vào gói ChatGPT của bạn. Xem mức đã dùng và đặt giới hạn cho Lilyzono trong cài đặt ChatGPT.')
       : current === 'claude' ? five && week ? '' : t('agent.claudeUsage', 'Dữ liệu cập nhật khi CLI trả về sau tin nhắn. Xem thêm /usage trong Claude Code.')
         : current === 'gemini' ? t('agent.geminiUsage', 'Gemini CLI không báo hai chu kỳ này. Xem hạn mức của bạn bằng /stats trong CLI.')
           : t('agent.localUsage', 'Chế độ này không có hạn mức tài khoản 5 giờ hoặc tuần.');
@@ -184,39 +177,36 @@ export function setupStudioAgent(): void {
       section.tab.tabIndex = active ? 0 : -1;
       section.content.hidden = !active;
     }
-    const codex = current === 'codex';
+    const chatGpt = current === 'chatgpt';
     const linked = connection.state === 'connected';
-    primary.hidden = !dynamic || (codex && (linked || connection.state === 'missing'));
-    primary.textContent = codex ? t('agent.signIn', 'Đăng nhập ChatGPT') : t('agent.connectLocal', 'Kết nối');
-    check.hidden = !codex;
-    logout.hidden = !codex || !linked;
-    install.hidden = installInfo.hidden = !codex || connection.state !== 'missing';
-    const waiting = job?.kind === 'connect' && (job.operation === 'login' || job.operation === 'install');
+    primary.hidden = !dynamic || (chatGpt && linked);
+    primary.textContent = chatGpt ? t('agent.signIn', 'Tiếp tục với ChatGPT') : t('agent.connectLocal', 'Kết nối');
+    other.hidden = !chatGpt || linked || !connection.account;
+    logout.hidden = !chatGpt || !linked;
+    const waiting = job?.kind === 'connect' && (job.operation === 'login' || job.operation === 'register');
     cancel.hidden = !waiting;
     cancel.disabled = !waiting || job?.controller.signal.aborted === true;
     modelRefresh.hidden = !dynamic || !linked;
-    connectInfo.textContent = codex ? t('agent.chatgptInfo', 'Đăng nhập trên trình duyệt. Phiên của Lilyzono lưu riêng, tách khỏi Codex CLI trên máy.')
+    connectInfo.textContent = chatGpt ? t('agent.chatgptInfo', 'Dùng gói ChatGPT của bạn để chat, điều khiển Studio bằng LilyDive và dịch truyện. Bạn đăng nhập trên trình duyệt, không cần tải hay cài thêm gì.')
       : current === 'ollama' ? t('agent.ollamaInfo', 'Mở Ollama trên máy và tải ít nhất một model, rồi bấm Kết nối.')
         : current === 'lmstudio' ? t('agent.lmstudioInfo', 'Mở Local Server trong LM Studio và tải một model, rồi bấm Kết nối.')
           : current === 'gemini' ? t('agent.geminiNotice', 'Gemini dùng đăng nhập và thanh toán của CLI. Để không dùng API key, chọn Login with Google trong /auth.')
             : current === 'claude' ? t('agent.claudeInfo', 'Tùy chọn CLI riêng. Thiết lập trong Claude Code trước; Lilyzono không đăng nhập hoặc xác minh phiên từ Connect.')
               : t('agent.builtInInfo', 'Lệnh có sẵn chạy trong Studio, không cần tài khoản.');
     connectState.textContent = job?.kind === 'connect'
-      ? job.operation === 'login' ? t('agent.signInWait', 'Hoàn tất đăng nhập trong trình duyệt…')
-        : job.operation === 'install' ? job.percent === 100 ? t('agent.installUnpack', 'Đang giải nén thành phần Codex…')
-          : tf('agent.installWait', 'Đang tải thành phần Codex… {percent}%', { percent: job.percent ?? 0 }) : t('agent.connectWait', 'Đang kiểm tra kết nối…')
-      : !dynamic ? '' : linked ? t('agent.connected', 'Đã kết nối')
-        : codex && connection.state === 'missing' ? t('agent.runtimeMissing', 'Chưa có thành phần Codex.')
-          : checked && codex ? t('agent.signInReady', 'Có thể đăng nhập ChatGPT.') : t('agent.notConnected', 'Chưa kết nối');
+      ? waiting ? t('agent.signInWait', 'Hoàn tất đăng nhập trong trình duyệt…') : t('agent.connectWait', 'Đang kiểm tra kết nối…')
+      : !dynamic ? '' : linked ? connection.account ? tf('agent.connectedAs', 'Đã kết nối: {account}', { account: connection.account }) : t('agent.connected', 'Đã kết nối')
+        : t('agent.notConnected', 'Chưa kết nối');
     modelNote.textContent = dynamic && !linked ? t('agent.chooseConnect', 'Hãy kết nối nhà cung cấp trong Connect.')
       : dynamic && !chosen ? t('agent.modelsEmpty', 'Nhà cung cấp chưa trả về model nào.') : '';
     activeModel.hidden = !chosen;
-    activeModel.textContent = chosen ? tf('agent.usingModel', 'Model: {model}', { model: chosen.name }) : '';
+    activeModel.textContent = !chosen ? '' : chatGpt ? tf('agent.usingPlan', 'Model: {model} · Đang dùng gói ChatGPT', { model: chosen.name })
+      : tf('agent.usingModel', 'Model: {model}', { model: chosen.name });
     cliNotice.hidden = !current;
     cliNotice.textContent = !canChat ? t('agent.chatNeedsModel', 'Kết nối và chọn model trước khi gửi.')
       : t('agent.chatNotice', 'Model nhận tin nhắn và ngữ cảnh gần đây, không nhận ảnh. Không gửi thông tin bí mật.');
     // LilyDive opens without a model, and one can be connected while it is open.
-    for (const control of [provider, model, primary, install, check, logout, modelRefresh]) control.disabled = busy || (!!diving && !!chosen);
+    for (const control of [provider, model, primary, other, logout, modelRefresh]) control.disabled = busy || (!!diving && !!chosen);
     run.disabled = busy || !!diving || !canChat;
     diveInfo.hidden = !current;
     dive.disabled = !!job && !diving;
@@ -233,29 +223,33 @@ export function setupStudioAgent(): void {
     renderUsage();
   }
 
-  function report(key: string, text: string) {
-    note = { key: `dyn.agent.${key}`, text };
+  function report(key: string, text: string, vars?: Record<string, string>) {
+    note = { key: `dyn.agent.${key}`, text, vars };
     render();
   }
   function problem(error: unknown): Note {
     const known = error instanceof Error && Object.hasOwn(errors, error.message) ? error.message : 'failed';
-    // Ollama and LM Studio are services: missing means that nothing answers.
-    const code = known === 'missing' && ['ollama', 'lmstudio'].includes(provider.value) ? 'offline' : known;
-    return { key: `dyn.agent.error.${code}`, text: errors[code], error: true };
+    // Ollama and LM Studio are services: missing means that nothing answers. The CLIs have a sign-in of their own.
+    const code = known === 'missing' && ['ollama', 'lmstudio'].includes(provider.value) ? 'offline'
+      : known === 'login' && provider.value !== 'chatgpt' ? 'signin' : known;
+    return { key: `dyn.agent.error.${code}`, text: errors[code], error: true, vars: { detail: error instanceof AgentError ? error.detail : '' } };
   }
-  function noteText({ key, text }: Note): string {
+  function noteText({ key, text, vars }: Note): string {
     const current = selected();
-    return tf(key, text, { agent: current ? names[current] : '' });
+    return tf(key, text, { agent: current ? names[current] : '', ...vars });
   }
   function fail(error: unknown) {
     if (error instanceof Error && ['login', 'missing'].includes(error.message)) limits = null;
+    // The link to the plan's usage is there.
+    if (error instanceof Error && error.message === 'limit') currentView = 'usage';
     note = problem(error);
     render();
   }
   /** The provider has no session any more. */
   function disconnected(current: AgentProvider, error: unknown) {
-    if (!isConnectedProvider(current) || !(error instanceof Error) || !['login', 'missing'].includes(error.message)) return;
-    connection = { state: current === 'codex' && error.message === 'missing' ? 'missing' : 'ready', models: [] };
+    if (!isConnectedProvider(current) || !(endsSignIn(error) || (error instanceof Error && error.message === 'missing'))) return;
+    connection = emptyConnection(connection.account);
+    if (current === 'chatgpt') saveChatGptModels([]);
     currentView = 'connect';
     renderModels();
   }
@@ -290,7 +284,9 @@ export function setupStudioAgent(): void {
   async function execute(action: Exclude<AgentPlan, { action: 'reply' }>['action'], signal: AbortSignal): Promise<Note> {
     signal.throwIfAborted();
     if (editorState.processing) throw new Error('busy');
-    if (action === 'translate') requireAgentLocalTranslator(editorState.translationMode);
+    const chosen = selectedModel();
+    // Asked of ChatGPT, so ChatGPT does it, unless the user has picked another translator than the default.
+    if (action === 'translate' && selected() === 'chatgpt' && chosen && editorState.translationMode === 'free') translateWithChatGpt(chosen.id);
     if (action === 'export') {
       if (!uploadTypeset.completed) throw new Error('pages');
       setProcessing(true);
@@ -305,10 +301,14 @@ export function setupStudioAgent(): void {
     processingPages = true;
     try {
       report('working', 'Đang xử lý các trang đang mở…');
-      await runEditorProcess({ stage: action === 'translate' ? 'full' : action });
+      const pages = await runEditorProcess({ stage: action === 'translate' ? 'full' : action });
       signal.throwIfAborted();
-      if (maybeById('status-banner')?.classList.contains('error')) throw new Error('failed');
-      return { key: 'dyn.agent.done', text: 'Đã xử lý các trang đang mở.' };
+      const banner = maybeById('status-banner');
+      if (banner?.classList.contains('error')) throw new AgentError('studio', banner.textContent?.trim() ?? '');
+      if (action !== 'translate') return { key: 'dyn.agent.done', text: 'Đã xử lý các trang đang mở.' };
+      const vars = { translator: maybeById('model-picker-name')?.textContent ?? '', detail: banner?.textContent?.trim() ?? '' };
+      // Studio's message says how many pages, and which had been translated before.
+      return pages ? { key: 'dyn.agent.translated', text: 'Đã dịch bằng {translator}. {detail}', vars } : { key: 'dyn.agent.studio', text: '{detail}', vars };
     } finally { processingPages = false; }
   }
 
@@ -384,7 +384,7 @@ export function setupStudioAgent(): void {
         if (editorState.files.length !== files.length || editorState.files.some((file, index) => file !== files[index])) throw new Error('changed');
         const outcome = await execute(response.plan.action, signal);
         signal.throwIfAborted();
-        text = t(outcome.key, outcome.text);
+        text = noteText(outcome);
       }
       const reply: AgentMessage = { role: 'assistant', text };
       append(reply);
@@ -406,22 +406,6 @@ export function setupStudioAgent(): void {
     }
   }
 
-  async function refreshUsage() {
-    if (selected() !== 'codex' || connection.state !== 'connected' || currentView !== 'usage' || job || diving || editorState.processing) return;
-    const controller = new AbortController();
-    job = { controller, kind: 'usage' };
-    usageError = false;
-    limits = null;
-    render();
-    try {
-      const result = await requestAgentLimits(controller.signal);
-      controller.signal.throwIfAborted();
-      if (selected() === 'codex') limits = result;
-    } catch {
-      usageError = !controller.signal.aborted;
-    } finally { job = undefined; render(); }
-  }
-
   panel.addEventListener('keydown', event => {
     if (event.target === command || event.target === provider || event.target === model) event.stopPropagation();
     if (event.target === command && event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
@@ -429,16 +413,16 @@ export function setupStudioAgent(): void {
       void send();
     }
   });
-  /** Show how far the download is until the install ends. */
-  async function followInstall(active: Job) {
-    while (job === active && active.operation === 'install' && !active.controller.signal.aborted) {
-      const percent = await requestAgentProgress(active.controller.signal).catch(() => null);
-      if (percent !== null && percent !== active.percent) { active.percent = percent; render(); }
-      await new Promise<void>(resolve => { window.setTimeout(resolve, 1000); });
-    }
+  /** Tells Studio which models the plan offers. After a sign-in ChatGPT translates as well, unless the user has picked a translator. */
+  function welcome(operation: ConnectOperation) {
+    saveChatGptModels(connection.models.map(({ id, name }) => ({ id, label: name })));
+    const chosen = selectedModel();
+    if ((operation !== 'login' && operation !== 'register') || !chosen) return;
+    if (editorState.translationMode === 'free' && !editorState.processing) translateWithChatGpt(chosen.id);
+    note = { key: 'dyn.agent.plan', text: 'Bạn đang dùng gói ChatGPT của mình cho Lilyzono. Xem mức dùng trong thẻ Usage; đổi bộ dịch ở đầu trang.' };
   }
 
-  async function connect(operation: ConnectOperation, signIn = false, next: View = 'models') {
+  async function connect(operation: ConnectOperation, next: View = 'models') {
     const current = selected();
     if (job || !current || !isConnectedProvider(current)) return;
     const controller = new AbortController();
@@ -448,9 +432,7 @@ export function setupStudioAgent(): void {
     reconnect = false;
     note = undefined;
     limits = null;
-    usageError = false;
     render();
-    if (operation === 'install') void followInstall(active);
     try {
       const invoke = (step: ConnectOperation) => {
         active.operation = step;
@@ -459,27 +441,28 @@ export function setupStudioAgent(): void {
       };
       const oldModel = selectedModel()?.id;
       let result = await invoke(operation);
-      if (signIn && result.state === 'ready') result = await invoke('login');
-      if ((operation === 'status' || operation === 'login') && result.state === 'connected' && !result.models.length) result = await invoke('models');
+      if (current === 'chatgpt' && operation !== 'models' && result.state === 'connected') result = await invoke('models');
       signal.throwIfAborted();
       if (selected() !== current) return;
-      checked = true;
       connection = result;
       renderModels();
       // What LilyDive did before there was a model stays.
       if (operation === 'logout' || (oldModel !== selectedModel()?.id && (oldModel || !diving))) resetChat();
       if (operation !== 'logout' && connection.state === 'connected') currentView = selectedModel() ? next : 'models';
+      if (current === 'chatgpt') welcome(operation);
       remember();
     } catch (error) {
       if (!signal.aborted) {
-        if (operation !== 'logout') {
-          // The component is still missing after a failed download, so signing in cannot work yet.
-          connection = { state: operation === 'install' ? 'missing' : 'ready', models: [] };
+        const signedOut = endsSignIn(error) || (error instanceof Error && error.message === 'unrevoked');
+        if (operation !== 'logout' || signedOut) {
+          connection = emptyConnection(connection.account);
           currentView = 'connect';
           renderModels();
-          resetChat();
+          // What LilyDive did stays, as with a connection that is made.
+          if (!diving) resetChat();
         }
-        fail(operation === 'install' && error instanceof Error && error.message === 'failed' ? new Error('install') : error);
+        if (current === 'chatgpt' && signedOut) saveChatGptModels([]);
+        fail(error);
       }
     } finally {
       if (signal.aborted) {
@@ -494,13 +477,12 @@ export function setupStudioAgent(): void {
   /** Pick up last time's connection when the Agent is first opened. Never starts a sign-in. */
   async function resume() {
     const current = selected();
-    if (reconnect && current && isConnectedProvider(current)) await connect(current === 'codex' ? 'status' : 'models', false, 'chat');
+    if (reconnect && current && isConnectedProvider(current)) await connect(current === 'chatgpt' ? 'status' : 'models', 'chat');
   }
 
   function show(view: View) {
     currentView = view;
     render();
-    if (view === 'usage') void refreshUsage();
   }
   sections.forEach(({ id, tab }, index) => {
     tab.addEventListener('click', () => show(id));
@@ -516,8 +498,8 @@ export function setupStudioAgent(): void {
   });
   provider.addEventListener('change', () => {
     job?.controller.abort();
-    connection = emptyConnection(); checked = false;
-    limits = null; usageError = false;
+    connection = emptyConnection();
+    limits = null;
     currentView = selected() ? 'connect' : 'chat';
     reconnect = false;
     renderModels(); resetChat(); remember();
@@ -530,10 +512,17 @@ export function setupStudioAgent(): void {
     if (current === 'claude') limits = null;
     resetChat(); remember();
   });
-  primary.addEventListener('click', () => void (selected() === 'codex' ? connect('status', true) : connect('models')));
-  install.addEventListener('click', () => { if (selected() === 'codex' && connection.state === 'missing') void connect('install'); });
-  check.addEventListener('click', () => void connect('status'));
-  logout.addEventListener('click', () => { if (selected() === 'codex' && connection.state === 'connected') void connect('logout'); });
+  primary.addEventListener('click', () => void connect(selected() === 'chatgpt' ? 'login' : 'models'));
+  other.addEventListener('click', () => { if (selected() === 'chatgpt') void connect('register'); });
+  document.addEventListener('chatgptsignin', () => {
+    if (!desktop || job) return;
+    reconnect = false;
+    if (provider.value !== 'chatgpt') { provider.value = 'chatgpt'; provider.dispatchEvent(new Event('change')); }
+    dockTab.click();
+    show('connect');
+    void connect('login');
+  });
+  logout.addEventListener('click', () => { if (selected() === 'chatgpt' && connection.state === 'connected') void connect('logout'); });
   cancel.addEventListener('click', () => {
     if (job?.kind !== 'connect') return;
     job.controller.abort();
@@ -544,7 +533,6 @@ export function setupStudioAgent(): void {
   for (const type of ['click', 'focus']) dockTab.addEventListener(type, () => void resume());
   modelRefresh.addEventListener('click', () => void connect('models'));
   openChat.addEventListener('click', () => { show('chat'); command.focus(); });
-  refresh.addEventListener('click', () => void refreshUsage());
   command.addEventListener('input', render);
   run.addEventListener('click', () => void send());
   dive.hidden = !desktop;

@@ -79,7 +79,7 @@ Bấm **LilyDive** ở thanh trên cùng rồi gõ hoặc nói điều bạn mu�
 
 - **Gọi đúng tên thứ có trong Studio thì làm ngay**, trên máy bạn, không cần model AI: "mở trang 3 rồi mở lớp", "đổi sang Google Dịch rồi dịch trang 2 sang tiếng Anh". Gõ không dấu cũng được.
 - **Yêu cầu khác thì cần một model** nối trong thẻ **Agent**: ChatGPT, Ollama, LM Studio, Claude Code hoặc Gemini CLI. Model chọn từng bước, Studio kiểm tra rồi mới làm.
-- **Bạn vẫn là người quyết định.** Xuất tệp, dịch qua mạng và mọi nút chưa chắc vô hại đều chờ bạn bấm **Cho phép**. **Auto** bỏ qua phần lớn câu hỏi, nhưng xóa trang, xóa dữ liệu đã lưu, tải gói lớn và chọn tệp thì luôn hỏi.
+- **Bạn vẫn là người quyết định.** Xuất tệp, dịch bằng Google hoặc API Key và mọi nút chưa chắc vô hại đều chờ bạn bấm **Cho phép**. **Auto** bỏ qua phần lớn câu hỏi, nhưng xóa trang, xóa dữ liệu đã lưu, tải gói lớn và chọn tệp thì luôn hỏi.
 - **Bấm chuột, cuộn hoặc gõ phím là giành lại quyền** ngay. `Esc` dừng yêu cầu, bấm thêm lần nữa thì tắt LilyDive.
 
 Phần nghe giọng nói có sẵn trong app, không phải tải thêm và không cần card đồ họa. App hiểu tiếng Việt và tiếng Anh, tự biết bạn đang nói tiếng nào. Âm thanh được xử lý trên máy bạn, không lưu lại và không gửi đi. Trên i7-13650HX, một câu lệnh ngắn được nhận ra trong khoảng 0,1 giây, một câu dài 11 giây trong 0,3 giây. App vẫn nghe nhầm: trên 80 bản thu người đọc tiếng Việt, sai 8,7% số từ; trên 60 bản tiếng Anh, sai 13,1%.
@@ -90,7 +90,7 @@ LilyDive chỉ thao tác trong Studio, không điều khiển chương trình kh
 
 Đọc truyện trong trình duyệt hoặc ứng dụng đọc truyện như bình thường. Khi bạn dừng cuộn, Lilyzono dịch phần đang hiện; khi bạn cuộn tiếp, bản dịch ẩn đi.
 
-1. Trong Studio, chọn Google Dịch, API Key hoặc model trên máy, rồi bấm **Đồng hành**.
+1. Trong Studio, chọn Google Dịch, ChatGPT, API Key hoặc model trên máy, rồi bấm **Đồng hành**.
 2. Chọn cửa sổ đang mở truyện. Kéo chuột trên ảnh xem trước để khoanh vùng truyện, hoặc giữ nguyên cả cửa sổ.
 3. Bấm **Bắt đầu dịch**. Bạn có thể thu nhỏ Studio.
 
@@ -107,6 +107,7 @@ LilyDive chỉ thao tác trong Studio, không điều khiển chương trình kh
 | Bộ dịch | Ngôn ngữ | Chạy ở đâu | Cần gì |
 | --- | --- | --- | --- |
 | Google Dịch | Nhật, Hàn, Trung → cả tám ngôn ngữ | Trực tuyến | Không cần key |
+| ChatGPT | Nhật, Hàn, Trung → cả tám ngôn ngữ | Trực tuyến | Đăng nhập bằng tài khoản ChatGPT của bạn. Dùng gói của bạn, không cần API Key |
 | Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc máy chủ tương thích OpenAI | Nhật, Hàn, Trung → cả tám ngôn ngữ | Trực tuyến | API Key của bạn |
 | JVR 9 Quality (chọn sẵn) | Nhật → Việt | Trên máy | Tải 6,7 GB, RAM 12 GB |
 | JVR 7 Lite | Nhật → Việt | Trên máy | Tải 4,2 GB, RAM 8 GB |
@@ -122,7 +123,7 @@ Tám ngôn ngữ là Việt, Anh, Tây Ban Nha, Bồ Đào Nha (Brazil), Indones
 | --- | --- |
 | Quét thoại, xóa chữ, dàn chữ, nghe giọng nói, model dịch trên máy | Không có |
 | Google Dịch | Lời thoại |
-| API Key | Lời thoại. Trong Studio, model đọc được ảnh còn nhận cả ảnh trang; trong Đồng hành thì không |
+| ChatGPT hoặc API Key | Lời thoại. Trong Studio, model đọc được ảnh còn nhận cả ảnh trang; trong Đồng hành thì không |
 | Chat với Agent | Tin nhắn và đoạn chat gần đây, tới model bạn nối |
 | LilyDive, khi yêu cầu cần model | Yêu cầu của bạn, tên các nút và chữ trong các ô đang hiện, gồm cả lời thoại. Không gửi ảnh và API Key |
 

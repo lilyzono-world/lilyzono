@@ -413,7 +413,8 @@ mod tests {
             let reply = ask::<T>(&request, |body| {
                 sent.borrow_mut().push(body);
                 let mut answer = completion();
-                answers[sent.borrow().len() - 1].map(|content| {
+                let answered = answers[sent.borrow().len() - 1].clone();
+                answered.map(|content| {
                     answer["choices"][0]["message"]["content"] = json!(content);
                     answer.to_string().into_bytes()
                 })
@@ -423,19 +424,19 @@ mod tests {
         let step = Ok(r#"{"steps":[{"action":"wait","target":null,"text":null}]}"#);
         let plan = Ok(r#"{"action":"detect"}"#);
 
-        let (error, bodies) = sent::<Steps>("ollama", &[step]);
+        let (error, bodies) = sent::<Steps>("ollama", std::slice::from_ref(&step));
         assert_eq!((error, bodies.len()), (None, 1));
         assert_eq!(bodies[0]["reasoning_effort"], "none");
         // The rules come first, as they are the same in every request.
         assert_eq!(bodies[0]["messages"][0]["role"], "system");
         assert_eq!(bodies[0]["messages"][0]["content"], Steps::INSTRUCTIONS);
 
-        let (error, bodies) = sent::<Steps>("ollama", &[Err(Error::Failed), step]);
+        let (error, bodies) = sent::<Steps>("ollama", &[Err(Error::Failed), step.clone()]);
         assert_eq!((error, bodies.len()), (None, 2));
         assert!(bodies[1].get("reasoning_effort").is_none());
 
         for error in [Error::Cancelled, Error::Timeout, Error::Busy] {
-            let (answer, bodies) = sent::<Steps>("ollama", &[Err(error)]);
+            let (answer, bodies) = sent::<Steps>("ollama", &[Err(error.clone())]);
             assert_eq!((answer, bodies.len()), (Some(error), 1));
         }
         for (error, bodies) in [

@@ -18,11 +18,7 @@ fn chat(body: Value) -> Result<Call, Error> {
 }
 
 #[test]
-fn chat_and_limits_replace_old_routes_and_cors_is_exact() {
-    assert_eq!(
-        parse_request(&request("/limits", r#"{"provider":"codex"}"#)),
-        Ok(Call::Limits)
-    );
+fn only_the_known_routes_exist_and_cors_is_exact() {
     for route in [
         "/status",
         "/plan",
@@ -30,7 +26,9 @@ fn chat_and_limits_replace_old_routes_and_cors_is_exact() {
         "/chat?",
         "/chat?x=1",
         "/%63hat",
-        "/LIMITS",
+        "/CHAT",
+        "/limits",
+        "/progress",
     ] {
         assert_eq!(
             parse_request(&request(route, chat_body().to_string())),
@@ -38,7 +36,7 @@ fn chat_and_limits_replace_old_routes_and_cors_is_exact() {
             "{route}"
         );
     }
-    for route in ["/chat", "/dive", "/limits", "/connect"] {
+    for route in ["/chat", "/dive", "/translate", "/connect"] {
         let make = |origin: &str, headers: &str| {
             Request::builder()
                 .method(Method::OPTIONS)
@@ -188,17 +186,6 @@ fn accepts_only_fixed_provider_model_pairs() {
     let mut body = chat_body();
     body["model"] = json!("gpt-5.4");
     assert_eq!(chat(body), Err(Error::Invalid));
-    for body in [
-        r#"{"provider":"claude"}"#,
-        r#"{"provider":"gemini"}"#,
-        r#"{"provider":"codex","model":"default"}"#,
-        r#"{"provider":"codex","provider":"codex"}"#,
-    ] {
-        assert_eq!(
-            parse_request(&request("/limits", body)),
-            Err(Error::Invalid)
-        );
-    }
 }
 
 #[test]
@@ -323,31 +310,6 @@ fn claude_usage_is_read_only_from_rate_limit_events() {
 }
 
 #[test]
-fn codex_usage_uses_only_codex_bucket_and_exact_window_durations() {
-    let fallback = json!({"limitId":"codex","primary":{"usedPercent":1,"windowDurationMins":300}});
-    let preferred = json!({"limitId":"codex","primary":{"usedPercent":15,"windowDurationMins":10080,"resetsAt":555},"secondary":{"usedPercent":4,"windowDurationMins":300,"resetsAt":0}});
-    let limits = codex::parse_limits(
-        &json!({"rateLimits":fallback,"rateLimitsByLimitId":{"codex":preferred}}),
-    );
-    assert_eq!(
-        serde_json::to_value(limits).unwrap(),
-        json!({"fiveHour":{"usedPercent":4.0,"resetsAt":null},"weekly":{"usedPercent":15.0,"resetsAt":555}})
-    );
-    assert_eq!(
-        codex::parse_limits(
-            &json!({"rateLimits":{"limitId":"another","primary":{"usedPercent":1,"windowDurationMins":300}}})
-        ),
-        Limits::default()
-    );
-    assert_eq!(
-        codex::parse_limits(
-            &json!({"rateLimits":{"primary":{"usedPercent":101,"windowDurationMins":300},"secondary":{"usedPercent":2,"windowDurationMins":120}}})
-        ),
-        Limits::default()
-    );
-}
-
-#[test]
 fn gemini_rejects_tools_errors_and_forged_usage() {
     let g = json!({"response":r#"{"action":"translate"}"#,"stats":{"tools":{"totalCalls":0,"byName":{}}},"limits":{"fiveHour":{"usedPercent":99}}});
     let mut bad = g.clone();
@@ -385,8 +347,6 @@ fn cancel_ends_the_running_cli_and_frees_the_slot() {
     let agent = Agent::new(Path::new("unused-test-path"));
     agent.cancel(); // nothing to do
     let active = agent.acquire(PLAN_TIMEOUT).unwrap();
-    active.job.progress.store(42, Ordering::Relaxed);
-    assert_eq!(agent.progress(), Some(42));
     let (started, wait) = mpsc::channel();
     let worker = thread::spawn(move || {
         let mut child = Command::new("cmd.exe");
@@ -404,51 +364,9 @@ fn cancel_ends_the_running_cli_and_frees_the_slot() {
     let begin = Instant::now();
     agent.cancel();
     assert!(begin.elapsed() < CANCEL_WAIT);
-    assert_eq!(agent.progress(), None);
     assert_eq!(worker.join().unwrap(), Err(Error::Cancelled));
     let next = agent.acquire(STATUS_TIMEOUT).unwrap();
     assert!(next.job.time_left().is_ok());
-}
-
-#[test]
-fn what_is_kept_goes_when_taken_replaced_or_idle() {
-    let kept = Kept::new(Duration::from_millis(200));
-    let first = Arc::new(());
-    kept.put(Arc::clone(&first));
-    assert!(kept.take().is_some());
-    assert!(kept.take().is_none());
-    kept.put(Arc::clone(&first));
-    kept.put(Arc::new(()));
-    assert_eq!(Arc::strong_count(&first), 1);
-    // Taking it out and putting it back starts the time again.
-    for _ in 0..4 {
-        thread::sleep(Duration::from_millis(80));
-        kept.put(kept.take().unwrap());
-    }
-    kept.put(Arc::clone(&first));
-    let give_up = Instant::now() + CANCEL_WAIT;
-    while Arc::strong_count(&first) > 1 && Instant::now() < give_up {
-        thread::sleep(POLL);
-    }
-    assert_eq!(Arc::strong_count(&first), 1);
-    assert!(kept.take().is_none());
-}
-
-#[test]
-fn a_new_agent_removes_only_empty_working_folders() {
-    let home = tempfile::tempdir().unwrap();
-    let root = home.path().join("agent");
-    for name in ["12-0", "12-1", "chatgpt-profile", "codex-0", "12-x"] {
-        fs::create_dir_all(root.join(name)).unwrap();
-    }
-    fs::write(root.join("12-1").join("note"), "").unwrap();
-    Agent::new(home.path());
-    let mut left: Vec<_> = fs::read_dir(&root)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    left.sort();
-    assert_eq!(left, ["12-1", "12-x", "chatgpt-profile", "codex-0"]);
 }
 
 #[test]
@@ -477,20 +395,68 @@ fn schema_plans_drop_the_unused_text_of_an_action() {
 }
 
 #[test]
-fn cancel_and_progress_take_no_fields() {
-    for (route, call) in [("/cancel", Call::Cancel), ("/progress", Call::Progress)] {
-        assert_eq!(parse_request(&request(route, "{}")), Ok(call));
+fn cancel_names_a_translation_or_nothing() {
+    for (body, translation) in [
+        ("{}", None),
+        (r#"{"translation":"p-1"}"#, Some("p-1".to_owned())),
+    ] {
         assert_eq!(
-            parse_request(&request(route, r#"{"provider":"codex"}"#)),
-            Err(Error::Invalid)
+            parse_request(&request("/cancel", body)),
+            Ok(Call::Cancel(CancelBody { translation }))
         );
+    }
+    assert_eq!(
+        parse_request(&request("/cancel", r#"{"provider":"chatgpt"}"#)),
+        Err(Error::Invalid)
+    );
+}
+
+#[test]
+fn a_page_to_translate_is_text_with_at_most_one_picture() {
+    let page = |change: &dyn Fn(&mut Value)| {
+        let mut body = json!({"id":"p-1","model":"gpt-6","instructions":"Dịch","turns":[{"input":"a","output":"b"}],
+            "text":"{\"B001\":\"はい\"}","image":"data:image/jpeg;base64,/9j/4A==","quick":false});
+        change(&mut body);
+        parse_request(&request("/translate", body.to_string()))
+    };
+    let Call::Translate(body) = page(&|_| {}).unwrap() else {
+        panic!("expected a page")
+    };
+    assert_eq!((body.turns.len(), body.quick), (1, false));
+    assert!(page(&|b| b["image"] = Value::Null).is_ok());
+    // A picture may be larger than anything the chat sends.
+    let large = |b: &mut Value| {
+        b["image"] = json!(format!("data:image/png;base64,{}", "A".repeat(MAX_BODY)));
+    };
+    assert!(page(&large).is_ok());
+    let changes: [&dyn Fn(&mut Value); 7] = [
+        &|b| b["id"] = json!(""),
+        &|b| b["model"] = json!("a/../b"),
+        &|b| b["text"] = json!(" "),
+        &|b| b["image"] = json!("https://example.org/a.png"),
+        &|b| b["image"] = json!("data:image/svg+xml;base64,AAAA"),
+        &|b| b["image"] = json!("data:image/png;base64,a\"b"),
+        &|b| b["provider"] = json!("claude"),
+    ];
+    for (i, change) in changes.iter().enumerate() {
+        assert_eq!(page(change), Err(Error::Invalid), "change {i}");
     }
 }
 
 #[test]
+fn only_a_refusal_in_the_services_words_has_a_detail() {
+    let body = |error| serde_json::from_slice::<Value>(failure(error, true).body()).unwrap();
+    assert_eq!(body(Error::Limit), json!({"error":"limit"}));
+    assert_eq!(
+        body(Error::Rejected("No such model".into())),
+        json!({"error":"rejected","detail":"No such model"})
+    );
+}
+
+#[test]
 fn accepts_only_approved_connect_operations_and_dynamic_model_ids() {
-    for operation in ["status", "install", "login", "logout", "models"] {
-        let body = json!({"provider":"codex","operation":operation}).to_string();
+    for operation in ["status", "login", "register", "logout", "models"] {
+        let body = json!({"provider":"chatgpt","operation":operation}).to_string();
         assert!(matches!(
             parse_request(&request("/connect", body)),
             Ok(Call::Connect(_))
@@ -502,7 +468,7 @@ fn accepts_only_approved_connect_operations_and_dynamic_model_ids() {
             parse_request(&request("/connect", allowed)),
             Ok(Call::Connect(_))
         ));
-        for operation in ["status", "install", "login", "logout"] {
+        for operation in ["status", "login", "register", "logout"] {
             let body = json!({"provider":provider,"operation":operation}).to_string();
             assert_eq!(
                 parse_request(&request("/connect", body)),
@@ -512,16 +478,16 @@ fn accepts_only_approved_connect_operations_and_dynamic_model_ids() {
     }
     for body in [
         r#"{"provider":"claude","operation":"models"}"#,
-        r#"{"provider":"codex","operation":"models","extra":true}"#,
-        r#"{"provider":"codex","operation":"login","operation":"models"}"#,
-        r#"{"provider":"codex","operation":"exec"}"#,
+        r#"{"provider":"chatgpt","operation":"models","extra":true}"#,
+        r#"{"provider":"chatgpt","operation":"login","operation":"models"}"#,
+        r#"{"provider":"chatgpt","operation":"exec"}"#,
     ] {
         assert_eq!(
             parse_request(&request("/connect", body)),
             Err(Error::Invalid)
         );
     }
-    for provider in ["codex", "ollama", "lmstudio"] {
+    for provider in ["chatgpt", "ollama", "lmstudio"] {
         let mut body = chat_body();
         body["provider"] = json!(provider);
         for model in [

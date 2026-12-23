@@ -20,6 +20,7 @@ import {
   onBrowserModelDownloadState,
   type BrowserModelStorageInfo,
 } from '../translation/browser-llm.js';
+import { chatGptModels, hasNativeAgent, requestChatGptSignIn } from '../translation/native-agent.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
   type ApiKeyConfig,
@@ -273,6 +274,14 @@ export function setupSharedTranslationSettings(): void {
     if (!apiModelEl) return;
     const merged = mergeApiModelOptions(providerKey, liveModels);
     const desired = migrateRetiredApiModel(providerKey, preferredModel.trim()) || API_PROVIDERS[providerKey].defaultModel;
+    if (providerKey === 'chatgpt') {
+      // Only what the user's plan offers can be asked. Signed out, the last choice stays for the next time.
+      const models = merged.length || !desired ? merged : [{ id: desired, label: desired }];
+      apiModelEl.replaceChildren(...models.map(item => new Option(item.label, item.id)));
+      apiModelEl.value = models.find(item => item.id === desired)?.id ?? models[0]?.id ?? '';
+      if (apiModelCustomField) apiModelCustomField.hidden = true;
+      return;
+    }
     const optionEls = [
       ...merged.map(item => new Option(apiModelLabel(providerKey, item), item.id)),
       new Option(t('dyn.api.customOption', 'Nhập tên model khác…'), CUSTOM_MODEL_VALUE),
@@ -562,6 +571,15 @@ export function setupSharedTranslationSettings(): void {
     if (!apiProviderEl) return;
     const providerKey = parseApiKeyProvider(apiProviderEl.value);
     const spec = API_PROVIDERS[providerKey];
+    const chatGpt = providerKey === 'chatgpt';
+    for (const id of ['api-key-steps', 'api-key-field', 'api-key-privacy']) {
+      const part = maybeById(id);
+      if (part) part.hidden = chatGpt;
+    }
+    const chatGptPart = maybeById('api-chatgpt');
+    if (chatGptPart) chatGptPart.hidden = !chatGpt;
+    const signIn = maybeById('api-chatgpt-sign-in');
+    if (signIn) signIn.hidden = chatGptModels().length > 0;
     if (apiModelCustomEl) {
       apiModelCustomEl.placeholder = spec.defaultModel || 'gpt-6-luna / deepseek-flash / qwen...';
     }
@@ -592,6 +610,17 @@ export function setupSharedTranslationSettings(): void {
   restoreApiConfig();
 
   document.addEventListener('translationmodechange', synchronizeMode);
+  const chatGptOption = apiProviderEl?.querySelector?.<HTMLOptionElement>('option[value="chatgpt"]');
+  if (chatGptOption) chatGptOption.hidden = !hasNativeAgent();
+  maybeById('api-chatgpt-sign-in')?.addEventListener('click', requestChatGptSignIn);
+  document.addEventListener('chatgptmodelschange', () => {
+    if (apiProviderEl && parseApiKeyProvider(apiProviderEl.value) === 'chatgpt') {
+      populateApiModelSelect('chatgpt', currentApiModelValue(), []);
+      saveApiConfig();
+      setApiConnectionStatus('idle', '');
+    }
+    syncApiUi();
+  });
 
   for (const mode of ['local', 'free', 'api'] as const) {
     maybeById(`${mode}-target`)?.addEventListener('change', () => {

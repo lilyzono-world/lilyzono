@@ -3,7 +3,7 @@ const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
 const { loadFrontend } = require('./helpers/frontend-harness.cts');
-const { VIETNAMESE, rustErrors, studioStrings } = require('./helpers/ui-strings.cts');
+const { VIETNAMESE, literals, rustErrors, studioStrings } = require('./helpers/ui-strings.cts');
 
 const pages = join(__dirname, '../frontend/pages');
 
@@ -25,6 +25,11 @@ function english() {
   return app;
 }
 
+test('a quote in a comment is not the start of a text', () => {
+  const code = `send({ // the core's turns\n  text: 'một', /* it's */ url: "https://x/y" }, /'"/u, a / b);`;
+  assert.deepEqual(literals(code).map(({ text }) => text), ['một', 'https://x/y']);
+});
+
 // Text that is Vietnamese on purpose, or is never shown.
 const NOT_TRANSLATED = [
   { file: 'frontend/messages-en.ts', text: /./u }, // the table itself
@@ -45,14 +50,16 @@ const BILINGUAL = /^frontend\/(?:onboarding|editor\/(?:desk-menus|batch|glossary
 const KEYED = /"((?:[a-z]\w*)(?:\.\w+)+)",\s*(?:(?:viLabel|text):\s*)?$/u;
 // app-shell.ts: `offer: ['Offer', '…']` under `key: 'appShell.cuda'`.
 const PACK_KEYED = /key: "(appShell\.\w+)"(?:(?!key: ")[^])*\["([A-Z]\w*)",\s*$/u;
-// agent.ts: `report('working', '…')` and its table of errors by code.
+// agent.ts: `report('working', '…')`. It and native-agent.ts: a table of errors by code.
 const AGENT_REPORT = /\breport\("(\w+)",\s*$/u;
-const AGENT_ERROR = /\bconst errors = \{(?:(?!\n\};)[^])*\b(\w+): $/u;
+const AGENT_ERROR = /\bconst (?:errors|chatGptProblems) = \{(?:(?!\n\};)[^])*\b(\w+): $/u;
 
 function keyOf(file, before) {
   if (file === 'frontend/editor/agent.ts') {
     const report = AGENT_REPORT.exec(before)?.[1];
     if (report) return `dyn.agent.${report}`;
+  }
+  if (/\/(?:native-)?agent\.ts$/u.test(file)) {
     const error = AGENT_ERROR.exec(before)?.[1];
     if (error) return `dyn.agent.error.${error}`;
   }

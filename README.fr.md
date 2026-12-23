@@ -79,7 +79,7 @@ Appuyez sur **LilyDive** dans la barre du haut, puis tapez ou dites ce que vous 
 
 - **Ce qui porte un nom dans Studio est fait aussitôt**, sur votre ordinateur, sans modèle d'IA : « open page 3 and show the layers », « switch to Google Translate and translate page 2 into French ».
 - **Les autres demandes ont besoin d'un modèle** connecté dans l'onglet **Agent** : ChatGPT, Ollama, LM Studio, Claude Code ou Gemini CLI. Le modèle choisit les étapes, et Studio vérifie chacune avant de la faire.
-- **C'est vous qui décidez.** Exporter, traduire par Internet et tout bouton dont on ne sait pas qu'il est sans risque attendent que vous cliquiez sur **Allow**. **Auto** évite la plupart de ces questions, mais LilyDive demande toujours avant de retirer des pages, de supprimer des données enregistrées, de lancer un gros téléchargement ou de choisir des fichiers.
+- **C'est vous qui décidez.** Exporter, traduire avec Google ou une clé API et tout bouton dont on ne sait pas qu'il est sans risque attendent que vous cliquiez sur **Allow**. **Auto** évite la plupart de ces questions, mais LilyDive demande toujours avant de retirer des pages, de supprimer des données enregistrées, de lancer un gros téléchargement ou de choisir des fichiers.
 - **Un clic, un défilement ou une touche vous rend la main** aussitôt. `Esc` arrête la demande, et un second `Esc` ferme LilyDive.
 
 La reconnaissance vocale fait partie de l'application : rien à télécharger, et aucune carte graphique n'est nécessaire. Elle comprend le vietnamien et l'anglais et les distingue d'elle-même. Le son est traité sur votre ordinateur, n'est pas enregistré et n'est envoyé nulle part. Sur un i7-13650HX, une commande courte a été reconnue en 0,1 seconde environ et une phrase de 11 secondes en 0,3 seconde. Il y a des erreurs : sur 80 enregistrements de personnes lisant du vietnamien, 8,7 % des mots étaient faux, et sur 60 en anglais, 13,1 %.
@@ -90,7 +90,7 @@ LilyDive n'agit que dans Studio et ne contrôle aucun autre programme.
 
 Lisez dans votre navigateur ou votre lecteur de bandes dessinées comme d'habitude. Quand vous arrêtez de défiler, Lilyzono traduit la partie visible ; quand vous reprenez, la traduction disparaît.
 
-1. Dans Studio, choisissez Google Translate, une clé API ou un modèle sur votre ordinateur, puis cliquez sur **Companion**.
+1. Dans Studio, choisissez Google Translate, ChatGPT, une clé API ou un modèle sur votre ordinateur, puis cliquez sur **Companion**.
 2. Choisissez la fenêtre où la bande dessinée est ouverte. Faites glisser sur l'aperçu pour la délimiter, ou gardez toute la fenêtre.
 3. Cliquez sur **Start translating**. Vous pouvez réduire Studio.
 
@@ -107,6 +107,7 @@ Lisez dans votre navigateur ou votre lecteur de bandes dessinées comme d'habitu
 | Traducteur | Langues | Fonctionne | Il faut |
 | --- | --- | --- | --- |
 | Google Translate | Japonais, coréen, chinois → les huit langues | En ligne | Aucune clé |
+| ChatGPT | Japonais, coréen, chinois → les huit langues | En ligne | Vous connecter à votre compte ChatGPT. Il utilise votre abonnement, sans clé API |
 | Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude ou un serveur compatible OpenAI | Japonais, coréen, chinois → les huit langues | En ligne | Votre propre clé API |
 | JVR 9 Quality (choisi par défaut) | Japonais → vietnamien | Sur votre ordinateur | 6,7 Go à télécharger, 12 Go de RAM |
 | JVR 7 Lite | Japonais → vietnamien | Sur votre ordinateur | 4,2 Go à télécharger, 8 Go de RAM |
@@ -122,7 +123,7 @@ Les huit langues sont le vietnamien, l'anglais, l'espagnol, le portugais (Brési
 | --- | --- |
 | Detect & OCR, Clean text, Typeset, la reconnaissance vocale, un modèle de traduction sur votre ordinateur | Rien |
 | Google Translate | Les dialogues |
-| Une clé API | Les dialogues. Dans Studio, un modèle capable de lire les images reçoit aussi l'image de la page ; dans Companion, non |
+| ChatGPT ou une clé API | Les dialogues. Dans Studio, un modèle capable de lire les images reçoit aussi l'image de la page ; dans Companion, non |
 | Le chat de l'onglet Agent | Votre message et le chat récent, au modèle que vous avez connecté |
 | LilyDive, quand une demande a besoin d'un modèle | Votre demande, les noms des boutons et le texte des champs à l'écran, y compris les dialogues. Ni images ni clés API |
 

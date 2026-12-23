@@ -1,5 +1,6 @@
 import { t } from '../i18n.js';
 import { type ApiKeyConfig, type ApiKeyProvider } from '../types/domain.js';
+import { chatGptModels, chatGptProblems } from './native-agent.js';
 
 export type ApiModelOption = { id: string; label: string };
 export type ApiConnectionResult =
@@ -16,6 +17,8 @@ export const API_PROVIDERS: Record<
   ApiKeyProvider,
   { label: string; defaultModel: string; baseUrl?: string; keyUrl?: string; models: readonly CuratedModel[] }
 > = {
+  // Which models there are depends on the plan, so ChatGPT is asked for them.
+  chatgpt: { label: 'ChatGPT', defaultModel: '', models: [] },
   gemini: {
     label: 'Gemini (AI Studio / Vertex AI)',
     defaultModel: 'gemini-3.5-flash-lite',
@@ -136,6 +139,7 @@ export function mergeApiModelOptions(
   provider: ApiKeyProvider,
   liveModels: readonly ApiModelOption[],
 ): ApiModelOption[] {
+  if (provider === 'chatgpt') return liveModels.length ? [...liveModels] : chatGptModels();
   const curated = API_PROVIDERS[provider].models;
   if (!liveModels.length) return [...curated];
 
@@ -213,7 +217,7 @@ export function validateApiBaseUrl(raw: string): string {
 }
 
 export function defaultApiTimeoutSeconds(provider: ApiKeyProvider, baseUrl?: string): number {
-  if (provider === 'gemini') return 180;
+  if (provider === 'gemini' || provider === 'chatgpt') return 180;
   if (provider !== 'custom') return 90;
   return isLocalApiBaseUrl(baseUrl) ? 600 : 180;
 }
@@ -232,11 +236,12 @@ export function validateApiKeyConfig(config: ApiKeyConfig): ApiKeyConfig {
   if (timeoutSeconds !== undefined && !isValidApiTimeoutSeconds(timeoutSeconds)) {
     throw new Error(t('dyn.api.invalidTimeout', 'Thời gian chờ dịch phải là số nguyên từ 30 đến 1800 giây.'));
   }
-  const apiKey = config.apiKey.trim();
-  if (!apiKey && !(provider === 'custom' && isLocalApiBaseUrl(baseUrl))) {
+  const apiKey = provider === 'chatgpt' ? '' : config.apiKey.trim();
+  if (!apiKey && provider !== 'chatgpt' && !(provider === 'custom' && isLocalApiBaseUrl(baseUrl))) {
     throw new Error('Chưa nhập API Key. Hãy dán API Key vào mục Bản dịch → API Key.');
   }
   const model = config.model.trim() || spec.defaultModel;
+  if (!model && provider === 'chatgpt') throw new Error(t('dyn.agent.error.login', chatGptProblems.login));
   if (!model) {
     throw new Error('Hãy nhập tên model cho API tùy chỉnh.');
   }
@@ -253,7 +258,7 @@ export function validateApiKeyConfig(config: ApiKeyConfig): ApiKeyConfig {
 export function isVisionCapableApiConfig(config: Pick<ApiKeyConfig, 'provider' | 'model'>): boolean {
   const provider = parseApiKeyProvider(config.provider);
   const model = (config.model || API_PROVIDERS[provider].defaultModel).trim();
-  if (provider === 'gemini' || provider === 'claude' || provider === 'custom') return true;
+  if (provider === 'chatgpt' || provider === 'gemini' || provider === 'claude' || provider === 'custom') return true;
   // DeepSeek Flash reads images, but people chose this provider when it received only text.
   if (provider === 'deepseek') return false;
   if (provider === 'groq') return /vision|llava|maverick|scout/iu.test(model);

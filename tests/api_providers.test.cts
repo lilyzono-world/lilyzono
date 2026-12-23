@@ -12,10 +12,11 @@ const bundle = bundleFrontend(`
   } from './translation/api-providers.js';
 `, ['@wllama/wllama', 'onnxruntime-web']);
 
-function load(fetch = async () => { throw new Error('Unexpected fetch'); }) {
+function load(fetch = async () => { throw new Error('Unexpected fetch'); }, globals = {}) {
   const mod = runInNewContext(`${bundle}\nfrontend;`, {
     AbortSignal, Blob, Buffer, Headers, Response, TextDecoder, TextEncoder, URL,
     clearInterval, clearTimeout, setInterval, setTimeout, fetch, require: () => ({}),
+    ...globals,
   });
   mod.setEditorCore(new WebAssembly.Instance(pageModule, { canvas: { measure: () => 0 } }).exports);
   return mod;
@@ -114,4 +115,90 @@ test('OpenAI reasoning models get no temperature from the first request', async 
   }
   assert.deepEqual({ ...mod.modelRequestFields('openrouter', 'meta/muse-glimmer-1.5:free') }.reasoning.effort, 'low');
   assert.deepEqual({ ...mod.modelRequestFields('openrouter', 'someone/else') }, {});
+});
+
+/** Studio as in the app, which answers `answer(route, body, signal)` for ChatGPT. */
+function inApp(answer) {
+  const calls = [], stored = new Map(), heard = [];
+  const mod = load(async (url, { body, signal }) => {
+    const { hostname, pathname } = new URL(url);
+    assert.equal(hostname, 'lilyzono-agent.localhost');
+    calls.push([pathname.slice(1), JSON.parse(body)]);
+    const { status = 200, ...reply } = await answer(calls.at(-1)[0], calls.at(-1)[1], signal);
+    return Response.json(reply, { status });
+  }, {
+    AbortController, Event, crypto, document: { dispatchEvent: event => heard.push(event.type) },
+    localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+  });
+  return { mod, calls, stored, heard };
+}
+const chatgpt = { provider: 'chatgpt', apiKey: '', model: 'gpt-listed' };
+const said = text => ({ text, usage: { input: 9, output: 4 } });
+const visionPage = config => ({ ...page(config), image: new Blob(['page']), detectedRegions: [line],
+  visionImage: { mimeType: 'image/jpeg', base64: 'AA==', width: 1, height: 1 } });
+
+test('ChatGPT translates a page through the app, without a key, with the earlier pages and the image', async () => {
+  const { mod, calls } = inApp(() => said('```json\n{"B001":"Cậu ổn chứ?"}\n```'));
+  const before = [{ entries: [{ ja: '行こう', translation: 'Đi thôi', kind: 'dialogue' }], image: new Blob(), index: 0 }];
+  const { entries } = await mod.translateWithApiKey([line], { ...page(chatgpt), pages: before });
+  assert.equal(entries[0].translation, 'Cậu ổn chứ?');
+  await mod.translatePageWithVisionApi(visionPage(chatgpt));
+  assert.deepEqual(calls.map(([route]) => route), ['translate', 'translate']);
+  const [text, vision] = calls.map(([, body]) => body);
+  // The app refuses a request with any other field.
+  assert.deepEqual(Object.keys(text).sort(), ['id', 'image', 'instructions', 'model', 'quick', 'text', 'turns']);
+  assert.deepEqual([text.model, text.quick, text.image], ['gpt-listed', false, null]);
+  assert.deepEqual(text.turns.map(turn => Object.keys(turn).sort()), [['input', 'output']]);
+  assert.match(text.turns[0].output, /Đi thôi/);
+  assert.match(text.text, /大丈夫ですか/);
+  assert.equal(vision.image, 'data:image/jpeg;base64,AA==');
+  assert.notEqual(text.id, vision.id);
+});
+
+test('live lines ask ChatGPT for a quick answer and count what it used', async () => {
+  const { mod, calls } = inApp(() => said('{"B001":"Cậu ổn chứ?"}'));
+  const usage = [];
+  await mod.translateWithApiKey([line], { ...page(chatgpt), companion: { context: [], onUsage: counts => usage.push({ ...counts }) } });
+  assert.deepEqual([calls[0][1].quick, usage], [true, [{ input: 9, output: 4 }]]);
+});
+
+test('a page given up is stopped in the app as well', async () => {
+  const stop = new AbortController();
+  const { mod, calls } = inApp((route, _body, signal) => route === 'cancel' ? {} : new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason));
+    stop.abort();
+  }));
+  await assert.rejects(mod.translateWithApiKey([line], { ...page(chatgpt), signal: stop.signal }), { name: 'AbortError' });
+  assert.deepEqual(calls.map(([route]) => route), ['translate', 'cancel']);
+  assert.deepEqual(calls[1][1], { translation: calls[0][1].id });
+});
+
+test('ChatGPT problems are told in words, and an ended sign-in empties the list of models', async () => {
+  for (const [error, detail, message, forgotten] of [
+    ['login', undefined, /Chưa đăng nhập ChatGPT/, true], ['plan', undefined, /chưa cho Lilyzono dùng gói/, true],
+    ['limit', undefined, /hết hạn mức/, false], ['unavailable', undefined, /quá tải/, false],
+    ['rejected', 'No such model', /^ChatGPT: No such model$/, false], ['failed', undefined, /không trả lời được/, false],
+  ]) {
+    const { mod, calls, stored } = inApp(() => ({ status: 502, error, detail }));
+    stored.set('lilyzono.chatgpt.models', '[{"id":"gpt-listed","label":"Listed"}]');
+    await assert.rejects(mod.translateWithApiKey([line], page(chatgpt)), { message });
+    assert.equal(calls.length, 1, `${error}: the app has already tried again`);
+    assert.equal(stored.has('lilyzono.chatgpt.models'), !forgotten, error);
+  }
+  // Nothing is asked before there is a model, that is before the first sign-in.
+  const { mod, calls } = inApp(() => ({}));
+  await assert.rejects(mod.translateWithApiKey([line], page({ ...chatgpt, model: '' })), /Tiếp tục với ChatGPT/);
+  assert.equal(calls.length, 0);
+});
+
+test('checking ChatGPT asks for the models of the plan and keeps them for the lists of Studio', async () => {
+  const { mod, calls, stored, heard } = inApp(() => ({ state: 'connected', account: null, models: [{ id: 'gpt-listed', name: 'Listed' }, { id: 'gpt-small', name: 'Small' }] }));
+  const checked = await mod.testApiKeyConnection({ ...chatgpt, model: 'gone' });
+  assert.deepEqual([checked.ok, checked.model], [true, 'gpt-listed']);
+  assert.equal((await mod.testApiKeyConnection({ ...chatgpt, model: 'gpt-small' })).model, 'gpt-small');
+  assert.deepEqual(calls[0], ['connect', { provider: 'chatgpt', operation: 'models' }]);
+  assert.deepEqual(Array.from(mod.mergeApiModelOptions('chatgpt', []), item => item.id), ['gpt-listed', 'gpt-small']);
+  assert.deepEqual(heard, ['chatgptmodelschange', 'chatgptmodelschange']);
+  stored.set('lilyzono.chatgpt.models', '{"broken"');
+  assert.equal(mod.mergeApiModelOptions('chatgpt', []).length, 0);
 });

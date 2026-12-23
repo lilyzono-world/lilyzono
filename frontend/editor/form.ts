@@ -4,6 +4,7 @@ import { readImageArchive, readProject } from '../local-typeset/project.js';
 import { createTypesetSession } from '../local-typeset/session.js';
 import { splitLongStrips } from '../local-typeset/strip-split.js';
 import { setStatus, setStatusProgress } from '../status.js';
+import { chatGptModels } from '../translation/native-agent.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
   cancelScheduledDraftSave,
@@ -373,10 +374,11 @@ export function setupTranslationSettings(): void {
         ? 'api'
         : 'free';
   setTranslationMode(preferredMode, false);
-  // Filling in a key while Google is chosen means the key should be used.
+  // Filling in a key while Google is chosen means the key should be used, and so does choosing ChatGPT once signed in.
   byId('script-api-panel').addEventListener('change', event => {
     const field = event.target as HTMLInputElement | null;
-    if (event.isTrusted && field?.type !== 'checkbox' && state.translationMode === 'free' && byId<HTMLInputElement>('api-key').value.trim()) {
+    const ready = byId<HTMLInputElement>('api-key').value.trim() || (byId<HTMLSelectElement>('api-provider').value === 'chatgpt' && chatGptModels().length);
+    if (event.isTrusted && field?.type !== 'checkbox' && state.translationMode === 'free' && ready) {
       setTranslationMode('api');
     }
   });

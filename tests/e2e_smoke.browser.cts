@@ -292,27 +292,14 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
       get('agent-run').click();
       await settle();
       if (!status.textContent.includes('Không nhận ra lệnh') || !get('agent-chat').textContent.includes('Hỏi về Studio')) return 'built-in chat';
-      let previousTranslator;
-      try {
-        get('model-picker-toggle').click();
-        const choices = [...get('model-picker-list').querySelectorAll('button')];
-        previousTranslator = choices.find(button => button.getAttribute('aria-pressed') === 'true');
-        const google = choices.find(button => button.textContent.includes('Google Dịch'));
-        if (!google) return 'Google Dịch choice missing';
-        google.click();
-        command.value = 'Dịch tất cả';
-        get('agent-run').click();
-        await settle();
-        if (!status.textContent.includes('bộ dịch trên máy')) return 'keyless guard: ' + status.textContent;
-        get('agent-clear').click();
-        if (get('agent-chat').textContent.includes('Hỏi về Studio')) return 'conversation not cleared';
-      } finally {
-        previousTranslator?.click();
-        settings.click();
-      }
+      get('agent-clear').click();
+      if (get('agent-chat').textContent.includes('Hỏi về Studio')) return 'conversation not cleared';
+      // ChatGPT is asked through the app, so without it there is nothing to choose.
+      if (get('model-picker-list').textContent.includes('ChatGPT') || !get('api-provider').querySelector('[value="chatgpt"]').hidden) return 'ChatGPT offered without the app';
+      settings.click();
       return true;
     })()`);
-    assert.equal(agentCheck, true, 'Agent shows built-in chat on the web and blocks non-local translation');
+    assert.equal(agentCheck, true, 'Agent shows built-in chat on the web');
 
     // LilyDive on the real controls, with a model whose answers are fixed here.
     await cdp.evaluate(`(() => {
@@ -444,7 +431,7 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     assert.deepEqual(await barAuto(), ['confirm', false, null], 'A click by a script must not turn Auto on');
     await clickBar('Auto');
     assert.equal(await diveResult(), 'Đã chọn tẩy');
-    assert.deepEqual([await tool('erase'), await barAuto()], ['true', ['idle', true, 'on']]);
+    assert.deepEqual([await tool('erase'), await barAuto()], ['true', ['idle', true, 'on']], JSON.stringify(await cdp.evaluate(`window.diveTest.steps.at(-1)`)));
     // Removing pages is asked about all the same.
     await cdp.evaluate(`window.diveTest.start([{ action: 'click', find: 'button "Tẩy nét vẽ"' }, { action: 'click', find: 'menu "Tệp"' }, { action: 'click', find: 'Bỏ tất cả trang' }, { action: 'finish', text: 'Vẫn hỏi' }])`);
     await diveMode('confirm');
@@ -1560,7 +1547,15 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
           return new Response('', { status: 404 });
         }
         if (hostname !== 'lilyzono-agent.localhost') return realFetch(url, options);
-        if (pathname === '/connect') return Response.json({ state: 'connected', models: [{ id: 'test', name: 'Test' }] });
+        if (pathname === '/connect') {
+          const { provider, operation } = JSON.parse(options.body);
+          if (provider !== 'chatgpt') return Response.json({ state: 'connected', models: [{ id: 'test', name: 'Test' }], account: null });
+          app.connects = [...app.connects ?? [], operation];
+          if (operation === 'logout') app.linked = false;
+          if (operation === 'login') app.linked = true;
+          return Response.json({ state: app.linked ? 'connected' : 'ready', account: app.linked === undefined ? null : 'a@example.org',
+            models: operation === 'models' ? [{ id: 'gpt-listed', name: 'GPT Listed' }, { id: 'gpt-small', name: 'GPT Small' }] : [] });
+        }
         if (pathname === '/cancel') return Response.json({});
         const { goal, screen } = JSON.parse(options.body);
         app.goals.push(goal);
@@ -1757,7 +1752,35 @@ const { bundleFrontend } = require('./helpers/bundle-frontend.cts');
     await pressDive();
     await diveOn(false);
     await waitFor(() => cdp.evaluate(`appTest.stream.getTracks()[0].readyState === 'ended'`), 'the microphone is off');
-    await cdp.evaluate(`localStorage.removeItem('lilyzono.agent.choice')`);
+    // ChatGPT: one press in the list of translators signs in, and Studio translates with it from then on.
+    const chatGpt = () => cdp.evaluate(`(() => {
+      const shown = id => document.getElementById(id).checkVisibility();
+      document.getElementById('dock-settings').click();
+      document.getElementById('settings-api-tab').click();
+      return { name: document.getElementById('model-picker-name').textContent, tab: document.getElementById('settings-api-tab').textContent,
+        key: shown('api-key'), signIn: shown('api-chatgpt-sign-in'), models: [...document.getElementById('api-model').options].map(option => option.value),
+        choice: document.querySelector('#model-picker-list [aria-pressed="true"]')?.textContent };
+    })()`);
+    await cdp.evaluate(`document.getElementById('model-picker-toggle').click(); document.querySelector('#model-picker-list [data-translator="free"]').click()`);
+    assert.equal(await cdp.evaluate(`document.querySelector('#model-picker-list button').textContent`), 'Tiếp tục với ChatGPTDùng gói ChatGPT của bạn, không cần key');
+    await cdp.evaluate(`document.getElementById('model-picker-toggle').click(); document.querySelector('#model-picker-list [data-sign-in]').click()`);
+    await waitFor(() => cdp.evaluate(`document.getElementById('model-picker-name').textContent === 'GPT Listed'`), 'ChatGPT is the translator');
+    assert.deepEqual(await cdp.evaluate(`[appTest.connects, document.getElementById('dock-agent').ariaSelected, document.getElementById('agent-connection-state').textContent]`),
+      [['login', 'models'], 'true', 'Đã kết nối: a@example.org']);
+    assert.deepEqual(await chatGpt(), { name: 'GPT Listed', tab: 'ChatGPT', key: false, signIn: false, models: ['gpt-listed', 'gpt-small'], choice: 'GPT Listed' });
+    await cdp.evaluate(`document.getElementById('model-picker-toggle').click(); document.querySelector('#model-picker-list [data-translator="gpt-small"]').click()`);
+    assert.equal((await chatGpt()).name, 'GPT Small');
+    // Signed out, the translator stays ChatGPT and says how to go on.
+    await cdp.evaluate(`document.getElementById('dock-agent').click(); document.getElementById('agent-tab-connect').click(); document.getElementById('agent-connect-logout').click()`);
+    await waitFor(() => cdp.evaluate(`document.getElementById('model-picker-name').textContent === 'ChatGPT'`), 'ChatGPT is signed out');
+    assert.deepEqual(await chatGpt(), { name: 'ChatGPT', tab: 'ChatGPT', key: false, signIn: true, models: ['gpt-small'], choice: 'Tiếp tục với ChatGPTDùng gói ChatGPT của bạn, không cần key' });
+    await cdp.evaluate(`document.getElementById('api-chatgpt-sign-in').click()`);
+    await waitFor(() => cdp.evaluate(`document.getElementById('model-picker-name').textContent === 'GPT Small'`), 'the model of before is back');
+    // Another provider brings its key back.
+    await cdp.evaluate(`(() => { const provider = document.getElementById('api-provider'); provider.value = 'gemini'; provider.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    assert.deepEqual([(await chatGpt()).key, (await chatGpt()).tab], [true, 'API Key']);
+    await cdp.evaluate(`document.querySelector('#model-picker-list [data-translator="${translator}"]').click()`);
+    await cdp.evaluate(`localStorage.removeItem('lilyzono.agent.choice'); localStorage.removeItem('lilyzono.chatgpt.models')`);
     await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: appStub });
     // Without open pages the browser has nothing to ask before the next page loads.
     await cdp.evaluate(`sessionStorage.clear(); document.getElementById('confirm-clear-pages').click()`);

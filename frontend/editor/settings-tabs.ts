@@ -5,7 +5,7 @@ import { editorState as state, type TranslationMode } from './state.js';
 function translationModeLabel(mode: TranslationMode): string {
   switch (mode) {
     case 'free': return t('studio.tabFree', 'Google Dịch');
-    case 'api': return t('studio.tabApi', 'API Key');
+    case 'api': return byId<HTMLSelectElement>('api-provider').value === 'chatgpt' ? 'ChatGPT' : t('studio.tabApi', 'API Key');
     case 'jvr': return t('studio.tabJvr', 'JVR');
     case 'local': return t('studio.tabLocal', 'Index / Hy-MT3');
     case 'file': return t('studio.pickerFile', 'Dùng bản dịch có sẵn');
@@ -47,6 +47,7 @@ export function setupSettingsTabs(): void {
     });
   });
   document.addEventListener('translationmodechange', syncLabel);
+  byId('api-provider').addEventListener('change', syncLabel);
   onUiLanguageChange(syncLabel);
   syncLabel();
 }

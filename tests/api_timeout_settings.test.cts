@@ -17,25 +17,25 @@ function storage() {
 }
 
 function settings(localStorage = storage(), sessionStorage = storage()) {
-  const fields = new Map();
+  const fields = new Map(), heard = new Map();
   function field(id) {
     if (!fields.has(id)) fields.set(id, {
       value: '',
       addEventListener(type, handler) { this[type] = handler; },
-      replaceChildren() {},
+      replaceChildren(...options) { this.options = options; },
     });
     return fields.get(id);
   }
   const app = runInNewContext(`${bundle}\nfrontend;`, {
     URL, TextDecoder, TextEncoder, localStorage, sessionStorage,
-    document: { getElementById: field, addEventListener() {} },
-    Option: class {},
+    document: { getElementById: field, addEventListener(type, handler) { heard.set(type, handler); }, dispatchEvent: event => heard.get(event.type)?.(event) },
+    Option: class { constructor(text, value) { Object.assign(this, { text, value }); } }, Event,
   });
   field('api-provider').value = 'gemini';
   app.setupSharedTranslationSettings();
   const timeout = field('api-timeout');
   return {
-    field, timeout, read: app.readApiKeyConfigFromDom,
+    field, timeout, localStorage, tell: type => heard.get(type)(), read: app.readApiKeyConfigFromDom,
     saved: () => JSON.parse(localStorage.getItem('lilyzono.api.config')),
     reload: () => settings(localStorage, sessionStorage),
     input(id, value) { field(id).value = value; field(id).input(); },
@@ -123,4 +123,33 @@ test('retired models in every saved profile are upgraded when settings load', ()
   assert.equal(ui.saved().model, 'claude-sonnet-5-6');
   assert.equal(ui.saved().profiles.groq.model, 'openai/gpt-oss-120b');
   assert.equal(ui.saved().profiles.custom.model, 'gpt-4o-mini');
+});
+
+test('ChatGPT needs a sign-in instead of a key, and offers only the models of the plan', () => {
+  const app = settings();
+  const hidden = () => ['api-key-steps', 'api-key-field', 'api-key-privacy', 'api-get-key', 'api-chatgpt', 'api-chatgpt-sign-in'].map(id => !!app.field(id).hidden);
+  assert.deepEqual(hidden().slice(0, 5), [false, false, false, false, true]);
+  app.input('api-key', 'synthetic-gemini');
+  app.select('chatgpt');
+  assert.deepEqual(hidden(), [true, true, true, true, false, false]);
+  assert.deepEqual([app.field('api-model').options.length, app.field('api-key').value, app.timeout.placeholder], [0, '', '180']);
+  assert.throws(() => app.read(), /Tiếp tục với ChatGPT/);
+  const sign = models => {
+    if (models) app.localStorage.setItem('lilyzono.chatgpt.models', JSON.stringify(models));
+    else app.localStorage.removeItem('lilyzono.chatgpt.models');
+    app.tell('chatgptmodelschange');
+  };
+  sign([{ id: 'gpt-listed', label: 'Listed' }, { id: 'gpt-small', label: 'Small' }]);
+  assert.deepEqual(app.field('api-model').options.map(option => option.value), ['gpt-listed', 'gpt-small'], 'no other model can be typed in');
+  assert.equal(hidden().at(-1), true);
+  assert.equal(app.read().model, 'gpt-listed');
+  app.field('api-model').value = 'gpt-small';
+  app.field('api-model').change();
+  // The choice is there again after signing out and in, and after opening the app anew.
+  sign();
+  assert.equal(hidden().at(-1), false);
+  sign([{ id: 'gpt-listed', label: 'Listed' }, { id: 'gpt-small', label: 'Small' }]);
+  assert.equal(app.reload().read().model, 'gpt-small');
+  app.select('gemini');
+  assert.deepEqual([app.read().apiKey, app.field('api-key-field').hidden], ['synthetic-gemini', false]);
 });

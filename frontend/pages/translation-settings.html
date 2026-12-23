@@ -60,13 +60,14 @@
       <p id="jvr-import-note" class="field-note" hidden data-i18n="studio.jvrImportNote">Chọn cùng lúc cả 4 tệp GGUF hoặc 1 tệp GGUF gốc (6,72 GB). Tệp chỉ được đọc trên máy, không tải lên máy chủ. Nếu quá trình tải bị gián đoạn, nhấn lại “Cài đặt JVR” để tải tiếp khi được hỗ trợ.</p>
     </div>
     <div id="script-api-panel" class="script-panel">
-      <ol class="field-note setup-steps">
+      <ol id="api-key-steps" class="field-note setup-steps">
         <li data-i18n="studio.apiStep1">Chọn nhà cung cấp.</li>
         <li data-i18n="studio.apiStep2">Bấm “Lấy API Key tại đây”, đăng nhập, tạo key rồi sao chép.</li>
         <li data-i18n="studio.apiStep3">Dán key vào ô API Key và bấm “Kiểm tra kết nối”. Hiện “Kết nối OK” là dùng được.</li>
       </ol>
       <label class="field"><span class="field-label" data-i18n="local.apiProvider">Nhà cung cấp</span>
         <select id="api-provider">
+          <option value="chatgpt">ChatGPT</option>
           <option value="gemini" selected>Gemini (AI Studio / Vertex AI)</option>
           <option value="openai">OpenAI</option>
           <option value="openrouter">OpenRouter</option>
@@ -76,7 +77,14 @@
           <option value="custom" data-i18n>VPS / Tùy chỉnh (OpenAI-compatible)</option>
         </select>
       </label>
-      <div class="field">
+      <div id="api-chatgpt" hidden>
+        <p class="field-note" data-i18n="studio.chatGptInfo">Dịch bằng gói ChatGPT của bạn, không cần API Key. Chữ và ảnh của trang được gửi tới ChatGPT bằng phiên đăng nhập của bạn và tính vào mức dùng của gói.</p>
+        <div class="workspace-actions">
+          <button type="button" id="api-chatgpt-sign-in" class="btn btn-primary" data-sign-in data-i18n="agent.signIn">Tiếp tục với ChatGPT</button>
+          <a class="btn btn-secondary" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer" data-i18n="agent.manageUsage">Quản lý mức dùng</a>
+        </div>
+      </div>
+      <div id="api-key-field" class="field">
         <label class="field-label" for="api-key">API Key</label>
         <div class="api-key-row">
           <input type="password" id="api-key" autocomplete="off" spellcheck="false" placeholder="Dán API Key vào đây" data-i18n-placeholder="local.apiKeyPlaceholder" />
@@ -123,7 +131,7 @@
         <p id="api-timeout-hint" class="field-note" data-i18n="studio.apiTimeoutHint">Để trống để dùng giá trị mặc định hiển thị cho nhà cung cấp này. Nhập số nguyên từ 30 đến 1800.</p>
         <p id="api-timeout-error" class="api-status-note" data-status="error" role="alert" data-i18n="dyn.api.invalidTimeout" hidden>Thời gian chờ dịch phải là số nguyên từ 30 đến 1800 giây.</p>
       </div>
-      <p class="field-note" data-i18n="studio.apiPrivacy">Key chỉ lưu trên trình duyệt của bạn và gọi trực tiếp tới nhà cung cấp.</p>
+      <p id="api-key-privacy" class="field-note" data-i18n="studio.apiPrivacy">Key chỉ lưu trên trình duyệt của bạn và gọi trực tiếp tới nhà cung cấp.</p>
     </div>
     <div class="workspace-settings-grid">
       <label class="field">

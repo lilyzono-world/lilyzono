@@ -387,6 +387,7 @@ export const EN_MESSAGES: Record<string, string> = {
   'chữ Nhật': 'Japanese text',
   'API ({0}) trả bản dịch thiếu câu, lặp từ, còn {1} hoặc lặp trang trước. Bấm Dịch tiếp để thử lại.':
     'The API ({0}) skipped lines, repeated words, left {1} in place or repeated the previous page. Press Resume translation to try again.',
+  'Model "{0}" không hỗ trợ Vision.': 'Model "{0}" does not accept images.',
   'Model "{0}" không hỗ trợ Vision ({1}).': 'Model "{0}" does not accept images ({1}).',
   'Không thể mã hóa ảnh cho Vision API.': 'Could not encode the image for the vision API.',
   'Vision {0} ({1}) đang đọc và dịch trang…': 'Vision {0} ({1}) is reading and translating the page…',

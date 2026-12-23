@@ -38,7 +38,8 @@ function pressed(element: HTMLElement): HTMLElement | null {
 /** The rule for what pressing the control really does. */
 export function ruleOf(element: HTMLElement, withAuto = auto): DiveRule {
   const real = pressed(element);
-  const rule = (item: Element) => diveRule(item, editorState.translationMode, withAuto);
+  const chatGpt = editorState.translationMode === 'api' && maybeById<HTMLSelectElement>('api-provider')?.value === 'chatgpt';
+  const rule = (item: Element) => diveRule(item, chatGpt ? 'chatgpt' : editorState.translationMode, withAuto);
   return !real || rule(element) === 'never' ? 'never' : rule(real);
 }
 

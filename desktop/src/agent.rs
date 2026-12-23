@@ -1,5 +1,8 @@
-//! Studio sends chat text to the selected provider CLI, never the open project.
-//! The CLI proposes a reply or action; Studio runs actions. Managed policy still applies.
+//! Studio sends chat text to the selected provider, never the open project. The provider proposes a
+//! reply or action; Studio runs actions. Managed policy of a CLI still applies.
+//!
+//! `/translate` is the translator's way to the user's ChatGPT plan. Studio writes the request and
+//! reads the answer, as it does with an API key.
 //!
 //! LilyDive (`/dive`) also sends the names and values of the controls on screen, and gets the next
 //! steps back, three at most. What a step may touch is decided in Studio, not here and not by the
@@ -8,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
+    collections::HashMap,
     env, fs,
     io::{self, Read, Write},
     os::windows::process::CommandExt,
@@ -31,6 +35,8 @@ pub const SCHEME: &str = "lilyzono-agent";
 const HOST: &str = "lilyzono-agent.localhost";
 const ORIGIN: &str = "https://lilyzono.pages.dev";
 const MAX_BODY: usize = 192 * 1024;
+/// A page to translate may come with its picture.
+const MAX_PAGE: usize = 16 * 1024 * 1024;
 const MAX_COMMAND: usize = 2_000;
 const MAX_MESSAGE: usize = 4_000;
 const MAX_HISTORY: usize = 6;
@@ -40,19 +46,18 @@ const MAX_SCREEN: usize = 24_000;
 const MAX_STEPS: usize = 40;
 const MAX_STEP: usize = 300;
 const MAX_STDOUT: usize = 512 * 1024;
-const STATUS_TIMEOUT: Duration = Duration::from_secs(20);
+/// Listing the models may have to renew the sign-in first.
+const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_MODELS: usize = 200;
 const PLAN_TIMEOUT: Duration = Duration::from_secs(90);
 /// Ollama and LM Studio may first load the model from disk, or run it on the CPU.
 const LOCAL_PLAN_TIMEOUT: Duration = Duration::from_secs(300);
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
-/// The component is a 172 MB download. The user can cancel it at any time.
-const INSTALL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Studio has the user's own limit for a page, of 30 minutes at most, and cancels when it is over.
+const TRANSLATE_TIMEOUT: Duration = Duration::from_secs(31 * 60);
 /// How long a cancel request waits for the cancelled work to end.
 const CANCEL_WAIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
-/// How long the Codex app-server waits for LilyDive's next step.
-const IDLE: Duration = Duration::from_secs(120);
 const AUTH_ARGS: &[&str] = &["auth", "status", "--json"];
 const PLAN_ARGS: &[&str] = &[
     "-p",
@@ -82,7 +87,7 @@ pub fn initialization_script() -> String {
     )
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Error {
     Missing,
     Login,
@@ -91,19 +96,24 @@ enum Error {
     Failed,
     Invalid,
     Cancelled,
+    /// OpenAI cannot be reached.
+    Network,
+    /// OpenAI has no room for the request now.
+    Unavailable,
+    /// The user's ChatGPT plan, or this app's share of it, is used up.
+    Limit,
+    /// The app may not use the user's ChatGPT plan.
+    Plan,
+    /// The user signed in with another ChatGPT account than the one this app is registered for.
+    Account,
+    /// Signed out here, but OpenAI did not confirm that the session has ended.
+    Unrevoked,
+    /// Why the service refused the request, in its own words.
+    Rejected(String),
 }
-
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.status_and_code().1)
-    }
-}
-
-/// Lets a reader stop inside `tar` and `flate2`, which only pass on I/O errors.
-impl std::error::Error for Error {}
 
 impl Error {
-    fn status_and_code(self) -> (StatusCode, &'static str) {
+    fn status_and_code(&self) -> (StatusCode, &'static str) {
         match self {
             Self::Missing => (StatusCode::SERVICE_UNAVAILABLE, "missing"),
             Self::Login => (StatusCode::UNAUTHORIZED, "login"),
@@ -112,17 +122,22 @@ impl Error {
             Self::Failed => (StatusCode::BAD_GATEWAY, "failed"),
             Self::Invalid => (StatusCode::BAD_REQUEST, "invalid"),
             Self::Cancelled => (StatusCode::CONFLICT, "cancelled"),
+            Self::Network => (StatusCode::SERVICE_UNAVAILABLE, "network"),
+            Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+            Self::Limit => (StatusCode::TOO_MANY_REQUESTS, "limit"),
+            Self::Plan => (StatusCode::FORBIDDEN, "plan"),
+            Self::Account => (StatusCode::CONFLICT, "account"),
+            Self::Unrevoked => (StatusCode::BAD_GATEWAY, "unrevoked"),
+            Self::Rejected(_) => (StatusCode::BAD_GATEWAY, "rejected"),
         }
     }
 }
 
-/// The limits and shared state of the one request being worked on.
+/// The limits of one request, and whether it was cancelled.
 #[derive(Clone)]
 struct Job {
     deadline: Instant,
     cancelled: Arc<AtomicBool>,
-    /// Percent of the component downloaded so far.
-    progress: Arc<AtomicU64>,
 }
 
 impl Job {
@@ -130,7 +145,6 @@ impl Job {
         Self {
             deadline: Instant::now() + timeout,
             cancelled: Arc::default(),
-            progress: Arc::default(),
         }
     }
 
@@ -195,10 +209,21 @@ fn success(body: Vec<u8>) -> Response<Vec<u8>> {
 
 fn failure(error: Error, origin: bool) -> Response<Vec<u8>> {
     let (status, code) = error.status_and_code();
+    let mut body = json!({"error": code});
+    if let Error::Rejected(words) = error {
+        body["detail"] = json!(words);
+    }
     headers(origin, status)
         .header(header::CONTENT_TYPE, "application/json")
-        .body(json!({"error": code}).to_string().into_bytes())
+        .body(body.to_string().into_bytes())
         .expect("fixed error headers")
+}
+
+fn answer(reply: Result<Vec<u8>, Error>) -> Response<Vec<u8>> {
+    match reply {
+        Ok(body) => success(body),
+        Err(error) => failure(error, true),
+    }
 }
 
 /// Return only a unique value; duplicate headers are not accepted as one.
@@ -216,19 +241,18 @@ fn studio_origin(request: &Request<Vec<u8>>) -> bool {
 #[derive(Debug, PartialEq, Eq)]
 enum Call {
     Preflight,
-    Limits,
     Connect(ConnectBody),
     Chat(ChatBody),
     Dive(ChatBody),
-    Cancel,
-    Progress,
+    Translate(TranslateBody),
+    Cancel(CancelBody),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum Provider {
     Claude,
-    Codex,
+    Chatgpt,
     Gemini,
     Ollama,
     Lmstudio,
@@ -273,8 +297,9 @@ fn valid_model_id(id: &str) -> bool {
 #[serde(rename_all = "lowercase")]
 enum Operation {
     Status,
-    Install,
     Login,
+    /// Sign in with another account than the last one.
+    Register,
     Logout,
     Models,
 }
@@ -289,7 +314,6 @@ struct ConnectBody {
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum ConnectionState {
-    Missing,
     Ready,
     Connected,
 }
@@ -298,25 +322,51 @@ enum ConnectionState {
 struct Connection {
     state: ConnectionState,
     models: Vec<Model>,
+    /// The address of the ChatGPT account, also after signing out.
+    account: Option<String>,
 }
 
-impl Connection {
-    fn new(state: ConnectionState) -> Self {
-        Self {
-            state,
-            models: Vec::new(),
-        }
-    }
+/// Without an ID, what the chat or LilyDive waits for.
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct CancelBody {
+    translation: Option<String>,
 }
 
-#[derive(Deserialize)]
+/// A page and what the model has to know to translate it. A turn is an earlier page and its answer.
+#[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct EmptyBody {}
+struct TranslateBody {
+    id: String,
+    model: String,
+    instructions: String,
+    turns: Vec<Turn>,
+    text: String,
+    /// A data URL.
+    image: Option<String>,
+    /// For lines on a screen, which cannot wait for a model to think.
+    quick: bool,
+}
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct LimitsBody {
-    provider: Provider,
+struct Turn {
+    input: String,
+    output: String,
+}
+
+fn valid_image(url: &str) -> bool {
+    ["jpeg", "png", "webp"].iter().any(|kind| {
+        url.strip_prefix("data:image/")
+            .and_then(|rest| rest.strip_prefix(kind))
+            .and_then(|rest| rest.strip_prefix(";base64,"))
+            .is_some_and(|data| {
+                !data.is_empty()
+                    && data
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+            })
+    })
 }
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
@@ -391,7 +441,9 @@ impl DiveBody {
 fn check_model(chat: &ChatBody) -> Result<(), Error> {
     match chat.provider {
         Provider::Claude | Provider::Gemini => chat.provider.model(&chat.model).map(|_| ()),
-        Provider::Codex | Provider::Ollama | Provider::Lmstudio if valid_model_id(&chat.model) => {
+        Provider::Chatgpt | Provider::Ollama | Provider::Lmstudio
+            if valid_model_id(&chat.model) =>
+        {
             Ok(())
         }
         _ => Err(Error::Invalid),
@@ -416,9 +468,14 @@ fn parse_request(request: &Request<Vec<u8>>) -> Result<Call, Error> {
         || uri.query().is_some()
         || !matches!(
             uri.path(),
-            "/chat" | "/dive" | "/limits" | "/connect" | "/cancel" | "/progress"
+            "/chat" | "/dive" | "/translate" | "/connect" | "/cancel"
         )
-        || body.len() > MAX_BODY
+        || body.len()
+            > if uri.path() == "/translate" {
+                MAX_PAGE
+            } else {
+                MAX_BODY
+            }
         || fields.contains_key(header::AUTHORIZATION)
         || fields.contains_key(header::COOKIE)
         || fields.contains_key(header::CONTENT_ENCODING)
@@ -457,24 +514,22 @@ fn parse_request(request: &Request<Vec<u8>>) -> Result<Call, Error> {
             if !is_object(body) {
                 return Err(Error::Invalid);
             }
-            if matches!(uri.path(), "/cancel" | "/progress") {
-                let _: EmptyBody = serde_json::from_slice(body).map_err(|_| Error::Invalid)?;
-                Ok(if uri.path() == "/cancel" {
-                    Call::Cancel
-                } else {
-                    Call::Progress
-                })
-            } else if uri.path() == "/limits" {
-                let body: LimitsBody = serde_json::from_slice(body).map_err(|_| Error::Invalid)?;
-                if body.provider != Provider::Codex {
-                    return Err(Error::Invalid);
-                }
-                Ok(Call::Limits)
+            if uri.path() == "/cancel" {
+                let cancel = serde_json::from_slice(body).map_err(|_| Error::Invalid)?;
+                Ok(Call::Cancel(cancel))
+            } else if uri.path() == "/translate" {
+                let page: TranslateBody =
+                    serde_json::from_slice(body).map_err(|_| Error::Invalid)?;
+                let valid = valid_model_id(&page.id)
+                    && valid_model_id(&page.model)
+                    && !page.text.trim().is_empty()
+                    && page.image.as_deref().is_none_or(valid_image);
+                valid.then_some(Call::Translate(page)).ok_or(Error::Invalid)
             } else if uri.path() == "/connect" {
                 let connect: ConnectBody =
                     serde_json::from_slice(body).map_err(|_| Error::Invalid)?;
                 match (connect.provider, connect.operation) {
-                    (Provider::Codex, _)
+                    (Provider::Chatgpt, _)
                     | (Provider::Ollama | Provider::Lmstudio, Operation::Models) => {
                         Ok(Call::Connect(connect))
                     }
@@ -683,20 +738,6 @@ impl Drop for WorkingDir {
     }
 }
 
-/// Closing the app ends an app-server that was kept, but leaves its folder. Windows refuses to
-/// remove one that is still in use, and only empty ones go.
-fn remove_leftovers(root: &Path) {
-    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let parts = name.to_str().and_then(|name| name.split_once('-'));
-        if parts.is_some_and(|(process, next)| {
-            process.parse::<u32>().is_ok() && next.parse::<u64>().is_ok()
-        }) {
-            let _ = fs::remove_dir(entry.path());
-        }
-    }
-}
-
 fn env_path(name: &str) -> Option<PathBuf> {
     env::var_os(name)
         .map(PathBuf::from)
@@ -808,48 +849,13 @@ fn run_cli(
     }
 }
 
-/// The sender only tells, by being dropped, that the value was taken.
-type Slot<T> = Mutex<Option<(T, mpsc::Sender<()>)>>;
-
-/// What is costly to start and kept for the next step, until none came for a while.
-struct Kept<T> {
-    slot: Arc<Slot<T>>,
-    idle: Duration,
-}
-
-impl<T: Send + 'static> Kept<T> {
-    fn new(idle: Duration) -> Self {
-        Self {
-            slot: Arc::default(),
-            idle,
-        }
-    }
-
-    fn take(&self) -> Option<T> {
-        let kept = self
-            .slot
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        kept.map(|(value, _)| value)
-    }
-
-    fn put(&self, value: T) {
-        let (taken, wait) = mpsc::channel();
-        *self.slot.lock().unwrap_or_else(PoisonError::into_inner) = Some((value, taken));
-        let (slot, idle) = (Arc::clone(&self.slot), self.idle);
-        thread::spawn(move || {
-            if wait.recv_timeout(idle) == Err(mpsc::RecvTimeoutError::Timeout) {
-                slot.lock().unwrap_or_else(PoisonError::into_inner).take();
-            }
-        });
-    }
-}
-
 pub struct Agent {
     root: PathBuf,
     active: Mutex<Option<Job>>,
-    codex: Kept<codex::Planner>,
+    /// Pages being translated, by the ID Studio gave each. They do not stand in the way of the chat
+    /// or LilyDive, nor of one another.
+    translations: Mutex<HashMap<String, Job>>,
+    chatgpt: Arc<chatgpt::ChatGpt>,
     /// When Claude's sign-in was last found to be in order.
     claude: Mutex<Option<Instant>>,
 }
@@ -868,17 +874,23 @@ impl Drop for Active {
 impl Agent {
     pub fn new(home: &Path) -> Arc<Self> {
         let root = home.join("agent");
-        remove_leftovers(&root);
         Arc::new(Self {
+            chatgpt: chatgpt::ChatGpt::new(&root),
             root,
             active: Mutex::new(None),
-            codex: Kept::new(IDLE),
+            translations: Mutex::default(),
             claude: Mutex::new(None),
         })
     }
 
     fn current(&self) -> std::sync::MutexGuard<'_, Option<Job>> {
         self.active.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn translations(&self) -> std::sync::MutexGuard<'_, HashMap<String, Job>> {
+        self.translations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn acquire(self: &Arc<Self>, timeout: Duration) -> Option<Active> {
@@ -895,7 +907,7 @@ impl Agent {
     }
 
     /// Stop the current work and wait for it to end, so that the next request
-    /// is not refused as busy. Later work is never cancelled. Nothing is kept for another step.
+    /// is not refused as busy. Later work is never cancelled.
     fn cancel(&self) {
         let current = self.current().clone();
         if let Some(job) = current {
@@ -910,19 +922,12 @@ impl Agent {
                 thread::sleep(POLL);
             }
         }
-        self.codex.take();
-    }
-
-    fn progress(&self) -> Option<u64> {
-        self.current()
-            .as_ref()
-            .map(|job| job.progress.load(Ordering::Relaxed))
     }
 
     fn ask<T: Answer>(&self, chat: &ChatBody, job: &Job) -> Result<Vec<u8>, Error> {
         let reply: ChatReply<T> = match chat.provider {
             Provider::Claude => claude::chat(&self.root, chat, job, &self.claude)?,
-            Provider::Codex => codex::chat(&self.root, chat, job, &self.codex)?,
+            Provider::Chatgpt => self.chatgpt.chat(chat, job)?,
             Provider::Gemini => gemini::chat(&self.root, chat, job)?,
             Provider::Ollama | Provider::Lmstudio => local::chat(chat, job)?,
         };
@@ -930,41 +935,40 @@ impl Agent {
     }
 
     fn handle(&self, call: Call, job: &Job) -> Result<Vec<u8>, Error> {
-        // Only a step goes on with the app-server of the one before. Signing out or installing
-        // needs it gone.
-        if !matches!(call, Call::Dive(_)) {
-            self.codex.take();
-        }
         match call {
             Call::Chat(chat) => self.ask::<Plan>(&chat, job),
             Call::Dive(chat) => self.ask::<dive::Steps>(&chat, job),
-            Call::Limits => {
-                serde_json::to_vec(&codex::read_limits(&self.root, job)?).map_err(|_| Error::Failed)
+            Call::Translate(page) => {
+                serde_json::to_vec(&self.chatgpt.translate(page, job)?).map_err(|_| Error::Failed)
             }
             Call::Connect(connect) => {
                 let connection = match connect.provider {
-                    Provider::Codex => codex::connect(&self.root, connect.operation, job)?,
+                    Provider::Chatgpt => self.chatgpt.connect(connect.operation, job)?,
                     Provider::Ollama | Provider::Lmstudio => Connection {
                         state: ConnectionState::Connected,
                         models: local::models(connect.provider, job)?,
+                        account: None,
                     },
                     _ => return Err(Error::Invalid),
                 };
                 serde_json::to_vec(&connection).map_err(|_| Error::Failed)
             }
-            Call::Preflight | Call::Cancel | Call::Progress => Err(Error::Invalid),
+            Call::Preflight | Call::Cancel(_) => Err(Error::Invalid),
         }
     }
 
     pub fn serve(self: &Arc<Self>, request: Request<Vec<u8>>, responder: RequestAsyncResponder) {
         let call = match parse_request(&request) {
             Ok(Call::Preflight) => return responder.respond(preflight()),
-            // These two are about the request that holds the active slot.
-            Ok(Call::Progress) => {
-                let body = json!({"percent": self.progress()}).to_string();
-                return responder.respond(success(body.into_bytes()));
+            Ok(Call::Cancel(CancelBody {
+                translation: Some(id),
+            })) => {
+                if let Some(job) = self.translations().get(&id) {
+                    job.cancelled.store(true, Ordering::Relaxed);
+                }
+                return responder.respond(success(b"{}".to_vec()));
             }
-            Ok(Call::Cancel) => {
+            Ok(Call::Cancel(_)) => {
                 let agent = Arc::clone(self);
                 thread::spawn(move || {
                     agent.cancel();
@@ -975,6 +979,18 @@ impl Agent {
             Ok(call) => call,
             Err(error) => return responder.respond(failure(error, studio_origin(&request))),
         };
+        if let Call::Translate(page) = &call {
+            let (id, job) = (page.id.clone(), Job::new(TRANSLATE_TIMEOUT));
+            // Before the next request is looked at, which may already cancel this one.
+            self.translations().insert(id.clone(), job.clone());
+            let agent = Arc::clone(self);
+            thread::spawn(move || {
+                let reply = agent.handle(call, &job);
+                agent.translations().remove(&id);
+                responder.respond(answer(reply));
+            });
+            return;
+        }
         let timeout = match &call {
             Call::Chat(chat) | Call::Dive(chat)
                 if matches!(chat.provider, Provider::Ollama | Provider::Lmstudio) =>
@@ -982,8 +998,11 @@ impl Agent {
                 LOCAL_PLAN_TIMEOUT
             }
             Call::Chat(_) | Call::Dive(_) => PLAN_TIMEOUT,
-            Call::Connect(connect) if connect.operation == Operation::Login => LOGIN_TIMEOUT,
-            Call::Connect(connect) if connect.operation == Operation::Install => INSTALL_TIMEOUT,
+            Call::Connect(connect)
+                if matches!(connect.operation, Operation::Login | Operation::Register) =>
+            {
+                LOGIN_TIMEOUT
+            }
             _ => STATUS_TIMEOUT,
         };
         let Some(active) = self.acquire(timeout) else {
@@ -994,10 +1013,7 @@ impl Agent {
         thread::spawn(move || {
             let reply = active.agent.handle(call, &active.job);
             drop(active);
-            responder.respond(match reply {
-                Ok(body) => success(body),
-                Err(error) => failure(error, true),
-            });
+            responder.respond(answer(reply));
         });
     }
 }
@@ -1005,9 +1021,8 @@ impl Agent {
 #[cfg(test)]
 mod tests;
 
+mod chatgpt;
 mod claude;
-mod codex;
 mod dive;
 mod gemini;
 mod local;
-mod runtime;

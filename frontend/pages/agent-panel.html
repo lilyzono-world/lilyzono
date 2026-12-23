@@ -2,7 +2,7 @@
   <label class="studio-agent-field"><span data-i18n="agent.provider">Nhà cung cấp</span>
     <select id="agent-provider">
       <option value="local" data-i18n="agent.local">Lệnh có sẵn</option>
-      <option value="codex" disabled>ChatGPT (Codex)</option>
+      <option value="chatgpt" disabled>ChatGPT</option>
       <option value="ollama" disabled>Ollama</option>
       <option value="lmstudio" disabled>LM Studio</option>
       <option value="gemini" disabled data-i18n="agent.externalGemini">Gemini (CLI riêng)</option>
@@ -18,12 +18,10 @@
   <div id="agent-view-connect" class="studio-agent-section" role="tabpanel" aria-labelledby="agent-tab-connect" hidden>
     <p id="agent-connect-info"></p>
     <p id="agent-connection-state" role="status"></p>
-    <p id="agent-install-info" hidden data-i18n="agent.installInfo">Tải thành phần chính thức từ OpenAI (172 MB, khoảng 420 MB sau khi cài). Chỉ dùng trong Lilyzono, không cài CLI toàn hệ thống.</p>
     <div class="studio-agent-actions">
       <button type="button" class="btn btn-primary btn-sm" id="agent-connect-primary"></button>
-      <button type="button" class="btn btn-secondary btn-sm" id="agent-connect-install" data-i18n="agent.install" hidden>Tải thành phần Codex</button>
       <button type="button" class="btn btn-ghost btn-sm" id="agent-connect-cancel" data-i18n="agent.cancel" hidden>Hủy</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="agent-connect-check" data-i18n="agent.check" hidden>Kiểm tra kết nối</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="agent-connect-other" data-i18n="agent.otherAccount" hidden>Dùng tài khoản khác</button>
       <button type="button" class="btn btn-ghost btn-sm" id="agent-connect-logout" data-i18n="agent.logout" hidden>Đăng xuất</button>
     </div>
   </div>
@@ -50,7 +48,7 @@
       <button type="button" class="btn btn-ghost btn-sm" id="agent-stop" disabled data-i18n="studio.stop">Dừng</button>
       <button type="button" class="btn btn-ghost btn-sm" id="agent-clear" disabled data-i18n="agent.clear">Xóa hội thoại</button>
     </div>
-    <p id="agent-dive-info" data-i18n="dive.info" hidden>Bấm LilyDive ở thanh trên cùng rồi gõ hoặc nói yêu cầu; LilyDive tự thao tác trong Studio từng bước và ở lại đến khi bạn tắt. Bấm bông hoa để mở hoặc gấp ô nhắn, kéo để dời chỗ. Yêu cầu chỉ gọi tên nút, tab, trang hay lựa chọn có trong Studio thì làm ngay, không cần model. Ngoài ra, model nhận tên các nút và chữ trong các ô đang hiện, không nhận ảnh và API key. Bấm chuột, cuộn hoặc gõ phím để giành lại quyền; ngừng tay 5 giây thì LilyDive làm tiếp. Xuất tệp hay gửi chữ ra mạng phải do bạn tự bấm Cho phép, hoặc bật Auto cạnh ô nhắn. Bỏ trang, xóa dữ liệu đã lưu, tải gói lớn và chọn tệp thì luôn hỏi. Âm thanh được xử lý ngay trên máy này, không lưu lại và không gửi đi.</p>
+    <p id="agent-dive-info" data-i18n="dive.info" hidden>Bấm LilyDive ở thanh trên cùng rồi gõ hoặc nói yêu cầu; LilyDive tự thao tác trong Studio từng bước và ở lại đến khi bạn tắt. Bấm bông hoa để mở hoặc gấp ô nhắn, kéo để dời chỗ. Yêu cầu chỉ gọi tên nút, tab, trang hay lựa chọn có trong Studio thì làm ngay, không cần model. Ngoài ra, model nhận tên các nút và chữ trong các ô đang hiện, không nhận ảnh và API key. Bấm chuột, cuộn hoặc gõ phím để giành lại quyền; ngừng tay 5 giây thì LilyDive làm tiếp. Xuất tệp hay gửi chữ ra mạng phải do bạn tự bấm Cho phép, hoặc bật Auto cạnh ô nhắn; riêng dịch bằng ChatGPT bạn đã đăng nhập thì làm luôn. Bỏ trang, xóa dữ liệu đã lưu, tải gói lớn và chọn tệp thì luôn hỏi. Âm thanh được xử lý ngay trên máy này, không lưu lại và không gửi đi.</p>
   </div>
   <div id="agent-view-usage" class="studio-agent-section" role="tabpanel" aria-labelledby="agent-tab-usage" hidden>
     <div class="studio-agent-usage-body" id="agent-usage-windows">
@@ -68,7 +66,7 @@
       </div>
     </div>
     <p id="agent-usage-note" role="status"></p>
-    <button type="button" class="btn btn-ghost btn-sm" id="agent-usage-refresh" data-i18n="agent.refresh" hidden>Làm mới hạn mức</button>
+    <a class="btn btn-secondary btn-sm" id="agent-usage-link" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer" data-i18n="agent.manageUsage" hidden>Quản lý mức dùng</a>
   </div>
   <p id="agent-status" role="status"></p>
 </section>

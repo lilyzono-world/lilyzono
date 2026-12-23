@@ -46,7 +46,7 @@ import {
 import { editorState as state, type TranslationMode } from './state.js';
 import { getWorkbenchSelection, setWorkbenchActivePage } from './workbench.js';
 
-export function handleProcessSubmit(e: SubmitEvent | Event): Promise<void> {
+export function handleProcessSubmit(e: SubmitEvent | Event): Promise<unknown> {
   e.preventDefault();
   const action = (e as SubmitEvent).submitter?.id;
   const selection = getWorkbenchSelection();
@@ -348,6 +348,7 @@ export async function prepareStudioBatch(files: File[], stage: BatchStage): Prom
   };
 }
 
+/** Resolves to the number of pages it worked on. Pages that were done before are left as they are. */
 export async function runEditorProcess({
   manual = false,
   stage = 'full',
@@ -356,20 +357,21 @@ export async function runEditorProcess({
   manual?: boolean;
   stage?: ProcessStage;
   pageIndices?: number[];
-} = {}): Promise<void> {
-  if (state.processing) return;
+} = {}): Promise<number> {
+  const fresh = new Set<number>();
+  if (state.processing) return fresh.size;
   const field = <T extends HTMLElement = HTMLElement>(id: string): T => byId<T>(id);
   const files = state.files;
   if (!files.length) {
     setStatus(t('dyn.process.needOneImage', 'Chọn, kéo thả hoặc dán ít nhất 1 ảnh.'), true);
-    return;
+    return fresh.size;
   }
   if (files.length > 50) {
     setStatus(t('dyn.process.tooManyPages', 'Bộ ảnh vượt giới hạn số trang của Lilyzono.'), true);
-    return;
+    return fresh.size;
   }
   const targets = pageIndices ? [...new Set(pageIndices)].filter(i => Number.isInteger(i) && i >= 0 && i < files.length) : files.map((_, i) => i);
-  if (!targets.length) return;
+  if (!targets.length) return fresh.size;
   let completed = 0;
   let skipped = 0;
   const keptEdits = new Set<number>();
@@ -420,8 +422,10 @@ export async function runEditorProcess({
       skipped = done.size;
       if (skipped === targets.length) {
         if (stage === 'cleanup') await session.showClean(targets.filter(i => !keptEdits.has(i)).map(i => files[i]));
-        setStatus(keptEdits.size ? editsKeptStatus() : tf('dyn.process.alreadyDone', 'Đã hoàn tất {count} trang đã chọn. Không cần xử lý lại.', { count: skipped }));
-        return;
+        setStatus(keptEdits.size ? editsKeptStatus() : stage === 'full'
+          ? tf('dyn.process.alreadyTranslated', '{count} trang đã được dịch từ trước nên giữ nguyên. Muốn dịch lại trang nào, mở trang đó, chọn “Trang này” rồi bấm nút dịch.', { count: skipped })
+          : tf('dyn.process.alreadyDone', 'Đã hoàn tất {count} trang đã chọn. Không cần xử lý lại.', { count: skipped }));
+        return fresh.size;
       }
       const usesScript = stage === 'typeset' || (stage === 'full' && mode === 'file');
       const scriptFile = usesScript ? field<HTMLInputElement>('translation-file').files?.[0] : undefined;
@@ -440,7 +444,7 @@ export async function runEditorProcess({
         });
       } else if (stage === 'full' && mode === 'file') {
         setStatus(t('dyn.process.needScript', 'Chọn tệp bản dịch hoặc dán lời thoại trong tab “Chọn Model xử lý ảnh”.'), true);
-        return;
+        return fresh.size;
       } else if (stage === 'full' && mode === 'free') {
         provider = googleProvider(settings);
       }
@@ -467,6 +471,7 @@ export async function runEditorProcess({
         else if (stage === 'typeset') await session.appendLettering(files[i], options, results, progress);
         else await session.append(files[i], options, results, progress);
         done.add(i);
+        fresh.add(i);
         completed = done.size;
         setStatusProgress(completed, targets.length, true);
         if (stopRequested) break;
@@ -482,22 +487,30 @@ export async function runEditorProcess({
             { done: completed, total: targets.length },
           ),
         );
-        return;
+        return fresh.size;
       }
       state.translationJob = null;
     }
     toolbar.hidden = false;
     if (keptEdits.size) {
       setStatus(editsKeptStatus());
-      return;
+      return fresh.size;
     }
+    // Studio did its work, and still nothing was translated on a page where it read no words.
+    const read = stage !== 'full' || mode === 'file' || manual ? undefined : await session.exportPages();
+    const silent = read?.filter(page => page.index !== undefined && fresh.has(page.index)
+      && !page.entries.some(entry => entry.ja?.trim() || entry.translation?.trim())).length ?? 0;
+    const nothing = silent > 0 && silent === fresh.size;
+    const finish = (message: string) => setStatus(!silent ? message : `${message} ${nothing
+      ? t('dyn.process.noDialogue', 'Không đọc được lời thoại nào để dịch. Nếu trang có chữ, kiểm tra ô Nguồn trong Cấu hình.')
+      : tf('dyn.process.someSilent', 'Không thấy lời thoại trên {count} trang.', { count: silent })}`, nothing);
     if (skipped) {
-      setStatus(tf('dyn.process.remainingDone', 'Đã hoàn tất {total} trang: xử lý thêm {done}, bỏ qua {skipped} trang đã xong.', {
+      finish(tf('dyn.process.remainingDone', 'Đã hoàn tất {total} trang: xử lý thêm {done}, bỏ qua {skipped} trang đã xong.', {
         total: targets.length, done: completed - skipped, skipped,
       }));
-      return;
+      return fresh.size;
     }
-    setStatus(
+    finish(
       stage === 'cleanup'
         ? tf('dyn.process.doneCleanup', 'Đã xử lý xóa chữ và phục hồi nền cho {count} trang.', { count: targets.length })
         : stage === 'detect'
@@ -526,6 +539,7 @@ export async function runEditorProcess({
     setStatusProgress();
     setProcessing(false);
   }
+  return fresh.size;
 }
 
 /** Retranslate existing detected entries (page or single bubble) using the active translation settings. */
