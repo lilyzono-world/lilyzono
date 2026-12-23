@@ -1,47 +1,63 @@
-[Tiếng Việt](README.vi.md) · **English** · [Français](README.fr.md)
+<p align="center"><a href="README.vi.md">Tiếng Việt</a> · <b>English</b> · <a href="README.fr.md">Français</a></p>
 
 <h1 align="center">Lilyzono</h1>
 
-[![CI](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
+<p align="center">A Windows app that translates manga, manhwa and manhua.<br>Say or type what you want, and <b>LilyDive</b> does it in the app.</p>
 
 <p align="center">
-  <a href="#companion"><img src="desktop/assets/pet/idle.webp" width="20%" align="middle" alt="Companion"><img src="docs/brand/tagline-en.svg" width="79%" align="middle" alt="Read translated comics from any platform right on your computer"></a>
+  <a href="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml"><img src="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/lilyzono-world/lilyzono/releases"><img src="https://img.shields.io/github/v/release/lilyzono-world/lilyzono" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
 
-[![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
+<p align="center"><a href="https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip"><img src="docs/brand/download-windows.svg" alt="Download for Windows"></a></p>
 
-Lilyzono is a Windows app for translating manga, manhwa and manhua:
+<p align="center">About 125 MB, for 64-bit Windows 10 and 11. No installer: extract the ZIP and open the app. <a href="#install">How to install</a></p>
 
+![LilyDive is asked to “translate page 2 to English and open the layers tab”: it chooses English, opens page 2, waits for Allow, translates the page and opens Layers](docs/images/lilydive-demo-en.webp)
+
+<p align="center"><a href="#lilydive">LilyDive</a> · <a href="#studio">Studio</a> · <a href="#companion">Companion</a> · <a href="#translators">Translators</a> · <a href="#install">Install</a> · <a href="#what-leaves-your-computer">What leaves your computer</a> · <a href="#build-from-source">Build from source</a></p>
+
+- [**LilyDive**](#lilydive) works the app for you when you say or type what you want.
 - [**Studio**](#studio) removes the text, translates it and letters it again, for one page or a whole chapter.
-- [**LilyDive**](#lilydive) works Studio for you when you type or say what you want.
 - [**Companion**](#companion) shows the translation over the window your comic is open in, without importing any page.
-
-![A page in the Studio: the Japanese text is found, removed and replaced with English](docs/images/example-demo-en.webp)
 
 The app finds, removes and letters text on your computer and sends no picture anywhere for it. Once the models are downloaded, these steps work offline. An NVIDIA card is not required. Comics in Japanese, Korean or Chinese can be translated into Vietnamese, English, Spanish, Portuguese, Indonesian, French, German or Italian, depending on the [translator](#translators).
 
-## Install
+## LilyDive
 
-You need 64-bit Windows 10 or 11.
+Press **LilyDive** in the top bar. A flower appears at the top of the window and the microphone turns on, so you can start talking, in English or Vietnamese. To type instead, click the flower.
 
-1. **Download** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (about 126 MB).
-2. **Extract it**: right-click the ZIP file and choose **Extract All…**. Do not open the app inside the ZIP. Keep the folder in **Documents** or on the **Desktop**, not in `C:\Program Files`, where the app cannot update itself.
-3. **Open** `Lilyzono.exe` in the extracted folder. The files in it have to stay together; for quick access make a shortcut instead of moving `Lilyzono.exe`.
-4. The builds are not code-signed, so Windows may show **"Windows protected your PC"** the first time. Click **More info**, then **Run anyway**. To be sure the file was not changed, compare its SHA-256 with the one on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest) before you open it.
+| You say | LilyDive |
+| --- | --- |
+| "translate page 2 to English and open the layers tab" | chooses English, opens page 2, translates it, then opens **Layers** |
+| "switch to Google Translate and translate page 2 into French" | chooses the translator and the language, then translates the page |
+| "translate all pages" | chooses **All pages** and translates them |
+| "detect text, clean text and typeset" | runs the three steps on the open page |
+| "open find and replace", "hide boxes overlay", "turn on light mode" | does it at once |
+| "pause", "continue", "stop" | does so in the middle of its work |
 
-On the first start the app opens its **Quick guide** with a practice page. The first time you detect text it needs a connection to download the models; those for finding and removing text are about 380 MB, and the one that reads Japanese about 120 MB more.
+**These requests need no AI model.** LilyDive reads them on your computer, by the names of the buttons, menus, pages, translators and languages in Studio. One request can have several steps. The language has to be one that the translator writes: JVR 9 Quality, which is selected first, writes only Vietnamese.
 
-**The app does not open?**
+**A request with anything more in it**, such as "translate every page except the cover", goes to the model connected in the **Agent** tab: ChatGPT, Ollama, LM Studio, Claude Code or Gemini CLI. The model chooses the steps, and Studio checks each one before doing it.
 
-- It says "Lilyzono could not start…": install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (the **Evergreen Bootstrapper**) and open the app again. Windows 11 already has it.
-- Nothing happens on a double-click: check that you extracted the ZIP and that `Lilyzono.exe` is next to `studio.pack`.
-- Still stuck? [Report it](https://github.com/lilyzono-world/lilyzono/issues/new/choose) with your Windows version and the message you saw.
+**You decide.**
 
-**Update:** the app shows a notice when there is a new version; press **Update** and it downloads, checks and installs it. If the button says **Download**, get the new ZIP and extract it over the old folder. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+- Changing the view, finding and removing text, typesetting, and translating with ChatGPT or on your computer run without a question.
+- Exporting, translating with Google or an API key and every button not known to be harmless wait until you click **Allow**. Saying "allow" is not enough, because a video in the room could say it too.
+- **Auto** skips most of these questions. LilyDive still asks before removing pages, deleting saved data, large downloads and choosing files.
+- A click, scroll or key press gives you back control at once. LilyDive goes on when you have left the app alone for 5 seconds.
+- `Esc` stops the request, and a second `Esc` closes LilyDive.
 
-**Remove:** save your projects and export your pages, then delete the extracted folder. Drafts, settings and models are in `%LOCALAPPDATA%\Lilyzono`; delete that folder too to remove everything.
+**Speech recognition is part of the app**: nothing to download and no graphics card needed. It tells Vietnamese and English apart by itself. Sound is processed on your computer, is not saved and is not sent anywhere. The microphone stays on until you press **Turn microphone off** or close LilyDive, and what it hears between two requests counts as the next one, so turn it off to talk to others. On an i7-13650HX a short command was recognized in about 0.1 seconds and a sentence of 11 seconds in 0.3. It does mishear: of 80 recordings of people reading Vietnamese it got 8.7% of the words wrong, and of 60 in English 13.1%.
+
+LilyDive works in Studio only and does not control other programs.
+
+<sub>The recording runs in real time. It was made with a build after v0.10.1, the sample pages that come with the app and Google Translate, with the models already loaded.</sub>
 
 ## Studio
+
+![A page in the Studio: the Japanese text is found, removed and replaced with English](docs/images/example-demo-en.webp)
 
 | Original | Text removed | Lettered |
 | --- | --- | --- |
@@ -71,22 +87,9 @@ The [user guide](docs/guides/user-guide.md) explains each part.
 
 <sub>The manga page in the table and the recording is shown with permission and is not covered by this repository's license. The English lines were typed in, and the two captions on the drawing were given wider boxes by hand. The recording leaves out the waiting. Both were made with a build after v0.9.9 and fonts that come with the app.</sub>
 
-## LilyDive
-
-Press **LilyDive** in the top bar, then type or say what you want, in English or Vietnamese. A flower appears at the top of the window, with what LilyDive hears or does and a stop button.
-
-![LilyDive has opened page 3 and the Layers tab, as asked with “open page 3 and show the layers”](docs/images/lilydive-en.webp)
-
-- **What Studio has a name for is done at once**, on your computer, without an AI model: "open page 3 and show the layers", "switch to Google Translate and translate page 2 into French".
-- **Other requests need a model** connected in the **Agent** tab: ChatGPT, Ollama, LM Studio, Claude Code or Gemini CLI. The model chooses the steps, and Studio checks each one before doing it.
-- **You decide.** Exporting, translating with Google or an API key and every button not known to be harmless wait until you click **Allow**. **Auto** skips most of these questions, but LilyDive always asks before removing pages, deleting saved data, large downloads and choosing files.
-- **A click, scroll or key press gives you back control** at once. `Esc` stops the request, and a second `Esc` closes LilyDive.
-
-Speech recognition is part of the app: nothing to download and no graphics card needed. It understands Vietnamese and English and tells them apart by itself. Sound is processed on your computer, is not saved and is not sent anywhere. On an i7-13650HX a short command was recognized in about 0.1 seconds and a sentence of 11 seconds in 0.3. It does mishear: of 80 recordings of people reading Vietnamese it got 8.7% of the words wrong, and of 60 in English 13.1%.
-
-LilyDive works in Studio only and does not control other programs.
-
 ## Companion
+
+<p align="center"><img src="desktop/assets/pet/idle.webp" width="20%" align="middle" alt="The Companion character"><img src="docs/brand/tagline-en.svg" width="79%" align="middle" alt="Read translated comics from any platform right on your computer"></p>
 
 Read in your browser or comic reader as usual. When you stop scrolling, Lilyzono translates the part in view; when you scroll on, the translation goes away.
 
@@ -116,6 +119,27 @@ Read in your browser or comic reader as usual. When you stop scrolling, Lilyzono
 | Index-Translate 9B | Japanese, Korean, Chinese → Vietnamese or English | On your computer | 5.8 GB download, 16 GB RAM |
 
 The eight languages are Vietnamese, English, Spanish, Portuguese (Brazil), Indonesian, French, German and Italian. Models on your computer are downloaded once, on first use.
+
+## Install
+
+You need 64-bit Windows 10 or 11.
+
+1. **Download** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (about 125 MB).
+2. **Extract it**: right-click the ZIP file and choose **Extract All…**. Do not open the app inside the ZIP. Keep the folder in **Documents** or on the **Desktop**, not in `C:\Program Files`, where the app cannot update itself.
+3. **Open** `Lilyzono.exe` in the extracted folder. The files in it have to stay together; for quick access make a shortcut instead of moving `Lilyzono.exe`.
+4. The builds are not code-signed, so Windows may show **"Windows protected your PC"** the first time. Click **More info**, then **Run anyway**. To be sure the file was not changed, compare its SHA-256 with the one on the [release page](https://github.com/lilyzono-world/lilyzono/releases/latest) before you open it.
+
+On the first start the app opens its **Quick guide** with a practice page. The first time you detect text it needs a connection to download the models; those for finding and removing text are about 380 MB, and reading it needs smaller ones on top of that.
+
+**The app does not open?**
+
+- It says "Lilyzono could not start…": install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (the **Evergreen Bootstrapper**) and open the app again. Windows 11 already has it.
+- Nothing happens on a double-click: check that you extracted the ZIP and that `Lilyzono.exe` is next to `studio.pack`.
+- Still stuck? [Report it](https://github.com/lilyzono-world/lilyzono/issues/new/choose) with your Windows version and the message you saw.
+
+**Update:** the app shows a notice when there is a new version; press **Update** and it downloads, checks and installs it. If the button says **Download**, get the new ZIP and extract it over the old folder. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
+**Remove:** save your projects and export your pages, then delete the extracted folder. Drafts, settings and models are in `%LOCALAPPDATA%\Lilyzono`; delete that folder too to remove everything.
 
 ## What leaves your computer
 
@@ -150,8 +174,8 @@ Rust does the processing; TypeScript draws the interface and passes data to it.
 | [crates/wasm-editor](crates/wasm-editor/) | Brings that processing into Studio as WebAssembly |
 | [crates/engine](crates/engine/) | Runs the detection, cleanup and speech models with ONNX Runtime |
 | [desktop/](desktop/) | The Windows app: window, Companion, Scan chapter, Agent, updates |
-| [frontend/](frontend/), [site/](site/) | The Studio interface and its static files |
-| [tests/](tests/), [tools/](tools/) | Tests and build scripts |
+| [frontend/](frontend/), [site/](site/) | The Studio interface, one folder per feature, such as [LilyDive](frontend/lily-dive/), and its static files |
+| [tests/](tests/), [tools/](tools/) | Unit and browser tests, and build scripts |
 
 More: [repository map](docs/architecture/repository-layout.md), [how the Windows app works](desktop/README.md), [other documents](docs/README.md).
 

@@ -1,47 +1,63 @@
-**Tiếng Việt** · [English](README.md) · [Français](README.fr.md)
+<p align="center"><b>Tiếng Việt</b> · <a href="README.md">English</a> · <a href="README.fr.md">Français</a></p>
 
 <h1 align="center">Lilyzono</h1>
 
-[![CI](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg)](https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/lilyzono-world/lilyzono)](https://github.com/lilyzono-world/lilyzono/releases)
+<p align="center">Ứng dụng Windows để dịch manga, manhwa và manhua.<br>Bạn nói hoặc gõ điều cần làm, <b>LilyDive</b> thao tác trong app thay bạn.</p>
 
 <p align="center">
-  <a href="#đồng-hành"><img src="desktop/assets/pet/idle.webp" width="20%" align="middle" alt="Đồng hành"><img src="docs/brand/tagline-vi.svg" width="79%" align="middle" alt="Đọc truyện dịch mọi nền tảng ngay trên máy của bạn"></a>
+  <a href="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml"><img src="https://github.com/lilyzono-world/lilyzono/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/lilyzono-world/lilyzono/releases"><img src="https://img.shields.io/github/v/release/lilyzono-world/lilyzono" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
 
-[![Download for Windows](docs/brand/download-windows.svg)](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip)
+<p align="center"><a href="https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip"><img src="docs/brand/download-windows.svg" alt="Download for Windows"></a></p>
 
-Lilyzono là ứng dụng Windows để dịch manga, manhwa và manhua:
+<p align="center">Khoảng 125 MB, cho Windows 10 và 11 bản 64-bit. Không có bộ cài: giải nén ZIP rồi mở app là dùng được. <a href="#cài-app">Hướng dẫn chi tiết</a></p>
 
+![LilyDive nhận yêu cầu “dịch trang 2 sang tiếng Việt rồi mở lớp”: chọn tiếng Việt, mở trang 2, chờ bấm Cho phép, dịch trang rồi mở thẻ Lớp](docs/images/lilydive-demo-vi.webp)
+
+<p align="center"><a href="#lilydive">LilyDive</a> · <a href="#studio">Studio</a> · <a href="#đồng-hành">Đồng hành</a> · <a href="#bộ-dịch">Bộ dịch</a> · <a href="#cài-app">Cài app</a> · <a href="#dữ-liệu-nào-rời-khỏi-máy">Dữ liệu nào rời khỏi máy</a> · <a href="#dựng-từ-mã-nguồn">Dựng từ mã nguồn</a></p>
+
+- [**LilyDive**](#lilydive) thao tác trong app thay bạn khi bạn nói hoặc gõ điều cần làm.
 - [**Studio**](#studio) xóa chữ, dịch và dàn chữ cho một trang hoặc cả chương.
-- [**LilyDive**](#lilydive) thao tác Studio thay bạn khi bạn gõ hoặc nói điều cần làm.
 - [**Đồng hành**](#đồng-hành) hiện bản dịch ngay trên cửa sổ đang mở truyện, không cần nhập trang nào.
-
-![Một trang truyện trong Studio: tìm chữ Nhật, xóa chữ rồi dàn lời Việt](docs/images/example-demo-vi.webp)
 
 App tìm chữ, xóa chữ và dàn chữ ngay trên máy bạn, không gửi ảnh đi đâu. Tải model xong thì các bước này chạy được khi không có mạng. Không bắt buộc có card NVIDIA. Truyện tiếng Nhật, Hàn hoặc Trung dịch được sang tiếng Việt, Anh, Tây Ban Nha, Bồ Đào Nha, Indonesia, Pháp, Đức hoặc Ý, tùy [bộ dịch](#bộ-dịch) bạn chọn.
 
-## Cài app
+## LilyDive
 
-Cần Windows 10 hoặc 11 bản 64-bit.
+Bấm **LilyDive** ở thanh trên cùng. Một bông hoa hiện ở đầu cửa sổ và micro bật lên, bạn nói luôn được, bằng tiếng Việt hoặc tiếng Anh. Muốn gõ thì bấm vào bông hoa.
 
-1. **Tải** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (khoảng 126 MB).
-2. **Giải nén**: bấm chuột phải vào tệp ZIP, chọn **Extract All…** (**Trích xuất Tất cả…**). Đừng mở app ngay trong tệp ZIP. Để thư mục ở **Documents** hoặc **Desktop**, không để trong `C:\Program Files`, vì ở đó app không tự cập nhật được.
-3. **Mở** `Lilyzono.exe` trong thư mục vừa giải nén. Các tệp trong thư mục phải ở cùng nhau; muốn mở nhanh thì tạo lối tắt, đừng chuyển riêng `Lilyzono.exe`.
-4. Bản phát hành chưa ký số nên lần đầu Windows có thể hiện khung **"Windows protected your PC"** (**"Windows đã bảo vệ PC của bạn"**). Bấm **More info** (**Thêm thông tin**), rồi **Run anyway** (**Vẫn chạy**). Muốn chắc tệp không bị sửa, đối chiếu mã SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest) trước khi mở.
+| Bạn nói | LilyDive |
+| --- | --- |
+| "dịch trang 2 sang tiếng Việt rồi mở lớp" | chọn tiếng Việt, mở trang 2, dịch trang đó, rồi mở thẻ **Lớp** |
+| "đổi sang Google Dịch rồi dịch trang 2 sang tiếng Pháp" | chọn bộ dịch và ngôn ngữ, rồi dịch trang 2 |
+| "dịch tất cả các trang" | chọn **Tất cả trang**, rồi dịch hết |
+| "quét thoại, xóa chữ và dàn chữ" | chạy ba bước đó cho trang đang mở |
+| "mở tìm và thay", "ẩn khung thoại", "chuyển sang giao diện sáng" | làm ngay |
+| "tạm dừng", "làm tiếp", "dừng" | nghe theo ngay cả khi đang làm dở |
 
-Lần đầu mở, app hiện **Hướng dẫn** với một trang tập. Lần đầu quét thoại cần mạng để tải model; riêng model tìm chữ và xóa chữ khoảng 380 MB.
+**Những yêu cầu này không cần model AI.** LilyDive hiểu chúng ngay trên máy bạn, dựa vào tên các nút, menu, trang, bộ dịch và ngôn ngữ có trong Studio. Một yêu cầu có thể gồm nhiều bước. Gõ không dấu cũng được. Ngôn ngữ bạn gọi phải là thứ tiếng mà bộ dịch đang chọn viết được: JVR 9 Quality, bộ dịch chọn sẵn, chỉ dịch sang tiếng Việt.
 
-**App không mở được?**
+**Yêu cầu có thêm ý khác**, như "dịch hết trừ trang bìa", thì chuyển cho model bạn nối trong thẻ **Agent**: ChatGPT, Ollama, LM Studio, Claude Code hoặc Gemini CLI. Model chọn từng bước, Studio kiểm tra rồi mới làm.
 
-- Hiện "Lilyzono could not start…": cài [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (mục **Evergreen Bootstrapper**) rồi mở lại. Windows 11 có sẵn phần này.
-- Bấm đúp mà không thấy gì: kiểm tra đã giải nén chưa và `Lilyzono.exe` có nằm cạnh `studio.pack` không.
-- Vẫn lỗi thì [báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose), ghi phiên bản Windows và nội dung thông báo.
+**Bạn vẫn là người quyết định.**
 
-**Cập nhật:** khi có bản mới, app hiện thông báo; bấm **Cập nhật** để app tải, kiểm tra và cài. Nếu nút là **Tải bản mới**, tải ZIP mới và giải nén đè lên thư mục cũ. Thay đổi của từng bản nằm trong [CHANGELOG.md](CHANGELOG.md).
+- Đổi cách xem, quét thoại, xóa chữ, dàn chữ và dịch bằng ChatGPT hoặc model trên máy thì LilyDive làm luôn, không hỏi.
+- Xuất tệp, dịch bằng Google hoặc API Key và mọi nút chưa chắc vô hại đều chờ bạn bấm **Cho phép**. Nói "cho phép" thì chưa đủ, vì một video đang mở trong phòng cũng có thể nói câu đó.
+- **Auto** bỏ qua phần lớn câu hỏi. Xóa trang, xóa dữ liệu đã lưu, tải gói lớn và chọn tệp thì LilyDive vẫn luôn hỏi.
+- Bấm chuột, cuộn hoặc gõ phím là bạn giành lại quyền ngay. Bạn ngừng tay 5 giây thì LilyDive làm tiếp.
+- `Esc` dừng yêu cầu, bấm thêm lần nữa thì tắt LilyDive.
 
-**Gỡ app:** lưu dự án và xuất ảnh trước, rồi xóa thư mục đã giải nén. Bản nháp, cài đặt và model nằm ở `%LOCALAPPDATA%\Lilyzono`; xóa cả thư mục đó nếu muốn bỏ hết.
+**Phần nghe giọng nói có sẵn trong app**, không phải tải thêm và không cần card đồ họa. App tự biết bạn đang nói tiếng Việt hay tiếng Anh. Âm thanh được xử lý trên máy bạn, không lưu lại và không gửi đi. Micro bật cho tới khi bạn bấm **Tắt micro** hoặc tắt LilyDive; lúc LilyDive rảnh, câu nào nghe được cũng tính là yêu cầu mới, nên hãy tắt micro khi nói chuyện với người khác. Trên i7-13650HX, một câu lệnh ngắn được nhận ra trong khoảng 0,1 giây, một câu dài 11 giây trong 0,3 giây. App vẫn nghe nhầm: trên 80 bản thu người đọc tiếng Việt, sai 8,7% số từ; trên 60 bản tiếng Anh, sai 13,1%.
+
+LilyDive chỉ thao tác trong Studio, không điều khiển chương trình khác.
+
+<sub>Đoạn hình động chạy đúng tốc độ thật, quay bằng bản sau v0.10.1 với các trang mẫu có sẵn trong app và Google Dịch, khi model đã nạp xong.</sub>
 
 ## Studio
+
+![Một trang truyện trong Studio: tìm chữ Nhật, xóa chữ rồi dàn lời Việt](docs/images/example-demo-vi.webp)
 
 | Ảnh gốc | Xóa chữ | Dàn chữ |
 | --- | --- | --- |
@@ -71,22 +87,9 @@ Cách dùng từng phần có trong [hướng dẫn sử dụng](docs/guides/huo
 
 <sub>Trang truyện trong bảng và trong đoạn hình động được đăng với sự cho phép và không thuộc giấy phép của repo này. Lời Việt nhập tay. Đoạn hình động đã cắt thời gian chờ. Ảnh đã xóa chữ và đoạn hình động làm bằng bản sau v0.9.9 với font đi kèm app; ảnh dàn chữ làm bằng app 0.9.4 với font cài trên máy.</sub>
 
-## LilyDive
-
-Bấm **LilyDive** ở thanh trên cùng rồi gõ hoặc nói điều bạn muốn, bằng tiếng Việt hoặc tiếng Anh. Một bông hoa hiện ở đầu cửa sổ, kèm việc LilyDive đang nghe hoặc đang làm và nút dừng.
-
-![LilyDive vừa mở trang 3 rồi mở thẻ Lớp theo yêu cầu “mở trang 3 rồi mở lớp”](docs/images/lilydive-vi.webp)
-
-- **Gọi đúng tên thứ có trong Studio thì làm ngay**, trên máy bạn, không cần model AI: "mở trang 3 rồi mở lớp", "đổi sang Google Dịch rồi dịch trang 2 sang tiếng Anh". Gõ không dấu cũng được.
-- **Yêu cầu khác thì cần một model** nối trong thẻ **Agent**: ChatGPT, Ollama, LM Studio, Claude Code hoặc Gemini CLI. Model chọn từng bước, Studio kiểm tra rồi mới làm.
-- **Bạn vẫn là người quyết định.** Xuất tệp, dịch bằng Google hoặc API Key và mọi nút chưa chắc vô hại đều chờ bạn bấm **Cho phép**. **Auto** bỏ qua phần lớn câu hỏi, nhưng xóa trang, xóa dữ liệu đã lưu, tải gói lớn và chọn tệp thì luôn hỏi.
-- **Bấm chuột, cuộn hoặc gõ phím là giành lại quyền** ngay. `Esc` dừng yêu cầu, bấm thêm lần nữa thì tắt LilyDive.
-
-Phần nghe giọng nói có sẵn trong app, không phải tải thêm và không cần card đồ họa. App hiểu tiếng Việt và tiếng Anh, tự biết bạn đang nói tiếng nào. Âm thanh được xử lý trên máy bạn, không lưu lại và không gửi đi. Trên i7-13650HX, một câu lệnh ngắn được nhận ra trong khoảng 0,1 giây, một câu dài 11 giây trong 0,3 giây. App vẫn nghe nhầm: trên 80 bản thu người đọc tiếng Việt, sai 8,7% số từ; trên 60 bản tiếng Anh, sai 13,1%.
-
-LilyDive chỉ thao tác trong Studio, không điều khiển chương trình khác.
-
 ## Đồng hành
+
+<p align="center"><img src="desktop/assets/pet/idle.webp" width="20%" align="middle" alt="Nhân vật Đồng hành"><img src="docs/brand/tagline-vi.svg" width="79%" align="middle" alt="Đọc truyện dịch mọi nền tảng ngay trên máy của bạn"></p>
 
 Đọc truyện trong trình duyệt hoặc ứng dụng đọc truyện như bình thường. Khi bạn dừng cuộn, Lilyzono dịch phần đang hiện; khi bạn cuộn tiếp, bản dịch ẩn đi.
 
@@ -116,6 +119,27 @@ LilyDive chỉ thao tác trong Studio, không điều khiển chương trình kh
 | Index-Translate 9B | Nhật, Hàn, Trung → Việt hoặc Anh | Trên máy | Tải 5,8 GB, RAM 16 GB |
 
 Tám ngôn ngữ là Việt, Anh, Tây Ban Nha, Bồ Đào Nha (Brazil), Indonesia, Pháp, Đức và Ý. Model trên máy tải một lần, khi dùng lần đầu.
+
+## Cài app
+
+Cần Windows 10 hoặc 11 bản 64-bit.
+
+1. **Tải** [`Lilyzono-Windows-x64.zip`](https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip) (khoảng 125 MB).
+2. **Giải nén**: bấm chuột phải vào tệp ZIP, chọn **Extract All…** (**Trích xuất Tất cả…**). Đừng mở app ngay trong tệp ZIP. Để thư mục ở **Documents** hoặc **Desktop**, không để trong `C:\Program Files`, vì ở đó app không tự cập nhật được.
+3. **Mở** `Lilyzono.exe` trong thư mục vừa giải nén. Các tệp trong thư mục phải ở cùng nhau; muốn mở nhanh thì tạo lối tắt, đừng chuyển riêng `Lilyzono.exe`.
+4. Bản phát hành chưa ký số nên lần đầu Windows có thể hiện khung **"Windows protected your PC"** (**"Windows đã bảo vệ PC của bạn"**). Bấm **More info** (**Thêm thông tin**), rồi **Run anyway** (**Vẫn chạy**). Muốn chắc tệp không bị sửa, đối chiếu mã SHA-256 ở [trang phát hành](https://github.com/lilyzono-world/lilyzono/releases/latest) trước khi mở.
+
+Lần đầu mở, app hiện **Hướng dẫn** với một trang tập. Lần đầu quét thoại cần mạng để tải model; model tìm chữ và xóa chữ khoảng 380 MB, model đọc chữ nhỏ hơn và tải thêm sau đó.
+
+**App không mở được?**
+
+- Hiện "Lilyzono could not start…": cài [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (mục **Evergreen Bootstrapper**) rồi mở lại. Windows 11 có sẵn phần này.
+- Bấm đúp mà không thấy gì: kiểm tra đã giải nén chưa và `Lilyzono.exe` có nằm cạnh `studio.pack` không.
+- Vẫn lỗi thì [báo lỗi](https://github.com/lilyzono-world/lilyzono/issues/new/choose), ghi phiên bản Windows và nội dung thông báo.
+
+**Cập nhật:** khi có bản mới, app hiện thông báo; bấm **Cập nhật** để app tải, kiểm tra và cài. Nếu nút là **Tải bản mới**, tải ZIP mới và giải nén đè lên thư mục cũ. Thay đổi của từng bản nằm trong [CHANGELOG.md](CHANGELOG.md).
+
+**Gỡ app:** lưu dự án và xuất ảnh trước, rồi xóa thư mục đã giải nén. Bản nháp, cài đặt và model nằm ở `%LOCALAPPDATA%\Lilyzono`; xóa cả thư mục đó nếu muốn bỏ hết.
 
 ## Dữ liệu nào rời khỏi máy
 
@@ -150,8 +174,8 @@ Rust làm phần xử lý; TypeScript vẽ giao diện và chuyển dữ liệu.
 | [crates/wasm-editor](crates/wasm-editor/) | Đưa phần xử lý đó vào Studio qua WebAssembly |
 | [crates/engine](crates/engine/) | Chạy model tìm chữ, xóa chữ và nghe giọng nói bằng ONNX Runtime |
 | [desktop/](desktop/) | App Windows: cửa sổ, Đồng hành, Quét chương, Agent, cập nhật |
-| [frontend/](frontend/), [site/](site/) | Giao diện Studio và các tệp tĩnh của nó |
-| [tests/](tests/), [tools/](tools/) | Test và script build |
+| [frontend/](frontend/), [site/](site/) | Giao diện Studio, mỗi tính năng một thư mục, như [LilyDive](frontend/lily-dive/), và các tệp tĩnh |
+| [tests/](tests/), [tools/](tools/) | Test đơn vị, test trên trình duyệt và script build |
 
 Đọc thêm: [bản đồ thư mục](docs/architecture/repository-layout.md), [cách app Windows hoạt động](desktop/README.md), [các tài liệu khác](docs/README.md).
 
