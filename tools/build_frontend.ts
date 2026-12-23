@@ -203,7 +203,7 @@ for (const name of ['disclaimer.html', 'software-licenses.html']) {
   writeFileSync(url, stampBrandAssets(readFileSync(url, 'utf8').replaceAll('\r\n', '\n')));
 }
 // Versioned local WASM assets; no runtime CDN dependency for the inference engine.
-const llmAssets = new URL('../dist/site/assets/wllama/4.0.0/', import.meta.url);
+const llmAssets = new URL('../dist/site/assets/wllama/4.1.0/', import.meta.url);
 mkdirSync(llmAssets, { recursive: true });
 copyFileSync(new URL('../node_modules/@wllama/wllama/esm/wasm/wllama.wasm', import.meta.url), new URL('wllama.wasm', llmAssets));
 copyFileSync(new URL('../node_modules/@wllama/wllama-compat/wasm/wllama.wasm', import.meta.url), new URL('compat.wasm', llmAssets));
