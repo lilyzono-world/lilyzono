@@ -194,6 +194,9 @@ fn strict_actions_and_reply_text_cannot_carry_metadata() {
         r#"{"action":"detect"}"#,
         r#"{"action":"cleanup"}"#,
         r#"{"action":"translate"}"#,
+        r#"{"action":"translate","pages":"open"}"#,
+        r#"{"action":"detect","pages":"all"}"#,
+        r#"{"action":"cleanup","pages":12}"#,
         r#"{"action":"export"}"#,
         r#"{"action":"reply","text":"Chào\r\nbạn!"}"#,
     ] {
@@ -204,6 +207,12 @@ fn strict_actions_and_reply_text_cannot_carry_metadata() {
     }
     for invalid in [
         r#"{"action":"detect","text":"x"}"#,
+        r#"{"action":"detect","pages":0}"#,
+        r#"{"action":"detect","pages":-1}"#,
+        r#"{"action":"detect","pages":1.5}"#,
+        r#"{"action":"detect","pages":"some"}"#,
+        r#"{"action":"detect","pages":[1,2]}"#,
+        r#"{"action":"export","pages":"all"}"#,
         r#"{"action":"reply","text":null}"#,
         r#"{"action":"reply","text":"\n\t"}"#,
         r#"{"action":"reply","text":"x\u0000y"}"#,
@@ -317,7 +326,7 @@ fn gemini_rejects_tools_errors_and_forged_usage() {
     assert!(gemini::parse::<Plan>(Some(0), bad.to_string().as_bytes()).is_err());
     assert!(gemini::parse::<Plan>(Some(1), g.to_string().as_bytes()).is_err());
     let reply = gemini::parse::<Plan>(Some(0), g.to_string().as_bytes()).unwrap();
-    assert!(matches!(reply.plan, Plan::Translate {}));
+    assert!(matches!(reply.plan, Plan::Translate { pages: None }));
     assert!(reply.limits.is_none());
 }
 
@@ -370,15 +379,31 @@ fn cancel_ends_the_running_cli_and_frees_the_slot() {
 }
 
 #[test]
-fn schema_plans_drop_the_unused_text_of_an_action() {
+fn schema_plans_drop_the_unused_fields_of_an_action() {
     for text in ["null", r#""ignored""#] {
         assert_eq!(
-            parse_schema_plan(&format!(r#"{{"action":"detect","text":{text}}}"#)),
-            Ok(Plan::Detect {})
+            parse_schema_plan(&format!(
+                r#"{{"action":"detect","text":{text},"pages":null}}"#
+            )),
+            Ok(Plan::Detect { pages: None })
+        );
+        assert_eq!(
+            parse_schema_plan(&format!(
+                r#"{{"action":"translate","text":{text},"pages":"open"}}"#
+            )),
+            Ok(Plan::Translate {
+                pages: Some(Pages::Named(NamedPages::Open))
+            })
+        );
+        assert_eq!(
+            parse_schema_plan(&format!(
+                r#"{{"action":"export","text":{text},"pages":"all"}}"#
+            )),
+            Ok(Plan::Export {})
         );
     }
     assert_eq!(
-        parse_schema_plan(r#"{"action":"reply","text":"Chào"}"#),
+        parse_schema_plan(r#"{"action":"reply","text":"Chào","pages":null}"#),
         Ok(Plan::Reply {
             text: "Chào".to_owned()
         })

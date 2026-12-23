@@ -9,7 +9,7 @@ import {
 import { lilyDive } from './lily-dive.js';
 import { onStudioProcessingChange, setProcessing, uploadTypeset } from './form.js';
 import { translateWithChatGpt } from './model-picker.js';
-import { requestStopProcessing, runEditorProcess } from './process.js';
+import { chosenPages, openPage, requestStopProcessing, runEditorProcess } from './process.js';
 import { editorState } from './state.js';
 
 const names = { chatgpt: 'ChatGPT', ollama: 'Ollama', lmstudio: 'LM Studio', gemini: 'Gemini CLI', claude: 'Claude Code' };
@@ -29,6 +29,7 @@ const errors: Record<string, string> = {
   failed: 'Không thực hiện được yêu cầu. Kiểm tra phiên đăng nhập, model và phiên bản CLI.',
   studio: '{detail}',
   pages: 'Chưa có trang để xử lý hoặc xuất.',
+  page: 'Không có trang mang số đó.',
   changed: 'Các trang đang mở đã thay đổi. Hãy gửi lại yêu cầu.',
   stuck: 'LilyDive lặp lại một bước mà không có gì thay đổi nên đã dừng.',
   steps: 'LilyDive đã làm 40 bước mà chưa xong nên đã dừng. Hãy chia nhỏ yêu cầu.',
@@ -45,6 +46,7 @@ export function setupStudioAgent(): void {
   const model = byId<HTMLSelectElement>('agent-model');
   const modelField = byId('agent-model-field');
   const cliNotice = byId('agent-cli-notice');
+  const chatConnect = byId<HTMLButtonElement>('agent-chat-connect');
   const command = byId<HTMLTextAreaElement>('agent-command');
   const run = byId<HTMLButtonElement>('agent-run');
   const stop = byId<HTMLButtonElement>('agent-stop');
@@ -202,11 +204,13 @@ export function setupStudioAgent(): void {
     activeModel.hidden = !chosen;
     activeModel.textContent = !chosen ? '' : chatGpt ? tf('agent.usingPlan', 'Model: {model} · Đang dùng gói ChatGPT', { model: chosen.name })
       : tf('agent.usingModel', 'Model: {model}', { model: chosen.name });
+    chatConnect.hidden = primary.hidden || canChat;
+    chatConnect.textContent = primary.textContent;
     cliNotice.hidden = !current;
     cliNotice.textContent = !canChat ? t('agent.chatNeedsModel', 'Kết nối và chọn model trước khi gửi.')
       : t('agent.chatNotice', 'Model nhận tin nhắn và ngữ cảnh gần đây, không nhận ảnh. Không gửi thông tin bí mật.');
     // LilyDive opens without a model, and one can be connected while it is open.
-    for (const control of [provider, model, primary, other, logout, modelRefresh]) control.disabled = busy || (!!diving && !!chosen);
+    for (const control of [provider, model, primary, chatConnect, other, logout, modelRefresh]) control.disabled = busy || (!!diving && !!chosen);
     run.disabled = busy || !!diving || !canChat;
     diveInfo.hidden = !current;
     dive.disabled = !!job && !diving;
@@ -281,12 +285,13 @@ export function setupStudioAgent(): void {
     render();
   }
 
-  async function execute(action: Exclude<AgentPlan, { action: 'reply' }>['action'], signal: AbortSignal): Promise<Note> {
+  async function execute(plan: Exclude<AgentPlan, { action: 'reply' }>, signal: AbortSignal): Promise<Note> {
+    const { action } = plan;
     signal.throwIfAborted();
     if (editorState.processing) throw new Error('busy');
     const chosen = selectedModel();
-    // Asked of ChatGPT, so ChatGPT does it, unless the user has picked another translator than the default.
-    if (action === 'translate' && selected() === 'chatgpt' && chosen && editorState.translationMode === 'free') translateWithChatGpt(chosen.id);
+    // Asked of ChatGPT, so ChatGPT does it, whatever the translator was.
+    if (action === 'translate' && selected() === 'chatgpt' && chosen) translateWithChatGpt(chosen.id);
     if (action === 'export') {
       if (!uploadTypeset.completed) throw new Error('pages');
       setProcessing(true);
@@ -298,17 +303,19 @@ export function setupStudioAgent(): void {
       } finally { setProcessing(false); }
     }
     if (!editorState.files.length) throw new Error('pages');
+    const named = plan.pages;
+    if (typeof named === 'number' && named > editorState.files.length) throw new Error('page');
+    const pageIndices = named === undefined ? chosenPages() : named === 'all' ? undefined : named === 'open' ? openPage() : [named - 1];
     processingPages = true;
     try {
-      report('working', 'Đang xử lý các trang đang mở…');
-      const pages = await runEditorProcess({ stage: action === 'translate' ? 'full' : action });
+      report('working', 'Đang xử lý trang…');
+      const pages = await runEditorProcess({ stage: action === 'translate' ? 'full' : action, pageIndices });
       signal.throwIfAborted();
       const banner = maybeById('status-banner');
       if (banner?.classList.contains('error')) throw new AgentError('studio', banner.textContent?.trim() ?? '');
-      if (action !== 'translate') return { key: 'dyn.agent.done', text: 'Đã xử lý các trang đang mở.' };
       const vars = { translator: maybeById('model-picker-name')?.textContent ?? '', detail: banner?.textContent?.trim() ?? '' };
       // Studio's message says how many pages, and which had been translated before.
-      return pages ? { key: 'dyn.agent.translated', text: 'Đã dịch bằng {translator}. {detail}', vars } : { key: 'dyn.agent.studio', text: '{detail}', vars };
+      return pages && action === 'translate' ? { key: 'dyn.agent.translated', text: 'Đã dịch bằng {translator}. {detail}', vars } : { key: 'dyn.agent.studio', text: '{detail}', vars };
     } finally { processingPages = false; }
   }
 
@@ -382,7 +389,7 @@ export function setupStudioAgent(): void {
       if (response.plan.action === 'reply') text = response.plan.text;
       else {
         if (editorState.files.length !== files.length || editorState.files.some((file, index) => file !== files[index])) throw new Error('changed');
-        const outcome = await execute(response.plan.action, signal);
+        const outcome = await execute(response.plan, signal);
         signal.throwIfAborted();
         text = noteText(outcome);
       }
@@ -413,12 +420,12 @@ export function setupStudioAgent(): void {
       void send();
     }
   });
-  /** Tells Studio which models the plan offers. After a sign-in ChatGPT translates as well, unless the user has picked a translator. */
+  /** Tells Studio which models the plan offers. After a sign-in ChatGPT translates as well; the note says where to change that. */
   function welcome(operation: ConnectOperation) {
     saveChatGptModels(connection.models.map(({ id, name }) => ({ id, label: name })));
     const chosen = selectedModel();
     if ((operation !== 'login' && operation !== 'register') || !chosen) return;
-    if (editorState.translationMode === 'free' && !editorState.processing) translateWithChatGpt(chosen.id);
+    if (!editorState.processing) translateWithChatGpt(chosen.id);
     note = { key: 'dyn.agent.plan', text: 'Bạn đang dùng gói ChatGPT của mình cho Lilyzono. Xem mức dùng trong thẻ Usage; đổi bộ dịch ở đầu trang.' };
   }
 
@@ -513,6 +520,8 @@ export function setupStudioAgent(): void {
     resetChat(); remember();
   });
   primary.addEventListener('click', () => void connect(selected() === 'chatgpt' ? 'login' : 'models'));
+  // How the sign-in goes is told there.
+  chatConnect.addEventListener('click', () => { show('connect'); primary.click(); });
   other.addEventListener('click', () => { if (selected() === 'chatgpt') void connect('register'); });
   document.addEventListener('chatgptsignin', () => {
     if (!desktop || job) return;

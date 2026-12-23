@@ -46,13 +46,18 @@ import {
 import { editorState as state, type TranslationMode } from './state.js';
 import { getWorkbenchSelection, setWorkbenchActivePage } from './workbench.js';
 
+/** The pages chosen by the switch between this page and all pages; undefined for all. */
+export function chosenPages(): number[] | undefined {
+  return maybeById('process-all-pages')?.getAttribute('aria-pressed') === 'true' ? undefined : openPage();
+}
+
+export const openPage = (): number[] => [getWorkbenchSelection()?.index ?? 0];
+
 export function handleProcessSubmit(e: SubmitEvent | Event): Promise<unknown> {
   e.preventDefault();
   const action = (e as SubmitEvent).submitter?.id;
-  const selection = getWorkbenchSelection();
-  const allPages = maybeById('process-all-pages')?.getAttribute('aria-pressed') === 'true';
   return runEditorProcess({
-    pageIndices: allPages ? undefined : [selection?.index ?? 0],
+    pageIndices: chosenPages(),
     manual: action === 'manual-submit-btn',
     stage:
       action === 'clean-submit-btn'

@@ -17,6 +17,7 @@ test('built-in commands only emit supported open-page actions in both languages'
   const { parseAgentCommand: parse } = load(commands);
   assert.deepEqual(['Dịch tất cả', 'Detect dialogue', 'Xóa chữ', 'Export PNG ZIP'].map(text => parse(text).action),
     ['translate', 'detect', 'cleanup', 'export']);
+  assert.deepEqual(['Dịch tất cả', 'Quét thoại'].map(text => parse(text).pages), ['all', undefined]);
   for (const text of ['Tìm Truyện Mẫu', 'Dịch Sample chương 1-5', 'Translate all; powershell']) assert.throws(() => parse(text), /command/);
 });
 
@@ -46,7 +47,8 @@ test('native chat rejects untyped actions and permits only stable errors', async
   const { requestAgentChat: request } = load(commands, { fetch: async () => Response.json(answer) });
   const read = () => request('claude', 'sonnet', 'Quét thoại', [], signal());
   for (const plan of [{ action: 'exec', args: ['cmd'] }, { action: 'detect', path: 'x' }, { action: 'reply', text: ' ' },
-    { action: 'reply', text: 'x'.repeat(4001) }, { action: 'search', title: 'Sample' }, { action: 'translate', limits: snapshot() }]) {
+    { action: 'reply', text: 'x'.repeat(4001) }, { action: 'search', title: 'Sample' }, { action: 'translate', limits: snapshot() },
+    { action: 'translate', pages: 0 }, { action: 'translate', pages: 1.5 }, { action: 'detect', pages: 'some' }, { action: 'export', pages: 'all' }]) {
     answer = { plan, limits: null };
     await assert.rejects(read(), /invalid/);
   }
@@ -104,7 +106,7 @@ function fixture(stored = new Map()) {
   get('agent-chat').append(get('agent-examples'));
   const state = { files: [{}], processing: false, translationMode: 'local' };
   let dive = async () => undefined;
-  const calls = [], stages = [], translators = [], timers = new Map(), events = mockElement();
+  const calls = [], stages = [], ran = [], translators = [], timers = new Map(), events = mockElement();
   let clock = 0;
   const catalog = [{ id: 'provider-new-model', name: 'Dynamic model' }, { id: 'another:model', name: 'Another model' }];
   let handler = async url => url.endsWith('/connect') ? Response.json({ state: 'connected', models: catalog, account: 'a@example.org' }) : Response.json(reply('<b>Không phải HTML</b>'));
@@ -115,7 +117,8 @@ function fixture(stored = new Map()) {
     '../i18n.js': { t: (_, text) => text, tf: (_, text, vars) => text.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m), getUiLanguage: () => 'vi', onUiLanguageChange() {} },
     '../types/dom.js': { byId: get, maybeById: get },
     './form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
-    './process.js': { requestStopProcessing() {}, async runEditorProcess({ stage }) { stages.push(stage); return state.skipped ? 0 : state.files.length; } },
+    './process.js': { requestStopProcessing() {}, chosenPages: () => state.chosen, openPage: () => [2],
+      async runEditorProcess({ stage, pageIndices }) { stages.push(stage); ran.push(pageIndices ?? 'all'); return state.skipped ? 0 : state.files.length; } },
     './model-picker.js': { translateWithChatGpt(model) { translators.push(model); state.translationMode = 'api'; get('model-picker-name').textContent = model; } },
     './state.js': { editorState: state },
     './lily-dive.js': { lilyDive: (...args) => dive(...args) },
@@ -134,7 +137,7 @@ function fixture(stored = new Map()) {
     localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
   }).setupStudioAgent();
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  return { get, state, calls, stages, translators, stored, settle, emit: type => events.fire(type), use(fn) { handler = fn; }, useDive(fn) { dive = fn; },
+  return { get, state, calls, stages, ran, translators, stored, settle, emit: type => events.fire(type), use(fn) { handler = fn; }, useDive(fn) { dive = fn; },
     choice(id, value) { get(id).value = value; get(id).fire('change'); },
     async send(text) { get('agent-command').value = text; get('agent-run').fire('click'); await settle(); },
     async click(id) { if (!get(id).disabled) get(id).fire('click'); await settle(); },
@@ -351,7 +354,7 @@ test('one press signs in to ChatGPT, which then translates in place of Google as
   assert.equal(operations().at(-1), 'register');
 });
 
-test('a translator the user picked stays when they sign in, also from the list of translators', async () => {
+test('signing in makes ChatGPT the translator, also when another one was picked before', async () => {
   const f = fixture();
   f.choice('agent-provider', 'claude');
   let opened = 0;
@@ -360,26 +363,29 @@ test('a translator the user picked stays when they sign in, also from the list o
   await f.settle(); await f.settle();
   assert.deepEqual([opened, f.get('agent-provider').value], [1, 'chatgpt']);
   assert.deepEqual(f.calls.map(([, body]) => body.operation), ['login', 'models']);
-  assert.deepEqual([f.translators, f.state.translationMode], [[], 'local']);
+  assert.deepEqual([f.translators, f.state.translationMode], [['provider-new-model'], 'api']);
 });
 
-test('asked to translate, ChatGPT does it instead of Google, and the answer names the translator', async () => {
+test('asked to translate, ChatGPT does it instead of any other translator, and the answer names it', async () => {
   const f = fixture();
   await f.click('agent-connect-primary');
   f.use(async () => Response.json({ plan: { action: 'translate' }, limits: null }));
-  f.state.translationMode = 'free';
+  f.translators.length = 0;
   f.get('status-banner').textContent = 'Đã mở 1 trang.';
-  await f.send('Dịch hết đi');
+  for (const mode of ['free', 'jvr', 'api']) {
+    Object.assign(f.state, { translationMode: mode });
+    f.get('model-picker-name').textContent = 'Another';
+    await f.send('Dịch hết đi');
+    await f.settle();
+    assert.equal(f.get('agent-chat').children.at(-1).children[1].textContent, 'Đã dịch bằng provider-new-model. Đã mở 1 trang.');
+  }
+  assert.deepEqual([f.translators.length, f.stages], [3, ['full', 'full', 'full']]);
+  // Other work on the pages has no translator.
+  f.use(async () => Response.json({ plan: { action: 'detect' }, limits: null }));
+  await f.send('Quét thoại');
   await f.settle();
-  assert.deepEqual([f.translators, f.stages], [['provider-new-model'], ['full']]);
-  assert.equal(f.get('agent-chat').children.at(-1).children[1].textContent, 'Đã dịch bằng provider-new-model. Đã mở 1 trang.');
-  // Another translator was the user's choice.
-  f.state.translationMode = 'jvr';
-  f.get('model-picker-name').textContent = 'JVR 9 Quality';
-  await f.send('Dịch lại');
-  await f.settle();
-  assert.deepEqual([f.translators.length, f.stages.length], [1, 2]);
-  assert.match(f.get('agent-chat').children.at(-1).children[1].textContent, /bằng JVR 9 Quality/);
+  assert.deepEqual([f.translators.length, f.stages.at(-1)], [3, 'detect']);
+  f.use(async () => Response.json({ plan: { action: 'translate' }, limits: null }));
   // It does not claim a translation that was there before.
   Object.assign(f.state, { skipped: true });
   f.get('status-banner').textContent = '1 trang đã được dịch từ trước.';
@@ -391,6 +397,24 @@ test('asked to translate, ChatGPT does it instead of Google, and the answer name
   await f.send('Dịch lại');
   await f.settle();
   assert.equal(f.get('agent-status').textContent, 'Trang 2: hết bộ nhớ.');
+});
+
+test('the chat works on the pages that were named, or else on those chosen in Studio', async () => {
+  const f = fixture();
+  Object.assign(f.state, { files: [{}, {}, {}, {}], chosen: [1] });
+  await f.click('agent-connect-primary');
+  const ask = async pages => {
+    f.use(async () => Response.json({ plan: { action: 'translate', pages }, limits: null }));
+    await f.send('Dịch đi');
+    await f.settle();
+  };
+  for (const pages of ['open', 'all', 4, undefined]) await ask(pages);
+  f.state.chosen = undefined;
+  await ask(undefined);
+  assert.deepEqual(plain(f.ran), [[2], 'all', [3], [1], 'all']);
+  await ask(5);
+  assert.equal(f.ran.length, 5);
+  assert.equal(f.get('agent-status').textContent, 'Không có trang mang số đó.');
 });
 
 test('what ChatGPT refuses is said in words, and a sign-in that ended can be made again at once', async () => {

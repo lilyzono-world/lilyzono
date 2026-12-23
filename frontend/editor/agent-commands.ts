@@ -14,7 +14,9 @@ export type ConnectOperation = 'status' | 'login' | 'register' | 'logout' | 'mod
 /** The account is the address of the ChatGPT account, also after signing out. */
 export type Connection = { state: 'ready' | 'connected'; models: AgentModel[]; account: string | null };
 export type AgentMessage = { role: 'user' | 'assistant'; text: string };
-export type AgentPlan = { action: 'reply'; text: string } | { action: 'translate' | 'detect' | 'cleanup' | 'export' };
+export type AgentPlan = { action: 'reply'; text: string } | { action: 'translate' | 'detect' | 'cleanup'; pages?: AgentPages } | { action: 'export' };
+/** The pages a request names: the one on screen, all, or one by its number from 1. */
+export type AgentPages = 'open' | 'all' | number;
 /** One step of LilyDive. A target is the number of a control on the screen it was sent. */
 export type DiveStep = { action: 'click'; target: number } | { action: 'write' | 'choose'; target: number; text: string }
   | { action: 'wait' } | { action: 'finish'; text: string };
@@ -59,7 +61,13 @@ export function validateAgentPlan(value: unknown): AgentPlan {
   const plan = record(value);
   const { action } = plan;
   if (action === 'reply' && exact(plan, 'action', 'text')) return { action, text: textValue(plan.text, 4000) };
-  if ((action === 'translate' || action === 'detect' || action === 'cleanup' || action === 'export') && exact(plan, 'action')) return { action };
+  if (action === 'export' && exact(plan, 'action')) return { action };
+  if (action === 'translate' || action === 'detect' || action === 'cleanup') {
+    if (exact(plan, 'action')) return { action };
+    const { pages } = plan;
+    if (exact(plan, 'action', 'pages') && (pages === 'open' || pages === 'all'
+      || (typeof pages === 'number' && Number.isSafeInteger(pages) && pages > 0))) return { action, pages };
+  }
   throw new Error('invalid');
 }
 
@@ -87,7 +95,7 @@ export function validateDiveSteps(value: unknown): DiveStep[] {
 
 export function parseAgentCommand(input: string): AgentPlan {
   const command = agentCommand(input).normalize('NFC');
-  if (/^(?:dịch tất cả|translate all)$/iu.test(command)) return { action: 'translate' };
+  if (/^(?:dịch tất cả|translate all)$/iu.test(command)) return { action: 'translate', pages: 'all' };
   if (/^(?:quét thoại|detect dialogue)$/iu.test(command)) return { action: 'detect' };
   if (/^(?:xóa chữ|remove text)$/iu.test(command)) return { action: 'cleanup' };
   if (/^(?:xuất|export) png zip$/iu.test(command)) return { action: 'export' };

@@ -26,13 +26,14 @@ An image taller than 3,000 px and more than 2.5 times as tall as it is wide is s
 
 | Translator | Reads | Translates to |
 | --- | --- | --- |
-| Google Translate, API key | Japanese, Korean, Chinese | Vietnamese, English, Spanish, Portuguese (Brazil), Indonesian, French, German, Italian |
+| Google Translate, ChatGPT, API key | Japanese, Korean, Chinese | Vietnamese, English, Spanish, Portuguese (Brazil), Indonesian, French, German, Italian |
 | Index-Translate 9B | Japanese, Korean, Chinese | Vietnamese, English |
 | Hy-MT3 1.8B | Japanese | Vietnamese or English |
 | JVR 7 Lite, JVR 9 Quality, JVR 7 | Japanese | Vietnamese |
 | Your own translation | Japanese, Korean, Chinese | The same eight languages as Google Translate |
 
 - **Google Translate** needs no key. It receives the text.
+- **ChatGPT** needs no key: choose it in the list, or press **Continue with ChatGPT** in the **Agent** tab, and sign in on OpenAI's page. It uses your ChatGPT plan. Signing in makes it the translator; the list at the top of the window changes that at any time.
 - **API key** works with Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude and any OpenAI-compatible server. Choose the provider, press **Get API Key**, paste the key and press **Test connection**. A model that can read pictures also receives the page picture; DeepSeek receives only text. Tick **Session only** if the app should forget the key when it closes. Check the provider's prices before you translate many pages.
 - **On this computer**: Index-Translate 9B, Hy-MT3 and JVR download once and then run offline. The [README](../../README.md#translators) lists their size and the memory they need. If the graphics driver stops during a translation, Studio tries the page again on the processor, which is slower.
 - **Your own translation**: load a TXT, DOCX or XLSX file, or paste one line per balloon.
@@ -90,7 +91,7 @@ Press `?` for all keyboard shortcuts.
 
 Press **LilyDive** in the top bar, then type a request and press `Enter`, or say it. LilyDive waits for the next request until you press **LilyDive** again.
 
-- **Without a model** it does requests that only name what is in Studio, one or several in a row: "open page 3 and show the layers", "switch to Google Translate and translate page 2 into French". One word that means something else, such as "if" or "except", and the whole request needs a model.
+- **Without a model** it does requests that only name what is in Studio, one or several in a row: "open page 3 and show the layers", "switch to Google Translate and translate page 2 into French", "translate this page with ChatGPT". One word that means something else, such as "if" or "except", and the whole request needs a model.
 - **With a model** it can also do the rest. Open the **Agent** tab, choose ChatGPT, Ollama, LM Studio, Claude Code or Gemini CLI, connect it and pick a model. You can do this while LilyDive is open. The model gets the names of the buttons and the text in the fields on screen, including the dialogue, but no pictures and no API keys.
 - **To speak**, just talk, in Vietnamese or English. The microphone goes on with LilyDive, shown by a red dot, until you press **Turn microphone off**. Everything it hears is then taken as a request, so turn it off to talk to others. "Stop", "pause" and "go on" work at any time.
 - **The flower** opens and folds the message field when you click it. Drag it to move it.

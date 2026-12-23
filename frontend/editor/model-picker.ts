@@ -3,6 +3,7 @@ import { chatGptModels, hasNativeAgent, requestChatGptSignIn } from '../translat
 import { byId, maybeById } from '../types/dom.js';
 import { type ApiKeyProvider } from '../types/domain.js';
 import { onStudioProcessingChange, setTranslationMode } from './form.js';
+import { chosenTarget } from './process.js';
 import { showTranslatorSettings } from './settings-tabs.js';
 import { editorState as state } from './state.js';
 
@@ -57,10 +58,12 @@ function chooseTranslator({ mode, provider, value }: Pick<ModelChoice, 'mode' | 
   if (value !== undefined) change(MODEL_SELECTS[mode as keyof typeof MODEL_SELECTS], value);
 }
 
-/** Has ChatGPT translate from now on, into the language that was chosen for Google. */
+/** Has ChatGPT translate from now on, into the same language as before. If it does already, the model chosen for that stays. */
 export function translateWithChatGpt(model: string): void {
-  change('api-target', byId<HTMLSelectElement>('free-target').value);
+  if (state.translationMode === 'api' && apiProvider().value === 'chatgpt') return;
+  const target = chosenTarget(state.translationMode);
   chooseTranslator({ mode: 'api', provider: 'chatgpt', value: model });
+  if (byId<HTMLSelectElement>('api-target').value !== target) change('api-target', target);
 }
 
 /** The Studio header's list of translators. The settings tab stays the one place that stores the choice. */

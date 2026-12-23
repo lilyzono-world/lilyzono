@@ -1,7 +1,7 @@
 //! Against a server on this computer that answers the way OpenAI's documentation says theirs does.
 //! No test signs in anywhere.
 
-use super::super::{Plan, dive::Steps};
+use super::super::{Pages, Plan, dive::Steps};
 use super::*;
 use ring::signature::{KeyPair, RSA_PKCS1_SHA256, RsaKeyPair};
 use std::collections::HashMap;
@@ -672,7 +672,7 @@ fn the_answer_is_the_last_message_of_a_stream_that_was_completed() {
 fn a_request_has_only_fields_the_plan_route_takes() {
     let fixture = Fixture::new(|asked, _| {
         let steps = asked.body.contains("LilyDive");
-        let plan = r#"{"action":"translate","text":null}"#;
+        let plan = r#"{"action":"translate","text":null,"pages":3}"#;
         let step = r#"{"steps":[{"action":"wait","target":null,"text":null}]}"#;
         (
             200,
@@ -686,7 +686,8 @@ fn a_request_has_only_fields_the_plan_route_takes() {
     }))
     .unwrap();
     let reply = fixture.chatgpt.chat::<Plan>(&request, &job()).unwrap();
-    assert_eq!(reply.plan, Plan::Translate {});
+    let pages = Some(Pages::Number(3.try_into().unwrap()));
+    assert_eq!(reply.plan, Plan::Translate { pages });
     fixture.chatgpt.chat::<Steps>(&request, &job()).unwrap();
     let page: TranslateBody = serde_json::from_value(json!({
         "id": "p-1", "model": "gpt-6", "instructions": "Dịch sang tiếng Việt",

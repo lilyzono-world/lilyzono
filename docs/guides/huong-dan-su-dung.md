@@ -13,7 +13,7 @@ Chưa có tệp? Mở **Hướng dẫn** để thực hành trên một trang t�
 ### Mở, dịch và đọc
 
 1. Bấm **Chọn ảnh / CBZ**, kéo thả tệp hoặc dán ảnh bằng `Ctrl+V`. App mở ảnh, PDF, CBZ và ZIP; thêm trang nữa bằng **Thêm ảnh**.
-2. Bấm tên model trên thanh đầu trang để chọn cách dịch: **Google Dịch**, **API Key riêng** (Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc tùy chỉnh, có tùy chọn chỉ nhớ trong phiên), **JVR** (chuyên Nhật → Việt), **AI trên máy** (**Index-Translate 9B** / **Hy-MT3 1.8B**) hoặc bản dịch có sẵn (`.txt`, `.docx`, `.xlsx`).
+2. Bấm tên model trên thanh đầu trang để chọn cách dịch: **Google Dịch**, **ChatGPT** (đăng nhập bằng tài khoản ChatGPT, không cần API Key; đăng nhập xong thì ChatGPT là bộ dịch, đổi lại lúc nào cũng được), **API Key riêng** (Gemini, OpenAI, OpenRouter, DeepSeek, Groq, Claude hoặc tùy chỉnh, có tùy chọn chỉ nhớ trong phiên), **JVR** (chuyên Nhật → Việt), **AI trên máy** (**Index-Translate 9B** / **Hy-MT3 1.8B**) hoặc bản dịch có sẵn (`.txt`, `.docx`, `.xlsx`).
 3. **Xóa chữ** tìm vùng chữ và phục hồi nền; **Dàn chữ** dịch rồi đặt lời thoại vào khung. Chạy thử một trang trước khi xử lý mọi trang.
 4. Bấm **Đọc** để xem các trang toàn màn hình trên nền đen.
 
@@ -35,7 +35,7 @@ Chưa có tệp? Mở **Hướng dẫn** để thực hành trên một trang t�
 
 Bấm **LilyDive** ở thanh trên cùng, gõ yêu cầu rồi nhấn `Enter`, hoặc nói. LilyDive chờ yêu cầu tiếp theo cho đến khi bạn bấm **LilyDive** lần nữa.
 
-- **Không cần model** nếu yêu cầu chỉ gọi tên những thứ có trong Studio, một hoặc nhiều việc nối nhau: "mở trang 3 rồi mở lớp", "đổi sang Google Dịch rồi dịch trang 2 sang tiếng Anh". Gõ không dấu cũng được. Chỉ cần một từ mang ý khác, như "nếu" hay "trừ", thì cả yêu cầu phải nhờ model.
+- **Không cần model** nếu yêu cầu chỉ gọi tên những thứ có trong Studio, một hoặc nhiều việc nối nhau: "mở trang 3 rồi mở lớp", "đổi sang Google Dịch rồi dịch trang 2 sang tiếng Anh", "dịch trang này bằng ChatGPT". Gõ không dấu cũng được. Chỉ cần một từ mang ý khác, như "nếu" hay "trừ", thì cả yêu cầu phải nhờ model.
 - **Có model** thì làm được cả phần còn lại. Mở thẻ **Agent**, chọn ChatGPT, Ollama, LM Studio, Claude Code hoặc Gemini CLI, kết nối rồi chọn model; làm được cả khi LilyDive đang mở. Model nhận tên các nút và chữ trong các ô đang hiện, gồm cả lời thoại, nhưng không nhận ảnh và API Key.
 - **Muốn nói** thì cứ nói, tiếng Việt hoặc tiếng Anh. Micro bật cùng LilyDive, có chấm đỏ, đến khi bạn bấm **Tắt micro**. Mọi lời nghe được đều tính là yêu cầu, nên hãy tắt micro khi nói chuyện với người khác. "Dừng lại", "tạm dừng" và "làm tiếp" dùng được bất cứ lúc nào.
 - **Bấm bông hoa** để mở hoặc gấp ô nhắn, kéo để dời chỗ.
