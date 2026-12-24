@@ -40,6 +40,7 @@ export const ProjectJsonOp = {
   LEGACY_REGIONS: 72,
   FILTER_IMAGE_ARCHIVE: 73,
   NAME_IMAGE_ARCHIVE: 74,
+  BATCH_NAMES: 80,
 } as const;
 
 export type ProjectJsonOpCode = (typeof ProjectJsonOp)[keyof typeof ProjectJsonOp];
@@ -119,5 +120,9 @@ export interface ProjectJsonContract {
   74: {
     req: { entries: string[] };
     res: Array<{ uniqueName: string; mimeType: string }>;
+  };
+  80: {
+    req: { id: number; label: string; pages: string[] };
+    res: { chapter: string; pages: string[] };
   };
 }

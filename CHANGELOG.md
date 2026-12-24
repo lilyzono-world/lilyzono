@@ -17,6 +17,7 @@
 - White-outlined text on dark artwork no longer takes its fill from a nearby white balloon.
 - Cleanup covers more of the white rim and its blended edge on shaded artwork, reducing the visible traces of erased letters. Nearby panel divisions stay visible to the repair model.
 - Vietnamese and Japanese page names in exported ZIP and CBZ files are readable in Windows Explorer. Before, `—` showed as `ΓÇö`.
+- Batch exports keep Vietnamese and Japanese chapter and page names in PNG ZIP, PSD ZIP and CBZ files. Page numbers still set the order.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

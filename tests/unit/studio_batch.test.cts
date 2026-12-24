@@ -242,19 +242,50 @@ test('reads a real local CBZ and exports processed PNG, CBZ, PDF and PSD outputs
   const result = await app.buildStudioBatchExport(f.queue.chapters, 'png', (done, total) => progress.push([done, total]));
   const pngs = await zipMembers(result.blob);
   assert.equal(result.filename, 'lilyzono-batch-png.zip');
-  assert.deepEqual([...pngs.keys()], ['001-Truyen-Chuong-2/001.png', '001-Truyen-Chuong-2/002.png', '002-Truyen-Chuong-10/001.png', '002-Truyen-Chuong-10/002.png']);
+  assert.deepEqual([...pngs.keys()], ['001-Truyện Chương 2/001.png', '001-Truyện Chương 2/002.png', '002-Truyện Chương 10/001.png', '002-Truyện Chương 10/002.png']);
   assert.equal(pngs.values().next().value.toString(), 'rendered:2.png');
   assert.deepEqual(progress, [[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]]);
   const nop = () => {};
   const cbzs = await zipMembers((await app.buildStudioBatchExport(f.queue.chapters, 'cbz', nop)).blob);
   const chapter1 = [...cbzs.entries()][0];
-  assert.equal(chapter1[0], '001-Truyen-Chuong-2.cbz');
+  assert.equal(chapter1[0], '001-Truyện Chương 2.cbz');
   assert.deepEqual([...(await zipMembers(new Blob([chapter1[1]]))).keys()], ['001.png', '002.png']);
   const pdf = await app.buildStudioBatchExport([f.queue.chapters[0]], 'pdf', nop);
   assert.match(pdf.filename, /\.pdf$/);
   assert.match(await pdf.blob.text(), /^%PDF-/);
   const psd = await app.buildStudioBatchExport([f.queue.chapters[0]], 'psd', nop);
   assert.equal((await zipMembers(psd.blob)).get('001.psd').subarray(0, 4).toString(), '8BPS');
+});
+
+test('batch exports preserve meaningful chapter and page names in every archive shape', async () => {
+  const app = load();
+  wasm(app);
+  const rows = [
+    { id: 1, label: '../Chương 01 日本語', status: 'completed', result: [
+      page(image('01-trang tiếng Việt.png')), page(image('nested/02-日本語のページ.PNG')),
+      page(image('01-trang tiếng Việt.png')), page(image('003.jpg')),
+    ] },
+    { id: 2, label: '第02話 tiếng Việt', status: 'completed', result: [page(image('絵.png'))] },
+  ];
+  const stems = ['001-01-trang tiếng Việt', '002-02-日本語のページ', '003-01-trang tiếng Việt', '004'];
+  for (const kind of ['png', 'psd', 'cbz']) {
+    const chapter = '001-Chương 01 日本語';
+    const extension = kind === 'psd' ? 'psd' : 'png';
+    const pages = stems.map(stem => `${stem}.${extension}`);
+    const single = await app.buildStudioBatchExport(rows.slice(0, 1), kind, () => {});
+    assert.equal(single.filename, `${chapter}${kind === 'cbz' ? '.cbz' : `-${kind}.zip`}`);
+    assert.deepEqual([...(await zipMembers(single.blob)).keys()], pages);
+    const multiple = await app.buildStudioBatchExport(rows, kind, () => {});
+    assert.equal(multiple.filename, `lilyzono-batch-${kind}.zip`);
+    const members = await zipMembers(multiple.blob);
+    if (kind === 'cbz') {
+      assert.deepEqual([...members.keys()], [`${chapter}.cbz`, '002-第02話 tiếng Việt.cbz']);
+      assert.deepEqual([...(await zipMembers(new Blob([members.get(`${chapter}.cbz`)]))).keys()], pages);
+      assert.deepEqual([...(await zipMembers(new Blob([members.get('002-第02話 tiếng Việt.cbz')]))).keys()], ['001-絵.png']);
+    } else {
+      assert.deepEqual([...members.keys()], [...pages.map(name => `${chapter}/${name}`), `002-第02話 tiếng Việt/001-絵.${extension}`]);
+    }
+  }
 });
 
 function indexedDb(options = {}) {
@@ -423,7 +454,7 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   assert.equal(app.editorState.processing, false);
   get('studio-batch-target').value = '2';
   await get('studio-batch-export').click();
-  assert.equal(downloads[0].filename, '002-Chapter-2.cbz');
+  assert.equal(downloads[0].filename, '002-Chapter 2.cbz');
   assert.equal((await zipMembers(downloads[0].blob)).get('001.png').toString(), 'rendered:1.png');
 });
 

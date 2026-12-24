@@ -1,3 +1,5 @@
+import { pageJson, requireEditorCore } from '../core/wasm.js';
+import { ProjectJsonOp } from '../types/wasm-project.js';
 import { renderPage } from '../lettering/lettering.js';
 import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../project/pdf-export.js';
 import { writePsd } from '../project/psd.js';
@@ -16,13 +18,6 @@ function pack(entries: ChapterArchiveEntry[], signal?: AbortSignal): Promise<Blo
     throw new StudioBatchExportLimit();
   }
   return createRawChapterArchive(entries, signal);
-}
-
-function safeName(chapter: BatchChapter): string {
-  // The existing archive writer does not mark member names as UTF-8. Use portable ASCII names.
-  const slug = chapter.label.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[đĐ]/g, 'd')
-    .replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80);
-  return `${String(chapter.id).padStart(3, '0')}-${slug || 'chapter'}`;
 }
 
 function releaseLayers(layers: readonly PsdExportLayer[]): void {
@@ -46,9 +41,13 @@ async function layeredPage(page: PageState): Promise<Blob> {
 type Progress = (done: number, total: number) => void;
 
 function planExport(chapters: readonly BatchChapter[], format: BatchFormat) {
-  const completed = chapters.flatMap(row => row.status === 'completed' && row.result?.length ? [
-    { name: safeName(row), pages: row.result },
-  ] : []);
+  const completed = chapters.flatMap(row => {
+    if (row.status !== 'completed' || !row.result?.length) return [];
+    const names = pageJson(requireEditorCore(), ProjectJsonOp.BATCH_NAMES, {
+      id: row.id, label: row.label, pages: row.result.map(page => page.image.name),
+    });
+    return [{ name: names.chapter, pages: row.result, pageNames: names.pages }];
+  });
   if (!completed.length) throw new Error('No completed chapters');
   const pageCount = completed.reduce((sum, chapter) => sum + chapter.pages.length, 0);
   const single = completed.length === 1;
@@ -69,7 +68,7 @@ async function* batchEntries(
     if (packedBytes > MAX_ZIP_BYTES) throw new StudioBatchExportLimit();
     return { filename, image };
   }
-  for (const { name, pages } of completed) {
+  for (const { name, pages, pageNames } of completed) {
     signal?.throwIfAborted();
     if (format === 'pdf') {
       const pdf: PdfJpegPage[] = [];
@@ -82,7 +81,7 @@ async function* batchEntries(
       yield single ? { filename, image } : entry(filename, image);
     } else if (nested) {
       const cbz = await pack(pages.map((page, index) => ({
-        filename: `${String(index + 1).padStart(3, '0')}.png`, image: page.output!,
+        filename: `${pageNames[index]}.png`, image: page.output!,
       })), signal);
       yield entry(`${name}.cbz`, cbz);
       done += pages.length;
@@ -92,7 +91,7 @@ async function* batchEntries(
       const extension = format === 'psd' ? 'psd' : 'png';
       for (const [index, page] of pages.entries()) {
         signal?.throwIfAborted();
-        const filename = `${folder}${String(index + 1).padStart(3, '0')}.${extension}`;
+        const filename = `${folder}${pageNames[index]}.${extension}`;
         yield entry(filename, format === 'psd' ? await layeredPage(page) : page.output!);
         progress(++done, pageCount);
       }

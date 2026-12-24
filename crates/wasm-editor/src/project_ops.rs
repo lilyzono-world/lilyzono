@@ -1,4 +1,4 @@
-//! WASM exports and JSON operations (op codes 70..=74) for `lilyzono_pipeline::project`.
+//! WASM exports and JSON operations (70..=74 and 80) for `lilyzono_pipeline::project`.
 
 use lilyzono_pipeline::project::{
     self, CURRENT_PROJECT_VERSION, LegacyRegionInput, MAX_ENTRIES, MAX_HISTORY_SNAPSHOTS,
@@ -658,6 +658,20 @@ pub(crate) fn filter_image_archive(value: &Value) -> Option<Value> {
         Ok(entries) => Some(json!({ "ok": true, "entries": entries })),
         Err(error) => Some(json!({ "ok": false, "error": error })),
     }
+}
+
+/// Op 80: name a chapter and its pages for batch export.
+pub(crate) fn batch_names(value: &Value) -> Option<Value> {
+    let id = usize::try_from(value.get("id")?.as_u64()?).ok()?;
+    let label = value.get("label")?.as_str()?;
+    let pages = value
+        .get("pages")?
+        .as_array()?
+        .iter()
+        .map(Value::as_str)
+        .collect::<Option<Vec<_>>>()?;
+    let (chapter, pages) = project::batch_archive_stems(id, label, pages);
+    Some(json!({ "chapter": chapter, "pages": pages }))
 }
 
 /// Op 74: assign unique filenames and MIME types to extracted archive image entries.

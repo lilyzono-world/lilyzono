@@ -201,6 +201,65 @@ pub fn image_archive_mime(ext: &str) -> Option<&'static str> {
     }
 }
 
+/// Returns a safe Windows filename stem for a chapter and for each exported page.
+/// Ordinals keep names distinct even after trimming, and prevent reserved device names.
+pub fn batch_archive_stems<'a>(
+    id: usize,
+    label: &str,
+    pages: impl IntoIterator<Item = &'a str>,
+) -> (String, Vec<String>) {
+    fn leaf(name: &str) -> &str {
+        name.rsplit(['/', '\\']).next().unwrap_or("")
+    }
+
+    fn safe_label(name: &str) -> String {
+        let trim = |c: char| c.is_whitespace() || c == '.';
+        let mut out = String::new();
+        for c in name.trim_matches(trim).chars().take(80) {
+            let c = if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '_'
+            } else {
+                c
+            };
+            // Leave room for the ordinal, extension, and archive format suffix.
+            if out.len() + c.len_utf8() > 216 {
+                break;
+            }
+            out.push(c);
+        }
+        out.truncate(out.trim_end_matches(trim).len());
+        out
+    }
+
+    let label = safe_label(leaf(label));
+    let label = if label.is_empty() { "chapter" } else { &label };
+    let chapter = format!("{id:03}-{label}");
+    let pages = pages
+        .into_iter()
+        .enumerate()
+        .map(|(index, name)| {
+            let name = leaf(name);
+            let stem = match name.rsplit_once('.') {
+                Some((stem, ext))
+                    if image_archive_mime(&ext.to_ascii_lowercase()).is_some()
+                        || ext.eq_ignore_ascii_case("bmp") =>
+                {
+                    stem
+                }
+                _ => name,
+            };
+            let stem = safe_label(stem);
+            let number = index + 1;
+            if stem.bytes().all(|b| b.is_ascii_digit()) {
+                format!("{number:03}")
+            } else {
+                format!("{number:03}-{stem}")
+            }
+        })
+        .collect();
+    (chapter, pages)
+}
+
 /// Validates a normalized `[0, 1]` bounding box with positive width and height.
 pub fn is_valid_normalized_box(left: f64, top: f64, right: f64, bottom: f64) -> bool {
     [left, top, right, bottom]
@@ -631,6 +690,41 @@ pub fn parse_hex_rgb(color: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_archive_stems_preserve_unicode_and_sort_by_ordinal() {
+        let (chapter, pages) = batch_archive_stems(
+            7,
+            "../入れ物\\Chương 01 日本語 . ",
+            [
+                "../01-trang tiếng Việt.PNG",
+                "nested\\02-日本語のページ.jpeg",
+                "01-trang tiếng Việt.bmp",
+                "010.png",
+                "..",
+                "NUL.jpg",
+                "悪:<い>|?*\"\u{0001}.gif",
+            ],
+        );
+        assert_eq!(chapter, "007-Chương 01 日本語");
+        assert_eq!(
+            pages,
+            [
+                "001-01-trang tiếng Việt",
+                "002-02-日本語のページ",
+                "003-01-trang tiếng Việt",
+                "004",
+                "005",
+                "006-NUL",
+                "007-悪__い______",
+            ],
+        );
+        let long = "日本語".repeat(100);
+        let (chapter, pages) = batch_archive_stems(8, &long, [long.as_str()]);
+        assert_eq!(chapter, format!("008-{}", "日本語".repeat(24)));
+        assert_eq!(pages, [format!("001-{}", "日本語".repeat(24))]);
+        assert_eq!(batch_archive_stems(9, "a/.. ", []).0, "009-chapter");
+    }
 
     #[test]
     fn extension_and_mime_rules_match_js() {

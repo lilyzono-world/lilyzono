@@ -41,6 +41,7 @@ pub extern "C" fn page_json(operation: u32) -> usize {
                 74 => super::project_ops::name_image_archive(&value),
                 76..=77 => super::find::dispatch(operation, &value),
                 78..=79 => super::request::dispatch(operation, &value),
+                80 => super::project_ops::batch_names(&value),
                 _ => None,
             });
         if let Some(value) = result {

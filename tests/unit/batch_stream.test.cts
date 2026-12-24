@@ -44,7 +44,7 @@ function fixture(BlobClass = Blob) {
 }
 function chapter(id, count = 2) {
   const result = Array.from({ length: count }, (_, index) => ({
-    image: new File(['source'], 'page.png'), entries: [], clean: null, font: 'Arial', language: 'vi',
+    image: new File(['source'], index ? '日本語.png' : 'trang tiếng Việt.png'), entries: [], clean: null, font: 'Arial', language: 'vi',
     output: new Blob([`page ${id}-${index}`], { type: 'image/png' }),
   }));
   return { status: 'completed', label: `../Chương ${id}`, id, result };
@@ -58,7 +58,10 @@ for (const format of ['png', 'psd', 'cbz']) {
       const normal = await app.buildStudioBatchExport(rows, format, nop);
       const progress = [];
       const saved = save(rows, format, (done, total) => progress.push([done, total]));
-      assert.deepEqual(picks, [normal.filename], 'picker invoked synchronously within the gesture');
+      const suggestion = rows.length > 1 ? `lilyzono-batch-${format}.zip`
+        : `002-Chương 2${format === 'cbz' ? '.cbz' : `-${format}.zip`}`;
+      assert.equal(normal.filename, suggestion);
+      assert.deepEqual(picks, [suggestion], 'picker invoked synchronously within the gesture');
       assert.equal(await saved, normal.pageCount);
       assert.deepEqual(progress.at(-1), [normal.pageCount, normal.pageCount]);
       assert.deepEqual([file.closes, file.aborts], [1, 0]);
