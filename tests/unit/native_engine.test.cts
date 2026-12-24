@@ -41,6 +41,27 @@ test('workers started from the app pass the flag on and use a ready engine',asyn
   assert.ok(calls.includes('POST https://lilyzono-engine.localhost/highres/page?width=2&height=3&device=cpu'));
 });
 
+test('in the app, work waits until the service worker takes the requests of Studio',async()=>{
+  const wait=async(shell:string|undefined,register:(sw:any,tries:number)=>any,controller:unknown=null)=>{
+    const clock={now:0};let tries=0;
+    const sw:any={controller,register:async(url:string)=>{assert.equal(url,'./sw.js');return register(sw,++tries);}};
+    const api=runInNewContext(code,{location:{search:''},document:{documentElement:{dataset:{shell}}},navigator:{serviceWorker:sw},performance:{now:()=>clock.now},setTimeout:(fn:()=>void,ms:number)=>{clock.now+=ms;setImmediate(fn);}});
+    await api.nestedWorkersReady();
+    return {tries,now:clock.now,controlled:Boolean(sw.controller)};
+  };
+  const never=()=>({active:null});
+  assert.equal((await wait(undefined,never)).tries,0,'a browser needs none');
+  assert.equal((await wait('desktop',never,{})).tries,0);
+  // The first registration is lost, the next is still installing, and then the page has to ask.
+  const late=await wait('desktop',(sw,tries)=>{
+    if(tries===1)throw new Error('aborted');
+    return {active:tries<4?null:{postMessage:(message:string)=>{assert.equal(message,'claim');sw.controller={};}}};
+  });
+  assert.deepEqual([late.tries,late.controlled],[4,true]);
+  const without=await wait('desktop',never);
+  assert.ok(!without.controlled&&without.now>=15_000&&without.now<15_100,String(without.now));
+});
+
 test('work waits for the models the app is still preparing instead of downloading them again',async()=>{
   const loading={engine:'0.1.0',state:{phase:'loading'},highres:null,lama:null};
   const states=[loading,{...loading,state:{phase:'downloading',file:'koharu-layout-highres.onnx',received:50e6,total:175e6}},null,loading,{...loading,highres:'directml'}];

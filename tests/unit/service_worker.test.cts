@@ -24,6 +24,18 @@ test('the offline cache includes the full static module graph without preloading
   assert.ok(urls.every(path => !/\.wasm$|index-page-|\/wllama\//.test(path)));
 });
 
+test('the service worker takes over a page that asks for it', () => {
+  const listeners = new Map();
+  let claimed = 0;
+  runInNewContext(read('sw.js'), {
+    self: { clients: { claim: async () => { claimed++; } }, addEventListener: (name, fn) => listeners.set(name, fn) },
+  });
+  const waited = [];
+  for (const data of ['other', 'claim']) listeners.get('message')({ data, waitUntil: promise => waited.push(promise) });
+  assert.equal(claimed, 1);
+  assert.equal(waited.length, 1);
+});
+
 test('the generated service worker keeps legacy redirects separate from the app shell', async () => {
   const source = read('sw.js');
   const precacheUrls = JSON.parse(source.match(/const PRECACHE_URLS = (\[[\s\S]*?\]);/)[1]);

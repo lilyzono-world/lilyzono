@@ -20,7 +20,7 @@ import {
   type JapaneseWorkerResultMap,
 } from '../types/worker.js';
 import { assignMultilangNativeText, assignNativeText, nativeText } from '../ocr/native-ocr.js';
-import { engineRequested, engineStatus, withEngineFlag } from '../models/native-engine.js';
+import { engineRequested, engineStatus, nestedWorkersReady, withEngineFlag } from '../models/native-engine.js';
 
 // Inside Lilyzono Desktop, start loading the app's engine with Studio.
 if (engineRequested()) void engineStatus();
@@ -40,7 +40,7 @@ function runWorker<K extends keyof JapaneseWorkerResultMap>(
     typeof input === 'object' && input !== null && 'reviewStartedAt' in input
       ? input.reviewStartedAt
       : undefined;
-  const operation = queue.then(
+  const operation = queue.then(nestedWorkersReady).then(
     () =>
       new Promise<JapaneseWorkerResultMap[K]>((resolve, reject) => {
         // Work cancelled while it waited is not sent. Work already in the worker runs to the end.

@@ -268,6 +268,11 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+// Studio asks for this when it was still loading while the worker took over, see nestedWorkersReady.
+self.addEventListener('message', (event) => {
+  if (event.data === 'claim') event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);

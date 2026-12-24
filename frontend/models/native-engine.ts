@@ -54,6 +54,28 @@ export function engineRequested(): boolean {
   return typeof document !== 'undefined' && document.documentElement?.dataset?.shell === 'desktop';
 }
 
+/** How long work waits for the service worker. After that it is tried without. */
+const CONTROL_LIMIT = 15_000;
+
+/**
+ * Inside the app, WebView2 hands over the script of a worker that was started by another worker (HighRes, the
+ * threads of ONNX Runtime) only when the request passes through Studio's service worker, see desktop/src/studio.rs.
+ * That one is installed anew each time the app starts. Work started before it takes the requests of this page, or
+ * after its registration was lost to a reload, would fail with "Could not start Layout HighRes".
+ */
+export async function nestedWorkersReady(): Promise<void> {
+  const sw = typeof document === 'undefined' ? undefined : globalThis.navigator?.serviceWorker;
+  if (!sw || !engineRequested()) return;
+  const end = performance.now() + CONTROL_LIMIT;
+  while (!sw.controller && performance.now() < end) {
+    // Gives the registration that is there, or makes one.
+    const registration = await sw.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => undefined);
+    // A page that was still loading when the worker took over the others is left out until it asks.
+    registration?.active?.postMessage('claim');
+    if (!sw.controller) await new Promise(done => setTimeout(done, 50));
+  }
+}
+
 /** Adds ?engine=1 to a worker URL when this context may use the engine. */
 export function withEngineFlag(url: string): string {
   return engineRequested() ? `${url}${url.includes('?') ? '&' : '?'}engine=1` : url;

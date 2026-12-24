@@ -145,7 +145,7 @@ test('automatic cleanup can finish after 30 seconds and retry after a stalled wo
   const image = new Blob(['raw']);
   const progress = [];
   const first = app.cleanJapanesePage(image, [], message => progress.push(message), true, 15_000);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(tasks.get(1).ms, 300_000);
   active.onmessage({ data: { progress: 'LaMa' } });
   assert.equal(tasks.has(1), false);
@@ -155,9 +155,9 @@ test('automatic cleanup can finish after 30 seconds and retry after a stalled wo
   assert.deepEqual(progress, ['LaMa']);
 
   const stalled = app.cleanJapanesePage(image, [], () => {}, true, 50_000);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   tasks.get(3).callback();
-  for (let i = 0; i < 8; i++) await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(opened, 2);
   assert.match(active.url, /cpu=1/);
   tasks.get(4).callback();
@@ -166,7 +166,7 @@ test('automatic cleanup can finish after 30 seconds and retry after a stalled wo
   assert.equal(tasks.size, 0);
 
   const retry = app.cleanJapanesePage(image, [], () => {}, true, 50_000);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(opened, 3);
   active.onmessage({ data: { result: done } });
   assert.equal(await retry, done);

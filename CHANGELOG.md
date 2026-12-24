@@ -32,6 +32,7 @@
 - Dialogue printed on the picture without a balloon stays readable when the translation is longer than 24 words. A line of 33 words over a column of 46 × 370 pixels is lettered at 16 pixels instead of 8.
 - **Export OCR Project (.lzp)** takes the pages as they are in Studio, with your corrections, and scans only those that have not been scanned. Pages without original text that hold your own work are left out, and Studio says how many. Before, it scanned all of them again, and one page that failed left you without a file.
 - **Batch** shows which page of a chapter failed and why, and a skipped chapter keeps its finished pages for the export. Before, they were discarded.
+- **Detect & OCR**, **Clean text** and **Translate** wait until Studio's service worker is running, and register it again when a reload lost it. Before, they then stopped at 52% or with “Could not start Layout HighRes” until the app was restarted.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 
