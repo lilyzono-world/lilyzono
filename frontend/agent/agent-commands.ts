@@ -98,7 +98,7 @@ export function parseAgentCommand(input: string): AgentPlan {
   if (/^(?:dịch tất cả|translate all)$/iu.test(command)) return { action: 'translate', pages: 'all' };
   if (/^(?:quét thoại|detect dialogue)$/iu.test(command)) return { action: 'detect' };
   if (/^(?:xóa chữ|remove text)$/iu.test(command)) return { action: 'cleanup' };
-  if (/^(?:xuất|export) png zip$/iu.test(command)) return { action: 'export' };
+  if (/^(?:xuất|export) png$/iu.test(command)) return { action: 'export' };
   throw new Error('command');
 }
 

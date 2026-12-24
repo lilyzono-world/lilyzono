@@ -1878,15 +1878,7 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
       input.dispatchEvent(new Event('change', { bubbles: true }));
       const order = [...dialog.querySelectorAll('#studio-batch-queue li[data-batch-state="pending"] strong')].map(el => el.textContent).join();
       const formats = [...dialog.querySelectorAll('#studio-batch-format option')].map(el => el.value).sort().join();
-      const format = dialog.querySelector('#studio-batch-format');
-      const save = dialog.querySelector('#studio-batch-save');
-      const supported = isSecureContext && typeof window.showSaveFilePicker === 'function' && typeof AbortSignal.prototype.throwIfAborted === 'function';
-      const saveState = ['pdf', 'cbz', 'psd', 'png'].every(value => {
-        format.value = value;
-        format.dispatchEvent(new Event('change'));
-        return save.hidden === (value === 'pdf' || !supported) && !save.getClientRects().length;
-      });
-      const hasQueue = dialog.open && order === 'Chap 2,Chap 10' && formats === 'cbz,pdf,png,psd' && saveState;
+      const hasQueue = dialog.open && order === 'Chap 2,Chap 10' && formats === 'cbz,pdf,png,psd';
       document.querySelector('#studio-batch-close').click();
       return hasQueue && !dialog.open && document.querySelectorAll('#file-list .page-select').length === 4;
     })()`), 'Batch adds local chapters in natural order without replacing the Studio project');

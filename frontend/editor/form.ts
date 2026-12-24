@@ -3,7 +3,7 @@ import { getUiLanguage, isFirstRun, onUiLanguageChange, t, tf, type UiLanguage }
 import { readImageArchive, readProject } from '../project/project.js';
 import { createTypesetSession } from './session.js';
 import { splitLongStrips } from '../project/strip-split.js';
-import { setStatus, setStatusProgress } from '../status.js';
+import { setSavedFolder, setStatus, setStatusProgress } from '../status.js';
 import { chatGptModels } from '../agent/native-agent.js';
 import { byId, maybeById } from '../types/dom.js';
 import {
@@ -508,7 +508,10 @@ async function exportStudio(format: 'lzp' | 'pdf' | 'png' | 'psd' | 'txt'): Prom
       }
     } else if (format === 'lzp') await uploadTypeset.downloadProject(setStatus);
     else if (format === 'pdf') await uploadTypeset.downloadPdf('lilyzono-manga', setStatus);
-    else await uploadTypeset.downloadPages(format, setStatus);
+    else {
+      setSavedFolder(await uploadTypeset.savePages(format, setStatus));
+      return;
+    }
     setStatus(t('dyn.form.downloadRequested', 'Đã gửi yêu cầu tải tệp.'));
   } catch (error) {
     setStatus(error instanceof Error ? error.message : String(error), true);

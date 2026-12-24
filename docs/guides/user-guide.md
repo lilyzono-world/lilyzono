@@ -81,11 +81,11 @@ Press `?` for all keyboard shortcuts.
 
 - **File → Save LZP project** keeps the pictures, text boxes, masks and translation, so you can continue later. Studio also saves a draft while you work and offers it at the next start.
 - **File → Save comparison picture** writes the original and the result of the page side by side as one PNG, both at full size. While comparing, **Split at the line** saves one page that changes from the original to the result at the divider.
-- **File → Export** writes PNG (ZIP), PSD (ZIP) or PDF, with every page of the chapter. Pages you did nothing on, such as those without dialogue, go along as they are. The PSD files keep the cleaned picture and the lettering on separate layers. Export commands wait while a page is being processed.
+- **File → Export** writes a folder of PNG or PSD pages, or one PDF, with every page of the chapter. The folder is made in **Downloads**, and **Open folder** in the status line shows it; an earlier export with the same name is kept. Pages you did nothing on, such as those without dialogue, go along as they are. The PSD files keep the cleaned picture and the lettering on separate layers. Export commands wait while a page is being processed.
 
 ## Several chapters
 
-**Batch** takes CBZ, ZIP and PDF files or chapter folders, works through them one at a time and can pause after a page. It uses the translator and languages set in the Studio, and does not touch the project you have open. When a page fails, the chapter shows which one and why; retry goes on from that page, and skipping the chapter keeps its finished pages for the export. Export the results as CBZ, PDF, PNG or PSD before you close the app: the queue is not saved. A single ZIP can hold 512 MiB; export chapters one by one if they are larger.
+**Batch** takes CBZ, ZIP and PDF files or chapter folders, works through them one at a time and can pause after a page. It uses the translator and languages set in the Studio, and does not touch the project you have open. When a page fails, the chapter shows which one and why; retry goes on from that page, and skipping the chapter keeps its finished pages for the export. Save the results before you close the app: the queue is not saved. PNG and PSD become a folder of pages, with a folder for each chapter when there are several; PDF and CBZ become one file for each chapter. **Save to Downloads** puts them in Downloads, **Choose where to save…** in a place you pick. A chapter saved as CBZ can hold 512 MiB.
 
 ## Type or say it: LilyDive
 

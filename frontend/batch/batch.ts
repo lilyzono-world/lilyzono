@@ -1,10 +1,11 @@
 import { getUiLanguage, localize, onUiLanguageChange } from '../i18n.js';
 import { readImageArchive } from '../project/project.js';
-import { createTypesetSession, download } from '../editor/session.js';
+import { createTypesetSession } from '../editor/session.js';
 import { splitLongStrips } from '../project/strip-split.js';
 import { abortBrowserModelDownload } from '../translation/browser-llm.js';
 import { maybeById } from '../types/dom.js';
-import { buildStudioBatchExport, canSaveStudioBatch, saveStudioBatchExport, StudioBatchExportLimit, type BatchFormat } from './batch-export.js';
+import { openSavedFolder } from '../project/save-folder.js';
+import { saveStudioBatch, StudioBatchExportLimit, type BatchFormat } from './batch-export.js';
 import { createStudioBatchQueue, groupStudioBatch, type BatchChapter, type BatchIssue } from './batch-queue.js';
 import { onStudioProcessingChange, setProcessing } from '../editor/form.js';
 import { prepareStudioBatch } from '../editor/process.js';
@@ -18,8 +19,8 @@ const copy = {
     'Each CBZ/ZIP or chapter folder is a queue item. Chapters run in order without replacing the open Studio project.',
   ],
   local: [
-    'Hàng đợi chỉ giữ trong tab này. Hãy tải kết quả trước khi đóng hoặc tải lại trang.',
-    'This queue stays in this tab. Export your results before closing or reloading it.',
+    'Hàng đợi chỉ giữ trong tab này. Hãy lưu kết quả trước khi đóng hoặc tải lại trang.',
+    'This queue stays in this tab. Save your results before closing or reloading it.',
   ],
   archives: ['Thêm CBZ/ZIP', 'Add CBZ/ZIP'],
   folder: ['Thêm thư mục', 'Add folder'],
@@ -32,8 +33,8 @@ const copy = {
   skip: ['Bỏ qua chương', 'Skip chapter'],
   restart: ['Làm lại từ trang 1', 'Restart at page 1'],
   clear: ['Xóa hàng đợi', 'Clear queue'],
-  confirmClear: ['Xóa cả hàng đợi và các kết quả chưa tải?', 'Clear the queue and any results you haven’t exported?'],
-  confirmSkip: ['Bỏ qua phần còn lại của chương này? Các trang đã xong vẫn tải về được.', 'Skip the rest of this chapter? Its finished pages can still be exported.'],
+  confirmClear: ['Xóa cả hàng đợi và các kết quả chưa lưu?', 'Clear the queue and any results you haven’t saved?'],
+  confirmSkip: ['Bỏ qua phần còn lại của chương này? Các trang đã xong vẫn lưu được.', 'Skip the rest of this chapter? Its finished pages can still be saved.'],
   action: ['Thao tác', 'Action'],
   full: ['Dịch và dàn chữ', 'Translate and typeset'],
   cleanup: ['Xóa chữ', 'Clean text'],
@@ -53,19 +54,17 @@ const copy = {
   pages: ['trang', 'pages'],
   page: ['Trang', 'Page'],
   chapter: ['Chương', 'Chapter'],
-  export: ['Tải kết quả', 'Export results'],
-  save: ['Lưu trực tiếp vào ổ đĩa…', 'Save directly to disk…'],
+  save: ['Lưu vào Tải xuống', 'Save to Downloads'],
+  saveTo: ['Chọn nơi lưu…', 'Choose where to save…'],
+  openFolder: ['Mở thư mục', 'Open folder'],
   cancelSave: ['Hủy lưu', 'Cancel save'],
   cancelled: ['Đã hủy lưu.', 'Save cancelled.'],
-  saved: ['Đã lưu tệp.', 'File saved.'],
-  saveFailed: ['Không lưu được tệp. Kiểm tra dung lượng và quyền ghi hoặc chọn Tải kết quả.', 'Could not save. Check disk space and write permissions or choose Export results.'],
+  saved: ['Đã lưu vào thư mục', 'Saved to the folder'],
   target: ['Chương xuất', 'Chapters to export'],
   format: ['Định dạng', 'Format'],
   all: ['Tất cả trang đã xong', 'All finished pages'],
-  exporting: ['Đang đóng gói', 'Packaging'],
-  exported: ['Đã tạo tệp tải xuống.', 'Export ready for download.'],
-  exportFailed: ['Không thể xuất kết quả. Hãy thử xuất từng chương.', 'Could not export the results. Try exporting one chapter at a time.'],
-  exportLimit: ['Gói ZIP vượt 512 MiB. Hãy xuất từng chương hoặc chọn định dạng khác.', 'ZIP exceeds 512 MiB. Export one chapter at a time or pick a different format.'],
+  exporting: ['Đang lưu', 'Saving'],
+  exportLimit: ['Một chương vượt 512 MiB, quá lớn cho một tệp CBZ. Hãy chọn định dạng khác.', 'A chapter exceeds 512 MiB, too large for one CBZ file. Pick a different format.'],
   unsupported: ['Không tìm thấy ảnh PNG, JPG, WEBP hoặc tệp CBZ/ZIP.', 'No PNG, JPG or WEBP pages, or CBZ/ZIP archives found.'],
   archive: ['Không đọc được tệp CBZ/ZIP. Kiểm tra tệp và giới hạn 120 trang / 384 MiB.', 'Could not read the CBZ/ZIP. Check the file and the 120-page / 384 MiB limits.'],
   pageLimit: ['Mỗi chương cần từ 1 đến 120 trang.', 'Each chapter must have between 1 and 120 pages.'],
@@ -167,11 +166,12 @@ export function setupStudioBatch(): void {
   const clear = label(button('clear'), 'clear');
   const [targetField, target] = select('target', 'target');
   const [formatField, format] = select('format', 'format');
-  format.append(option('cbz', 'CBZ'), option('pdf', 'PDF'), option('png', 'PNG (ZIP)'), option('psd', 'PSD (ZIP)'));
-  format.value = 'cbz';
-  const exportBtn = label(button('export'), 'export');
-  const saveBtn = button('save');
-  const exportActions = actions(targetField, formatField, exportBtn, saveBtn);
+  format.append(option('png', 'PNG'), option('psd', 'PSD'), option('pdf', 'PDF'), option('cbz', 'CBZ'));
+  format.value = 'png';
+  const saveBtn = label(button('save'), 'save');
+  const saveToBtn = button('save-to');
+  const openBtn = label(button('open-folder'), 'openFolder');
+  const exportActions = actions(targetField, formatField, saveBtn, saveToBtn, openBtn);
   exportActions.classList.add('studio-batch-exports');
   dialog.append(header, intro, localNote, archiveFiles, folderFiles, actions(archives, folder, actionField), hint,
     list, status, progressLine, actions(start, stop, retry, skip, restart, clear), exportActions);
@@ -179,6 +179,8 @@ export function setupStudioBatch(): void {
   let task: 'run' | 'export' | undefined;
   let saving: AbortController | undefined;
   let notice: Key | undefined;
+  /** What follows the notice: the folder of a finished export, or why it failed. */
+  let detail = '';
   let percent = 0;
   let packing = '';
   let lastTargets = '';
@@ -260,7 +262,7 @@ export function setupStudioBatch(): void {
       return li;
     }));
     list.hidden = !rows.length;
-    const nextStatus = notice ? local(notice) : task === 'export' ? `${local('exporting')} ${packing}`
+    const nextStatus = notice ? `${local(notice)} ${detail}`.trim() : detail ? localize(detail) : task === 'export' ? `${local('exporting')} ${packing}`
       : queue.stopping ? local('stopping') : !rows.length ? local('empty')
       : current?.status === 'running' || current?.status === 'paused'
         ? `${local(current.status)} · ${displayName(current)}`
@@ -278,22 +280,27 @@ export function setupStudioBatch(): void {
       lastTargets = targetKey;
     }
     exportActions.hidden = !exportable.length;
-    target.disabled = format.disabled = exportBtn.disabled = blocked;
-    saveBtn.hidden = !canSaveStudioBatch(format.value);
-    saveBtn.textContent = local(saving ? 'cancelSave' : 'save');
-    saveBtn.disabled = saving ? saving.signal.aborted || percent === 100 : blocked || saveBtn.hidden;
+    target.disabled = format.disabled = saveBtn.disabled = blocked;
+    saveToBtn.textContent = local(saving ? 'cancelSave' : 'saveTo');
+    saveToBtn.disabled = saving ? saving.signal.aborted || percent === 100 : blocked;
+    openBtn.hidden = notice !== 'saved';
+  }
+
+  function say(key?: Key, more = ''): void {
+    notice = key;
+    detail = more;
   }
 
   function picked(input: HTMLInputElement): void {
     if (state.processing || !input.files?.length) return;
     const sources = groupStudioBatch(Array.from(input.files));
     input.value = '';
-    notice = sources.length ? undefined : 'unsupported';
+    say(sources.length ? undefined : 'unsupported');
     queue.add(sources);
   }
   async function run(): Promise<void> {
     if (state.processing || task || !queue.next || (action.value === 'full' && state.translationMode === 'file')) return;
-    notice = undefined;
+    say();
     percent = 0;
     task = 'run';
     try {
@@ -306,37 +313,28 @@ export function setupStudioBatch(): void {
       setProcessing(false);
     }
   }
-  async function exportResults(toDisk: boolean): Promise<void> {
+  async function exportResults(ask: boolean): Promise<void> {
     if (state.processing || task) return;
     const selected = queue.chapters.filter(row => row.result && (target.value === 'all' || target.value === String(row.id)));
     if (!selected.length) return;
-    const fmt = format.value as BatchFormat;
-    if (toDisk && !canSaveStudioBatch(fmt)) return;
-    saving = toDisk ? new AbortController() : undefined;
+    const { signal } = saving = new AbortController();
     task = 'export';
-    notice = undefined;
+    say();
     percent = 0;
     packing = '';
     try {
       setProcessing(true);
-      const progress = (done: number, total: number) => {
+      const folder = await saveStudioBatch(selected, format.value as BatchFormat, ask, (done, total) => {
         packing = `${done}/${total}`;
         progressLine.value = percent = Math.floor(done * 100 / total);
         status.textContent = `${local('exporting')} ${packing}`;
-        if (done === total) saveBtn.disabled = true;
-      };
-      if (saving) {
-        const saved = await saveStudioBatchExport(selected, fmt, progress, saving.signal);
-        if (saved === undefined) { notice = 'cancelled'; return; }
-        notice = 'saved';
-      } else {
-        const result = await buildStudioBatchExport(selected, fmt, progress);
-        download(result.blob, result.filename);
-        notice = 'exported';
-      }
+        if (done === total) saveToBtn.disabled = true;
+      }, signal);
+      say(folder === undefined ? 'cancelled' : 'saved', folder);
     } catch (error) {
-      notice = saving?.signal.aborted ? 'cancelled' : error instanceof StudioBatchExportLimit ? 'exportLimit'
-        : toDisk ? 'saveFailed' : 'exportFailed';
+      if (signal.aborted) say('cancelled');
+      else if (error instanceof StudioBatchExportLimit) say('exportLimit');
+      else say(undefined, error instanceof Error ? error.message : String(error));
     } finally {
       saving = undefined;
       task = undefined;
@@ -354,27 +352,35 @@ export function setupStudioBatch(): void {
   folderFiles.addEventListener('change', () => picked(folderFiles));
   archives.addEventListener('click', () => archiveFiles.click());
   folder.addEventListener('click', () => folderFiles.click());
-  action.addEventListener('change', () => { notice = undefined; render(); });
+  action.addEventListener('change', () => { say(); render(); });
   start.addEventListener('click', run);
   retry.addEventListener('click', run);
-  restart.addEventListener('click', () => { notice = undefined; queue.restart(); });
+  restart.addEventListener('click', () => { say(); queue.restart(); });
   stop.addEventListener('click', () => queue.stop());
   skip.addEventListener('click', () => {
     if (queue.next?.done && !window.confirm(local('confirmSkip'))) return;
-    notice = undefined;
+    say();
     void queue.skip();
   });
   clear.addEventListener('click', () => {
     if (task || (queue.chapters.some(row => row.done) && !window.confirm(local('confirmClear')))) return;
-    notice = undefined;
+    say();
     queue.clear();
   });
-  format.addEventListener('change', () => { notice = undefined; render(); });
-  exportBtn.addEventListener('click', () => exportResults(false));
-  saveBtn.addEventListener('click', () => {
+  format.addEventListener('change', () => { say(); render(); });
+  saveBtn.addEventListener('click', () => exportResults(false));
+  saveToBtn.addEventListener('click', () => {
     if (!saving) return exportResults(true);
     saving.abort();
-    saveBtn.disabled = true;
+    saveToBtn.disabled = true;
+  });
+  openBtn.addEventListener('click', async () => {
+    try {
+      await openSavedFolder();
+    } catch (error) {
+      say(undefined, (error as Error).message);
+      render();
+    }
   });
   document.addEventListener('translationmodechange', render);
   onStudioProcessingChange(render);

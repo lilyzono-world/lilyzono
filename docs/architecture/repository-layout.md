@@ -16,7 +16,7 @@
 | [frontend](../../frontend/) | TypeScript, HTML và worker của Studio |
 | [crates/psd](../../crates/psd/) | Đọc/ghi PSD và thông tin lớp chữ |
 | [crates/script-core](../../crates/script-core/) | Đọc bản dịch TXT, DOCX, XLSX |
-| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho Studio (qua WASM) và engine Windows (chạy trực tiếp): đầu vào/hậu xử lý HighRes, xóa chữ (`cleanup`: mask, lấy mẫu giấy, vẽ lại vệt tốc độ, LaMa patch/tone), OCR/phát hiện khung chữ và gán chữ do trình duyệt đọc, tên font (`font_names`), dàn chữ (`lettering`: bố cục, vẽ chữ ngang/dọc/cong, mở rộng SFX), nhập/xuất PDF (`pdf`), ghép ZIP (`archive`), kiểm tra chất lượng (`quality`), tìm và thay trong lời thoại (`find`), hiểu yêu cầu gõ hoặc nói với LilyDive mà không cần model (`request`), và manifest/lọc archive/vùng cũ LZP + ma trận lớp PSD (`project`) |
+| [crates/pipeline](../../crates/pipeline/) | Lõi xử lý trang dùng chung cho Studio (qua WASM) và engine Windows (chạy trực tiếp): đầu vào/hậu xử lý HighRes, xóa chữ (`cleanup`: mask, lấy mẫu giấy, vẽ lại vệt tốc độ, LaMa patch/tone), OCR/phát hiện khung chữ và gán chữ do trình duyệt đọc, tên font (`font_names`), dàn chữ (`lettering`: bố cục, vẽ chữ ngang/dọc/cong, mở rộng SFX), nhập/xuất PDF (`pdf`), kiểm tra chất lượng (`quality`), tìm và thay trong lời thoại (`find`), hiểu yêu cầu gõ hoặc nói với LilyDive mà không cần model (`request`), và manifest/lọc archive/vùng cũ LZP + ma trận lớp PSD (`project`) |
 | [crates/wasm-editor](../../crates/wasm-editor/) | Lõi WebAssembly của Studio (`koharu-page.wasm`): bọc `crates/pipeline`, `crates/translation-core`, `crates/psd`, `crates/script-core` cho trình duyệt |
 | [crates/translation-core](../../crates/translation-core/) | Quy tắc dịch: lời nhắc và kiểm tra câu trả lời của API, Vision và JVR, nhân vật và xưng hô, câu đã dịch của bộ truyện. Trình duyệt gọi qua `crates/wasm-editor` |
 | [crates/js-text](../../crates/js-text/) | Các quy tắc chuỗi và số của JavaScript mà mã chuyển sang Rust phải giữ đúng |
@@ -49,7 +49,7 @@ Mỗi thư mục trong [frontend](../../frontend/) là một tính năng, gồm 
 | [lettering](../../frontend/lettering/) | Dàn chữ và font |
 | [translation](../../frontend/translation/) | Dịch bằng API, Google, model trên máy; tên và thuật ngữ, xưng hô, câu đã dịch của bộ truyện |
 | [quality](../../frontend/quality/) | Kiểm tra chất lượng và mẫu kiểu chữ |
-| [project](../../frontend/project/) | Dự án LZP, bản nháp, PSD, PDF, ZIP, cắt dải truyện dài |
+| [project](../../frontend/project/) | Dự án LZP, bản nháp, PSD, PDF, CBZ, lưu thư mục, cắt dải truyện dài |
 | [layer-editor](../../frontend/layer-editor/) | Chỉnh lớp ảnh |
 | [models](../../frontend/models/) | Tải và nạp model, chọn GPU, gọi engine của app Windows |
 | [core](../../frontend/core/) | Nạp lõi WASM và chuyển ảnh, tọa độ sang Rust |

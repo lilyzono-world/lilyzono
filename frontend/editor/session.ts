@@ -1,7 +1,8 @@
 import { pictureBlob } from '../core/picture-blob.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { localize, onUiLanguageChange, setLabel, t, tf } from '../i18n.js';
-import { createRawChapterArchive } from '../project/archive.js';
+import type { ChapterArchiveEntry } from '../project/archive.js';
+import { saveFolder } from '../project/save-folder.js';
 import {
   cleanJapanesePage,
   detectKoharuMask,
@@ -454,7 +455,8 @@ export interface TypesetSession {
   setRetranslate?(handler: RetranslateHandler): void;
   getChapterMemory?(): ChapterPronounMemory;
   removePage(files: ReadonlyArray<File>, index: number): void;
-  downloadPages(format: 'png' | 'psd', progress: ProgressCallback): Promise<void>;
+  /** Saves the pages as files in a new folder and returns where it is. */
+  savePages(format: 'png' | 'psd', progress: ProgressCallback): Promise<string>;
   downloadPdf(filename: string, progress: ProgressCallback): Promise<number>;
   downloadProject(progress: ProgressCallback): Promise<void>;
   snapshotProject(): Promise<{ blob: Blob; pageCount: number; firstPageName: string; size: number } | null>;
@@ -1604,20 +1606,20 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         else if (page.index === undefined && i >= position && position >= 0) page.renumber?.(i);
       }
     },
-    async downloadPages(format, progress) {
+    async savePages(format, progress) {
       const pages = requireExportPages();
-      const files: Array<{ filename: string; image: Blob }> = [];
-      for (const [index, page] of pages.entries()) {
-        progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
-        if (format === 'png') await page.flush?.();
-        const name = page.image.name.replace(/\.[^.]+$/, '').replace(/[\\/]/g, '_');
-        files.push({
-          filename: `${String((page.index ?? index) + 1).padStart(3, '0')}-${name}.${format}`,
-          image: format === 'psd' ? await psdFor(page) : await pngFor(page),
-        });
+      async function* files(): AsyncGenerator<ChapterArchiveEntry> {
+        for (const [index, page] of pages.entries()) {
+          progress(tf('dyn.export.savePage', 'Đang lưu trang {page}/{total}…', { page: index + 1, total: pages.length }));
+          if (format === 'png') await page.flush?.();
+          const name = page.image.name.replace(/\.[^.]+$/, '').replace(/[\\/]/g, '_');
+          yield {
+            filename: `${String((page.index ?? index) + 1).padStart(3, '0')}-${name}.${format}`,
+            image: format === 'psd' ? await psdFor(page) : await pngFor(page),
+          };
+        }
       }
-      progress(t('dyn.export.packZip', 'Đang đóng gói ZIP…'));
-      download(await createRawChapterArchive(files), `lilyzono-${format}.zip`);
+      return (await saveFolder(files(), { name: `lilyzono-${format}` }))!;
     },
     async downloadPdf(filename, progress) {
       const pages = requireExportPages();

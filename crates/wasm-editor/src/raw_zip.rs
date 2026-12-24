@@ -1,4 +1,3 @@
-use lilyzono_pipeline::archive::rebase_nested_zip_tails;
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -10,7 +9,6 @@ struct Archive {
     directory: Vec<u8>,
     offset: u32,
     count: u16,
-    tails: Vec<Vec<u8>>,
 }
 
 thread_local! {
@@ -133,24 +131,6 @@ pub extern "C" fn zip_finish() -> usize {
         dword(&mut zip.directory, zip.offset);
         word(&mut zip.directory, 0); // no comment
         std::mem::swap(&mut zip.entry, &mut zip.directory);
-        zip.entry.len()
-    })
-}
-
-/// Keeps the closing records in the input buffer for `zip_rebase`.
-#[unsafe(no_mangle)]
-pub extern "C" fn zip_tail() {
-    ARCHIVE.with_borrow_mut(|zip| {
-        let tail = std::mem::take(&mut zip.image);
-        zip.tails.push(tail);
-    })
-}
-
-/// Closing records for one archive made of every archive given to `zip_tail`. 0: not valid.
-#[unsafe(no_mangle)]
-pub extern "C" fn zip_rebase() -> usize {
-    ARCHIVE.with_borrow_mut(|zip| {
-        zip.entry = rebase_nested_zip_tails(&std::mem::take(&mut zip.tails)).unwrap_or_default();
         zip.entry.len()
     })
 }

@@ -38,7 +38,7 @@ const AUTO = [
   '#translate-submit-btn, #local-typeset-exports button, #local-download-text, #export-ocr-project, [data-compare-save]',
   '#local-typeset-results *, #dock-edit-panel *, .text-style-bar *, #canvas-mask-bar *, #canvas-toolrail *, #layer-dialog *',
   '#studio-find-panel *, #studio-quality-panel *, #studio-names-panel *, #studio-memory-panel *',
-  '#studio-batch-open, #studio-batch-close, #studio-batch-start, #studio-batch-stop, #studio-batch-retry, #studio-batch-export',
+  '#studio-batch-open, #studio-batch-close, #studio-batch-start, #studio-batch-stop, #studio-batch-retry, #studio-batch-save',
   '#studio-batch-action, #studio-batch-target, #studio-batch-format',
   '#api-provider, #api-model, #api-model-custom, #api-timeout, #api-test-connection, #scan-auto-open, #scan-translate, #welcome-sample-btn',
 ].join(', ');

@@ -16,7 +16,7 @@
 | [frontend](../../frontend/) | TypeScript, HTML and workers of Studio |
 | [crates/psd](../../crates/psd/) | Reads and writes PSD and its text layers |
 | [crates/script-core](../../crates/script-core/) | Reads translations in TXT, DOCX and XLSX |
-| [crates/pipeline](../../crates/pipeline/) | Page processing shared by Studio (through WASM) and the Windows engine (directly): HighRes input and post-processing, text removal (`cleanup`: masks, paper sampling, redrawing speed lines, LaMa patches and tone), OCR and text box detection and placing text read by the browser, font names (`font_names`), lettering (`lettering`: layout, horizontal, vertical and curved text, SFX expansion), PDF import and export (`pdf`), ZIP (`archive`), quality checks (`quality`), find and replace in dialogue (`find`), understanding what is typed or said to LilyDive without a model (`request`), and the LZP manifest, archive filter and old regions with the PSD layer matrix (`project`) |
+| [crates/pipeline](../../crates/pipeline/) | Page processing shared by Studio (through WASM) and the Windows engine (directly): HighRes input and post-processing, text removal (`cleanup`: masks, paper sampling, redrawing speed lines, LaMa patches and tone), OCR and text box detection and placing text read by the browser, font names (`font_names`), lettering (`lettering`: layout, horizontal, vertical and curved text, SFX expansion), PDF import and export (`pdf`), quality checks (`quality`), find and replace in dialogue (`find`), understanding what is typed or said to LilyDive without a model (`request`), and the LZP manifest, archive filter and old regions with the PSD layer matrix (`project`) |
 | [crates/wasm-editor](../../crates/wasm-editor/) | The WebAssembly core of Studio (`koharu-page.wasm`): wraps `crates/pipeline`, `crates/translation-core`, `crates/psd` and `crates/script-core` for the browser |
 | [crates/translation-core](../../crates/translation-core/) | Translation rules: prompts and answer checks for API, Vision and JVR, characters and forms of address, past lines of a series. The browser calls it through `crates/wasm-editor` |
 | [crates/js-text](../../crates/js-text/) | The JavaScript rules for strings and numbers that code moved to Rust has to keep |
@@ -49,7 +49,7 @@ Every folder in [frontend](../../frontend/) is one feature, with both its interf
 | [lettering](../../frontend/lettering/) | Lettering and fonts |
 | [translation](../../frontend/translation/) | Translating with an API, Google or a model on this computer; names and terms, forms of address, past lines of a series |
 | [quality](../../frontend/quality/) | Quality checks and text style presets |
-| [project](../../frontend/project/) | LZP projects, drafts, PSD, PDF, ZIP, cutting long strips |
+| [project](../../frontend/project/) | LZP projects, drafts, PSD, PDF, CBZ, saving folders, cutting long strips |
 | [layer-editor](../../frontend/layer-editor/) | Editing picture layers |
 | [models](../../frontend/models/) | Downloading and loading models, choosing the GPU, calling the engine of the Windows app |
 | [core](../../frontend/core/) | Loading the WASM core and passing pictures and coordinates to Rust |

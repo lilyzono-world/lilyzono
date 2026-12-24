@@ -221,7 +221,7 @@ export function setupStudioAgent(): void {
     stop.disabled = job?.kind !== 'chat' || job.controller.signal.aborted;
     clear.disabled = busy || !!diving || (!entries.length && !command.value);
     examples.textContent = current ? t('agent.examples', 'Thử hỏi “Studio xuất ảnh thế nào?” hoặc nhắn “Quét thoại trên các trang đang mở.”')
-      : t('agent.localExamples', 'Lệnh có sẵn: Dịch tất cả · Quét thoại · Xóa chữ · Xuất PNG ZIP');
+      : t('agent.localExamples', 'Lệnh có sẵn: Dịch tất cả · Quét thoại · Xóa chữ · Xuất PNG');
     examples.hidden = entries.length > 0;
     status.textContent = note ? noteText(note) : '';
     status.classList.toggle('error', Boolean(note?.error));
@@ -297,10 +297,9 @@ export function setupStudioAgent(): void {
       if (!uploadTypeset.completed) throw new Error('pages');
       setProcessing(true);
       try {
-        report('packing', 'Đang đóng gói PNG ZIP…');
-        await uploadTypeset.downloadPages('png', () => signal.throwIfAborted());
-        signal.throwIfAborted();
-        return { key: 'dyn.agent.requested', text: 'Đã gửi yêu cầu tải PNG ZIP.' };
+        report('saving', 'Đang lưu các trang PNG…');
+        const folder = await uploadTypeset.savePages('png', () => signal.throwIfAborted());
+        return { key: 'dyn.agent.savedFolder', text: 'Đã lưu vào thư mục {folder}', vars: { folder } };
       } finally { setProcessing(false); }
     }
     if (!editorState.files.length) throw new Error('pages');

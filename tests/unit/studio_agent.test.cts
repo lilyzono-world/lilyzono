@@ -15,7 +15,7 @@ const snapshot = () => ({ fiveHour: { usedPercent: 25, resetsAt: Math.floor(Date
 
 test('built-in commands only emit supported open-page actions in both languages', () => {
   const { parseAgentCommand: parse } = load(commands);
-  assert.deepEqual(['Dịch tất cả', 'Detect dialogue', 'Xóa chữ', 'Export PNG ZIP'].map(text => parse(text).action),
+  assert.deepEqual(['Dịch tất cả', 'Detect dialogue', 'Xóa chữ', 'Export PNG'].map(text => parse(text).action),
     ['translate', 'detect', 'cleanup', 'export']);
   assert.deepEqual(['Dịch tất cả', 'Quét thoại'].map(text => parse(text).pages), ['all', undefined]);
   for (const text of ['Tìm Truyện Mẫu', 'Dịch Sample chương 1-5', 'Translate all; powershell']) assert.throws(() => parse(text), /command/);
@@ -116,7 +116,7 @@ function fixture(stored = new Map()) {
   const mocks = {
     '../i18n.js': { t: (_, text) => text, tf: (_, text, vars) => text.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m), getUiLanguage: () => 'vi', onUiLanguageChange() {} },
     '../types/dom.js': { byId: get, maybeById: get },
-    '../editor/form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async downloadPages() { stages.push('export'); } } },
+    '../editor/form.js': { onStudioProcessingChange() {}, setProcessing(value) { state.processing = value; }, uploadTypeset: { completed: 1, async savePages() { stages.push('export'); return 'D:\\\\lilyzono-png'; } } },
     '../editor/process.js': { requestStopProcessing() {}, chosenPages: () => state.chosen, openPage: () => [2],
       async runEditorProcess({ stage, pageIndices }) { stages.push(stage); ran.push(pageIndices ?? 'all'); return state.skipped ? 0 : state.files.length; } },
     '../editor/model-picker.js': { translateWithChatGpt(model) { translators.push(model); state.translationMode = 'api'; get('model-picker-name').textContent = model; } },

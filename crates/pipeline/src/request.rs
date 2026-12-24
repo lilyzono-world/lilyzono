@@ -344,8 +344,11 @@ const EXPORT: &str = "xuất | xuất ra | xuất thành | xuất sang | xuất 
      save a | save as | save it as | download";
 const FORMATS: &[(&str, &str)] = &[
     ("export:pdf", "pdf"),
-    ("export:png", "png | png zip | ảnh | images | pictures"),
-    ("export:psd", "psd"),
+    (
+        "export:png",
+        "png | png folder | thư mục png | ảnh | images | pictures",
+    ),
+    ("export:psd", "psd | psd folder | thư mục psd"),
     ("export:lzp", "lzp"),
 ];
 

@@ -1,5 +1,15 @@
-import { localize } from './i18n.js';
+import { localize, tf } from './i18n.js';
 import { byId, maybeById } from './types/dom.js';
+
+let folderTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Studio shows a message that is no error only next to a button or progress, so this one leaves with its button. */
+export function setSavedFolder(folder: string): void {
+  setStatus(tf('dyn.form.savedFolder', 'Đã lưu vào thư mục {folder}', { folder }));
+  const open = byId('open-saved-folder');
+  open.hidden = false;
+  folderTimer = setTimeout(() => { open.hidden = true; }, 20_000);
+}
 
 export function setStatus(message: string, isError = false, id = 'status-banner'): void {
   const banner = byId(id);
@@ -7,6 +17,10 @@ export function setStatus(message: string, isError = false, id = 'status-banner'
   banner.textContent = localize(message);
   banner.classList.toggle('error', isError);
   if (id === 'status-banner') {
+    // Belongs to the message about a saved folder only.
+    clearTimeout(folderTimer);
+    const open = maybeById('open-saved-folder');
+    if (open) open.hidden = true;
     const bar = maybeById('status-bar');
     if (bar) {
       bar.hidden = !message;

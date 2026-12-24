@@ -72,7 +72,7 @@ LilyDive works in Studio only and does not control other programs.
 3. **Clean text** removes the original text and redraws what is behind it.
 4. **Translate** with the translator you choose, type the lines yourself, or load a finished translation (TXT, DOCX, XLSX).
 5. **Typeset** puts the translation on the page, ready for you to adjust.
-6. **Export** PNG, PSD with separate layers, CBZ, PDF or ZIP, or save an LZP project to go on later.
+6. **Export** a folder of PNG pages or PSD pages with separate layers, a PDF or a CBZ, or save an LZP project to go on later.
 
 Run the steps one at a time, or let **Translate page** do all of them for one page or every page. **Batch** works through several chapters.
 

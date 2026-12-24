@@ -13,6 +13,8 @@ mod follow;
 mod install;
 #[cfg(windows)]
 mod overlay;
+#[cfg(windows)]
+mod save;
 mod state;
 mod studio;
 #[cfg(windows)]
@@ -426,10 +428,11 @@ mod desktop {
         let mut splash = Some((splash, splash_view));
 
         let mut profile = WebContext::new(Some(data));
-        // WebView2 handles file pickers, exports and downloads through its
-        // normal UI; there is no filesystem bridge or localhost server.
-        // Only this WebView uses the app's custom routes: bundled Studio files,
-        // native inference, companion capture and the opt-in command planner.
+        // WebView2 handles file pickers and downloads of one file through its
+        // normal UI; there is no localhost server. Only this WebView uses the
+        // app's custom routes: bundled Studio files, native inference,
+        // companion capture, the opt-in command planner and saving an export
+        // as a folder, which only makes new files (save.rs).
         let pack = install_dir()
             .ok_or_else(|| io::Error::other("Missing install folder"))?
             .join(studio::PACK);
@@ -442,6 +445,7 @@ mod desktop {
         let ready = proxy.clone();
         let native = engine::create(&home);
         let planner = agent::Agent::new(&home);
+        let saver = save::create(window.hwnd());
         let follower = Follower::new({
             let proxy = proxy.clone();
             move |news| {
@@ -468,6 +472,9 @@ mod desktop {
                 engine::SCHEME.into(),
                 move |_, request, responder| engine::serve(&native, request, responder),
             )
+            .with_asynchronous_custom_protocol(save::SCHEME.into(), move |_, request, responder| {
+                save::serve(&saver, request, responder)
+            })
             .with_asynchronous_custom_protocol(follow::SCHEME.into(), {
                 let follower = Arc::clone(&follower);
                 move |_, request, responder| follow::serve(&follower, request, responder)

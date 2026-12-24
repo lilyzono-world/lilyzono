@@ -749,8 +749,6 @@ export interface EditorCoreExports
   zip_chunk?(): number;
   zip_append(name_len: number): number;
   zip_finish(): number;
-  zip_tail(): void;
-  zip_rebase(): number;
   zip_output(): WasmPtr;
 }
 

@@ -141,7 +141,7 @@
   .studio[data-app-mode="edit"] .canvas-toolbar :is(#process-all-pages, #desk-compare-btn)[aria-pressed="true"] { background: var(--studio-selected); border-color: var(--desk-active); color: var(--desk-active); }
   .studio[data-app-mode="edit"] :is(#toggle-page-dock, .canvas-pages, #detect-submit-btn) { display: none; }
   .studio[data-app-mode="edit"] .workbench:not(.is-canvas-fullscreen) .canvas-display-bar:not(:has(.canvas-mask-bar:not([hidden]))) { display: none; }
-  .studio[data-app-mode="edit"] .status-bar:not(.error):not(:has(#status-progress:not([hidden]), #stop-process-btn:not([hidden]))) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .studio[data-app-mode="edit"] .status-bar:not(.error):not(:has(#status-progress:not([hidden]), #stop-process-btn:not([hidden]), #open-saved-folder:not([hidden]))) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .studio[data-app-mode="edit"] .canvas-board { --rail-width: calc(44 * var(--desk-u)); --rail-inset: calc(15 * var(--desk-u)); }
   .studio[data-app-mode="edit"] .canvas-surface { padding: calc(12 * var(--desk-u)) calc(67 * var(--desk-u)); scrollbar-width: thin; }
   .studio[data-app-mode="edit"] .canvas-surface:not([data-page-zoom]):not(.natural-zoom) { align-items: center; }

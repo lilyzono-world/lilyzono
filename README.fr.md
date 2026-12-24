@@ -72,7 +72,7 @@ LilyDive n'agit que dans Studio et ne contrôle aucun autre programme.
 3. **Clean text** retire le texte original et redessine ce qui se trouve derrière.
 4. **Traduisez** avec le traducteur de votre choix, tapez les répliques vous-même ou chargez une traduction déjà faite (TXT, DOCX, XLSX).
 5. **Typeset** place la traduction sur la page ; vous pouvez ensuite l'ajuster.
-6. **Exportez** en PNG, en PSD avec des calques séparés, en CBZ, PDF ou ZIP, ou enregistrez un projet LZP pour continuer plus tard.
+6. **Exportez** un dossier de pages PNG ou PSD avec des calques séparés, un PDF ou un CBZ, ou enregistrez un projet LZP pour continuer plus tard.
 
 Lancez les étapes une par une, ou laissez **Translate page** les faire toutes pour une page ou pour toutes. **Batch** traite plusieurs chapitres à la suite.
 

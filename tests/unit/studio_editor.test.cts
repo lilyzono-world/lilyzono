@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { join } = require('node:path');
 const { test } = require('node:test');
+const { folderSaver } = require('../helpers/save-folder.cts');
 const { mockElement, mockTranslationWorker, mockCanvas, loadFrontend } = require('../helpers/frontend-harness.cts');
 
 test('scan flags doubtful free text in both languages without changing the source or dialogue', () => {
@@ -1054,9 +1055,9 @@ test('download attaches the anchor to document.body before clicking and keeps th
       },
     },
   });
-  app.download(new Blob(['zip']), 'lilyzono-png.zip');
+  app.download(new Blob(['pdf']), 'lilyzono-manga.pdf');
   assert.deepEqual(events, [
-    ['append', 'lilyzono-png.zip', 'blob:https://lilyzono.pages.dev/export-1', true],
+    ['append', 'lilyzono-manga.pdf', 'blob:https://lilyzono.pages.dev/export-1', true],
     ['click'],
     ['remove'],
   ]);
@@ -1070,8 +1071,11 @@ test('download attaches the anchor to document.body before clicking and keeps th
 function studioExportHarness(systemFonts) {
   const blobs = new Map();
   const downloads = [];
+  const saver = folderSaver();
   let id = 0;
   const model = loadFrontend({
+    fetch: saver.fetch,
+    URLSearchParams,
     __lilyzonoSystemFonts: systemFonts,
     Worker: mockTranslationWorker(() => []),
     setTimeout: (fn, delay) => setTimeout(fn, delay).unref(),
@@ -1114,8 +1118,9 @@ function studioExportHarness(systemFonts) {
   const accept = app.setupDropzone();
   const get = name => fields.get(name);
   const click = format => get('local-typeset-exports').click({ target: { dataset: { format } } });
-  return { ...model, get, accept, click, progress, progressBar, controls, downloads };
+  return { ...model, get, accept, click, progress, progressBar, controls, downloads, saver };
 }
+const savedNames = saver => [...saver.saved.at(-1).files.keys()];
 
 async function zipMemberNames(blob) {
   const bytes = Buffer.from(await blob.arrayBuffer());
@@ -1175,8 +1180,8 @@ test('Studio uses an installed font in the picker and saves only its family in L
 });
 
 for (const manualFirst of [true, false]) {
-  test(`ZIP and LZP include all Studio pages (manual ${manualFirst ? 'first' : 'last'})`, async () => {
-    const { app, get, accept, click, downloads } = studioExportHarness();
+  test(`PNG folder and LZP include all Studio pages (manual ${manualFirst ? 'first' : 'last'})`, async () => {
+    const { app, get, accept, click, downloads, saver } = studioExportHarness();
     const files = ['one.png', 'two.png', 'unopened.png'].map(name => new File(['image'], name, { type: 'image/png' }));
     await accept(files);
     app.editorState.translationMode = 'local';
@@ -1211,7 +1216,7 @@ for (const manualFirst of [true, false]) {
     assert.equal(manual.action('undo'), true);
     assert.equal(manual.action('redo'), true);
     await click('png');
-    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-one.png', '002-two.png', '003-unopened.png']);
+    assert.deepEqual(savedNames(saver), ['001-one.png', '002-two.png', '003-unopened.png']);
     await get('local-download-text').click();
     assert.match(await downloads.at(-1).blob.text(), /two\.png[\s\S]*My manual edit/);
     await click('lzp');
@@ -1227,13 +1232,13 @@ for (const manualFirst of [true, false]) {
     assert.equal(restored[1].entries[0].translation, 'My manual edit');
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     await click('png');
-    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-two.png', '002-unopened.png']);
+    assert.deepEqual(savedNames(saver), ['001-two.png', '002-unopened.png']);
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     await accept([new File(['image'], 'next.png', { type: 'image/png' })]);
     await app.openManualPage(app.editorState.files, 0);
     await click('png');
-    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-next.png']);
+    assert.deepEqual(savedNames(saver), ['001-next.png']);
   });
 }
 
@@ -1417,22 +1422,26 @@ test('Studio reports an empty export and ignores whitespace-only dialogue', asyn
 });
 
 test('an export holds every page, also those no step was used on', async () => {
-  const { app, accept, click, downloads, get } = studioExportHarness();
+  const { app, accept, click, downloads, get, saver } = studioExportHarness();
   const files = ['1.png', '2.jpg', '3.png', '4.png'].map(name => new File([`raw ${name}`], name, { type: name.endsWith('jpg') ? 'image/jpeg' : 'image/png' }));
   await accept(files);
   await app.runEditorProcess({ stage: 'detect', pageIndices: [2] });
   for (const format of ['png', 'psd']) {
     await click(format);
-    assert.equal(downloads.at(-1).filename, `lilyzono-${format}.zip`, get('status-banner').textContent);
-    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-1', '002-2', '003-3', '004-4'].map(name => `${name}.${format}`));
+    const { name, files: written } = saver.saved.at(-1);
+    assert.equal(name, `lilyzono-${format}`);
+    assert.equal(get('status-banner').textContent, `Đã lưu vào thư mục D:\\Downloads\\lilyzono-${format}`);
+    assert.equal(get('open-saved-folder').hidden, false);
+    assert.deepEqual([...written.keys()], ['001-1', '002-2', '003-3', '004-4'].map(name => `${name}.${format}`));
     if (format === 'png') {
-      const zip = Buffer.from(await downloads.at(-1).blob.arrayBuffer()).toString('latin1');
-      assert.ok(zip.includes('raw 1.png') && zip.includes('raw 4.png'), 'an untouched PNG stays as it is');
-      assert.ok(!zip.includes('raw 2.jpg'), 'other pictures become PNG');
+      assert.deepEqual(['001-1.png', '004-4.png'].map(name => written.get(name).toString()), ['raw 1.png', 'raw 4.png'], 'an untouched PNG stays as it is');
+      assert.ok(!written.get('002-2.png').includes('raw 2.jpg'), 'other pictures become PNG');
     }
   }
+  assert.equal(downloads.length, 0);
   await click('pdf');
   assert.equal(downloads.at(-1).filename, 'lilyzono-manga.pdf', get('status-banner').textContent);
+  assert.equal(get('open-saved-folder').hidden, true, 'belongs to the last message only');
   assert.match(Buffer.from(await downloads.at(-1).blob.arrayBuffer()).toString('latin1'), /\/Count 4\b/);
 
   await click('lzp');
@@ -1448,7 +1457,7 @@ test('an export holds every page, also those no step was used on', async () => {
 });
 
 test('Studio disables exports during jobs and never shows completion before packing finishes', async () => {
-  const { app, get, accept, click, progress, progressBar, controls, downloads } = studioExportHarness();
+  const { app, get, accept, click, progress, progressBar, controls, downloads, saver } = studioExportHarness();
   await accept([new File(['image'], 'one.png', { type: 'image/png' })]);
   await app.openManualPage(app.editorState.files, 0);
   app.setUiLanguage('en');
@@ -1463,18 +1472,18 @@ test('Studio disables exports during jobs and never shows completion before pack
   assert.equal(downloads.length, 0);
   app.setProcessing(false);
 
-  const original = app.uploadTypeset.downloadPages;
+  const original = app.uploadTypeset.savePages;
   let waiting;
   const gate = new Promise((_, reject) => { waiting = reject; });
-  app.uploadTypeset.downloadPages = (_format, report) => { report('Packing ZIP…'); return gate; };
+  app.uploadTypeset.savePages = (_format, report) => { report('Saving page 1/1…'); return gate; };
   const job = click('png');
   assert.equal(progress.hidden, false);
   assert.notEqual(progressBar.style.width, '100%');
-  assert.equal(banner.textContent, 'Packing ZIP…');
+  assert.equal(banner.textContent, 'Saving page 1/1…');
   assert.ok(text.disabled && controls.every(button => button.disabled));
   await click('lzp');
   await text.click();
-  assert.equal(banner.textContent, 'Packing ZIP…');
+  assert.equal(banner.textContent, 'Saving page 1/1…');
   waiting(new Error('Test export failure'));
   await job;
   assert.match(banner.textContent, /Test export failure/);
@@ -1482,13 +1491,18 @@ test('Studio disables exports during jobs and never shows completion before pack
   assert.ok(!text.disabled && controls.every(button => !button.disabled));
 
   const messages = [];
-  app.uploadTypeset.downloadPages = (format, report) => original(format, message => {
+  app.uploadTypeset.savePages = (format, report) => original(format, message => {
     messages.push(message);
     report(message);
     assert.notEqual(progressBar.style.width, '100%');
   });
   await click('png');
-  assert.deepEqual(messages, ['Preparing page 1/1…', 'Packing ZIP…']);
-  assert.equal(banner.textContent, 'Download requested.');
-  assert.equal(downloads.length, 1);
+  assert.deepEqual(messages, ['Saving page 1/1…']);
+  assert.match(banner.textContent, /^Saved to the folder .*lilyzono-png$/);
+  assert.equal(downloads.length, 0);
+  saver.onWrite = () => 'The disk is full.';
+  await click('png');
+  assert.equal(banner.textContent, 'Could not save: The disk is full.');
+  assert.equal(get('open-saved-folder').hidden, true);
+  assert.equal(saver.discarded, 1);
 });

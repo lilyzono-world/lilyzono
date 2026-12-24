@@ -5,11 +5,12 @@ const { setImmediate: tick } = require('node:timers/promises');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
+const { folderSaver } = require('../helpers/save-folder.cts');
 const { loadedImage, pageModule } = require('../helpers/frontend-harness.cts');
 
 const core = bundleFrontend(`
   export { createStudioBatchQueue, groupStudioBatch } from './batch/batch-queue.js';
-  export { buildStudioBatchExport } from './batch/batch-export.js';
+  export { saveStudioBatch } from './batch/batch-export.js';
   export { clearDraft, loadDraft, saveDraftRecord, scheduleDraftSave } from './project/draft-store.js';
   export { readImageArchive } from './project/project.js';
   export { setEditorCore } from './core/wasm.js';
@@ -25,7 +26,7 @@ function canvas() {
 }
 function load(bundle = core, globals = {}) {
   return runInNewContext(`${bundle}\nfrontend;`, {
-    Blob, File, TextEncoder, TextDecoder, URL, AbortController, AbortSignal, setTimeout, clearTimeout,
+    Blob, File, TextEncoder, TextDecoder, URL, URLSearchParams, AbortController, AbortSignal, setTimeout, clearTimeout,
     fetch: () => assert.fail('Studio batch tests must not fetch'),
     document: { createElement: () => canvas(), addEventListener() {} },
     window: { location: { hostname: 'localhost', href: 'http://localhost/' } },
@@ -33,6 +34,11 @@ function load(bundle = core, globals = {}) {
     Image: loadedImage(2, 3),
     ...globals,
   });
+}
+/** The files a batch export writes, by path. */
+async function exported(app, saver, rows, format, progress = () => {}) {
+  await app.saveStudioBatch(rows, format, false, progress, new AbortController().signal);
+  return saver.saved.at(-1).files;
 }
 function wasm(app) {
   const module = new WebAssembly.Module(readFileSync(join(__dirname, '../../dist/site/assets/koharu-page.wasm')));
@@ -218,7 +224,8 @@ test('page failures are retryable, and changing settings requires an explicit pa
 });
 
 test('a skipped chapter keeps its finished pages for the export', async () => {
-  const app = load();
+  const saver = folderSaver();
+  const app = load(core, { fetch: saver.fetch });
   wasm(app);
   const f = queueFixture({ async beforePage(file) {
     if (file.name === 'a.cbz-2.png') throw new Error('refused');
@@ -230,8 +237,7 @@ test('a skipped chapter keeps its finished pages for the export', async () => {
   await f.queue.run('full');
   assert.deepEqual(statuses(f.queue), ['skipped', 'completed']);
   assert.deepEqual([f.queue.chapters[0].done, f.queue.chapters[0].pageCount], [1, 2]);
-  const { blob } = await app.buildStudioBatchExport(f.queue.chapters, 'png', () => {});
-  assert.equal((await zipMembers(blob)).size, 3);
+  assert.equal((await exported(app, saver, f.queue.chapters, 'png')).size, 3);
 });
 
 async function zipMembers(blob) {
@@ -249,8 +255,9 @@ async function zipMembers(blob) {
   return files;
 }
 
-test('reads a real local CBZ and exports processed PNG, CBZ, PDF and PSD outputs', async () => {
-  const app = load();
+test('reads a real local CBZ and saves processed PNG, CBZ, PDF and PSD outputs', async () => {
+  const saver = folderSaver();
+  const app = load(core, { fetch: saver.fetch });
   wasm(app);
   const source = await app.createRawChapterArchive([
     { filename: '10.png', image: image('10.png') }, { filename: '2.png', image: image('2.png') },
@@ -260,26 +267,24 @@ test('reads a real local CBZ and exports processed PNG, CBZ, PDF and PSD outputs
   await f.queue.run('cleanup');
   assert.deepEqual(f.visited, ['2.png', '10.png', '2.png', '10.png']);
   const progress = [];
-  const result = await app.buildStudioBatchExport(f.queue.chapters, 'png', (done, total) => progress.push([done, total]));
-  const pngs = await zipMembers(result.blob);
-  assert.equal(result.filename, 'lilyzono-batch-png.zip');
+  const pngs = await exported(app, saver, f.queue.chapters, 'png', (done, total) => progress.push([done, total]));
+  assert.equal(saver.saved[0].name, 'lilyzono-batch-png');
   assert.deepEqual([...pngs.keys()], ['001-Truyện Chương 2/001.png', '001-Truyện Chương 2/002.png', '002-Truyện Chương 10/001.png', '002-Truyện Chương 10/002.png']);
   assert.equal(pngs.values().next().value.toString(), 'rendered:2.png');
   assert.deepEqual(progress, [[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]]);
-  const nop = () => {};
-  const cbzs = await zipMembers((await app.buildStudioBatchExport(f.queue.chapters, 'cbz', nop)).blob);
-  const chapter1 = [...cbzs.entries()][0];
-  assert.equal(chapter1[0], '001-Truyện Chương 2.cbz');
-  assert.deepEqual([...(await zipMembers(new Blob([chapter1[1]]))).keys()], ['001.png', '002.png']);
-  const pdf = await app.buildStudioBatchExport([f.queue.chapters[0]], 'pdf', nop);
-  assert.match(pdf.filename, /\.pdf$/);
-  assert.match(await pdf.blob.text(), /^%PDF-/);
-  const psd = await app.buildStudioBatchExport([f.queue.chapters[0]], 'psd', nop);
-  assert.equal((await zipMembers(psd.blob)).get('001.psd').subarray(0, 4).toString(), '8BPS');
+  const cbzs = await exported(app, saver, f.queue.chapters, 'cbz');
+  const [name, chapter] = [...cbzs][0];
+  assert.equal(name, '001-Truyện Chương 2.cbz');
+  assert.deepEqual([...(await zipMembers(new Blob([chapter]))).keys()], ['001.png', '002.png']);
+  const pdf = await exported(app, saver, [f.queue.chapters[0]], 'pdf');
+  assert.match(pdf.get('001-Truyện Chương 2.pdf').toString('latin1'), /^%PDF-/);
+  const psd = await exported(app, saver, [f.queue.chapters[0]], 'psd');
+  assert.equal(psd.get('001.psd').subarray(0, 4).toString(), '8BPS');
 });
 
-test('batch exports preserve meaningful chapter and page names in every archive shape', async () => {
-  const app = load();
+test('batch exports preserve meaningful chapter and page names in every shape', async () => {
+  const saver = folderSaver();
+  const app = load(core, { fetch: saver.fetch });
   wasm(app);
   const rows = [
     { id: 1, label: '../Chương 01 日本語', status: 'completed', result: [
@@ -293,18 +298,18 @@ test('batch exports preserve meaningful chapter and page names in every archive 
     const chapter = '001-Chương 01 日本語';
     const extension = kind === 'psd' ? 'psd' : 'png';
     const pages = stems.map(stem => `${stem}.${extension}`);
-    const single = await app.buildStudioBatchExport(rows.slice(0, 1), kind, () => {});
-    assert.equal(single.filename, `${chapter}${kind === 'cbz' ? '.cbz' : `-${kind}.zip`}`);
-    assert.deepEqual([...(await zipMembers(single.blob)).keys()], pages);
-    const multiple = await app.buildStudioBatchExport(rows, kind, () => {});
-    assert.equal(multiple.filename, `lilyzono-batch-${kind}.zip`);
-    const members = await zipMembers(multiple.blob);
+    const single = await exported(app, saver, rows.slice(0, 1), kind);
+    const multiple = await exported(app, saver, rows, kind);
+    assert.equal(saver.saved.at(-1).name, `lilyzono-batch-${kind}`);
     if (kind === 'cbz') {
-      assert.deepEqual([...members.keys()], [`${chapter}.cbz`, '002-第02話 tiếng Việt.cbz']);
-      assert.deepEqual([...(await zipMembers(new Blob([members.get(`${chapter}.cbz`)]))).keys()], pages);
-      assert.deepEqual([...(await zipMembers(new Blob([members.get('002-第02話 tiếng Việt.cbz')]))).keys()], ['001-絵.png']);
+      assert.deepEqual([...single.keys()], [`${chapter}.cbz`]);
+      assert.deepEqual([...multiple.keys()], [`${chapter}.cbz`, '002-第02話 tiếng Việt.cbz']);
+      assert.deepEqual([...(await zipMembers(new Blob([multiple.get(`${chapter}.cbz`)]))).keys()], pages);
+      assert.deepEqual([...(await zipMembers(new Blob([multiple.get('002-第02話 tiếng Việt.cbz')]))).keys()], ['001-絵.png']);
     } else {
-      assert.deepEqual([...members.keys()], [...pages.map(name => `${chapter}/${name}`), `002-第02話 tiếng Việt/001-絵.${extension}`]);
+      assert.equal(saver.saved.at(-2).name, `${chapter}-${kind}`);
+      assert.deepEqual([...single.keys()], pages);
+      assert.deepEqual([...multiple.keys()], [...pages.map(name => `${chapter}/${name}`), `002-第02話 tiếng Việt/001-絵.${extension}`]);
     }
   }
 });
@@ -381,7 +386,6 @@ function batchUiFixture() {
     export { setEditorCore } from './core/wasm.js';
   `, ['../editor/session.js', './session.js']);
   const sessions = [];
-  const downloads = [];
   function node(tag) {
     const events = new Map();
     return {
@@ -415,7 +419,9 @@ function batchUiFixture() {
   ]) add(id);
   add('local-model', 'index-translate-9b');
   add('reading-order', 'rtl');
+  const saver = folderSaver();
   const app = load(bundle, {
+    fetch: saver.fetch,
     document: { body, createElement: node, getElementById: get, addEventListener() {} },
     require(name) {
       if (name.endsWith('/session.js')) return {
@@ -437,16 +443,15 @@ function batchUiFixture() {
           sessions.push(session);
           return session;
         },
-        download(blob, filename) { downloads.push({ blob, filename }); },
       };
       throw new Error(`Unexpected import: ${name}`);
     },
   });
-  return { app, get, add, body, all, sessions, downloads };
+  return { app, get, add, body, all, sessions, saver };
 }
 
 test('Studio batch mounts once, switches language, and only uses a detached session after opt-in', async () => {
-  const { app, get, body, all, sessions, downloads } = batchUiFixture();
+  const { app, get, body, all, sessions, saver } = batchUiFixture();
   wasm(app);
   const studioFiles = [image('my-existing-project.png')];
   const pausedJob = { provider: 'local' };
@@ -474,9 +479,24 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   assert.equal(app.editorState.translationJob, pausedJob);
   assert.equal(app.editorState.processing, false);
   get('studio-batch-target').value = '2';
-  await get('studio-batch-export').click();
-  assert.equal(downloads[0].filename, '002-Chapter 2.cbz');
-  assert.equal((await zipMembers(downloads[0].blob)).get('001.png').toString(), 'rendered:1.png');
+  assert.equal(get('studio-batch-format').value, 'png');
+  assert.equal(get('studio-batch-open-folder').hidden, true);
+  await get('studio-batch-save').click();
+  assert.equal(saver.saved[0].name, '002-Chapter 2-png');
+  assert.equal(saver.saved[0].files.get('001.png').toString(), 'rendered:1.png');
+  assert.equal(get('studio-batch-status').textContent, 'Saved to the folder D:\\Downloads\\002-Chapter 2-png');
+  assert.equal(get('studio-batch-open-folder').hidden, false);
+  await get('studio-batch-open-folder').click();
+  assert.equal(saver.opened, 1);
+
+  saver.cancelled = true;
+  await get('studio-batch-save-to').click();
+  assert.equal(get('studio-batch-status').textContent, 'Save cancelled.');
+  assert.equal(get('studio-batch-open-folder').hidden, true);
+  saver.onWrite = () => 'The disk is full.';
+  await get('studio-batch-save').click();
+  assert.equal(get('studio-batch-status').textContent, 'Could not save: The disk is full.');
+  assert.equal(app.editorState.processing, false);
 });
 
 test('Studio cleanup never reads or forwards JVR settings, even for a non-Japanese page', async () => {

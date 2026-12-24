@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **PNG and PSD exports are saved as a folder**, one file for each page, not as a ZIP. The folder is made in Downloads, and **Open folder** shows it. An earlier export with the same name is kept.
+- **Batch** saves a folder as well, with a folder for each chapter when there are several, and PNG is chosen first. PDF and CBZ are one file for each chapter. **Choose where to save…** works for all formats, and a large batch no longer has to be exported chapter by chapter.
+- When an export fails, the message gives the reason Windows reports, and nothing half-finished is left behind.
 - Text set to **Comic Neue** is drawn in Comic Neue. Before, it came out as Arial, unless Studio had already used that font by itself for dialogue on a computer without a WildWords font.
 
 ## [v0.11.0](https://github.com/lilyzono-world/lilyzono/tree/v0.11.0) — Faster chapters, and corrections that stay

@@ -72,7 +72,7 @@ LilyDive chỉ thao tác trong Studio, không điều khiển chương trình kh
 3. **Xóa chữ** bỏ chữ gốc và vẽ lại nền phía sau.
 4. **Dịch** bằng bộ dịch bạn chọn, hoặc tự gõ, hoặc nạp bản dịch có sẵn (TXT, DOCX, XLSX).
 5. **Dàn chữ** đặt bản dịch vào trang để bạn chỉnh tiếp.
-6. **Xuất** PNG, PSD tách lớp, CBZ, PDF hoặc ZIP, hay lưu dự án LZP để làm tiếp.
+6. **Xuất** thư mục trang PNG hoặc PSD tách lớp, PDF hay CBZ, hoặc lưu dự án LZP để làm tiếp.
 
 Bạn có thể bấm từng bước, hoặc để nút **Dịch trang** chạy liền cả chuỗi cho một trang hay mọi trang. **Theo lô** xếp nhiều chương chạy lần lượt.
 

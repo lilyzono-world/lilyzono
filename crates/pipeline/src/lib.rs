@@ -4,7 +4,6 @@
 //! either way. Nothing here touches the browser, the file system or a model
 //! runtime: callers pass pixels and model outputs in, and get results back.
 
-pub mod archive;
 #[cfg(not(target_family = "wasm"))]
 pub mod chapter_scan;
 pub mod cleanup;

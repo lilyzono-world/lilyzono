@@ -3,22 +3,16 @@ import { ProjectJsonOp } from '../types/wasm-project.js';
 import { renderPage } from '../lettering/lettering.js';
 import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../project/pdf-export.js';
 import { writePsd } from '../project/psd.js';
-import { createRawChapterArchive, streamNestedArchive, streamRawChapterArchive, type ChapterArchiveEntry } from '../project/archive.js';
+import { createRawChapterArchive, type ChapterArchiveEntry } from '../project/archive.js';
+import { saveFolder } from '../project/save-folder.js';
 import type { PageState, PsdExportLayer } from '../types/domain.js';
 import type { BatchChapter } from './batch-queue.js';
 
 export type BatchFormat = 'png' | 'cbz' | 'pdf' | 'psd';
 
-// Keep ZIP exports well below the ZIP32 / browser-memory ceiling. Large batches can be exported by chapter.
-const MAX_ZIP_BYTES = 512 * 1024 * 1024;
+// A CBZ is packed in memory and must stay well below the 4 GiB its format allows.
+const MAX_CBZ_BYTES = 512 * 1024 * 1024;
 export class StudioBatchExportLimit extends Error {}
-
-function pack(entries: ChapterArchiveEntry[], signal?: AbortSignal): Promise<Blob> {
-  if (entries.reduce((size, entry) => size + entry.image.size, 0) > MAX_ZIP_BYTES) {
-    throw new StudioBatchExportLimit();
-  }
-  return createRawChapterArchive(entries, signal);
-}
 
 function releaseLayers(layers: readonly PsdExportLayer[]): void {
   for (const layer of layers) {
@@ -40,110 +34,68 @@ async function layeredPage(page: PageState): Promise<Blob> {
 
 type Progress = (done: number, total: number) => void;
 
-function planExport(chapters: readonly BatchChapter[], format: BatchFormat) {
-  const completed = chapters.flatMap(row => {
+/** One finished chapter with the names of its pages, all usable as file names. */
+interface FinishedChapter {
+  name: string;
+  pages: readonly PageState[];
+  pageNames: readonly string[];
+}
+
+function finishedChapters(chapters: readonly BatchChapter[]): FinishedChapter[] {
+  return chapters.flatMap(row => {
     if (!row.result?.length) return [];
     const names = pageJson(requireEditorCore(), ProjectJsonOp.BATCH_NAMES, {
       id: row.id, label: row.label, pages: row.result.map(page => page.image.name),
     });
     return [{ name: names.chapter, pages: row.result, pageNames: names.pages }];
   });
-  if (!completed.length) throw new Error('No finished pages');
-  const pageCount = completed.reduce((sum, chapter) => sum + chapter.pages.length, 0);
-  const single = completed.length === 1;
-  const name = single ? completed[0].name : 'lilyzono-batch';
-  const filename = single && (format === 'pdf' || format === 'cbz') ? `${name}.${format}` : `${name}-${format}.zip`;
-  return { completed, format, pageCount, filename, single, nested: !single && format === 'cbz' };
 }
 
-/** A single CBZ is already a ZIP of PNG pages; only a multi-chapter CBZ needs inner archives. */
-async function* batchEntries(
-  { completed, format, pageCount, single, nested }: ReturnType<typeof planExport>, progress: Progress, signal?: AbortSignal,
+/** PNG and PSD: a file for each page, in a folder for each chapter when there are several. PDF and CBZ: a file for each chapter. */
+async function* batchFiles(
+  chapters: readonly FinishedChapter[], format: BatchFormat, progress: Progress, signal: AbortSignal,
 ): AsyncGenerator<ChapterArchiveEntry> {
-  let packedBytes = 0;
+  const total = chapters.reduce((sum, chapter) => sum + chapter.pages.length, 0);
   let done = 0;
-  progress(done, pageCount);
-  function entry(filename: string, image: Blob): ChapterArchiveEntry {
-    packedBytes += image.size;
-    if (packedBytes > MAX_ZIP_BYTES) throw new StudioBatchExportLimit();
-    return { filename, image };
-  }
-  for (const { name, pages, pageNames } of completed) {
-    signal?.throwIfAborted();
+  progress(done, total);
+  for (const { name, pages, pageNames } of chapters) {
+    signal.throwIfAborted();
     if (format === 'pdf') {
       const pdf: PdfJpegPage[] = [];
       for (const page of pages) {
+        signal.throwIfAborted();
         pdf.push(await blobToJpegPage(page.output!));
-        progress(++done, pageCount);
+        progress(++done, total);
       }
-      const image = buildPdfFromJpegs(pdf);
-      const filename = `${name}.pdf`;
-      yield single ? { filename, image } : entry(filename, image);
-    } else if (nested) {
-      const cbz = await pack(pages.map((page, index) => ({
-        filename: `${pageNames[index]}.png`, image: page.output!,
-      })), signal);
-      yield entry(`${name}.cbz`, cbz);
-      done += pages.length;
-      progress(done, pageCount);
+      yield { filename: `${name}.pdf`, image: buildPdfFromJpegs(pdf) };
+    } else if (format === 'cbz') {
+      const entries = pages.map((page, index) => ({ filename: `${pageNames[index]}.png`, image: page.output! }));
+      if (entries.reduce((size, entry) => size + entry.image.size, 0) > MAX_CBZ_BYTES) throw new StudioBatchExportLimit();
+      yield { filename: `${name}.cbz`, image: await createRawChapterArchive(entries, signal) };
+      progress(done += pages.length, total);
     } else {
-      const folder = single ? '' : `${name}/`;
-      const extension = format === 'psd' ? 'psd' : 'png';
+      const folder = chapters.length === 1 ? '' : `${name}/`;
       for (const [index, page] of pages.entries()) {
-        signal?.throwIfAborted();
-        const filename = `${folder}${pageNames[index]}.${extension}`;
-        yield entry(filename, format === 'psd' ? await layeredPage(page) : page.output!);
-        progress(++done, pageCount);
+        signal.throwIfAborted();
+        yield {
+          filename: `${folder}${pageNames[index]}.${format}`,
+          image: format === 'psd' ? await layeredPage(page) : page.output!,
+        };
+        progress(++done, total);
       }
     }
   }
 }
 
-export async function buildStudioBatchExport(
-  chapters: readonly BatchChapter[], format: BatchFormat, progress: Progress,
-): Promise<{ blob: Blob; filename: string; pageCount: number }> {
-  const plan = planExport(chapters, format);
-  const entries: ChapterArchiveEntry[] = [];
-  for await (const entry of batchEntries(plan, progress)) entries.push(entry);
-  const blob = plan.single && format === 'pdf' ? entries[0].image : await pack(entries);
-  return { blob, filename: plan.filename, pageCount: plan.pageCount };
-}
-
-type PickerWindow = Window & {
-  showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
-};
-
-export function canSaveStudioBatch(format: string): boolean {
-  return (format === 'png' || format === 'psd' || format === 'cbz') && typeof window !== 'undefined'
-    && window.isSecureContext !== false && typeof (window as PickerWindow).showSaveFilePicker === 'function'
-    && typeof AbortController !== 'undefined' && typeof AbortSignal !== 'undefined'
-    && typeof AbortSignal.prototype.throwIfAborted === 'function';
-}
-
-/** Call from a user gesture. Never open a download as a side effect of a failed or cancelled save. */
-export async function saveStudioBatchExport(
-  chapters: readonly BatchChapter[], format: BatchFormat, progress: Progress, signal: AbortSignal,
-): Promise<number | undefined> {
-  if (!canSaveStudioBatch(format)) throw new Error('Direct save unavailable');
-  const plan = planExport(chapters, format);
-  signal.throwIfAborted();
-  let handle: FileSystemFileHandle;
-  try {
-    handle = await (window as PickerWindow).showSaveFilePicker!({ suggestedName: plan.filename });
-  } catch (error) {
-    if ((error as { name?: string } | null)?.name === 'AbortError') return;
-    throw error;
-  }
-  signal.throwIfAborted();
-  const file = await handle.createWritable();
-  try {
-    const stream = plan.nested ? streamNestedArchive : streamRawChapterArchive;
-    await stream(batchEntries(plan, progress, signal), part => file.write(part), signal);
-    signal.throwIfAborted();
-    await file.close();
-    return plan.pageCount;
-  } catch (error) {
-    try { await file.abort(); } catch { /* The stream may already be errored. */ }
-    throw error;
-  }
+/** Saves the finished chapters and returns the folder they are in, or undefined when the user chose no place. */
+export async function saveStudioBatch(
+  rows: readonly BatchChapter[], format: BatchFormat, ask: boolean, progress: Progress, signal: AbortSignal,
+): Promise<string | undefined> {
+  const chapters = finishedChapters(rows);
+  if (!chapters.length) throw new Error('No finished pages');
+  const single = chapters.length === 1;
+  // One PDF or CBZ needs no folder of its own.
+  const name = single && (format === 'pdf' || format === 'cbz') ? undefined
+    : `${single ? chapters[0].name : 'lilyzono-batch'}-${format}`;
+  return saveFolder(batchFiles(chapters, format, progress, signal), { name, ask, signal });
 }
