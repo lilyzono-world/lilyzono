@@ -85,7 +85,7 @@ Press `?` for all keyboard shortcuts.
 
 ## Several chapters
 
-**Batch** takes CBZ, ZIP and PDF files or chapter folders, works through them one at a time and can pause after a page. It uses the translator and languages set in the Studio, and does not touch the project you have open. Export the results as CBZ, PDF, PNG or PSD before you close the app: the queue is not saved. A single ZIP can hold 512 MiB; export chapters one by one if they are larger.
+**Batch** takes CBZ, ZIP and PDF files or chapter folders, works through them one at a time and can pause after a page. It uses the translator and languages set in the Studio, and does not touch the project you have open. When a page fails, the chapter shows which one and why; retry goes on from that page, and skipping the chapter keeps its finished pages for the export. Export the results as CBZ, PDF, PNG or PSD before you close the app: the queue is not saved. A single ZIP can hold 512 MiB; export chapters one by one if they are larger.
 
 ## Type or say it: LilyDive
 

@@ -42,13 +42,13 @@ type Progress = (done: number, total: number) => void;
 
 function planExport(chapters: readonly BatchChapter[], format: BatchFormat) {
   const completed = chapters.flatMap(row => {
-    if (row.status !== 'completed' || !row.result?.length) return [];
+    if (!row.result?.length) return [];
     const names = pageJson(requireEditorCore(), ProjectJsonOp.BATCH_NAMES, {
       id: row.id, label: row.label, pages: row.result.map(page => page.image.name),
     });
     return [{ name: names.chapter, pages: row.result, pageNames: names.pages }];
   });
-  if (!completed.length) throw new Error('No completed chapters');
+  if (!completed.length) throw new Error('No finished pages');
   const pageCount = completed.reduce((sum, chapter) => sum + chapter.pages.length, 0);
   const single = completed.length === 1;
   const name = single ? completed[0].name : 'lilyzono-batch';

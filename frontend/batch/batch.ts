@@ -1,4 +1,4 @@
-import { getUiLanguage, onUiLanguageChange } from '../i18n.js';
+import { getUiLanguage, localize, onUiLanguageChange } from '../i18n.js';
 import { readImageArchive } from '../project/project.js';
 import { createTypesetSession, download } from '../editor/session.js';
 import { splitLongStrips } from '../project/strip-split.js';
@@ -33,7 +33,7 @@ const copy = {
   restart: ['Làm lại từ trang 1', 'Restart at page 1'],
   clear: ['Xóa hàng đợi', 'Clear queue'],
   confirmClear: ['Xóa cả hàng đợi và các kết quả chưa tải?', 'Clear the queue and any results you haven’t exported?'],
-  confirmSkip: ['Bỏ qua chương và xóa các trang đã xử lý của chương này?', 'Skip this chapter and discard its partial result?'],
+  confirmSkip: ['Bỏ qua phần còn lại của chương này? Các trang đã xong vẫn tải về được.', 'Skip the rest of this chapter? Its finished pages can still be exported.'],
   action: ['Thao tác', 'Action'],
   full: ['Dịch và dàn chữ', 'Translate and typeset'],
   cleanup: ['Xóa chữ', 'Clean text'],
@@ -51,6 +51,7 @@ const copy = {
   completed: ['Hoàn tất', 'Completed'],
   skipped: ['Bỏ qua', 'Skipped'],
   pages: ['trang', 'pages'],
+  page: ['Trang', 'Page'],
   chapter: ['Chương', 'Chapter'],
   export: ['Tải kết quả', 'Export results'],
   save: ['Lưu trực tiếp vào ổ đĩa…', 'Save directly to disk…'],
@@ -60,7 +61,7 @@ const copy = {
   saveFailed: ['Không lưu được tệp. Kiểm tra dung lượng và quyền ghi hoặc chọn Tải kết quả.', 'Could not save. Check disk space and write permissions or choose Export results.'],
   target: ['Chương xuất', 'Chapters to export'],
   format: ['Định dạng', 'Format'],
-  all: ['Tất cả chương đã xong', 'All completed chapters'],
+  all: ['Tất cả trang đã xong', 'All finished pages'],
   exporting: ['Đang đóng gói', 'Packaging'],
   exported: ['Đã tạo tệp tải xuống.', 'Export ready for download.'],
   exportFailed: ['Không thể xuất kết quả. Hãy thử xuất từng chương.', 'Could not export the results. Try exporting one chapter at a time.'],
@@ -70,7 +71,7 @@ const copy = {
   pageLimit: ['Mỗi chương cần từ 1 đến 120 trang.', 'Each chapter must have between 1 and 120 pages.'],
   settings: ['Không thể dùng thiết lập hiện tại. Kiểm tra bộ dịch, model hoặc API Key trong Studio.', 'Check the Studio translation provider, model, or API key before retrying.'],
   changed: ['Thiết lập đã đổi. Khôi phục thiết lập cũ để giữ kết quả dở dang, hoặc làm lại chương.', 'Settings changed. Restore them to keep partial results, or restart this chapter.'],
-  process: ['Không thể hoàn thành chương. Thử lại hoặc bỏ qua chương.', 'Could not complete this chapter. Retry or skip it.'],
+  process: ['Không thể hoàn thành chương. Thử lại để làm tiếp từ trang này, hoặc bỏ qua chương.', 'Could not complete this chapter. Retry to go on from this page, or skip the chapter.'],
 } as const;
 
 type Key = keyof typeof copy;
@@ -199,6 +200,11 @@ export function setupStudioBatch(): void {
   function displayName(row: BatchChapter): string {
     return row.label || `${local('chapter')} ${row.id}`;
   }
+  function problem(row: BatchChapter): string {
+    const text = row.issue ? local(issueKey[row.issue]) : '';
+    if (!row.failure) return text;
+    return `${local('page')} ${row.failure.page}: ${localize(row.failure.message).replace(/[.\s]*$/, '.')} ${text}`;
+  }
   function render(): void {
     for (const [el, key] of translations) el.textContent = local(key);
     launch.disabled = state.processing && !task;
@@ -210,6 +216,7 @@ export function setupStudioBatch(): void {
       if (current?.status === 'running') percent = current.pageCount ? Math.floor(100 * current.done / current.pageCount) : 0;
     }
     const complete = rows.filter(row => row.status === 'completed');
+    const exportable = rows.filter(row => row.result);
     const unavailable = action.value === 'full' && state.translationMode === 'file';
     const blocked = state.processing || Boolean(task);
     const failed = current?.status === 'error';
@@ -247,7 +254,7 @@ export function setupStudioBatch(): void {
       li.append(name, badge);
       if (row.issue) {
         const error = document.createElement('small');
-        error.textContent = local(issueKey[row.issue]);
+        error.textContent = problem(row);
         li.append(error);
       }
       return li;
@@ -257,20 +264,20 @@ export function setupStudioBatch(): void {
       : queue.stopping ? local('stopping') : !rows.length ? local('empty')
       : current?.status === 'running' || current?.status === 'paused'
         ? `${local(current.status)} · ${displayName(current)}`
-        : current?.issue ? local(issueKey[current.issue]) : `${local('completed')}: ${complete.length}/${rows.length}`;
+        : current?.issue ? problem(current) : `${local('completed')}: ${complete.length}/${rows.length}`;
     if (status.textContent !== nextStatus) status.textContent = nextStatus;
     progressLine.hidden = task !== 'export' && (!queue.busy || current?.status !== 'running');
     progressLine.value = percent;
 
     // Do not replace the user's selected export target when only the running row changes.
-    const targetKey = `${getUiLanguage()}:${complete.map(row => row.id).join(',')}`;
+    const targetKey = `${getUiLanguage()}:${exportable.map(row => row.id).join(',')}`;
     if (targetKey !== lastTargets) {
       const value = target.value;
-      target.replaceChildren(option('all', local('all')), ...complete.map(row => option(String(row.id), displayName(row))));
-      target.value = complete.some(row => String(row.id) === value) ? value : 'all';
+      target.replaceChildren(option('all', local('all')), ...exportable.map(row => option(String(row.id), displayName(row))));
+      target.value = exportable.some(row => String(row.id) === value) ? value : 'all';
       lastTargets = targetKey;
     }
-    exportActions.hidden = !complete.length;
+    exportActions.hidden = !exportable.length;
     target.disabled = format.disabled = exportBtn.disabled = blocked;
     saveBtn.hidden = !canSaveStudioBatch(format.value);
     saveBtn.textContent = local(saving ? 'cancelSave' : 'save');
@@ -301,7 +308,7 @@ export function setupStudioBatch(): void {
   }
   async function exportResults(toDisk: boolean): Promise<void> {
     if (state.processing || task) return;
-    const selected = queue.chapters.filter(row => row.status === 'completed' && (target.value === 'all' || target.value === String(row.id)));
+    const selected = queue.chapters.filter(row => row.result && (target.value === 'all' || target.value === String(row.id)));
     if (!selected.length) return;
     const fmt = format.value as BatchFormat;
     if (toDisk && !canSaveStudioBatch(fmt)) return;
@@ -355,7 +362,7 @@ export function setupStudioBatch(): void {
   skip.addEventListener('click', () => {
     if (queue.next?.done && !window.confirm(local('confirmSkip'))) return;
     notice = undefined;
-    queue.skip();
+    void queue.skip();
   });
   clear.addEventListener('click', () => {
     if (task || (queue.chapters.some(row => row.done) && !window.confirm(local('confirmClear')))) return;

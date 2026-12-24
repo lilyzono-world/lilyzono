@@ -19,6 +19,9 @@ export interface BatchChapter {
   readonly pageCount: number;
   readonly done: number;
   readonly issue?: BatchIssue;
+  /** Which page a failed run stopped at, from 1, and why. */
+  readonly failure?: { page: number; message: string };
+  /** The finished pages, of a skipped chapter as well. */
   readonly result?: readonly PageState[];
 }
 
@@ -98,9 +101,11 @@ export function createStudioBatchQueue(services: BatchServices) {
     active = undefined;
   }
 
-  function setIssue(chapter: Row, issue: BatchIssue): void {
+  function setIssue(chapter: Row, issue: BatchIssue, cause?: unknown): void {
     chapter.status = 'error';
     chapter.issue = issue;
+    chapter.failure = cause === undefined ? undefined
+      : { page: chapter.done + 1, message: cause instanceof Error ? cause.message : String(cause) };
   }
 
   return {
@@ -124,22 +129,30 @@ export function createStudioBatchQueue(services: BatchServices) {
       chapters.length = 0;
       services.update();
     },
-    skip(): void {
+    /** Leaves out the rest of a chapter. Its finished pages can still be exported. */
+    async skip(): Promise<void> {
       const row = next();
       if (busy || !row || (row.status !== 'paused' && row.status !== 'error')) return;
-      release();
-      row.status = 'skipped';
-      row.done = 0;
-      row.issue = undefined;
-      row.input = undefined;
-      services.update();
+      busy = true;
+      try {
+        const pages = active && session?.completed ? await session.exportPages() : [];
+        row.result = pages.length ? pages : undefined;
+        row.status = 'skipped';
+        row.done = pages.length;
+        row.issue = row.failure = undefined;
+        row.input = undefined;
+        release();
+      } finally {
+        busy = false;
+        services.update();
+      }
     },
     restart(): void {
       const row = next();
       if (busy || !row || row.issue !== 'changed') return;
       release();
       row.status = 'pending';
-      row.issue = undefined;
+      row.issue = row.failure = undefined;
       row.done = 0;
       services.update();
     },
@@ -158,7 +171,7 @@ export function createStudioBatchQueue(services: BatchServices) {
           const row = next();
           if (!row) break;
           row.status = 'running';
-          row.issue = undefined;
+          row.issue = row.failure = undefined;
           services.update();
           if (!active) {
             const input = row.input!;
@@ -211,10 +224,10 @@ export function createStudioBatchQueue(services: BatchServices) {
             } else {
               setIssue(row, 'process');
             }
-          } catch {
+          } catch (error) {
             row.done = session?.completed ?? 0;
             if (stopping && row.done < files.length) row.status = 'paused';
-            else setIssue(row, 'process');
+            else setIssue(row, 'process', error);
           }
           services.update();
           if (row.status !== 'completed') break;

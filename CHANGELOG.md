@@ -31,6 +31,7 @@
 - A model download that breaks off goes on from where it stopped, also after the app was closed, and one on a silent connection is started again after 30 seconds. After a failure the app tries again by itself, at most once a minute. Before, one lost connection left it without its models until it was restarted.
 - Dialogue printed on the picture without a balloon stays readable when the translation is longer than 24 words. A line of 33 words over a column of 46 × 370 pixels is lettered at 16 pixels instead of 8.
 - **Export OCR Project (.lzp)** takes the pages as they are in Studio, with your corrections, and scans only those that have not been scanned. Pages without original text that hold your own work are left out, and Studio says how many. Before, it scanned all of them again, and one page that failed left you without a file.
+- **Batch** shows which page of a chapter failed and why, and a skipped chapter keeps its finished pages for the export. Before, they were discarded.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

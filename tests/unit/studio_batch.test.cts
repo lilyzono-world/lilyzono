@@ -184,8 +184,9 @@ test('archive errors block later items; retry reopens a failed input and skip le
   assert.equal(f.queue.next.issue, 'archive');
   await f.queue.run('full');
   assert.deepEqual(attempts, ['1.cbz', '1.cbz']);
-  f.queue.skip();
+  await f.queue.skip();
   assert.deepEqual(statuses(f.queue), ['skipped', 'pending']);
+  assert.equal(f.queue.chapters[0].result, undefined);
   await f.queue.run('full');
   assert.deepEqual(statuses(f.queue), ['skipped', 'completed']);
 });
@@ -193,15 +194,18 @@ test('archive errors block later items; retry reopens a failed input and skip le
 test('page failures are retryable, and changing settings requires an explicit partial restart', async () => {
   let fail = true;
   const f = queueFixture({ async beforePage(file) {
-    if (file.name === '2.png' && fail) throw new Error('private provider response');
+    if (file.name === '2.png' && fail) throw new Error('refused by the provider');
   } });
   f.queue.add(f.app.groupStudioBatch([image('1.png'), image('2.png')]));
   await f.queue.run('full');
   assert.equal(f.queue.next.issue, 'process');
   assert.equal(f.queue.next.done, 1);
+  assert.equal(f.queue.next.failure.page, 2);
+  assert.match(f.queue.next.failure.message, /refused by the provider/);
   f.signature = 'different-settings';
   await f.queue.run('full');
   assert.equal(f.queue.next.issue, 'changed');
+  assert.equal(f.queue.next.failure, undefined);
   assert.equal(f.queue.next.done, 1);
   assert.deepEqual(f.visited, ['1.png', '2.png']);
   f.queue.restart();
@@ -211,6 +215,23 @@ test('page failures are retryable, and changing settings requires an explicit pa
   await f.queue.run('full');
   assert.deepEqual(statuses(f.queue), ['completed']);
   assert.deepEqual(f.visited, ['1.png', '2.png', '1.png', '2.png']);
+});
+
+test('a skipped chapter keeps its finished pages for the export', async () => {
+  const app = load();
+  wasm(app);
+  const f = queueFixture({ async beforePage(file) {
+    if (file.name === 'a.cbz-2.png') throw new Error('refused');
+  } }, app);
+  f.queue.add(app.groupStudioBatch([archive('a.cbz'), archive('b.cbz')]));
+  await f.queue.run('full');
+  assert.deepEqual(statuses(f.queue), ['error', 'pending']);
+  await f.queue.skip();
+  await f.queue.run('full');
+  assert.deepEqual(statuses(f.queue), ['skipped', 'completed']);
+  assert.deepEqual([f.queue.chapters[0].done, f.queue.chapters[0].pageCount], [1, 2]);
+  const { blob } = await app.buildStudioBatchExport(f.queue.chapters, 'png', () => {});
+  assert.equal((await zipMembers(blob)).size, 3);
 });
 
 async function zipMembers(blob) {
