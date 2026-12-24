@@ -1276,6 +1276,105 @@ test('a line typed on a scanned page does not have it scanned again', async () =
   assert.deepEqual(drafts, [true, false], 'only a page that was translated before starts afresh');
 });
 
+test('the OCR project takes the pages as they are and scans only the rest', async () => {
+  const { app, get, accept, downloads } = studioExportHarness();
+  await accept(['1.png', '2.png', '3.png'].map(name => new File(['image'], name, { type: 'image/png' })));
+  await app.runEditorProcess({ stage: 'detect', pageIndices: [0] });
+  const editor = app.getPageEditor(get('local-typeset-results').children[0]);
+  typeManualLine(editor, 'Đã dịch');
+  editor.dialogueEntries[0].ja = '直した';
+  const detect = app.uploadTypeset.appendDetect;
+  const scanned = [];
+  let broken = true;
+  app.uploadTypeset.appendDetect = (file, ...rest) => {
+    scanned.push(file.name);
+    if (broken && file.name === '2.png') throw new Error('unreadable');
+    return detect(file, ...rest);
+  };
+  const exported = async () => {
+    await app.exportOcrProject();
+    const { filename, blob } = downloads.at(-1);
+    assert.equal(filename, 'lilyzono-ocr.lzp');
+    return app.readProject(new File([blob], filename));
+  };
+
+  let project = await exported();
+  assert.deepEqual(scanned, ['2.png', '3.png'], 'the first page is not scanned again');
+  assert.deepEqual(Array.from(project.pages, page => page.image.name), ['1.png', '3.png']);
+  assert.deepEqual(Array.from(project.pages[0].entries, ({ ja, translation }) => [ja, translation]), [['直した', '']]);
+  assert.match(get('status-banner').textContent, /2 trang.*Còn 1 trang/);
+  assert.equal(app.editorState.processing, false);
+  assert.equal(editor.dialogueEntries[0].translation, 'Đã dịch', 'Studio keeps the translation');
+
+  broken = false;
+  scanned.length = 0;
+  project = await exported();
+  assert.deepEqual(scanned, ['2.png']);
+  assert.equal(project.pages.length, 3);
+
+  // Other settings do not have the pages scanned again, which would replace them.
+  scanned.length = 0;
+  get('sfx-mode').value = 'keep';
+  get('source-lang').value = 'ko';
+  project = await exported();
+  assert.deepEqual(scanned, []);
+  assert.equal(project.pages.length, 3);
+  assert.equal(editor.dialogueEntries[0].translation, 'Đã dịch');
+});
+
+test('the OCR project scans a page that was only opened, and says when there is nothing to export', async () => {
+  const { app, get, accept, downloads } = studioExportHarness();
+  await accept(['1.png', '2.png'].map(name => new File(['image'], name, { type: 'image/png' })));
+  get('sfx-mode').value = 'keep';
+  await app.openManualPage(app.editorState.files, 0);
+  const detect = app.uploadTypeset.appendDetect;
+  const scanned = [];
+  app.uploadTypeset.appendDetect = (file, ...rest) => { scanned.push(file.name); return detect(file, ...rest); };
+  const running = app.exportOcrProject();
+  assert.equal(app.editorState.processing, true, 'nothing else can start meanwhile');
+  await running;
+  assert.deepEqual(scanned, ['1.png', '2.png']);
+  assert.equal(downloads.length, 1);
+  assert.equal(app.editorState.processing, false);
+
+  // Lettered by hand: a scan would replace the page, and it has no original text.
+  const byHand = studioExportHarness();
+  await byHand.accept([new File(['image'], '1.png', { type: 'image/png' })]);
+  await byHand.app.openManualPage(byHand.app.editorState.files, 0);
+  const editor = byHand.app.getPageEditor(byHand.get('local-typeset-results').children[0]);
+  typeManualLine(editor, 'Tự gõ');
+  await byHand.app.exportOcrProject();
+  assert.equal(byHand.downloads.length, 0);
+  assert.match(byHand.get('status-banner').textContent, /Chưa trang nào có chữ gốc/);
+  assert.equal(editor.dialogueEntries[0].translation, 'Tự gõ');
+  assert.equal(byHand.app.editorState.processing, false);
+});
+
+test('the OCR project does not scan pages of older projects or pages cleaned with other settings', async () => {
+  const { app, get, accept, downloads } = studioExportHarness();
+  await accept(['1.png', '2.png', '3.png'].map(name => new File(['image'], name, { type: 'image/png' })));
+  await app.runEditorProcess({ stage: 'detect', pageIndices: [2] });
+  await app.runEditorProcess({ stage: 'cleanup', pageIndices: [0] });
+  await app.runEditorProcess({ stage: 'cleanup', pageIndices: [1] });
+  const pages = await app.uploadTypeset.exportPages();
+  app.uploadTypeset.exportPages = async () => pages;
+  const at = index => pages.find(page => page.index === index);
+  // Lettered from a script in a version that did not record the steps: no original text, a translation in the found box.
+  const bounds = { left: 0.1, top: 0.1, right: 0.3, bottom: 0.3 };
+  at(0).completedStages = undefined;
+  at(0).script = true;
+  at(0).entries = [{ ja: '', translation: 'Theo kịch bản', kind: 'dialogue', source: bounds, room: bounds, layoutModel: 'koharu-highres' }];
+  const prepareScans = app.uploadTypeset.prepareScans;
+  app.uploadTypeset.prepareScans = async settings => new Map([...await prepareScans(settings), [at(0).image, { entries: at(0).entries }]]);
+  const scanned = [];
+  app.uploadTypeset.appendDetect = file => { scanned.push(file.name); };
+  get('source-lang').value = 'ko';
+  await app.exportOcrProject();
+  assert.deepEqual(scanned, []);
+  assert.equal(downloads.length, 1);
+  assert.match(get('status-banner').textContent, /1 trang.*Còn 2 trang/);
+});
+
 test('All protects hand edits on stale automatic pages', async () => {
   const { app, get, accept } = studioExportHarness();
   await accept(['edited.png', 'untouched.png'].map(name => new File(['image'], name, { type: 'image/png' })));

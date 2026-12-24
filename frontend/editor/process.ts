@@ -162,43 +162,64 @@ export async function openManualPage(files: File[], index: number): Promise<bool
   }
 }
 
+/** Text was only removed from this page. Projects of older versions do not say what was done. */
+const onlyCleaned = (page: PageState) => page.completedStages?.join() === 'cleanup';
+/** The page was only opened: it holds no text, no removed text and nothing that the user drew or changed. */
+const untouched = ({ completedStages, cleanupMode, entries, scene, paint, mask, history }: PageState) => !completedStages?.length
+  && !entries.some(entry => entry.manual || entry.ja.trim() || entry.translation.trim()) && !scene?.blocks.length && !scene?.past.length
+  && cleanupMode !== 'all' && !paint && !mask && !history?.past.length && !history?.future.length;
+const unreadBox = (page: PageState) => page.entries.some(entry => !entry.manual && !entry.ja.trim());
+
+/** The pages whose text was not read, without those on which a scan would replace what the user did. */
+async function unreadPages(files: File[]): Promise<number[]> {
+  const opened = await uploadTypeset.exportPages();
+  if (opened.length) await editorCore();
+  const scans = await uploadTypeset.prepareScans(layoutSettings());
+  return files.flatMap((file, index) => {
+    const page = opened.find(page => page.image === file && page.index === index);
+    if (!page) return [index];
+    if (page.ocr) return [];
+    // Reading goes on from removed text and keeps what was typed. Any other page is scanned afresh.
+    return (scans.has(file) && onlyCleaned(page) ? !page.entries.length || unreadBox(page) : untouched(page)) ? [index] : [];
+  });
+}
+
+/** The text of all pages for Index-Translate, without translations. Pages not read yet are scanned in Studio first. */
 export async function exportOcrProject(): Promise<void> {
   if (state.processing || !state.files.length) return;
-  const rtl = byId<HTMLSelectElement>('reading-order').value !== 'ltr';
-  const keepScreentone = byId<HTMLInputElement>('keep-screentone').checked;
-  const sfxMode = readSfxModeFromDom();
-  const sourceLang = readSourceLangFromDom();
-  const pages: PageState[] = [];
+  const files = state.files;
   setProcessing(true);
   try {
-    const label =
-      sourceLang === 'ko'
-        ? t('dyn.process.ocrKo', 'Đang đọc chữ Hàn…')
-        : sourceLang === 'zh'
-          ? t('dyn.process.ocrZh', 'Đang đọc chữ Trung…')
-          : sourceLang === 'auto'
-            ? t('dyn.process.ocrAuto', 'Đang đọc chữ trên trang…')
-            : t('dyn.process.ocrJa', 'Đang đọc chữ Nhật…');
-    for (const [index, image] of state.files.entries()) {
-      const progress = thinkingProgress(setStatus, index, state.files.length);
-      progress(label);
-      const regions = await readJapaneseLayout(image, progress, rtl, undefined, sfxMode, sourceLang);
-      pages.push({
-        image,
-        clean: null,
-        entries: regions.map(region => ({ ...region, translation: '' })),
-        font: 'Arial',
-        ...(sourceLang !== 'ja' ? { sourceLang } : {}),
-        language: chosenTarget(state.translationMode),
-        readingOrder: rtl ? 'rtl' : 'ltr',
-        keepScreentone,
-        sfxMode,
-        cleanupSkipped: [],
-        ocr: true,
-      });
+    const unread = await unreadPages(files);
+    setProcessing(false);
+    if (unread.length) await runEditorProcess({ stage: 'detect', pageIndices: unread });
+    if (state.files !== files) return;
+    setProcessing(true);
+    const read = (await uploadTypeset.exportPages()).filter(page => page.ocr
+      || (page.entries.some(entry => entry.ja.trim()) && !(onlyCleaned(page) && unreadBox(page))));
+    if (!read.length) {
+      // A scan has said why it stopped.
+      if (!unread.length) setStatus(t('dyn.process.noOcr', 'Chưa trang nào có chữ gốc để xuất. Hãy quét thoại từng trang rồi xuất lại.'), true);
+      return;
     }
+    const pages = read.map(({ image, entries, sourceLang, readingOrder, keepScreentone, sfxMode }): PageState => ({
+      image,
+      clean: null,
+      entries: entries.map(entry => ({ ...entry, translation: '' })),
+      font: 'Arial',
+      ...(sourceLang ? { sourceLang } : {}),
+      language: chosenTarget(state.translationMode),
+      readingOrder,
+      keepScreentone,
+      sfxMode,
+      cleanupSkipped: [],
+      ocr: true,
+    }));
     download(await writeProject(pages, state.glossary), 'lilyzono-ocr.lzp');
-    setStatus(tf('dyn.process.exportedOcr', 'Đã xuất OCR cho {count} trang.', { count: pages.length }));
+    const missing = files.length - pages.length;
+    setStatus(missing
+      ? tf('dyn.process.exportedOcrPart', 'Đã xuất OCR cho {count} trang. Còn {missing} trang chưa có chữ gốc nên không có trong tệp. Hãy quét thoại từng trang đó rồi xuất lại.', { count: pages.length, missing })
+      : tf('dyn.process.exportedOcr', 'Đã xuất OCR cho {count} trang.', { count: pages.length }), missing > 0);
   } catch (error) {
     setStatus(error instanceof Error ? error.message : String(error), true);
   } finally {

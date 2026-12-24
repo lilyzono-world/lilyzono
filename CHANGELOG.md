@@ -30,6 +30,7 @@
 - Finding the text of a page takes 3.3 seconds instead of 4.1 and 4.0 GB of graphics memory instead of 6.3 on an i7-13650HX with an RTX 4060 Laptop, and 17 seconds instead of 22 on the processor alone. With the changes above, **Detect & OCR** and **Clean text** on 50 pages of 800 × 1149 took 272 seconds instead of 623 with the window hidden. The result differs in the last digits, as between two graphics cards: 43 of the 50 pages came out the same, and most others differ in a few pixels.
 - A model download that breaks off goes on from where it stopped, also after the app was closed, and one on a silent connection is started again after 30 seconds. After a failure the app tries again by itself, at most once a minute. Before, one lost connection left it without its models until it was restarted.
 - Dialogue printed on the picture without a balloon stays readable when the translation is longer than 24 words. A line of 33 words over a column of 46 × 370 pixels is lettered at 16 pixels instead of 8.
+- **Export OCR Project (.lzp)** takes the pages as they are in Studio, with your corrections, and scans only those that have not been scanned. Pages without original text that hold your own work are left out, and Studio says how many. Before, it scanned all of them again, and one page that failed left you without a file.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

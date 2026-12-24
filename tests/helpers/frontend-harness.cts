@@ -13,7 +13,7 @@ const bundle = bundleFrontend(`
   export { altWheelZoom } from './editor/page-zoom.js';
   export { setupAppMode, connectStudioReading, isStudioReading } from './app-mode.js';
   export { setTranslationMode, setupTranslationSettings, uploadTypeset, openProjectFile, setupDropzone, setProcessing } from './editor/form.js';
-  export { runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing, openManualPage, closeEditorPage } from './editor/process.js';
+  export { exportOcrProject, runEditorProcess, handleProcessSubmit, moveEditorPage, requestStopProcessing, openManualPage, closeEditorPage } from './editor/process.js';
   export { readImageArchive, readProject } from './project/project.js';
   export {
     importUserFonts,
