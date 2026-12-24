@@ -107,7 +107,7 @@ import { pixelBox, relativeBox } from '../core/geometry.js';
 import { editorCore, tensors, uploadMask, uploadPixels } from '../core/imaging.js';
 import { inferenceWeights, saveWeights } from '../models/inference-weights.js';
 import { allowLamaWindows, MODEL_URL } from './lama-shape.js';
-import { disableEngine, engineLama, engineReady } from '../models/native-engine.js';
+import { disableEngine, engineLama, engineLamaIsReady, engineReady } from '../models/native-engine.js';
 import { completeLetterKeylines } from './letter-keylines.js';
 import { isNonTextLineRegion } from './line-filter.js';
 import { maskedPatch } from './masked-patch.js';
@@ -140,6 +140,7 @@ type LamaBackend = { kind: 'engine' } | { kind: 'gpu' } | { kind: 'wasm'; sessio
 interface LamaPass {
   cpuOnly: boolean;
   browserCpuOnly: boolean;
+  warmBrowserOnly?: boolean;
   backend: LamaBackend;
 }
 
@@ -371,6 +372,11 @@ async function browserLaMa(cpuOnly: boolean, progress: ProgressCallback): Promis
   return { kind: 'wasm', session: session! };
 }
 
+function warmBrowserLaMa(cpuOnly: boolean): LamaBackend | undefined {
+  if (session) return { kind: 'wasm', session };
+  if (!cpuOnly && allowLamaGpu && lamaGpuWorker) return { kind: 'gpu' };
+}
+
 async function prefetchBrowserLaMa(): Promise<void> {
   if (!await engineReady('lama') && !session) await fetchLaMaWeights();
 }
@@ -550,7 +556,10 @@ async function redraw(
         outData = await engineLama(rgb, inputMask!, width, height, pass.cpuOnly);
       } catch (error) {
         disableEngine(error);
-        pass.backend = await browserLaMa(pass.browserCpuOnly, progress);
+        const fallback = pass.warmBrowserOnly
+          ? warmBrowserLaMa(pass.browserCpuOnly) : await browserLaMa(pass.browserCpuOnly, progress);
+        if (!fallback) throw error;
+        pass.backend = fallback;
         // No patch has been applied. Take a fresh tensor view, using the browser's input size.
         return redraw(canvas, window, regions, pass, tile, progress, inferenceMargin);
       }
@@ -1942,6 +1951,7 @@ export async function cleanPage(
         budget,
         progress,
       });
+      let checkedOptionalBackend = false;
       for (const item of residuals) {
         if (!budget.allows(1_100)) break;
         const { box, drawMask } = item;
@@ -1952,11 +1962,14 @@ export async function cleanPage(
         const tolerance = remainingPaperTolerance(item.kind === 'free_text', keepScreentone);
         let paint = await paperFill(output, box, drawMask, tolerance);
         if (!paint) {
-          const warmed = session ? { kind: 'wasm' as const, session }
-            : allowLamaGpu && lamaGpuWorker ? { kind: 'gpu' as const } : undefined;
-          if (!lamaPass && warmed) {
-            const backend = await engineReady('lama', progress) ? { kind: 'engine' as const } : warmed;
-            lamaPass = { cpuOnly: workerCpuOnly || strategy === 'medium', browserCpuOnly: workerCpuOnly, backend };
+          if (!lamaPass && !checkedOptionalBackend) {
+            checkedOptionalBackend = true;
+            const backend = await engineLamaIsReady()
+              ? { kind: 'engine' as const } : warmBrowserLaMa(workerCpuOnly);
+            if (backend) lamaPass = {
+              cpuOnly: workerCpuOnly || strategy === 'medium', browserCpuOnly: workerCpuOnly,
+              warmBrowserOnly: true, backend,
+            };
           }
           const pass = lamaPass;
           if (pass) {

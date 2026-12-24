@@ -11,6 +11,7 @@
 - Choosing a drawing tool or a layer through LilyDive no longer asks for **Allow**; it changes nothing on the page.
 - Dialogue printed on the picture without a balloon is lettered at about the size of the print in every language, in a box that can be wider than the printed column. Before, only Vietnamese was; English and the other languages stayed inside the narrow Japanese column, often too small to read.
 - Studio, the layer editor and Companion use the Windows engine to erase text when it is available. WebView2 no longer downloads a second copy of LaMa for those actions.
+- The check for leftover lettering uses LaMa if the Windows engine has it ready, even on pages that did not need LaMa on the first pass. The check does not download another copy.
 - Erasing a note that overlaps a speech balloon's tail restores the missing outline without closing the tail opening.
 - White-outlined text on dark artwork no longer takes its fill from a nearby white balloon.
 - Cleanup covers more of the white rim and its blended edge on shaded artwork, reducing the visible traces of erased letters. Nearby panel divisions stay visible to the repair model.

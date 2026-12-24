@@ -67,6 +67,20 @@ let pending: Promise<EngineStatus | undefined> | undefined;
 let checkedAt = -Infinity;
 let broken = false;
 
+function readStatus(query = ''): Promise<EngineStatus | undefined> {
+  return fetch(`${ENGINE_ORIGIN}/status${query}`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
+    .then(response => response.ok ? response.json() as Promise<EngineStatus> : undefined)
+    .catch(() => undefined);
+}
+
+/** True when LaMa is already ready; do not start preparation for optional work. */
+export async function engineLamaIsReady(): Promise<boolean> {
+  if (!engineRequested() || broken) return false;
+  if (known?.lama) return true;
+  const status = await readStatus('?prepare=0');
+  return !broken && Boolean(status?.lama);
+}
+
 /**
  * The engine's state. The first call also starts its preparation (model
  * download and loading) in the app. Rechecks until ready.
@@ -77,9 +91,7 @@ export function engineStatus(): Promise<EngineStatus | undefined> {
   if (pending) return pending;
   if (performance.now() - checkedAt < RECHECK_MS) return Promise.resolve(known);
   checkedAt = performance.now();
-  pending = fetch(`${ENGINE_ORIGIN}/status`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
-    .then(response => response.ok ? response.json() as Promise<EngineStatus> : undefined)
-    .catch(() => undefined)
+  pending = readStatus()
     .then(status => {
       known = status ?? known;
       // An app without the engine answers nothing; stop asking.

@@ -21,6 +21,7 @@ test('outside the app the engine is never contacted',async()=>{
   assert.equal(api.engineRequested(),false);
   assert.equal(api.withEngineFlag('/assets/w.js?v=1'),'/assets/w.js?v=1');
   assert.equal(await api.engineReady('highres'),false);
+  assert.equal(await api.engineLamaIsReady(),false);
   assert.deepEqual(calls,[]);
 });
 
@@ -58,6 +59,21 @@ test('the browser takes over when the app cannot prepare a model, or stops tryin
   const stuck=at({phase:'downloading',file:'x',received:1,total:2});
   assert.equal(await stuck.api.engineReady('highres'),false);
   assert.ok(stuck.clock.now>=120_000&&stuck.clock.now<125_000,String(stuck.clock.now));
+});
+
+test('an optional LaMa readiness check neither prepares nor caches an idle engine',async()=>{
+  const idle={engine:'0.1.0',state:{phase:'idle'},highres:null,lama:null};
+  const {api,calls}=context('?engine=1',{'/status':()=>({body:calls.at(-1)?.endsWith('?prepare=0')?idle:ready})});
+  assert.equal(await api.engineLamaIsReady(),false);
+  assert.equal(await api.engineReady('lama'),true);
+  assert.equal(await api.engineLamaIsReady(),true);
+  assert.deepEqual(calls.map(call=>call.replace('https://lilyzono-engine.localhost','')),['GET /status?prepare=0','GET /status']);
+});
+
+test('an optional review can see LaMa prepared by another worker',async()=>{
+  const {api,calls}=context('?engine=1',{'/status':()=>({body:ready})});
+  assert.equal(await api.engineLamaIsReady(),true);
+  assert.deepEqual(calls,['GET https://lilyzono-engine.localhost/status?prepare=0']);
 });
 
 test('pack installs go through the engine',async()=>{

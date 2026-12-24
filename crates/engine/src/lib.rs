@@ -8,7 +8,8 @@
 //!
 //! Requests arrive through [`Engine::handle`] as small HTTP-like messages:
 //!
-//! - `GET /status` reports readiness and starts preparing in the background.
+//! - `GET /status` reports readiness and starts preparing in the background,
+//!   unless the caller asks for `?prepare=0`.
 //! - `POST /highres?device=gpu|cpu` takes the 1x3x1920x1920 f32 input and
 //!   returns the 1500 label logits and 1200 box values; the mask logits stay
 //!   here under the `X-Engine-Id` of the run.
@@ -890,7 +891,9 @@ impl Engine {
                     })
                 }
                 ("GET", "/status") => {
-                    self.prepare();
+                    if param(&request.query, "prepare") != Some("0") {
+                        self.prepare();
+                    }
                     Ok((self.status().to_string().into_bytes(), "application/json"))
                 }
                 ("POST", "/highres" | "/highres/page") => {
@@ -1059,6 +1062,17 @@ mod tests {
                 403
             );
         }
+    }
+
+    #[test]
+    fn checking_status_without_preparing_leaves_the_engine_idle() {
+        let e = engine();
+        let response = e.handle(request("GET", "/status", "prepare=0", None, vec![]));
+        assert_eq!(response.status, 200);
+        let body: Value = serde_json::from_slice(&response.body).unwrap();
+        assert_eq!(body["state"]["phase"], "idle");
+        assert!(body["lama"].is_null());
+        assert!(matches!(e.phase(), Phase::Idle));
     }
 
     #[test]
