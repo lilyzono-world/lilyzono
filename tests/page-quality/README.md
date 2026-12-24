@@ -41,7 +41,7 @@ What went wrong:
 - `tones`: `三年後　東京駅` was read as `三年後、東京駅`.
 - `effects`: `ドドドド` was read as `ドキドキ`, `バキッ` as `バキキッ`, `ゴゴゴ` as `コンコ` and `ザッ` as `エァルソ`.
 - `small`: `ねむい` was read as `おむい` and `てへっ` as `で笑う`.
-- `notes`: `じー…` was read as `じーーー`. `ぽんっ`, written across the outline of a balloon, was taken for the end of the dialogue in it. Its letters are removed, but the outline stays open for about 40 px, where the tail begins.
+- `notes`: `じー…` was read as `じーーー`. `ぽんっ`, written across the outline of a balloon, was taken for the end of the dialogue in it. The letters are removed and the outline is joined where the tail begins; the tail opening stays open.
 
 On a Windows 11 laptop the same build finds, removes and cleans the same, but reads `ドドドド` as `ドギギオ`, so sound effects are at 25% there instead of 33%.
 

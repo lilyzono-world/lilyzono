@@ -500,7 +500,7 @@ async function redraw(
   pass: LamaPass,
   tile: OffscreenCanvas,
   progress: ProgressCallback,
-  inferenceMargin = 0,
+  inferenceMargin?: number,
 ): Promise<DrawMask> {
   const { box, panel } = window;
   const { left, top } = box;
@@ -536,8 +536,8 @@ async function redraw(
   const appliedMask = alpha.getImageData(0, 0, width, height).data;
   // A little extra context around large white outlines keeps the network from
   // copying their bright edges into the patch. Only the original alpha is pasted.
-  const maskPixels = inferenceMargin
-    ? repairMask(patch.data, appliedMask, width, height, inferenceMargin) : appliedMask;
+  const maskPixels = inferenceMargin === undefined
+    ? appliedMask : repairMask(patch.data, appliedMask, width, height, inferenceMargin);
   const core = await uploadPixels(patch.data);
   const { rgb, mask: inputMask } = tensors(core, width, area, undefined, maskPixels);
   let imageTensor: Tensor | undefined;
@@ -972,7 +972,8 @@ export async function inpaintMask(
           const windows = usesFixedWindows(pass) ? redrawWindows(lamaPieces, width, height, true) : adaptive;
           for (const [i, win] of windows.entries()) {
             progress(`${pass.backend.kind === 'gpu' ? 'LaMa GPU' : 'LaMa'} · đang vá vùng Mask ${i + 1}/${windows.length}…`);
-            const margin = windowInferenceMargin(win.regions.map(piece => piece.box), artworkRegions);
+            const margin = artworkRegions === undefined ? undefined
+              : windowInferenceMargin(win.regions.map(piece => piece.box), artworkRegions);
             const paint = await redraw(workCanvas, win, lamaPieces, pass, tile, progress, margin);
             for (const { box, drawMask } of win.regions) {
               maskedPatch(box, drawMask, paint)(layerCtx);

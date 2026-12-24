@@ -109,7 +109,7 @@ export function coverOutline(
   return result(core, core.mask_cover_outline(width, height, reach), mask.length);
 }
 
-/** The mask with a margin of `radius` px for LaMa, which leaves solid black on the page in sight. */
+/** The mask for LaMa with an explicit margin, or only around a visible white keyline when `radius` is zero. */
 export function repairMask(
   page: Uint8ClampedArray,
   mask: Uint8ClampedArray,

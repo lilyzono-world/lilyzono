@@ -347,7 +347,11 @@ const INK: f64 = 60.0;
 /// copy the bright edges of letters, but not over solid black, which shows it
 /// what the picture is like there. Black thinner than 7 px may be a line that
 /// goes on under the text, and an end of it left in sight would be drawn on.
+/// A radius of zero means to grow only around evidence of a white keyline.
 pub fn repair_mask(page: &[u8], mask: &[u8], width: usize, height: usize, radius: f64) -> Vec<u8> {
+    if radius == 0.0 {
+        return scene_keyline_mask(page, mask, width, height);
+    }
     let mut out = super::alpha::dilate(mask, width, height, radius);
     if width < 3 || height < 3 || page.len() != width * height * 4 || out.len() != page.len() {
         return out;
@@ -375,6 +379,144 @@ pub fn repair_mask(page: &[u8], mask: &[u8], width: usize, height: usize, radius
     }
     for i in shown {
         out[i * 4 + 3] = 0;
+    }
+    out
+}
+
+/// Hides the fringe of an automatically selected white-outlined glyph from
+/// the repair model. The separate paste mask is never widened by this rule.
+fn scene_keyline_mask(page: &[u8], mask: &[u8], width: usize, height: usize) -> Vec<u8> {
+    const MARGIN: f64 = 6.0;
+    const DIRECTIONS: [(isize, isize); 8] = [
+        (-1, 0),
+        (1, 0),
+        (0, -1),
+        (0, 1),
+        (-1, -1),
+        (1, -1),
+        (-1, 1),
+        (1, 1),
+    ];
+    let mut out = mask.to_vec();
+    let Some(area) = width.checked_mul(height) else {
+        return out;
+    };
+    if width < 3
+        || height < 3
+        || area.checked_mul(4) != Some(page.len())
+        || page.len() != mask.len()
+    {
+        return out;
+    }
+    let offset = |i: usize, dx: isize, dy: isize| {
+        let x = (i % width).checked_add_signed(dx)?;
+        let y = (i / width).checked_add_signed(dy)?;
+        (x < width && y < height).then(|| y * width + x)
+    };
+    let masked = |i: usize| mask[i * 4 + 3] >= 128;
+    let shade = |i: usize| luma(page, i * 4);
+    let bright = |i: usize| {
+        let p = &page[i * 4..][..4];
+        p[3] == 255 && p[..3].iter().all(|&v| v >= 180) && shade(i) >= 196.0
+    };
+    let keyline = |i, dx: isize, dy: isize| {
+        // Look across the same edge: dark painted ink on the inside,
+        // a light rim, then darker artwork outside the mask.
+        [0, 1]
+            .into_iter()
+            .any(|d| offset(i, dx * d, dy * d).is_some_and(bright))
+            && (1..=4).any(|d| {
+                offset(i, -dx * d, -dy * d).is_some_and(|n| masked(n) && shade(n) <= 142.0)
+            })
+            && (1..=4)
+                .any(|d| offset(i, dx * d, dy * d).is_some_and(|n| !masked(n) && shade(n) <= 158.0))
+    };
+    let on_gray = |i, dx: isize, dy: isize| {
+        // A single dark sample may be a halftone dot or black ink. The rim
+        // must border a small field of uninterrupted gray artwork instead.
+        (3..=6).any(|d| {
+            let (mut low, mut high) = (180.0_f64, 16.0_f64);
+            (-1..=1).all(|y| {
+                (-1..=1).all(|x| {
+                    offset(i, dx * d + x, dy * d + y).is_some_and(|n| {
+                        let v = shade(n);
+                        low = low.min(v);
+                        high = high.max(v);
+                        !masked(n) && (16.0..=180.0).contains(&v) && high - low <= 24.0
+                    })
+                })
+            })
+        })
+    };
+
+    let covered: Vec<_> = (0..area).map(masked).collect();
+    let mut seeds = vec![0; mask.len()];
+    let mut found = false;
+    for component in crate::components::parts(&covered, width, height, true) {
+        let (mut boundary, mut evidence, mut gray_edges) = (0, 0, 0);
+        for &i in &component {
+            if !DIRECTIONS
+                .into_iter()
+                .any(|(dx, dy)| offset(i, dx, dy).is_none_or(|n| !covered[n]))
+            {
+                continue;
+            }
+            boundary += 1;
+            let mut edges = DIRECTIONS
+                .into_iter()
+                .filter(|&(dx, dy)| keyline(i, dx, dy));
+            if let Some(edge) = edges.next() {
+                evidence += 1;
+                if gray_edges < 4
+                    && std::iter::once(edge)
+                        .chain(edges)
+                        .any(|(dx, dy)| on_gray(i, dx, dy))
+                {
+                    gray_edges += 1;
+                }
+            }
+        }
+        if gray_edges >= 4 && evidence >= 8 && evidence * 12 >= boundary {
+            found = true;
+            for i in component {
+                seeds[i * 4 + 3] = 255;
+            }
+        }
+    }
+    if !found {
+        return out;
+    }
+    let wide = alpha::dilate(&seeds, width, height, MARGIN);
+    let continuing_line = |i| {
+        // Do not hide the visible approach to a long, thin paper division.
+        // A gently sloping line still has evidence at each interval, unlike
+        // a detached specular dot or the short rim of a letter.
+        [0, 2, 3, 4, 6, 8].into_iter().any(|rise| {
+            [-1, 1].into_iter().any(|major| {
+                [-1, 1].into_iter().any(|minor| {
+                    [false, true].into_iter().any(|swap| {
+                        [4, 8, 12, 16].into_iter().all(|step| {
+                            let a = major * step;
+                            let b = minor * ((rise * step + 4) / 8);
+                            (-1..=1).any(|j| {
+                                let (dx, dy) = if swap { (b + j, a) } else { (a, b + j) };
+                                // A drawing runs out of the repair margin; a long
+                                // keyline parallel to the letter stays within it.
+                                offset(i, dx, dy).is_some_and(|n| {
+                                    !masked(n) && bright(n) && (step != 16 || wide[n * 4 + 3] < 128)
+                                })
+                            })
+                        })
+                    })
+                })
+            })
+        })
+    };
+    for i in 0..area {
+        let a = i * 4 + 3;
+        if wide[a] >= 128 && !masked(i) && !(bright(i) && continuing_line(i)) {
+            out[a] = 255;
+        }
     }
     out
 }
@@ -656,6 +798,106 @@ mod tests {
         let grown = cover_outline(&page, &mask, 100, 60, 6);
         assert_eq!(grown[(30 * 100 + 52) * 4 + 3], 0);
         assert!(grown[(30 * 100 + 62) * 4 + 3] >= 16, "grey stays covered");
+    }
+
+    #[test]
+    fn the_scene_model_mask_covers_a_keyline_but_keeps_art_context() {
+        let (w, h) = (120, 90);
+        let mut image = page(w, h, 0);
+        let mut paste = vec![0; image.len()];
+        let alpha = |x: usize, y: usize| (y * w + x) * 4 + 3;
+        let stripe = |x: usize, y: usize| x.abs_diff(24 + y * 3 / 8) <= 1;
+        for y in 0..h {
+            for x in 0..w {
+                // A gradient, a diagonal white division and a dark panel border.
+                let frame = (77..80).contains(&x);
+                let stroke = ((33..60).contains(&x) && (34..39).contains(&y))
+                    || ((56..61).contains(&x) && (25..65).contains(&y));
+                let keyline = ((32..61).contains(&x) && (32..41).contains(&y))
+                    || ((54..63).contains(&x) && (23..67).contains(&y));
+                let value = if stroke || frame {
+                    20
+                } else if keyline || stripe(x, y) {
+                    245
+                } else {
+                    (24 + x) as u8
+                };
+                paint(&mut image, w, x, y, value);
+                // Simulate the observed one-pixel shortfall at the ends of the mask.
+                if ((33..60).contains(&x) && (33..40).contains(&y))
+                    || ((55..62).contains(&x) && (24..66).contains(&y))
+                    || ((90..94).contains(&x) && (30..55).contains(&y))
+                {
+                    paste[alpha(x, y)] = 255;
+                }
+            }
+        }
+        let model = repair_mask(&image, &paste, w, h, 0.0);
+        for (x, y) in [(32, 35), (62, 35), (58, 23), (58, 66), (60, 68)] {
+            assert!(!stripe(x, y));
+            assert_eq!(paste[alpha(x, y)], 0, "the paste mask does not grow");
+            assert_eq!(
+                model[alpha(x, y)],
+                255,
+                "model still sees keyline near {x},{y}"
+            );
+        }
+        for (x, y) in [
+            (24, 0),
+            (29, 14),
+            (36, 30),
+            (48, 66),
+            (50, 68),
+            (54, 80),
+            (78, 35),
+            (89, 42),
+            (94, 42),
+        ] {
+            assert_eq!(model[alpha(x, y)], 0, "unrelated context lost at {x},{y}");
+        }
+    }
+
+    #[test]
+    fn a_keyline_on_black_ink_or_screentone_does_not_grow() {
+        let (w, h) = (60, 60);
+        for screentone in [false, true] {
+            let mut image = page(w, h, 0);
+            let mut mask = vec![0; image.len()];
+            for y in 0..h {
+                for x in 0..w {
+                    let ink = (27..33).contains(&x) && (16..44).contains(&y);
+                    let rim = (25..35).contains(&x) && (14..46).contains(&y);
+                    let value = if ink {
+                        12
+                    } else if rim || (screentone && (x / 2 + y / 2) % 2 == 0) {
+                        245
+                    } else {
+                        0
+                    };
+                    paint(&mut image, w, x, y, value);
+                    if (26..34).contains(&x) && (15..45).contains(&y) {
+                        mask[(y * w + x) * 4 + 3] = 255;
+                    }
+                }
+            }
+            let model = repair_mask(&image, &mask, w, h, 0.0);
+            let added = model.iter().zip(&mask).filter(|(a, b)| a != b).count();
+            assert_eq!(added, 0, "screentone={screentone}");
+        }
+    }
+
+    #[test]
+    fn an_unoutlined_mask_and_adjacent_white_paper_do_not_grow() {
+        let (w, h) = (60, 60);
+        let mut image = page(w, h, 245);
+        let mut mask = vec![0; image.len()];
+        for y in 12..48 {
+            for x in 28..34 {
+                paint(&mut image, w, x, y, 20);
+                mask[(y * w + x) * 4 + 3] = 255;
+            }
+        }
+        assert_eq!(repair_mask(&image, &mask, w, h, 0.0), mask);
     }
 
     #[test]

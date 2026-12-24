@@ -519,7 +519,8 @@ pub fn keep_to_strokes(
         .iter()
         .map(|&d| d <= cell + 0.5)
         .collect();
-    if light(&patch) {
+    let inverted = light(&patch);
+    if inverted {
         patch.gray.iter_mut().for_each(|v| *v = 255 - *v);
     }
     patch.ink = patch.gray.iter().map(|&v| v < INK).collect();
@@ -584,6 +585,17 @@ pub fn keep_to_strokes(
             part.into_iter().for_each(|i| kept[i] = true);
         }
     }
+    let printed_shade = |i| {
+        if inverted {
+            255 - patch.gray[i]
+        } else {
+            patch.gray[i]
+        }
+    };
+    finish_light_tips(&patch, &mut kept, &covered, printed_shade);
+    if rim.is_some() && !inverted {
+        finish_dark_blends(&patch, &mut kept);
+    }
     let used = |i: &usize| kept[*i];
     let columns = (0..w * h).filter(used).map(|i| i % w);
     let (x0, x1) = (columns.clone().min()?, columns.max()? + 1);
@@ -600,6 +612,137 @@ pub fn keep_to_strokes(
         edge(y1, top),
         pixels,
     ))
+}
+
+const EDGE_DIRECTIONS: [(isize, isize); 8] = [
+    (-1, 0),
+    (1, 0),
+    (0, -1),
+    (0, 1),
+    (-1, -1),
+    (1, -1),
+    (-1, 1),
+    (1, 1),
+];
+
+fn neighbour(w: usize, h: usize, i: usize, dx: isize, dy: isize) -> Option<usize> {
+    let x = (i % w).wrapping_add_signed(dx);
+    let y = (i / w).wrapping_add_signed(dy);
+    (x < w && y < h).then(|| y * w + x)
+}
+
+/// A near-white tip truncated by a mask edge. Only a complete, short piece
+/// attached to the selected white ink is allowed: not a sheet of paper, a
+/// line of the drawing or a detached glint.
+fn finish_light_tips(
+    patch: &Patch,
+    kept: &mut [bool],
+    covered: &[f32],
+    shade: impl Fn(usize) -> u8,
+) {
+    let (w, h) = (patch.w, patch.h);
+    let white: Vec<_> = (0..kept.len())
+        .map(|i| !kept[i] && shade(i) >= FAINT)
+        .collect();
+    let around = |i| {
+        EDGE_DIRECTIONS
+            .into_iter()
+            .filter_map(move |(dx, dy)| neighbour(w, h, i, dx, dy))
+    };
+    let bounds = kept.iter().enumerate().filter(|&(_, &used)| used).fold(
+        [w, h, 0, 0],
+        |[left, top, right, bottom], (i, _)| {
+            let (x, y) = (i % w, i / w);
+            [left.min(x), top.min(y), right.max(x), bottom.max(y)]
+        },
+    );
+    let mut tips = Vec::new();
+    for part in patch.parts(&white, true) {
+        const SIDE: usize = 9;
+        if part.len() > SIDE * SIDE || !part.iter().any(|&i| shade(i) >= PAPER) {
+            continue;
+        }
+        let extent = |axis: fn(usize, usize) -> usize| {
+            let pos = part.iter().map(|&i| axis(i, w));
+            pos.clone().max().unwrap_or(0) - pos.min().unwrap_or(0) + 1
+        };
+        if extent(|i, w| i % w) > SIDE || extent(|i, w| i / w) > SIDE {
+            continue;
+        }
+        let (mut joins, mut dark, mut outer) = (0, 0, 0);
+        for &i in &part {
+            joins += usize::from(around(i).any(|j| kept[j] && shade(j) >= FAINT));
+            for j in around(i).filter(|&j| !kept[j] && !white[j]) {
+                outer += 1;
+                dark += usize::from(shade(j) < FAINT - 24);
+            }
+        }
+        if joins < 3 || dark * 2 <= outer || !part.iter().all(|&i| covered[i] <= 5.0) {
+            continue;
+        }
+        let [left, top, right, bottom] = bounds;
+        let beyond = |i| {
+            let (x, y) = (i % w, i / w);
+            [x < left, y < top, x > right, y > bottom]
+        };
+        // A cut tip extends past an edge, rather than into the art between
+        // letters. It has toned paper beyond its end, not a black stroke.
+        if [(-1, 0), (0, -1), (1, 0), (0, 1)]
+            .into_iter()
+            .enumerate()
+            .any(|(side, (dx, dy))| {
+                let points = part.iter().copied().filter(|&i| beyond(i)[side]);
+                let (mut samples, mut toned) = (0, 0);
+                for j in points.filter_map(|i| neighbour(w, h, i, dx * 3, dy * 3)) {
+                    if !kept[j] && !white[j] {
+                        samples += 1;
+                        toned += usize::from((60..FAINT - 24).contains(&shade(j)));
+                    }
+                }
+                samples >= 3 && toned * 4 >= samples * 3
+            })
+        {
+            tips.extend(part);
+        }
+    }
+    for i in tips {
+        kept[i] = true;
+    }
+}
+
+/// On dark art a blend of the white rim and the picture can be below INK.
+/// Recover just its outer pixel, with the white rim on one side and a darker,
+/// consistent background on the other. Never chain from a newly added pixel.
+fn finish_dark_blends(patch: &Patch, kept: &mut [bool]) {
+    let (w, h) = (patch.w, patch.h);
+    let mut edge = Vec::new();
+    let gray = &patch.gray;
+    for i in (0..kept.len()).filter(|&i| !kept[i] && gray[i] < INK) {
+        if EDGE_DIRECTIONS.into_iter().any(|(dx, dy)| {
+            let at = |d| neighbour(w, h, i, dx * d, dy * d);
+            let (Some(inside), Some(outside), Some(further)) = (at(-1), at(1), at(2)) else {
+                return false;
+            };
+            kept[inside]
+                && gray[inside] >= FAINT
+                && !kept[outside]
+                && !kept[further]
+                && gray[outside].abs_diff(gray[further]) <= 24
+                && gray[outside].max(gray[further]).saturating_add(16) <= gray[i]
+                // Two dark samples can be dots or black drawing ink. A
+                // rim blend needs a field of dark gray beyond them.
+                && (-1..=1).all(|y| (-1..=1).all(|x| {
+                    neighbour(w, h, i, dx * 3 + x, dy * 3 + y).is_some_and(|j| {
+                        !kept[j] && (16..60).contains(&gray[j])
+                    })
+                }))
+        }) {
+            edge.push(i);
+        }
+    }
+    for i in edge {
+        kept[i] = true;
+    }
 }
 
 #[cfg(test)]
@@ -704,6 +847,54 @@ mod tests {
         for x in [54, 75, 84, 85, 94, 115] {
             assert_eq!(mask.at(x, 70), 0, "picture {x}");
         }
+    }
+
+    #[test]
+    fn a_rim_on_dark_art_keeps_its_blended_edge() {
+        let mut page = strokes(27);
+        paint(&mut page, [56, 42, 57, 98], 88);
+        paint(&mut page, [113, 42, 114, 98], 88);
+        // A short panel detail, darker than the background, isn't a white rim.
+        paint(&mut page, [55, 55, 56, 85], 8);
+        let mask = narrowed(&page, [40, 30, 130, 110], &STROKES).unwrap();
+        assert_ne!(mask.at(56, 70), 0);
+        assert_ne!(mask.at(113, 70), 0);
+        assert_eq!(mask.at(55, 70), 0);
+        assert_eq!(mask.at(114, 70), 0);
+    }
+
+    #[test]
+    fn two_screentone_dots_do_not_witness_a_dark_background() {
+        let (w, h) = (16, 12);
+        let mut patch = Patch {
+            w,
+            h,
+            gray: vec![240; w * h],
+            mask: vec![],
+            ink: vec![],
+            seen: vec![],
+            close: vec![],
+        };
+        let mut kept = vec![false; w * h];
+        let row = w * 6;
+        kept[row + 5] = true;
+        patch.gray[row + 6] = 90;
+        patch.gray[row + 7..row + 9].fill(20);
+        finish_dark_blends(&patch, &mut kept);
+        assert!(!kept[row + 6], "the darker samples are dots on paper");
+    }
+
+    #[test]
+    fn a_short_light_tip_goes_with_its_letter_but_a_line_stays() {
+        let mut page = strokes(132);
+        paint(&mut page, [62, 103, 68, 108], 250);
+        // The other stroke meets a long white line and a detached highlight.
+        paint(&mut page, [104, 103, 106, 151], 250);
+        paint(&mut page, [87, 104, 91, 108], 250);
+        let mask = narrowed(&page, [40, 30, 130, 103], &STROKES).unwrap();
+        assert_eq!(mask.at(65, 107), 255, "short connected tip");
+        assert_eq!(mask.at(104, 110), 0, "long line");
+        assert_eq!(mask.at(88, 106), 0, "detached highlight");
     }
 
     #[test]
