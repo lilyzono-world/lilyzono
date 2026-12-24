@@ -28,6 +28,7 @@
 - The automatic draft is saved while a chapter is processed, and can hold 384 MB instead of 120. When it cannot be saved, Studio says so and asks you to save the project. Before, it said nothing.
 - When the graphics driver restarts or another program takes the memory of the card, Lilyzono opens its models again. Before, every page failed until the app was restarted.
 - Finding the text of a page takes 3.3 seconds instead of 4.1 and 4.0 GB of graphics memory instead of 6.3 on an i7-13650HX with an RTX 4060 Laptop, and 17 seconds instead of 22 on the processor alone. With the changes above, **Detect & OCR** and **Clean text** on 50 pages of 800 × 1149 took 272 seconds instead of 623 with the window hidden. The result differs in the last digits, as between two graphics cards: 43 of the 50 pages came out the same, and most others differ in a few pixels.
+- A model download that breaks off goes on from where it stopped, also after the app was closed, and one on a silent connection is started again after 30 seconds. After a failure the app tries again by itself, at most once a minute. Before, one lost connection left it without its models until it was restarted.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

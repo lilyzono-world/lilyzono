@@ -54,7 +54,10 @@ use std::{
     borrow::Cow,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -152,9 +155,14 @@ pub struct Engine {
     models_dir: PathBuf,
     pins: [files::Pinned; 2],
     phase: Mutex<Phase>,
+    /// When a model could not be prepared: `phase` is then failed, or ready
+    /// without LaMa.
+    failed_at: Mutex<Option<Instant>>,
     /// Since when the processor runs HighRes in place of a graphics card that
     /// failed and could not be opened again.
     card_lost: Mutex<Option<Instant>>,
+    /// Whether a thread of [`Engine::prepare`] is at work.
+    preparing: AtomicBool,
     /// Held while a model is downloaded and opened, one at a time.
     opening: Mutex<()>,
     env: Mutex<Option<Environment>>,
@@ -310,7 +318,9 @@ impl Engine {
             models_dir,
             pins,
             phase: Mutex::new(Phase::Idle),
+            failed_at: Mutex::new(None),
             card_lost: Mutex::new(None),
+            preparing: AtomicBool::new(false),
             opening: Mutex::default(),
             env: Mutex::new(None),
             models: Mutex::new(Models::default()),
@@ -456,11 +466,16 @@ impl Engine {
     fn model_path(&self, which: &files::Pinned) -> Result<PathBuf, String> {
         let before = self.phase();
         let path = files::ensure(&self.models_dir, which, |received, total| {
-            self.set_phase(Phase::Downloading {
-                file: which.name,
-                received,
-                total,
-            })
+            let mut phase = lock(&self.phase);
+            // LaMa may still be fetched when HighRes is ready. Studio cleans
+            // with its own meanwhile and need not wait.
+            if !matches!(*phase, Phase::Ready) {
+                *phase = Phase::Downloading {
+                    file: which.name,
+                    received,
+                    total,
+                };
+            }
         });
         // The download is over; opening the model comes next.
         let mut phase = lock(&self.phase);
@@ -471,28 +486,46 @@ impl Engine {
     }
 
     /// Downloads both models and opens their GPU sessions once, in the
-    /// background. Safe to call repeatedly.
+    /// background. Safe to call repeatedly. After a failure, such as a lost
+    /// connection, a later call tries again.
     pub fn prepare(self: &Arc<Self>) {
         {
             let mut phase = lock(&self.phase);
-            if !matches!(*phase, Phase::Idle) {
+            let start = match *phase {
+                Phase::Idle => true,
+                Phase::Failed(_) | Phase::Ready => {
+                    lock(&self.failed_at).is_some_and(|at| at.elapsed() >= RETRY_AFTER)
+                }
+                Phase::Loading | Phase::Downloading { .. } => false,
+            };
+            if !start || self.preparing.swap(true, Ordering::AcqRel) {
                 return;
             }
-            *phase = Phase::Loading;
+            if !matches!(*phase, Phase::Ready) {
+                *phase = Phase::Loading;
+            }
         }
         let engine = Arc::clone(self);
         thread::spawn(move || {
             // HighRes decides readiness. LaMa on the GPU is optional: when no
             // provider takes it, /status reports "lama": null and Studio keeps
-            // LaMa on WebGPU.
+            // LaMa on WebGPU. When its file could not be downloaded, a later call
+            // tries again.
             let result = engine.with_model(Kind::HighRes, Device::Gpu, |_| Ok(()));
-            if result.is_ok() {
-                let _ = engine.with_model(Kind::Lama, Device::Gpu, |_| Ok(()));
-            }
+            let missing = result.is_ok()
+                && engine
+                    .with_model(Kind::Lama, Device::Gpu, |_| Ok(()))
+                    .is_err()
+                && !engine
+                    .models_dir
+                    .join(engine.pins[Kind::Lama as usize].name)
+                    .is_file();
+            *lock(&engine.failed_at) = (result.is_err() || missing).then(Instant::now);
             engine.set_phase(match result {
                 Ok(()) => Phase::Ready,
                 Err(error) => Phase::Failed(error),
             });
+            engine.preparing.store(false, Ordering::Release);
         });
     }
 
@@ -677,6 +710,9 @@ impl Engine {
         let phase = match self.phase() {
             Phase::Idle => json!({"phase": "idle"}),
             Phase::Loading => json!({"phase": "loading"}),
+            Phase::Ready if lock(&self.failed_at).is_some() => {
+                json!({"phase": "ready", "retry": true})
+            }
             Phase::Ready => json!({"phase": "ready"}),
             Phase::Failed(error) => json!({"phase": "failed", "error": error}),
             Phase::Downloading {
@@ -1225,6 +1261,16 @@ mod tests {
         );
         for _ in 0..100 {
             if matches!(e.phase(), Phase::Failed(_)) {
+                // Asked again at once, it does not repeat what just failed; later it does.
+                e.prepare();
+                assert!(matches!(e.phase(), Phase::Failed(_)));
+                *lock(&e.failed_at) = Instant::now().checked_sub(RETRY_AFTER);
+                e.prepare();
+                let failed_again =
+                    || lock(&e.failed_at).is_some_and(|at| at.elapsed() < RETRY_AFTER);
+                while !failed_again() {
+                    thread::sleep(Duration::from_millis(5));
+                }
                 return;
             }
             thread::sleep(std::time::Duration::from_millis(20));
@@ -1330,6 +1376,46 @@ mod tests {
         let opened = stand_in(Instant::now().checked_sub(RETRY_AFTER));
         assert_ne!(opened, "stand-in");
         assert_eq!(lock(&engine.card_lost).is_some(), !on_card(opened));
+    }
+
+    #[test]
+    fn a_lama_that_could_not_be_downloaded_is_asked_for_again() {
+        let Some(runtime) = std::env::var_os("LILYZONO_TEST_ORT") else {
+            return;
+        };
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let dir = std::env::temp_dir().join(format!("lilyzono-lama-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let bring = |name| fs::copy(fixtures.join(name), dir.join(name)).unwrap();
+        let pinned = |name| files::Pinned {
+            name,
+            url: "not-a-url",
+            sha256: "",
+            bytes: 0,
+        };
+        bring("highres-standin.onnx");
+        let engine = Engine::with_models(
+            runtime.into(),
+            dir.clone(),
+            pinned("highres-standin.onnx"),
+            pinned("lama-standin.onnx"),
+        );
+        let prepared = || {
+            engine.prepare();
+            while engine.preparing.load(Ordering::Acquire) {
+                // Once HighRes is there, Studio does not wait for LaMa again.
+                assert!(lock(&engine.failed_at).is_none() || engine.phase() == Phase::Ready);
+                thread::sleep(Duration::from_millis(5));
+            }
+            engine.status()["state"].clone()
+        };
+        assert_eq!(prepared(), json!({"phase": "ready", "retry": true}));
+        bring("lama-standin.onnx");
+        // Not at once, and then only until it is there.
+        assert_eq!(prepared(), json!({"phase": "ready", "retry": true}));
+        *lock(&engine.failed_at) = Instant::now().checked_sub(RETRY_AFTER);
+        assert_eq!(prepared(), json!({"phase": "ready"}));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -61,6 +61,17 @@ test('the browser takes over when the app cannot prepare a model, or stops tryin
   assert.ok(stuck.clock.now>=120_000&&stuck.clock.now<125_000,String(stuck.clock.now));
 });
 
+test('LaMa that could not be downloaded is asked for again after half a minute',async()=>{
+  const clock={now:0},without={...ready,lama:null,state:{phase:'ready',retry:true}},states=[without,ready];
+  const {api,calls}=context('?engine=1',{'/status':()=>({body:states.shift()})},clock);
+  assert.equal(await api.engineReady('lama'),false,'the browser takes over meanwhile');
+  assert.equal(await api.engineReady('highres'),true);
+  assert.equal(calls.length,1);
+  clock.now+=30_000;
+  assert.equal(await api.engineReady('lama'),true);
+  assert.equal(calls.length,2);
+});
+
 test('an optional LaMa readiness check neither prepares nor caches an idle engine',async()=>{
   const idle={engine:'0.1.0',state:{phase:'idle'},highres:null,lama:null};
   const {api,calls}=context('?engine=1',{'/status':()=>({body:calls.at(-1)?.endsWith('?prepare=0')?idle:ready})});

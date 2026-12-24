@@ -17,7 +17,8 @@ const FLAG = /[?&]engine=1(?:&|$)/;
 
 export interface EngineStatus {
   engine: string;
-  state: { phase: 'idle' | 'loading' | 'downloading' | 'ready' | 'failed'; error?: string; file?: string; received?: number; total?: number };
+  /** `retry`: ready, but LaMa could not be downloaded; the app tries again when it is asked. */
+  state: { phase: 'idle' | 'loading' | 'downloading' | 'ready' | 'failed'; retry?: boolean; error?: string; file?: string; received?: number; total?: number };
   highres: string | null;
   lama: string | null;
   /** The optional CUDA pack for NVIDIA cards; null in builds without it. */
@@ -59,6 +60,8 @@ export function withEngineFlag(url: string): string {
 }
 
 const RECHECK_MS = 500;
+/** After a failure the app tries again when it is asked, once a minute. */
+const FAILED_MS = 30_000;
 /** The app is stuck when its state stays the same this long. */
 const STUCK_MS = 120_000;
 
@@ -87,9 +90,9 @@ export async function engineLamaIsReady(): Promise<boolean> {
  */
 export function engineStatus(): Promise<EngineStatus | undefined> {
   if (!engineRequested() || broken) return Promise.resolve(undefined);
-  if (known?.state.phase === 'ready' || known?.state.phase === 'failed') return Promise.resolve(known);
+  if (known?.state.phase === 'ready' && !known.state.retry) return Promise.resolve(known);
   if (pending) return pending;
-  if (performance.now() - checkedAt < RECHECK_MS) return Promise.resolve(known);
+  if (performance.now() - checkedAt < (known?.state.phase === 'failed' || known?.state.retry ? FAILED_MS : RECHECK_MS)) return Promise.resolve(known);
   checkedAt = performance.now();
   pending = readStatus()
     .then(status => {
