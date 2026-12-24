@@ -312,7 +312,7 @@ fn end(line: &[usize], tip: Point, w: usize) -> Option<End> {
         let middle = |from: f64, to: f64| -> Option<Point> {
             let found = near.iter().filter(|&&p| (from..=to).contains(&far(p)));
             let (x, y, count) = found.fold((0., 0., 0.), |s, p| (s.0 + p.0, s.1 + p.1, s.2 + 1.));
-            (count > 0.).then(|| (x / count, y / count))
+            (count > 0.).then_some((x / count, y / count))
         };
         let behind = middle(REACH - 5., REACH)?;
         at = middle(0., 3.)?;

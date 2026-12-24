@@ -92,7 +92,7 @@ const NOTHING: f64 = -1.5;
 /// token. A model that knows the language rarely hesitates to go on, which the first tells; the
 /// second tells apart short words. `tokens` and `steps` are pairs of a sum and a count.
 fn sureness(steps: (f64, usize), tokens: (f64, usize)) -> f64 {
-    let mean = |(sum, count): (f64, usize)| (count > 0).then(|| sum / count as f64);
+    let mean = |(sum, count): (f64, usize)| (count > 0).then_some(sum / count as f64);
     mean(steps).unwrap_or(NOTHING) + 0.1 * mean(tokens).unwrap_or(NOTHING)
 }
 
