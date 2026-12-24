@@ -49,11 +49,11 @@ test('draft-store saves, peeks, loads, clears, debounces, and rejects oversized 
   assert.equal(await app.peekDraft(), null);
 
   const oversized = {
-    blob: { size: 121 * 1024 * 1024 },
+    blob: { size: 385 * 1024 * 1024 },
     pageCount: 2,
     firstPageName: '001.png',
     updatedAt: 1000,
-    size: 121 * 1024 * 1024,
+    size: 385 * 1024 * 1024,
   };
   assert.equal(await app.saveDraftRecord(oversized), false);
 
@@ -90,6 +90,69 @@ test('draft-store saves, peeks, loads, clears, debounces, and rejects oversized 
   await new Promise(r => setTimeout(r, 50));
   assert.equal(calls, 1);
   assert.equal((await app.peekDraft()).firstPageName, 'debounced.png');
+
+  // A page that finishes while the pages are packed does not throw that save away; its own follows.
+  app.cancelScheduledDraftSave();
+  const packed = [];
+  const save = name => app.scheduleDraftSave(async () => {
+    packed.push(name);
+    await new Promise(r => setTimeout(r, 20));
+    return { blob, pageCount: 4, firstPageName: name, updatedAt: 789, size: blob.size };
+  }, 0);
+  save('page 1');
+  for (const page of ['page 2', 'page 3']) {
+    await new Promise(r => setTimeout(r, 8));
+    save(page);
+  }
+  await new Promise(r => setTimeout(r, 40));
+  assert.equal((await app.peekDraft()).firstPageName, 'page 1');
+  // The next save waits, since packing takes a tenth of the time at most, and it is a single one.
+  assert.deepEqual(packed, ['page 1']);
+  await new Promise(r => setTimeout(r, 700));
+  assert.equal((await app.peekDraft()).firstPageName, 'page 3');
+  assert.deepEqual(packed, ['page 1', 'page 3']);
+  app.cancelScheduledDraftSave();
+
+  // Whether the pages could be saved is told.
+  const settled = [];
+  for (const record of [oversized, { blob, pageCount: 1, firstPageName: 'p01.png', updatedAt: 1, size: blob.size }]) {
+    app.scheduleDraftSave(async () => record, 0, saved => { settled.push(saved); });
+    await new Promise(r => setTimeout(r, 30));
+    app.cancelScheduledDraftSave();
+  }
+  assert.deepEqual(settled, [false, true]);
+  app.cancelScheduledDraftSave();
+});
+
+test('a draft that cannot be saved is told after the run, once for these pages', async () => {
+  const { app, fields } = loadFrontend({
+    indexedDB: { open() { throw new Error('blocked'); } },
+    setTimeout: fn => setTimeout(fn, 0),
+    URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} },
+  });
+  const accept = app.setupDropzone();
+  const status = () => fields.get('status-banner').textContent;
+  const settle = () => new Promise(r => setTimeout(r, 40));
+  const warning = /Không tự lưu được bản nháp/;
+  const work = async name => {
+    app.setProcessing(true);
+    fields.get('status-banner').textContent = 'Thinking 50%';
+    await app.uploadTypeset.append(new File(['image'], name), { language: 'vi', async provider() { return { entries: [] }; } }, fields.get('local-typeset-results'), () => {});
+    await settle();
+    assert.doesNotMatch(status(), warning, 'the progress of the run would replace it');
+    fields.get('status-banner').textContent = 'Xong 1 trang.';
+    app.setProcessing(false);
+    await settle();
+  };
+  await accept([new File(['image'], '1.png', { type: 'image/png' })]);
+  await work('1.png');
+  assert.match(status(), /^Xong 1 trang\. Không tự lưu được bản nháp/);
+  await work('2.png');
+  assert.equal(status(), 'Xong 1 trang.', 'said once');
+  fields.get('clear-pages-dialog').close = () => {};
+  fields.get('confirm-clear-pages').click();
+  await work('3.png');
+  assert.match(status(), warning, 'said again for other pages');
 });
 
 test('dialogue inspector supports per-bubble and whole-page retranslation with undo', async () => {

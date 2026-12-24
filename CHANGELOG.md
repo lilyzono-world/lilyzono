@@ -25,6 +25,7 @@
 - A page that fails no longer stops the others. At the end Studio says which pages failed and why, and pressing the button again does only those. Two failures in a row still end the run, as when the connection is lost, and so does one failure when lettering from a script, whose lines follow the pages in order.
 - Studio keeps the text areas found on the last 120 pages instead of 6, so working through a chapter a second time does not detect them again.
 - Pages that are closed or processed again release their memory. Before, their pictures stayed in memory until the app was closed.
+- The automatic draft is saved while a chapter is processed, and can hold 384 MB instead of 120. When it cannot be saved, Studio says so and asks you to save the project. Before, it said nothing.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

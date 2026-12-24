@@ -367,6 +367,18 @@ test('later steps remember whether a page without boxes had any',async()=>{
   }
 });
 
+test('a draft counts the pages it holds, not one that finishes meanwhile',async()=>{
+  const packed=[],h=sessionHarness(undefined,[],{'../project/project.js':{writeProject:async pages=>{
+    packed.push(pages.length);
+    await session.append(new Blob(),{...scannedSettings,pageIndex:1,provider:async()=>({entries:[],ocr:true})},null,()=>{});
+    return new Blob();
+  }}}),session=h.createTypesetSession();
+  await session.append(new Blob(),{...scannedSettings,pageIndex:0,provider:async()=>({entries:[],ocr:true})},null,()=>{});
+  assert.equal((await session.snapshotProject()).pageCount,1);
+  assert.deepEqual(packed,[1]);
+  assert.equal((await session.exportPages()).length,2);
+});
+
 test('after text removal only the reading is missing, and a region left uncleaned is still told',async()=>{
   for (const step of ['appendDetect','append']) {
     // The models find no mask for the second region, so its text is still on the page.

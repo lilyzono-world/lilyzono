@@ -1609,9 +1609,11 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     },
     async snapshotProject() {
       if (!pages.length) return null;
-      for (const page of pages) await page.flush?.();
-      const blob = await writeProject(pages, sessionOptions?.glossary?.());
-      return { blob, pageCount: pages.length, firstPageName: pages[0].image.name, size: blob.size };
+      // Pages may be finished or closed while these are packed.
+      const saved = [...pages];
+      for (const page of saved) await page.flush?.();
+      const blob = await writeProject(saved, sessionOptions?.glossary?.());
+      return { blob, pageCount: saved.length, firstPageName: saved[0].image.name, size: blob.size };
     },
     async restore(imported, results, progress) {
       const gen = sessionGeneration;

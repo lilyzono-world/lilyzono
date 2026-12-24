@@ -1,7 +1,12 @@
 const DB_NAME = 'lilyzono-drafts';
 const STORE = 'drafts';
 const DRAFT_KEY = 'latest';
-const MAX_DRAFT_BYTES = 120 * 1024 * 1024;
+/** The largest project Lilyzono opens, MAX_PROJECT_BYTES in crates/pipeline/src/project.rs. */
+const MAX_DRAFT_BYTES = 384 * 1024 * 1024;
+/** Changes that keep coming are saved at least this often. */
+const MAX_WAIT_MS = 60_000;
+/** Packing the pages may take at most a tenth of the time. */
+const REST = 9;
 
 interface DraftSummary {
   pageCount: number;
@@ -15,6 +20,12 @@ interface SavedDraftRecord extends DraftSummary {
 }
 
 let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+/** When the oldest change not yet saved was made, and until when the last save has the next one wait. */
+let waitingSince: number | undefined;
+let restUntil = 0;
+let packing = false;
+/** Schedules the save of what changed while the pages are packed. */
+let afterPacking: (() => void) | undefined;
 let writing: Promise<unknown> = Promise.resolve();
 let saveGeneration = 0;
 
@@ -146,28 +157,52 @@ async function deleteDraft(): Promise<void> {
 
 export function cancelScheduledDraftSave(): void {
   saveGeneration++;
-  if (pendingTimer !== undefined) {
-    clearTimeout(pendingTimer);
-    pendingTimer = undefined;
-  }
+  clearTimeout(pendingTimer);
+  waitingSince = undefined;
+  restUntil = 0;
+  afterPacking = undefined;
 }
 
+/**
+ * Saves once `delayMs` have passed without another change. A save that has begun is finished even when
+ * pages keep changing: a run over a whole chapter would otherwise start one for every page and drop most.
+ * `onSettled` is told whether the draft was saved.
+ */
 export function scheduleDraftSave(
   provider: () => Promise<SavedDraftRecord | null>,
   delayMs = 2000,
+  onSettled?: (saved: boolean) => void,
 ): void {
   if (typeof indexedDB === 'undefined') return;
-  cancelScheduledDraftSave();
+  clearTimeout(pendingTimer);
   const gen = saveGeneration;
   const current = () => gen === saveGeneration;
-  pendingTimer = setTimeout(() => {
-    pendingTimer = undefined;
-    void (async () => {
-      if (!current()) return;
+  const now = Date.now();
+  waitingSince ??= now;
+  if (packing) {
+    afterPacking = () => scheduleDraftSave(provider, delayMs, onSettled);
+    return;
+  }
+  const due = Math.max(restUntil, Math.min(now + delayMs, waitingSince + MAX_WAIT_MS));
+  pendingTimer = setTimeout(async () => {
+    waitingSince = undefined;
+    packing = true;
+    const started = Date.now();
+    let saved: boolean | undefined;
+    try {
       const record = await provider();
-      if (record && current()) {
-        await enqueueWrite(async () => current() && await writeDraftRecord(record, current));
-      }
-    })().catch(() => {});
-  }, delayMs);
+      if (record && current()) saved = await enqueueWrite(async () => current() && await writeDraftRecord(record, current));
+    } catch {
+      saved = false;
+    }
+    packing = false;
+    if (current()) {
+      const ended = Date.now();
+      restUntil = ended + Math.min(MAX_WAIT_MS, REST * (ended - started));
+      if (saved !== undefined) onSettled?.(saved);
+    }
+    const next = afterPacking;
+    afterPacking = undefined;
+    next?.();
+  }, due - now);
 }

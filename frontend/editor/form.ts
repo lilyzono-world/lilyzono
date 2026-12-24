@@ -23,20 +23,43 @@ function hideRecoveryBanner(): void {
   if (banner) banner.hidden = true;
 }
 
+/** The last draft of these pages could not be saved, and whether the user knows. */
+let draftRefused = false, refusalTold = false;
+
+function forgetRefusedDraft(): void {
+  draftRefused = refusalTold = false;
+}
+
+/** Said once, and not during a run, whose progress would replace it at once. */
+function tellRefusedDraft(): void {
+  if (!draftRefused || refusalTold || state.processing) return;
+  refusalTold = true;
+  setStatus([
+    byId('status-banner').textContent,
+    t('dyn.form.draftRefused', 'Không tự lưu được bản nháp của bộ trang này. Hãy tự lưu dự án (.lzp) để không mất công.'),
+  ].filter(Boolean).join(' '), true);
+}
+
 export function saveStudioDraft(): void {
   if (!uploadTypeset.completed) {
+    forgetRefusedDraft();
     void clearDraft();
     return;
   }
   scheduleDraftSave(async () => {
     const snap = await uploadTypeset.snapshotProject();
     return snap ? { ...snap, updatedAt: Date.now() } : null;
+  }, undefined, saved => {
+    if (saved) forgetRefusedDraft();
+    else draftRefused = true;
+    tellRefusedDraft();
   });
 }
 
 export const uploadTypeset = createTypesetSession({ onMutate: saveStudioDraft, glossary: () => state.glossary });
 
 function clearUploadTypeset(): void {
+  forgetRefusedDraft();
   uploadTypeset.reset();
   const results = byId('local-typeset-results');
   results.replaceChildren();
@@ -55,6 +78,7 @@ async function restoreStudioProject(file: File, edit?: Parameters<typeof readPro
   const results = byId('local-typeset-results');
   await uploadTypeset.restore(pages, results, setStatus);
   cancelScheduledDraftSave();
+  forgetRefusedDraft();
   hideRecoveryBanner();
   state.files = pages.map(page => page.image);
   state.translationJob = null;
@@ -522,6 +546,9 @@ const processingListeners = new Set<() => void>();
 export function onStudioProcessingChange(listener: () => void): void {
   processingListeners.add(listener);
 }
+
+// The run's own last message comes first, and another run may follow at once.
+onStudioProcessingChange(() => setTimeout(tellRefusedDraft));
 
 export function setProcessing(active: boolean): void {
   state.processing = active;

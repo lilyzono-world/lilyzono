@@ -541,6 +541,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.process.needTranslateTab': 'Select Google Translate, API Key, or Index / Hy-MT3 / JVR tab to retranslate.',
   'dyn.process.retranslating': 'Retranslating {done}/{total} box(es)…',
   'dyn.form.openedLzp': 'Opened {count} page(s) from project.',
+  'dyn.form.draftRefused': 'The draft of these pages could not be saved automatically. Save the project (.lzp) yourself so that no work is lost.',
   'dyn.process.failedPage': 'page {page}: {message}',
   'dyn.process.someFailed': '{done} of {total} pages are done, {count} failed ({reasons}). Run the step again to retry them.',
   'dyn.form.tooManyPages': 'Studio opens up to {max} pages at a time.',
