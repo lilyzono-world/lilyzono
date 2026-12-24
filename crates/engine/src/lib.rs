@@ -34,6 +34,7 @@
 //!   `"speech": true` when the app came with these models.
 
 pub mod files;
+pub mod highres_attention;
 mod highres_ov;
 pub mod lama_dml;
 mod lama_shape;
@@ -230,6 +231,13 @@ fn search_beside(runtime: &Path) {
 
 #[cfg(not(windows))]
 fn search_beside(_: &Path) {}
+
+/// HighRes with its attention computed `block` queries at a time. The graph as
+/// exported gives the same layout, only slower.
+fn attention(model: &[u8], block: usize) -> Cow<'_, [u8]> {
+    highres_attention::rewrite(model, &highres_attention::HIGHRES, block)
+        .map_or(Cow::Borrowed(model), Cow::Owned)
+}
 
 /// ONNX Runtime's default uses every core. On an i7-13650HX (6 P-cores,
 /// 8 E-cores, 20 threads) 8 threads ran LaMa in 2.3 s against 4.9 s and
@@ -554,10 +562,10 @@ impl Engine {
                 Err(_) => {}
             }
             // DirectML needs two changes measured on an RTX 4060: HighRes runs
-            // only with graph fusion off (E_OUTOFMEMORY otherwise, 4.1 s), and
-            // LaMa only after its 5-D DFT MatMuls are rewritten (88 ms).
+            // only with graph fusion off (E_OUTOFMEMORY otherwise), and LaMa
+            // only after its 5-D DFT MatMuls are rewritten (88 ms).
             let dml_bytes = match kind {
-                Kind::HighRes => Some(Cow::Borrowed(&bytes[..])),
+                Kind::HighRes => Some(attention(&bytes, highres_attention::DIRECTML_BLOCK)),
                 Kind::Lama => lama_dml::rewrite_dft_matmuls(&bytes)
                     .ok()
                     .filter(|(_, count)| *count == LAMA_DFT_MATMULS)
@@ -593,6 +601,10 @@ impl Engine {
             }
             // HighRes on all CPU cores still beats the browser's WASM path.
         }
+        let bytes = match kind {
+            Kind::HighRes => attention(&bytes, usize::MAX),
+            Kind::Lama => Cow::Borrowed(&bytes[..]),
+        };
         let session = base()?
             .with_intra_threads(cpu_threads())
             .map_err(|e| e.to_string())?
