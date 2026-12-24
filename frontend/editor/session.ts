@@ -447,7 +447,7 @@ export interface TypesetSession {
   clearPending(): void;
   exportPages(): Promise<PageState[]>;
   prepareLettering(settings?: LayoutSettings): Promise<Map<File, TranslationOutput>>;
-  prepareCleanup(settings: LayoutSettings): Promise<Map<File, TranslationOutput>>;
+  prepareScans(settings: LayoutSettings): Promise<Map<File, TranslationOutput>>;
   appendCleanup(
     image: File,
     settings: TypesetSettings,
@@ -1492,7 +1492,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     // A fresh scan replaces the old text. Only carry over a background
     // actually reused by the new scan, not a stale translation marker.
     const prior = previous ? completedStages(previous, page).filter(step => {
-      if (stage === 'detect') return step === 'cleanup' && !!page.scene?.base;
+      if (stage === 'detect') return step === 'cleanup' && (!!page.scene?.base || !!page.scene?.blocks.some(block => block.cleanup));
       return step !== 'full' || previous.completedStages?.includes('full');
     }) : [];
     if (stage) page.completedStages = [...new Set([...prior, stage])];
@@ -1508,6 +1508,18 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       if (results) results.insertBefore(results.lastElementChild!, results.children[next]);
     }
     sessionOptions?.onMutate?.();
+  }
+
+  /** Reads the regions of a page that have no source text yet. */
+  async function readUnread(page: PageState, regions: DialogueEntry[], progress: ProgressCallback): Promise<DialogueEntry[]> {
+    const unread = regions.filter(region => !region.ja?.trim());
+    if (!unread.length) return regions;
+    // All regions go along: the letters of the others are blanked before one is read.
+    const sources = await recognizeImageScene({
+      image: page.image, entries: regions, ids: unread.map(region => region.id!), scene: page.scene!, sourceLang: page.sourceLang ?? 'ja',
+    }, progress);
+    const texts = new Map(sources.map(source => [source.id, source.text]));
+    return regions.map(region => ({ ...region, ja: texts.get(region.id!) ?? region.ja }));
   }
 
   /** The boxes the user put on a page. Scanning it again must not lose them. */
@@ -1687,19 +1699,19 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
       return drafts;
     },
-    // Text removal after a scan works on the scanned regions, so the text that
-    // was read, translated or corrected stays with the page. Pages scanned with
-    // other settings, or without HighRes masks, are detected again.
-    async prepareCleanup(settings) {
+    // Later steps work on the regions a page was scanned with, so the text that was
+    // read, translated or corrected stays with the page, and so does each region's
+    // background. Pages scanned with other settings, or without HighRes masks, are
+    // detected again.
+    async prepareScans(settings) {
       const drafts = new Map<File, TranslationOutput>();
       for (const page of pages) {
         await page.flush?.();
-        if (
-          page.scene && !page.scene.base &&
-          matchesLayoutSettings(page, settings) &&
-          page.entries.some(entry => entry.layoutModel === 'koharu-highres') &&
-          page.entries.some(entry => entry.ja.trim() || entry.translation.trim())
-        ) {
+        const found = page.entries.filter(entry => !entry.manual);
+        // A page whose detected boxes were all removed, or that has no text, was scanned all the same.
+        const scanned = found.length ? found.some(entry => entry.layoutModel === 'koharu-highres')
+          : !cleanupLayoutDetector(page.cleanupStrategy) && page.completedStages?.some(stage => stage !== 'typeset');
+        if (page.scene && !page.scene.base && scanned && matchesLayoutSettings(page, settings)) {
           drafts.set(page.image, {
             entries: page.entries,
             unplaced: page.unplaced,
@@ -1708,6 +1720,8 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
             scene: page.scene,
             script: page.script,
             ocr: page.ocr,
+            blank: page.blank,
+            ...(page.completedStages?.includes('cleanup') ? { clean: page.clean, cleanKey: page.cleanKey } : {}),
           });
         }
       }
@@ -1763,6 +1777,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         { prepareCleanup: !layoutDetector, cpuOnly: cleanupStrategy === 'medium', detector: layoutDetector },
       );
       if (gen !== sessionGeneration) return;
+      page.blank = draft ? draft.blank : !detected.length;
       const own = await ownBoxes(image, pageIndex);
       await editorCore();
       if (gen !== sessionGeneration) return;
@@ -1842,18 +1857,22 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       if (gen !== sessionGeneration) return;
       commitStage(page, undefined, results);
     },
-    async appendDetect(image, { language, cleaned, sourceLang, keepScreentone = true, cleanupStrategy = defaultCleanupStrategy(), readingOrder = 'rtl', sfxMode = 'remove', pageIndex }, results, progress) {
+    async appendDetect(image, { language, cleaned, draft: scanned, sourceLang, keepScreentone = true, cleanupStrategy = defaultCleanupStrategy(), readingOrder = 'rtl', sfxMode = 'remove', pageIndex }, results, progress) {
       const gen = sessionGeneration;
       const effectiveSourceLang: SourceLanguage = sourceLang ?? 'ja';
       const layoutDetector = cleanupLayoutDetector(cleanupStrategy);
       progress(t('dyn.process.prepDetect', 'Đang quét bóng thoại & đọc chữ…'));
-      const regions = await detectLayout(image, readingOrder !== 'ltr', Boolean(layoutDetector), progress,
+      // After Clean text only the reading is missing: text that was typed or read box by box stays.
+      // The user's own boxes join below.
+      const known = layoutDetector ? undefined : scanned;
+      const regions = known?.entries.filter(entry => !entry.manual) ?? await detectLayout(image, readingOrder !== 'ltr', Boolean(layoutDetector), progress,
         undefined, sfxMode, effectiveSourceLang, { cpuOnly: cleanupStrategy === 'medium', detector: layoutDetector });
       if (gen !== sessionGeneration) return;
       const page: PageState = {
         image,
-        clean: cleaned ?? null,
-        entries: regions.map(region => ({ ...region, translation: '' })),
+        clean: known ? known.clean ?? null : cleaned ?? null,
+        scene: known?.scene,
+        entries: regions.map(region => ({ ...region, translation: region.translation ?? '' })),
         cleanupSkipped: [],
         ...(effectiveSourceLang !== 'ja' ? { sourceLang: effectiveSourceLang } : {}),
         language,
@@ -1861,6 +1880,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         readingOrder,
         sfxMode,
         ocr: true,
+        blank: known ? known.blank : !regions.length,
         cleanupStrategy,
         ...(pageIndex !== undefined ? { index: pageIndex } : {}),
         font: 'Arial',
@@ -1868,9 +1888,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       page.entries = await prepareImageScene(page, page.entries, progress, !layoutDetector);
       if (gen !== sessionGeneration) return;
       if (!layoutDetector) {
-        const sources = await recognizeImageScene({ image, entries: page.entries, scene: page.scene!, sourceLang: effectiveSourceLang }, progress);
-        const texts = new Map(sources.map(source => [source.id, source.text]));
-        page.entries = page.entries.map(entry => ({ ...entry, ja: texts.get(entry.id!) ?? entry.ja }));
+        page.entries = await readUnread(page, page.entries, progress);
         if (gen !== sessionGeneration) return;
       }
       const own = await ownBoxes(image, pageIndex);
@@ -1895,6 +1913,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         apiKeyConfig,
         scanFirst = false,
         cleaned,
+        draft: scanned,
         keepScreentone = true,
         cleanupStrategy = defaultCleanupStrategy(),
         readingOrder = 'rtl',
@@ -1955,14 +1974,24 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       // The user's boxes with source text are translated with the page. The others keep what was typed.
       const withOwnText = (found: DetectedLayoutEntry[]) =>
         keepOwnBoxes(found, own.filter(entry => entry.ja.trim()), readingOrder !== 'ltr');
-      if (cleanupStrategy !== 'safe' && (!provider || scanFirst) && !apiKeyConfig && !page.recognized) {
+      const goesOn = Boolean(scanned?.scene) && !page.translated;
+      if (scanned?.scene && goesOn) {
+        // The page goes on from its scan: corrected text, removed boxes, locks and the finished background stay.
+        page.scene = scanned.scene;
+        page.clean = scanned.clean ?? null;
+        page.cleanKey = scanned.clean ? scanned.cleanKey : undefined;
+        const regions = scanned.entries.filter(entry => !entry.manual || entry.ja.trim()).map(entry => ({ ...entry, translation: '' }));
+        // After Clean text only the reading is missing. A script and a model that reads the picture itself do without.
+        const unneeded = provider ? !scanFirst : apiKeyConfig && effectiveSourceLang !== 'ja' && isVisionCapableApiConfig(apiKeyConfig);
+        page.recognized = scanned.ocr || unneeded ? regions : await readUnread(page, regions, progress);
+        if (gen !== sessionGeneration) return;
+      } else if (cleanupStrategy !== 'safe' && (!provider || scanFirst) && !apiKeyConfig && !page.recognized) {
         const layout = await detectLayout(image, readingOrder !== 'ltr', false, progress, undefined, sfxMode, effectiveSourceLang, { cpuOnly: cleanupStrategy === 'medium' });
         if (gen !== sessionGeneration) return;
         page.recognized = await prepareImageScene(page, layout.map(region => ({ ...region, translation: '' })), progress, false);
-        const sources = await recognizeImageScene({ image, entries: page.recognized as DialogueEntry[], scene: page.scene!, sourceLang: effectiveSourceLang }, progress);
+        const found = await readUnread(page, page.recognized as DialogueEntry[], progress);
         if (gen !== sessionGeneration) return;
-        const texts = new Map(sources.map(source => [source.id, source.text]));
-        page.recognized = withOwnText(page.recognized.map(region => ({ ...region, ja: texts.get(region.id!) ?? region.ja })));
+        page.recognized = withOwnText(found);
       }
       const contextPages = provider ? pages : previousChapterPages(pages, pageIndex);
       if (provider) {
@@ -1975,7 +2004,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           VisionUnsupportedError,
         } = await import('../translation/api-key.js');
         let triedVision = false;
-        if (!page.translated && isVisionCapableApiConfig(apiKeyConfig)) {
+        // Text that was read before may have been corrected, so it is translated as it stands, and the picture goes along.
+        // The model reads the regions without text, and a page on which nothing was found.
+        const known = goesOn && page.recognized && (page.recognized.length ? page.recognized.every(region => region.ja.trim()) : !scanned?.blank);
+        if (!page.translated && isVisionCapableApiConfig(apiKeyConfig) && !known) {
           if (!page.recognized) {
             progress('Đang nhận diện bóng thoại…');
             page.recognized = await detectLayout(
@@ -1999,7 +2031,8 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
                 detectedRegions: page.recognized,
                 language,
                 sourceLang: effectiveSourceLang,
-                sfxMode,
+                // Text outside the boxes of a scan may belong to one that the user removed.
+                sfxMode: goesOn && page.recognized.length ? 'keep' : sfxMode,
                 instructions,
                 progress,
                 pages: contextPages,
@@ -2019,7 +2052,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         if (!page.translated && !triedVision) {
           // Text-only engines may already have OCR from an earlier run. A vision-only
           // layout has no text and must still fall back to real recognition.
-          if (!page.recognized || !page.recognized.some(region => region.ja.trim())) {
+          if (goesOn && page.recognized) {
+            if (!scanned?.ocr) page.recognized = await readUnread(page, page.recognized as DialogueEntry[], progress);
+          } else if (!page.recognized || !page.recognized.some(region => region.ja.trim())) {
             progress('Đang chuẩn bị nhận diện và OCR…');
             page.recognized = await readJapaneseLayout(
               image,

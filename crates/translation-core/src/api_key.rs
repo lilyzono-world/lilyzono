@@ -772,8 +772,12 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
             } else {
                 "dialogue"
             };
+            let known = match js_trim(&entry.ja) {
+                "" => String::new(),
+                text => format!(", src: {}", Value::from(text)),
+            };
             lines.push(format!(
-                "[{}] {id} ({kind_label}): [{ymin}, {xmin}, {ymax}, {xmax}]",
+                "[{}] {id} ({kind_label}): [{ymin}, {xmin}, {ymax}, {xmax}]{known}",
                 idx + 1
             ));
         }
@@ -782,6 +786,16 @@ pub fn build_vision_api_prompts(req: &VisionPromptRequest) -> VisionPromptResult
             "Read the exact original text inside each numbered region and translate it."
                 .to_string(),
         );
+        if req
+            .detected_regions
+            .iter()
+            .any(|entry| !js_trim(&entry.ja).is_empty())
+        {
+            lines.push(
+                "Where a region is listed with \"src\", that text was checked by the user: translate it as it stands."
+                    .to_string(),
+            );
+        }
         lines.push("Return ONLY valid JSON matching:".to_string());
         if sfx_keep {
             lines.push(format!(r#"{{"relations":["{relation}"],"B001":{{"sp":"A","to":"B","src":"original text","tr":"translated text"}}}}"#));
@@ -835,12 +849,15 @@ pub fn normalize_vision_regions(
     for (idx, entry) in detected_regions.iter().enumerate() {
         let key = bubble_id(idx);
         let item = obj.get(&key);
+        let known = !js_trim(&entry.ja).is_empty();
         let mut ja = entry.ja.clone();
         let mut tr = String::new();
         if let Some(s) = item.and_then(|v| v.as_str()) {
             tr = s.to_string();
         } else if let Some(rec) = item.and_then(|v| v.as_object()) {
-            if let Some(s) = rec.get("src").and_then(|v| v.as_str()) {
+            if known {
+                // Read before, and maybe corrected.
+            } else if let Some(s) = rec.get("src").and_then(|v| v.as_str()) {
                 ja = js_trim(s).to_string();
             } else if let Some(s) = rec.get("ja").and_then(|v| v.as_str()) {
                 ja = js_trim(s).to_string();
@@ -1090,6 +1107,44 @@ mod tests {
             json!({"ok": true})
         );
         assert_eq!(extract_json_object("not json at all"), Value::Null);
+    }
+
+    #[test]
+    fn text_that_was_read_before_is_given_to_a_model_that_reads_pictures_and_kept() {
+        let source = json!({"left": 0.1, "top": 0.1, "right": 0.2, "bottom": 0.2});
+        let regions = json!([{"ja": "고친 글", "source": source}, {"source": source}]);
+        let prompt = |regions: &Value| {
+            let request = serde_json::from_value(
+                json!({"language": "en", "sourceLang": "ko", "detectedRegions": regions}),
+            )
+            .unwrap();
+            build_vision_api_prompts(&request).user_prompt
+        };
+        let given = prompt(&regions);
+        assert!(given.contains("[1] B001 (dialogue): [100, 100, 200, 200], src: \"고친 글\"\n"));
+        assert!(given.contains("[2] B002 (dialogue): [100, 100, 200, 200]\n"));
+        assert!(given.contains("checked by the user"));
+        assert!(!prompt(&json!([{"source": source}])).contains("checked by the user"));
+
+        let regions: Vec<VisionRegionInput> = serde_json::from_value(regions).unwrap();
+        let answer = json!({
+            "B001": {"src": "틀린 글", "tr": "Corrected"}, "B002": {"src": "새 글", "tr": "New"}
+        });
+        let mapped = normalize_vision_regions(
+            answer.as_object().unwrap(),
+            &regions,
+            "en",
+            "ko",
+            true,
+            None,
+            &[],
+        );
+        let lines: Vec<_> = mapped
+            .entries
+            .iter()
+            .map(|entry| (entry.ja.as_str(), entry.translation.as_str()))
+            .collect();
+        assert_eq!(lines, [("고친 글", "Corrected"), ("새 글", "New")]);
     }
 
     #[test]

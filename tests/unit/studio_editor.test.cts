@@ -1201,6 +1201,22 @@ for (const manualFirst of [true, false]) {
   });
 }
 
+test('a line typed on a scanned page does not have it scanned again', async () => {
+  const { app, get, accept } = studioExportHarness();
+  await accept([new File(['image'], '1.png', { type: 'image/png' })]);
+  await app.runEditorProcess({ stage: 'detect' });
+  typeManualLine(app.getPageEditor(get('local-typeset-results').children[0]), 'Tự gõ');
+  const append = app.uploadTypeset.append;
+  const drafts = [];
+  app.uploadTypeset.append = (file, settings, ...rest) => {
+    drafts.push(Boolean(settings.draft));
+    return append(file, { ...settings, async provider(_image, _progress, known) { return { entries: known ?? [] }; } }, ...rest);
+  };
+  await app.runEditorProcess({ stage: 'full', pageIndices: [0] });
+  await app.runEditorProcess({ stage: 'full', pageIndices: [0] });
+  assert.deepEqual(drafts, [true, false], 'only a page that was translated before starts afresh');
+});
+
 test('All protects hand edits on stale automatic pages', async () => {
   const { app, get, accept } = studioExportHarness();
   await accept(['edited.png', 'untouched.png'].map(name => new File(['image'], name, { type: 'image/png' })));

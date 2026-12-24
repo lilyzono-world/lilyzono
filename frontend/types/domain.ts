@@ -158,6 +158,8 @@ export interface PageState {
   manual?: boolean;
   script?: boolean;
   ocr?: boolean;
+  /** The scan found no text. Not saved: a page without boxes may be one whose boxes the user removed. */
+  blank?: boolean;
   recognized?: DetectedLayoutEntry[];
   translated?: TranslationOutput;
   styled?: DialogueEntry[];
@@ -295,10 +297,14 @@ export interface TranslationOutput {
   unplaced?: string[];
   script?: boolean;
   ocr?: boolean;
+  /** See PageState. */
+  blank?: boolean;
   sourceLang?: SourceLanguage;
   language?: TargetLanguage;
   font?: string;
   clean?: Blob | null;
+  /** What `clean` was made from, see sceneRenderKey. */
+  cleanKey?: string;
   cleanupSkipped?: number[];
 }
 

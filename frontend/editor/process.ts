@@ -439,7 +439,13 @@ export async function runEditorProcess({
       const resultMode = stage === 'full' ? mode : stage;
       const signature = processSignature(settings, mode, stage, targets, scriptFile ? null : scriptText);
       const drafts = stage === 'typeset' ? await session.prepareLettering(layout)
-        : stage === 'cleanup' ? await session.prepareCleanup(settings) : undefined;
+        : await session.prepareScans(settings);
+      // A page that is scanned or translated again starts afresh. A line translated by hand does not mean that the step has run.
+      const again = (i: number) => {
+        const ran = active.get(i)?.completedStages ?? stages.get(i);
+        return ran?.includes('full') || (stage === 'detect' && (ran?.includes('detect') || ran?.includes('typeset')));
+      };
+      if (stage === 'detect' || stage === 'full') for (const i of targets) if (again(i)) drafts.delete(files[i]);
       let provider: TranslationProvider | undefined;
       if (usesScript && (scriptFile || scriptText.trim())) {
         provider = scriptProvider(await readScript(scriptFile, scriptText), {
@@ -466,9 +472,9 @@ export async function runEditorProcess({
         setWorkbenchActivePage(i);
         setStatusProgress(completed, targets.length, true);
         const options = pageSettings(settings, stage === 'full' ? mode : undefined, i, provider);
-        options.draft = drafts?.get(files[i]);
+        options.draft = drafts.get(files[i]);
         const previous = active.get(i);
-        if (!pageIndices && previous && !previous.manual && stages.get(i)?.includes('cleanup')) options.cleaned = previous.clean;
+        if (!options.draft && !pageIndices && previous && !previous.manual && stages.get(i)?.includes('cleanup')) options.cleaned = previous.clean;
         const progress = thinkingProgress(setStatus, completed, targets.length);
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);
         else if (stage === 'detect') await session.appendDetect(files[i], options, results, progress);

@@ -62,7 +62,7 @@ export async function measurePage(name: string, raw: Blob, art: Blob, lines: Lin
   const start = performance.now();
   await session.appendDetect(image, settings, results, () => {});
   const detected = performance.now();
-  const draft = (await session.prepareCleanup(settings)).get(image);
+  const draft = (await session.prepareScans(settings)).get(image);
   const entries = (await session.exportPages())[0].entries;
   await session.appendCleanup(image, { ...settings, draft }, results, () => {});
   const cleaned = performance.now();

@@ -8,8 +8,8 @@ const {bundleFrontend}=require('../helpers/bundle-frontend.cts');
 const probes=runInNewContext(bundleFrontend("export {setEditorCore} from './core/wasm.js'; export {insertInReadingOrder,keepOwnBoxes} from './cleanup/probes.js'; export {completedStages,matchesLayoutSettings} from './quality/quality-check.js';")+'\nfrontend',{TextEncoder,TextDecoder});
 probes.setEditorCore(new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/site/assets/koharu-page.wasm')),{canvas:{measure:()=>0}}).exports);
 
-function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:[]}) {
-  const calls=[],layoutCalls=[],stageCalls=[],rendered=[],exports={};
+function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:[]},maskless=[],others={}) {
+  const calls=[],layoutCalls=[],stageCalls=[],readCalls=[],rendered=[],exports={};
   const cleanup=async(...args)=>{
     calls.push(args);
     const raster={box:{left:10,top:10,right:20,bottom:20},blob:new Blob()};
@@ -21,14 +21,15 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
     '../core/picture-blob.js':{pictureBlob:async()=>new Blob()},
     '../cleanup/probes.js':probes,
     '../quality/quality-check.js':probes,
-    '../page-worker/japanese-page.js':{cleanJapanesePage:cleanup,recognizeImageScene:async()=>[],detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
+    '../page-worker/japanese-page.js':{cleanJapanesePage:cleanup,recognizeImageScene:async({entries,ids})=>{readCalls.push([Array.from(ids),entries.length]);return entries.filter(e=>ids.includes(e.id)).map(e=>({id:e.id,text:'đọc '+e.id}));},detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{
       stageCalls.push({stage,input});
-      return input.entries.filter(e=>input.ids.includes(e.id)).map(e=>({id:e.id,geometry:JSON.stringify([e.source,e.balloon,e.panel,e.polygon,e.kind]),mask:{box:bounds,blob:new Blob()},...(stage==='inpaint'?{cleanup:{box:bounds,blob:new Blob()}}:{}),status:stage==='inpaint'?'cleaned':'detected'}));
+      return input.entries.filter(e=>input.ids.includes(e.id)).map(e=>maskless.includes(e.id)?{id:e.id,geometry:sceneModule.exports.blockGeometry(e),status:'needs-mask'}:({id:e.id,geometry:JSON.stringify([e.source,e.balloon,e.panel,e.polygon,e.kind]),mask:{box:bounds,blob:new Blob()},...(stage==='inpaint'?{cleanup:{box:bounds,blob:new Blob()}}:{}),status:stage==='inpaint'?'cleaned':'detected'}));
     }},
     '../i18n.js':{t:(_key,text)=>text},
     '../lettering/gai-bang.js':{applyGaiBang:async(_image,entries)=>entries,applyInk:async(_image,entries)=>entries.map(e=>({...e,inked:true}))},
     '../lettering/lettering.js':{renderPage:async({entries})=>(rendered.push(entries),{preview:{toBlob:cb=>cb(new Blob())},overflow:[]})},
     './page-paint.js':{readPagePaint:async()=>null},
+    ...others,
   };
   const sceneModule={exports:{}};
   runInNewContext(transformSync(readFileSync('frontend/project/image-scene.ts','utf8'),{loader:'ts',format:'cjs'}).code,{module:sceneModule,exports:sceneModule.exports,require:()=>({}),crypto:require('node:crypto').webcrypto});
@@ -37,10 +38,10 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
   runInNewContext(transformSync(readFileSync('frontend/cleanup/cleanup-version.ts','utf8'),{loader:'ts',format:'cjs'}).code,{module:cleanupVersion,exports:cleanupVersion.exports});
   modules['../cleanup/cleanup-version.js']=cleanupVersion.exports;
   const source=readFileSync('frontend/editor/session.ts','utf8')+'\nexport {updatePage};';
-  const code=transformSync(source,{loader:'ts',format:'cjs'}).code;
+  const code=transformSync(source,{loader:'ts',format:'cjs',supported:{'dynamic-import':false}}).code;
   const module={exports};
   runInNewContext(code,{module,exports,require:name=>modules[name]||{},Blob,Date,createImageBitmap:async()=>({width:100,height:100,close(){}}),document:{addEventListener(){}},URL,console});
-  return {...module.exports,calls,layoutCalls,stageCalls,rendered,sceneApi:sceneModule.exports};
+  return {...module.exports,calls,layoutCalls,stageCalls,readCalls,rendered,sceneApi:sceneModule.exports};
 }
 const bounds={left:.1,top:.1,right:.2,bottom:.2};
 const entry=(kind,ja='',translation='',extra={})=>({kind,ja,translation,source:bounds,room:bounds,...extra});
@@ -268,17 +269,131 @@ test('text removal after a scan keeps the scanned regions, text and translation'
   assert.equal(page.language,'en');assert.equal(page.font,'Other');assert.equal(page.ocr,true);
 
   // Removing text again, and lettering, still find the text on the page.
-  assert.equal((await session.prepareCleanup({})).get(image).entries[0].ja,'はい');
+  assert.equal((await session.prepareScans({})).get(image).entries[0].ja,'はい');
   assert.equal((await session.prepareLettering()).get(image).entries[0].ja,'はい');
   for (const changed of [{sfxMode:'keep'},{readingOrder:'ltr'},{sourceLang:'ko'}])
-    assert.equal((await session.prepareCleanup(changed)).size,0,JSON.stringify(changed)+' needs a new detection');
+    assert.equal((await session.prepareScans(changed)).size,0,JSON.stringify(changed)+' needs a new detection');
+});
+
+test('translation after a scan keeps corrected text, removed boxes and the clean background',async()=>{
+  const h=sessionHarness(),session=h.createTypesetSession(),image=new Blob(),settings={...scannedSettings,scanFirst:true,pageIndex:0};
+  const scan=()=>session.prepareScans({}).then(drafts=>drafts.get(image));
+  const at=(left,ja,extra)=>entry('dialogue',ja,'',{source:{...bounds,left,right:left+.05},layoutModel:'koharu-highres',...extra});
+  // Of what the scan found, one line was corrected and one box removed; a box of the user's own has no source text.
+  await session.appendCleanup(image,{...settings,draft:{entries:[at(.1,'直した',{id:'a'}),at(.7,'',{id:'own',manual:true,translation:'Của tôi'})],
+    scene:h.sceneApi.emptyScene(100,100),ocr:true}},null,()=>{});
+  const cleaned=h.stageCalls.length,asked=[];
+  const provider=async(_image,_progress,known)=>{asked.push(Array.from(known,e=>e.ja));return {entries:known.map(e=>({...e,translation:'Đã dịch'})),unplaced:[],ocr:true};};
+  await session.append(image,{...settings,provider,draft:await scan()},null,()=>{});
+  const [page]=await session.exportPages();
+  assert.equal(h.layoutCalls.length,0,'the page is not scanned again');
+  assert.deepEqual(asked,[['直した']]);
+  assert.deepEqual(Array.from(page.entries,e=>[e.id,e.translation]),[['own','Của tôi'],['a','Đã dịch']]);
+  assert.equal(h.stageCalls.length,cleaned,'the finished background is used again');
+
+  // Only scanned: the text is removed now, once.
+  const fresh=sessionHarness(),other=fresh.createTypesetSession();
+  await other.append(image,{...settings,provider,draft:{entries:[at(.1,'直した',{id:'a'})],scene:fresh.sceneApi.emptyScene(100,100),ocr:true}},null,()=>{});
+  assert.equal(fresh.layoutCalls.length,0);
+  assert.equal(fresh.stageCalls.filter(call=>call.stage==='inpaint').length,1);
+});
+
+test('text read or typed box by box after text removal does not stand for the whole page',async()=>{
+  for (const step of ['appendDetect','append']) {
+    const h=sessionHarness(),session=h.createTypesetSession(),image=new Blob(),settings={...scannedSettings,scanFirst:true,pageIndex:0};
+    const region=(id,left,ja,translation='')=>entry('dialogue',ja,translation,{id,source:{...bounds,left,right:left+.05},layoutModel:'koharu-highres'});
+    await session.appendCleanup(image,{...settings,draft:{entries:[region('b',.5,''),region('a',.1,'直した','Tự gõ')],scene:h.sceneApi.emptyScene(100,100)}},null,()=>{});
+    const provider=async(_i,_p,known)=>({entries:known.map(e=>({...e,translation:'Dịch '+e.ja})),ocr:true});
+    await session[step](image,{...settings,...(step==='append'?{provider}:{}),draft:(await session.prepareScans({})).get(image)},null,()=>{});
+    const [page]=await session.exportPages();
+    assert.deepEqual(h.readCalls,[[['b'],2]],step+' reads one, and is told of the other to blank it');
+    assert.deepEqual(Array.from(page.entries,e=>[e.ja,e.translation]),
+      step==='append'?[['đọc b','Dịch đọc b'],['直した','Dịch 直した']]:[['đọc b',''],['直した','Tự gõ']]);
+  }
+});
+
+test('a page without detected boxes is not scanned again, so removed boxes stay removed',async()=>{
+  for (const step of ['appendCleanup','append']) {
+    const h=sessionHarness(),session=h.createTypesetSession(),image=new Blob(),settings={...scannedSettings,scanFirst:true,pageIndex:0};
+    await session.appendDetect(image,{...settings,draft:{entries:[],scene:h.sceneApi.emptyScene(100,100)}},null,()=>{});
+    const provider=async(_i,_p,known)=>({entries:known,ocr:true});
+    await session[step](image,{...settings,...(step==='append'?{provider}:{}),draft:(await session.prepareScans({})).get(image)},null,()=>{});
+    assert.equal(h.layoutCalls.length,0,step);
+    assert.equal((await session.exportPages())[0].entries.length,0,step);
+  }
+});
+
+test('a model that reads pictures translates the text of a scan, and reads a page that was not read',async()=>{
+  // What the page holds after the scan, and how the model is asked.
+  for (const [lines,ocr,blank,expected] of [
+    [['고친 글'],true,false,['text',['고친 글']]],
+    [['고친 글',''],true,false,['picture',['고친 글',''],'keep']],
+    [[''],undefined,false,['picture',[''],'keep']],
+    [[],true,true,['picture',[],'remove']],
+    // Boxes were found and the user removed them, before another step maybe.
+    [[],true,false,['text',[]]],
+  ]) {
+    const asked=[],answer=how=>async(...args)=>{
+      const entries=how==='text'?args[0]:args[0].detectedRegions;
+      asked.push([how,Array.from(entries,e=>e.ja),...(how==='picture'?[args[0].sfxMode]:[])]);
+      return {entries:entries.map(e=>({...e,ja:e.ja||'그림',translation:'Đã dịch'}))};
+    };
+    const h=sessionHarness(undefined,[],{
+      '../translation/pronoun-memory.js':{previousChapterPages:()=>[]},
+      '../translation/api-providers.js':{isVisionCapableApiConfig:()=>true},
+      '../translation/api-key.js':{encodeBlobForVision:async()=>new Blob(),translatePageWithVisionApi:answer('picture'),translateWithApiKey:answer('text'),VisionUnsupportedError:class extends Error{}},
+    });
+    const session=h.createTypesetSession(),image=new Blob();
+    const entries=lines.map((ja,i)=>entry('dialogue',ja,'',{id:'line'+i,source:{...bounds,left:.1+i*.3,right:.2+i*.3},layoutModel:'koharu-highres'}));
+    await session.append(image,{...scannedSettings,sourceLang:'ko',apiKeyConfig:{},pageIndex:0,draft:{entries,scene:h.sceneApi.emptyScene(100,100),ocr,blank}},null,()=>{});
+    assert.deepEqual(asked,[expected]);
+    assert.equal(h.layoutCalls.length+h.readCalls.length,0);
+    assert.deepEqual(Array.from((await session.exportPages())[0].entries,e=>e.translation),lines.map(()=>'Đã dịch'));
+  }
+});
+
+test('later steps remember whether a page without boxes had any',async()=>{
+  for (const found of [[],[entry('dialogue','はい')]]) for (const first of ['appendDetect','appendCleanup']) {
+    const pageWorker={detectLayout:async()=>found,cleanJapanesePage:async()=>({overlay:null,skipped:[],added:[],rejected:[]}),recognizeImageScene:async()=>[],runSceneStage:async()=>[]};
+    const h=sessionHarness(undefined,[],{'../page-worker/japanese-page.js':pageWorker});
+    const session=h.createTypesetSession(),image=new Blob(),settings={...scannedSettings,pageIndex:0};
+    await session[first](image,settings,null,()=>{});
+    // The user removes the boxes, and the other steps go on from there.
+    for (const step of ['appendCleanup','appendDetect','appendCleanup']) {
+      const [page]=await session.exportPages();
+      await session[step](image,{...settings,draft:{entries:[],scene:h.sceneApi.emptyScene(100,100),ocr:page.ocr,blank:page.blank}},null,()=>{});
+    }
+    assert.equal((await session.exportPages())[0].blank,!found.length,first);
+  }
+});
+
+test('after text removal only the reading is missing, and a region left uncleaned is still told',async()=>{
+  for (const step of ['appendDetect','append']) {
+    // The models find no mask for the second region, so its text is still on the page.
+    const h=sessionHarness(undefined,['b']),session=h.createTypesetSession(),image=new Blob(),settings={...scannedSettings,scanFirst:true,pageIndex:0};
+    const raster={box:{left:10,top:10,right:20,bottom:20},blob:new Blob()},region=(id,left,extra)=>entry('dialogue','','',{id,...extra,source:{...bounds,left,right:left+.05},layoutModel:'koharu-highres'});
+    const entries=[region('own',.8,{manual:true,translation:'Tự gõ'}),region('b',.5),region('a',.1)];
+    const scene={...h.sceneApi.emptyScene(100,100),blocks:[{id:'a',geometry:h.sceneApi.blockGeometry(entries[2]),mask:raster,status:'detected'}]};
+    await session.appendCleanup(image,{...settings,draft:{entries,scene}},null,()=>{});
+    const drafts=await session.prepareScans({});
+    assert.equal(drafts.get(image).ocr,undefined);assert.ok(drafts.get(image).clean);
+    const cleaned=h.stageCalls.length,provider=async(_i,_p,known)=>({entries:known.map(e=>({...e,translation:'Dịch '+e.ja})),ocr:true});
+    await session[step](image,{...settings,...(step==='append'?{provider}:{}),draft:drafts.get(image)},null,()=>{});
+    const [page]=await session.exportPages();
+    assert.equal(h.layoutCalls.length,0,step);assert.equal(h.stageCalls.length,cleaned,step+' keeps the background');
+    assert.deepEqual(h.readCalls,[[['b','a'],2]],step);
+    assert.deepEqual(Array.from(page.entries,e=>e.ja||e.translation),['Tự gõ','đọc b','đọc a']);
+    assert.deepEqual(Array.from(page.cleanupSkipped),[2],step);
+    assert.equal(page.scene.base,undefined,'the regions stay separate');
+    for (const stage of ['cleanup',step==='append'?'full':'detect']) assert.ok(page.completedStages.includes(stage),stage);
+  }
 });
 
 test('text removal without scanned text detects the page',async()=>{
   const h=sessionHarness(),session=h.createTypesetSession();
   await session.appendCleanup(new Blob(),scannedSettings,null,()=>{});
   assert.equal(h.layoutCalls.length,1);
-  assert.equal((await session.prepareCleanup({})).size,0,'regions without HighRes masks are detected again');
+  assert.equal((await session.prepareScans({})).size,0,'regions without HighRes masks are detected again');
 });
 
 test('lettering right after a scan keeps text that has no translation yet',async()=>{
