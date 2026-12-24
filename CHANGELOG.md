@@ -1,11 +1,14 @@
 # Release history
 
-## Unreleased
+## [v0.11.0](https://github.com/lilyzono-world/lilyzono/tree/v0.11.0) — Faster chapters, and corrections that stay
 
+- **LilyDive does many more everyday requests at once** and without a model: "compare", "next page", "translate the next page", "exit fullscreen", "clean this page", "export it as PDF", "keep the sound effects", "read from left to right", "the comic is in Korean", "change the interface to English", "check the translation", "names and terms", and the same in Vietnamese. "Turn off the microphone", "close LilyDive", "open Companion" and "open the Agent tab" work too, while it is busy as well.
+- **Scanning and cleaning a chapter takes less than half the time with the window hidden.** **Detect & OCR** and **Clean text** on 50 pages of 800 × 1149 took 272 seconds instead of 623 on an i7-13650HX with an RTX 4060 Laptop. With the window in view less is saved.
+- **Your corrections stay.** Translating, reading or cleaning a page goes on from what an earlier step found. Before, **Translate** after **Detect & OCR** scanned the page again, and text you had corrected, boxes you had removed and the cleaned background were lost.
+- **A page that fails no longer stops the others.** At the end Studio says which pages failed and why, and pressing the button again does only those. Two failures in a row still end the run, as when the connection is lost, and so does one failure when lettering from a script, whose lines follow the pages in order.
 - **Help** has **Star on GitHub**, which opens the page of the project in your browser.
 - LilyDive names the right page when it is done. After “translate page 2” with page 1 open, it did translate page 2 but said that it had pressed “Translate page 01”.
 - **Names and terms** takes two columns copied from Excel or Google Sheets. Before, a line with a tab between the original and the translation was reported as not used ([#79](https://github.com/lilyzono-world/lilyzono/issues/79)).
-- LilyDive does many more everyday requests at once and without a model: "compare", "next page", "translate the next page", "exit fullscreen", "clean this page", "export it as PDF", "keep the sound effects", "read from left to right", "the comic is in Korean", "change the interface to English", "check the translation", "names and terms", and the same in Vietnamese. "Turn off the microphone", "close LilyDive", "open Companion" and "open the Agent tab" work too, while it is busy as well.
 - "Translate page 2 and page 3" translates both pages. Before, LilyDive translated page 2 and then only opened page 3. "Translate pages 2 to 5" works as well, for up to 10 pages.
 - In **Read**, LilyDive goes back to **Edit** by itself for what needs the tools. Before, "open the layers" or "translate page 2" needed a model there.
 - Choosing a drawing tool or a layer through LilyDive no longer asks for **Allow**; it changes nothing on the page.
@@ -20,19 +23,17 @@
 - Batch exports keep Vietnamese and Japanese chapter and page names in PNG ZIP, PSD ZIP and CBZ files. Page numbers still set the order.
 - Studio opens up to 120 pages at a time instead of 50, as many as a **Batch** chapter.
 - Studio compresses its pictures in a worker. Chromium puts that work off until the page is idle, for up to a second per picture, and while the window is covered or minimized it always takes that second. On 50 pages of 800 × 1149 with the window hidden, **Clean text** took 53 seconds instead of 172 on an i7-13650HX with an RTX 4060 Laptop, and the files are the same byte for byte. With the window in view the wait was shorter, so less is saved.
-- Translating, reading or cleaning a page goes on from what an earlier step found. Before, **Translate** after **Detect & OCR** scanned the page again, and text you had corrected, boxes you had removed and the cleaned background were lost.
 - While Studio reads and cleans a page, the graphics card already finds the text on the next one.
-- A page that fails no longer stops the others. At the end Studio says which pages failed and why, and pressing the button again does only those. Two failures in a row still end the run, as when the connection is lost, and so does one failure when lettering from a script, whose lines follow the pages in order.
 - Studio keeps the text areas found on the last 120 pages instead of 6, so working through a chapter a second time does not detect them again.
 - Pages that are closed or processed again release their memory. Before, their pictures stayed in memory until the app was closed.
 - The automatic draft is saved while a chapter is processed, and can hold 384 MB instead of 120. When it cannot be saved, Studio says so and asks you to save the project. Before, it said nothing.
 - When the graphics driver restarts or another program takes the memory of the card, Lilyzono opens its models again. Before, every page failed until the app was restarted.
-- Finding the text of a page takes 3.3 seconds instead of 4.1 and 4.0 GB of graphics memory instead of 6.3 on an i7-13650HX with an RTX 4060 Laptop, and 17 seconds instead of 22 on the processor alone. With the changes above, **Detect & OCR** and **Clean text** on 50 pages of 800 × 1149 took 272 seconds instead of 623 with the window hidden. The result differs in the last digits, as between two graphics cards: 43 of the 50 pages came out the same, and most others differ in a few pixels.
 - A model download that breaks off goes on from where it stopped, also after the app was closed, and one on a silent connection is started again after 30 seconds. After a failure the app tries again by itself, at most once a minute. Before, one lost connection left it without its models until it was restarted.
 - Dialogue printed on the picture without a balloon stays readable when the translation is longer than 24 words. A line of 33 words over a column of 46 × 370 pixels is lettered at 16 pixels instead of 8.
 - **Export OCR Project (.lzp)** takes the pages as they are in Studio, with your corrections, and scans only those that have not been scanned. Pages without original text that hold your own work are left out, and Studio says how many. Before, it scanned all of them again, and one page that failed left you without a file.
 - **Batch** shows which page of a chapter failed and why, and a skipped chapter keeps its finished pages for the export. Before, they were discarded.
 - **Detect & OCR**, **Clean text** and **Translate** wait until Studio's service worker is running, and register it again when a reload lost it. Before, they then stopped at 52% or with “Could not start Layout HighRes” until the app was restarted.
+- Finding the text of a page takes 3.3 seconds instead of 4.1 and 4.0 GB of graphics memory instead of 6.3 on an i7-13650HX with an RTX 4060 Laptop, and 17 seconds instead of 22 on the processor alone. The result differs in the last digits, as between two graphics cards: 43 of the 50 pages came out the same, and most others differ in a few pixels.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 
