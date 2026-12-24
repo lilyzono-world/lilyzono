@@ -23,6 +23,7 @@
 - Translating, reading or cleaning a page goes on from what an earlier step found. Before, **Translate** after **Detect & OCR** scanned the page again, and text you had corrected, boxes you had removed and the cleaned background were lost.
 - While Studio reads and cleans a page, the graphics card already finds the text on the next one.
 - A page that fails no longer stops the others. At the end Studio says which pages failed and why, and pressing the button again does only those. Two failures in a row still end the run, as when the connection is lost, and so does one failure when lettering from a script, whose lines follow the pages in order.
+- Studio keeps the text areas found on the last 120 pages instead of 6, so working through a chapter a second time does not detect them again.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

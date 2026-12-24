@@ -1,13 +1,15 @@
 import type { DetectedLayoutEntry } from '../types/domain.js';
 
 const CACHE = 'lilyzono-highres-masks-v1';
-const MAX_PAGES = 6;
+const MEMORY_PAGES = 6;
+/** A whole chapter. With fewer, a second pass over a longer one finds each page evicted just before its turn. */
+const STORED_PAGES = 120;
 const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 const memory = new Map<string, DetectedLayoutEntry[]>();
 const address = (key: string): string => `${globalThis.location.origin}/__highres_mask_cache__/5/${key}`;
 const remember = (key: string, entries: DetectedLayoutEntry[]): void => {
   memory.delete(key); memory.set(key, entries);
-  while (memory.size > MAX_PAGES) memory.delete(memory.keys().next().value!);
+  while (memory.size > MEMORY_PAGES) memory.delete(memory.keys().next().value!);
 };
 
 /** Cache only model masks/geometry, never translations or user-edited scene patches. */
@@ -60,6 +62,6 @@ export async function writeHighresCache(key: string, entries: DetectedLayoutEntr
     await cache.delete(address(key));
     await cache.put(address(key), new Response(bytes, { headers }));
     const keys = await cache.keys();
-    for (const old of keys.slice(0, Math.max(0, keys.length - MAX_PAGES))) await cache.delete(old);
+    for (const old of keys.slice(0, Math.max(0, keys.length - STORED_PAGES))) await cache.delete(old);
   } catch { /* Cache is optional; the model result is still usable. */ }
 }
