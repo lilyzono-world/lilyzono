@@ -53,9 +53,9 @@ use std::{
     borrow::Cow,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, OnceLock},
+    sync::{Arc, Mutex, MutexGuard},
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 pub const HIGHRES_SIDE: usize = 1920;
@@ -151,6 +151,9 @@ pub struct Engine {
     models_dir: PathBuf,
     pins: [files::Pinned; 2],
     phase: Mutex<Phase>,
+    /// Since when the processor runs HighRes in place of a graphics card that
+    /// failed and could not be opened again.
+    card_lost: Mutex<Option<Instant>>,
     /// Held while a model is downloaded and opened, one at a time.
     opening: Mutex<()>,
     env: Mutex<Option<Environment>>,
@@ -166,9 +169,12 @@ pub struct Engine {
     /// What each model was opened with on the GPU, indexed by [`Kind`]. Kept
     /// apart from `models`, which stays locked while a page runs: Studio waits
     /// 3 seconds for /status.
-    loaded: [OnceLock<&'static str>; 2],
+    loaded: [Mutex<Option<&'static str>>; 2],
     speech: speech::Speech,
 }
+
+/// Studio asks for the state often; what failed is not repeated each time.
+const RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// The optional runtimes (see [`packs`]), in order of preference.
 const PACKS: [&packs::Pack; 2] = [&packs::CUDA, &packs::OPENVINO];
@@ -233,6 +239,10 @@ fn cpu_threads() -> usize {
     (logical / 2).clamp(1, 8)
 }
 
+fn on_card(provider: &str) -> bool {
+    matches!(provider, "cuda" | "directml")
+}
+
 fn size(query: &str, key: &str) -> Option<usize> {
     param(query, key).and_then(|v| v.parse().ok())
 }
@@ -292,6 +302,7 @@ impl Engine {
             models_dir,
             pins,
             phase: Mutex::new(Phase::Idle),
+            card_lost: Mutex::new(None),
             opening: Mutex::default(),
             env: Mutex::new(None),
             models: Mutex::new(Models::default()),
@@ -533,7 +544,12 @@ impl Engine {
                 // The pack's runtime has no DirectML: note the failure so the
                 // next start goes back to the bundled runtime.
                 Err(error) if self.active.is_some_and(|p| p.id == packs::CUDA.id) => {
-                    self.pack_failed(&error)
+                    // Not when only the card is away: it ran on CUDA before.
+                    let worked = *lock(&self.loaded[kind as usize]) == Some("cuda")
+                        || lock(&self.card_lost).is_some();
+                    if !worked {
+                        self.pack_failed(&error);
+                    }
                 }
                 Err(_) => {}
             }
@@ -585,14 +601,13 @@ impl Engine {
         Model::new(session, "cpu")
     }
 
-    fn with_model<R>(
-        &self,
-        kind: Kind,
-        device: Device,
-        run: impl FnOnce(&mut Model) -> Result<R, String>,
-    ) -> Result<R, String> {
-        let mut models = lock(&self.models);
-        if models.slot(kind, device).is_none() {
+    /// The models, with this one open.
+    fn opened(&self, kind: Kind, device: Device) -> Result<MutexGuard<'_, Models>, String> {
+        loop {
+            let mut models = lock(&self.models);
+            if models.slot(kind, device).is_some() {
+                return Ok(models);
+            }
             // Pages go on with the models that are open while this one is
             // downloaded and opened.
             drop(models);
@@ -602,16 +617,51 @@ impl Engine {
                 let provider = model.provider;
                 *lock(&self.models).slot(kind, device) = Some(model);
                 if matches!(device, Device::Gpu) {
-                    let _ = self.loaded[kind as usize].set(provider);
+                    let before = lock(&self.loaded[kind as usize]).replace(provider);
+                    let mut card_lost = lock(&self.card_lost);
+                    if matches!(kind, Kind::HighRes)
+                        && (card_lost.is_some() || before.is_some_and(on_card))
+                    {
+                        *card_lost = (!on_card(provider)).then(Instant::now);
+                    }
                 }
             }
-            models = lock(&self.models);
         }
-        run(models.slot(kind, device).as_mut().expect("opened above"))
+    }
+
+    fn with_model<R>(
+        &self,
+        kind: Kind,
+        device: Device,
+        mut run: impl FnMut(&mut Model) -> Result<R, String>,
+    ) -> Result<R, String> {
+        if matches!((kind, device), (Kind::HighRes, Device::Gpu))
+            && lock(&self.card_lost).is_some_and(|at| at.elapsed() >= RETRY_AFTER)
+        {
+            // The processor has stood in long enough; the card may be back.
+            lock(&self.models).highres[Device::Gpu.index()] = None;
+        }
+        let mut models = self.opened(kind, device)?;
+        let model = models.slot(kind, device).as_mut().expect("opened above");
+        let on_card = on_card(model.provider);
+        match run(model) {
+            // After a driver reset, or when another program took the memory,
+            // everything opened on the card before stays broken. Windows gives
+            // out the lost device until the last session on it is closed, so
+            // both models are closed, and this one is opened and run again.
+            Err(_) if on_card => {
+                models.highres[Device::Gpu.index()] = None;
+                models.lama[Device::Gpu.index()] = None;
+                drop(models);
+                let mut models = self.opened(kind, device)?;
+                run(models.slot(kind, device).as_mut().expect("opened above"))
+            }
+            result => result,
+        }
     }
 
     pub fn status(&self) -> Value {
-        let provider = |kind: Kind| self.loaded[kind as usize].get();
+        let provider = |kind: Kind| *lock(&self.loaded[kind as usize]);
         let phase = match self.phase() {
             Phase::Idle => json!({"phase": "idle"}),
             Phase::Loading => json!({"phase": "loading"}),
@@ -676,7 +726,7 @@ impl Engine {
         &self,
         input: &[f32],
         device: Device,
-        keep: impl FnOnce(&[f32], &[f32]) -> Result<T, String>,
+        keep: impl Fn(&[f32], &[f32]) -> Result<T, String>,
     ) -> Result<(Vec<f32>, T, &'static str), String> {
         if input.len() != 3 * HIGHRES_SIDE * HIGHRES_SIDE {
             return Err("HighRes input must be 1x3x1920x1920".into());
@@ -1212,6 +1262,62 @@ mod tests {
         assert_eq!(path.join().unwrap().unwrap(), dir.join("x.onnx"));
         assert_eq!(e.phase(), Phase::Loading);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Needs LILYZONO_TEST_ORT, like tests/runtime.rs.
+    #[test]
+    fn a_model_that_failed_on_the_card_is_opened_again() {
+        let Some(runtime) = std::env::var_os("LILYZONO_TEST_ORT") else {
+            return;
+        };
+        let pinned = |name| files::Pinned {
+            name,
+            url: "not-a-url",
+            sha256: "",
+            bytes: 0,
+        };
+        let engine = Engine::with_models(
+            runtime.into(),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"),
+            pinned("highres-standin.onnx"),
+            pinned("lama-standin.onnx"),
+        );
+        // Stand-ins for the sessions of a card that was reset.
+        for kind in [Kind::HighRes, Kind::Lama] {
+            let mut model = engine.open(kind, Device::Cpu).unwrap();
+            model.provider = "directml";
+            *lock(&engine.models).slot(kind, Device::Gpu) = Some(model);
+        }
+        let mut runs = 0;
+        let mut run = |works: usize| {
+            runs = 0;
+            engine.with_model(Kind::HighRes, Device::Gpu, |_| {
+                runs += 1;
+                if runs < works {
+                    Err("887A0006".to_string())
+                } else {
+                    Ok(runs)
+                }
+            })
+        };
+        assert_eq!(run(2), Ok(2));
+        assert!(lock(&engine.models).lama[Device::Gpu.index()].is_none());
+        assert!(engine.status()["highres"].is_string());
+
+        // The processor stands in for a while, then the card is tried again.
+        let stand_in = |since: Option<Instant>| {
+            let mut model = engine.open(Kind::HighRes, Device::Cpu).unwrap();
+            model.provider = "stand-in";
+            lock(&engine.models).highres[Device::Gpu.index()] = Some(model);
+            *lock(&engine.card_lost) = since;
+            engine
+                .with_model(Kind::HighRes, Device::Gpu, |model| Ok(model.provider))
+                .unwrap()
+        };
+        assert_eq!(stand_in(Some(Instant::now())), "stand-in");
+        let opened = stand_in(Instant::now().checked_sub(RETRY_AFTER));
+        assert_ne!(opened, "stand-in");
+        assert_eq!(lock(&engine.card_lost).is_some(), !on_card(opened));
     }
 
     #[test]

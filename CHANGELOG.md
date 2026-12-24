@@ -26,6 +26,7 @@
 - Studio keeps the text areas found on the last 120 pages instead of 6, so working through a chapter a second time does not detect them again.
 - Pages that are closed or processed again release their memory. Before, their pictures stayed in memory until the app was closed.
 - The automatic draft is saved while a chapter is processed, and can hold 384 MB instead of 120. When it cannot be saved, Studio says so and asks you to save the project. Before, it said nothing.
+- When the graphics driver restarts or another program takes the memory of the card, Lilyzono opens its models again. Before, every page failed until the app was restarted.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 
