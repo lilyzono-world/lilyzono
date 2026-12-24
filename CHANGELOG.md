@@ -1,6 +1,6 @@
 # Release history
 
-## Unreleased
+## [v0.12.0](https://github.com/lilyzono-world/lilyzono/tree/v0.12.0) — Exports are folders, not ZIP files
 
 - **PNG and PSD exports are saved as a folder**, one file for each page, not as a ZIP. The folder is made in Downloads, and **Open folder** shows it. An earlier export with the same name is kept.
 - **Batch** saves a folder as well, with a folder for each chapter when there are several, and PNG is chosen first. PDF and CBZ are one file for each chapter. **Choose where to save…** works for all formats, and a large batch no longer has to be exported chapter by chapter.
