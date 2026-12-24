@@ -1,6 +1,6 @@
 import { completedStages, matchesLayoutSettings } from '../quality/quality-check.js';
 import { editorCore } from '../core/wasm.js';
-import { t, tf } from '../i18n.js';
+import { localize, t, tf } from '../i18n.js';
 import { cleanupLayoutDetector } from '../cleanup/cleanup-version.js';
 import { googleProvider, readScript, scriptProvider, translateGoogleText } from '../translation/providers.js';
 import { writeProject } from '../project/project.js';
@@ -532,7 +532,7 @@ export async function runEditorProcess({
       tf('dyn.reader.pageProgress', 'Trang {current}/{total} · {message}', {
         current: currentIndex + 1,
         total: files.length,
-        message,
+        message: localize(message),
       }),
       true,
     );

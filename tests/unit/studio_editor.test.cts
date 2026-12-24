@@ -824,6 +824,27 @@ for (const [button, stage] of [['translate-submit-btn', 'full'], ['detect-submit
   });
 }
 
+test('a JVR load error in page progress uses the UI language and keeps the native detail', async () => {
+  const message = 'Không nạp được JVR 7 Lite trong trình duyệt. Kiểm tra mạng, dung lượng trống và bộ nhớ thiết bị. ABORT';
+  for (const [language, expected] of [
+    ['vi', `Trang 2/3 · ${message}`],
+    ['en', 'Page 2/3 · Could not load JVR 7 Lite. Check the connection, free storage and memory. ABORT'],
+  ]) {
+    const { app, fields } = loadFrontend({ Worker: mockTranslationWorker(() => []), URL });
+    const files = ['one.png', 'two.png', 'three.png'].map(name => new File(['image'], name, { type: 'image/png' }));
+    Object.assign(app.editorState, { files, translationMode: 'local' });
+    app.setUiLanguage(language);
+    const attempted = [];
+    app.uploadTypeset.append = async file => {
+      attempted.push(file);
+      throw message;
+    };
+    await app.runEditorProcess({ stage: 'full', pageIndices: [1] });
+    assert.deepEqual(attempted, [files[1]]);
+    assert.equal(fields.get('status-banner').textContent, expected, language);
+  }
+});
+
 test('resuming another step preserves completed output, including pages restored from a project', async () => {
   const { app, fields } = loadFrontend({ Worker: mockTranslationWorker(() => []), URL });
   const files = ['one.png', 'two.png'].map(name => new File(['image'], name, { type: 'image/png' }));
