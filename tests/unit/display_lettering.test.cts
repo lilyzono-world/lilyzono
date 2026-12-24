@@ -15,11 +15,23 @@ const column = { kind: 'dialogue', ja: '大発見！！', translation: 'bam', so
 // Use the real layout engine with an in-memory canvas and deterministic font availability.
 const studio = bundleFrontend(`
   export { renderPage } from './lettering/lettering.js';
-  export { preparePresetFonts, importUserFonts } from './lettering/preset-fonts.js';
+  export { BUILTIN_VI_FONTS, preparePresetFonts, importUserFonts } from './lettering/preset-fonts.js';
 `);
 function renderer(installed, { system = [], missing = [], web = [] } = {}) {
-  const fonts = Object.assign(new Set(), { load: async font => web.filter(family => font.includes(`"${family}"`)) });
-  return runInNewContext(studio + ';frontend', {
+  // Like a browser: a face of a style sheet is there only after load() asked for that weight and slant.
+  const loaded = new Set();
+  const face = font => font.replace(/[\d.]+px /, '').replace(/,.*/, '');
+  const fonts = Object.assign(new Set(), { load: async font => {
+    const found = web.filter(family => font.includes(`"${family}"`));
+    await new Promise(resolve => setTimeout(resolve, 1));
+    if (found.length) loaded.add(face(font));
+    return found;
+  } });
+  const early = new Set();
+  const use = font => {
+    if (!loaded.has(face(font)) && ![...fonts].some(({ family }) => font.includes(`"${family}"`))) early.add(face(font));
+  };
+  const api = runInNewContext(studio + ';frontend', {
     __lilyzonoSystemFonts: system, TextEncoder, TextDecoder, Event, setTimeout, window: { location: { hostname: 'localhost' } },
     fetch: () => new Response(wasm, { headers: { 'Content-Type': 'application/wasm' } }),
     createImageBitmap: async image => ({ ...image, close() {} }),
@@ -34,10 +46,11 @@ function renderer(installed, { system = [], missing = [], web = [] } = {}) {
     },
     document: { fonts, addEventListener() {}, createElement() {
       const canvas = { getContext: () => ctx, strokes: [] };
-      const ctx = { canvas, save() {}, restore() {}, fillRect() {}, drawImage() {}, translate() {}, fillText() {},
+      const ctx = { canvas, save() {}, restore() {}, fillRect() {}, drawImage() {}, translate() {}, fillText() { use(this.font); },
         getImageData: (_x, _y, width, height) => ({ data: new Uint8ClampedArray(width * height * 4).fill(255), width, height }),
         strokeText(text) { canvas.strokes.push([text, this.lineWidth, this.strokeStyle, this.font]); },
         measureText(text) {
+          use(this.font);
           const size = parseFloat(this.font.match(/([\d.]+)px/)[1]);
           const width = text.length * size / 2;
           return { width, actualBoundingBoxLeft: 0, actualBoundingBoxRight: width,
@@ -47,6 +60,9 @@ function renderer(installed, { system = [], missing = [], web = [] } = {}) {
       return canvas;
     } },
   });
+  /** The fonts that letters were measured or drawn with before they were loaded, when a browser takes Arial. */
+  const added = family => [...fonts].filter(font => font.family === family).map(({ src }) => typeof src === 'string' ? src : 'file');
+  return { ...api, early, added };
 }
 
 test('Studio and editable PSD layers agree on display font, case and final-size white stroke', async () => {
@@ -121,6 +137,39 @@ test('a small effect is drawn in Bangers in every language when its own font is 
     const input = { image: { width: 1000, height: 1500 }, entries: [effect], language };
     assert.equal((await renderer(true, { missing: ['MTO augie'], web: ['Bangers'] }).renderPage(input, 'Arial', true)).fonts[0], 'Bangers');
     assert.equal((await renderer(true, { web: ['Bangers'] }).renderPage(input, 'Arial', true)).fonts[0], 'MTO augie');
+  }
+});
+
+test('every font of the list is loaded before a page is drawn with it, with WildWords or without', async () => {
+  const place = box(.4, .2);
+  const line = { kind: 'dialogue', ja: 'はい', translation: 'chào', source: place, room: place, balloon: place };
+  const web = ['Patrick Hand', 'Pangolin', 'Be Vietnam Pro', 'Lora', 'Bangers'];
+  const families = Array.from(renderer(true).BUILTIN_VI_FONTS).filter(family => family !== 'Arial');
+  assert.equal(families.length, web.length + 2);
+  const early = [];
+  for (const missing of [[], ['000 WildWords2 TB']]) {
+    for (const family of families) {
+      for (const style of [{}, { bold: true }, { italic: true }, { bold: true, italic: true }]) {
+        for (const [entry, pageFont] of [[{ ...line, style: { ...style, font: family } }, 'Arial'], [{ ...line, style }, family]]) {
+          const api = renderer(true, { missing, web });
+          const page = await api.renderPage({ image: { width: 1000, height: 1500 }, entries: [entry], language: 'en' }, pageFont);
+          assert.deepEqual([...page.fonts], [family]);
+          for (const font of api.early) early.push(`${font}, ${missing.length ? 'without' : 'with'} WildWords, page font ${pageFont}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(early, []);
+});
+
+test('a font of the list that the user added as a file is not replaced by the one of the app', async () => {
+  const place = box(.4, .2);
+  const entry = { kind: 'dialogue', fontRole: 'normal', ja: 'はい', translation: 'yes', source: place, room: place, balloon: place };
+  for (const family of ['Comic Neue', 'Shantell Sans']) {
+    const api = renderer(true);
+    await api.importUserFonts([{ name: `${family}.ttf`, size: 1, arrayBuffer: async () => new ArrayBuffer(1) }]);
+    await api.renderPage({ image: { width: 1000, height: 1500 }, entries: [{ ...entry, style: { font: family } }], language: 'en' }, 'Arial');
+    assert.deepEqual(api.added(family), ['file']);
   }
 });
 

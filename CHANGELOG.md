@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- Text set to **Comic Neue** is drawn in Comic Neue. Before, it came out as Arial, unless Studio had already used that font by itself for dialogue on a computer without a WildWords font.
+
 ## [v0.11.0](https://github.com/lilyzono-world/lilyzono/tree/v0.11.0) — Faster chapters, and corrections that stay
 
 - **LilyDive does many more everyday requests at once** and without a model: "compare", "next page", "translate the next page", "exit fullscreen", "clean this page", "export it as PDF", "keep the sound effects", "read from left to right", "the comic is in Korean", "change the interface to English", "check the translation", "names and terms", and the same in Vietnamese. "Turn off the microphone", "close LilyDive", "open Companion" and "open the Agent tab" work too, while it is busy as well.

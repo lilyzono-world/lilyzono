@@ -37,13 +37,13 @@ import {
   installedDialogueFont,
   MANGA_DIALOGUE_FONT,
   withRoleFonts,
+  prepareBuiltinFont,
   prepareComicCapitals,
   prepareDisplayFont,
   prepareEnglishDialogueFont,
   preparePresetFonts,
   prepareVietnameseHandwriting,
   prepareVietnameseRoleFonts,
-  VIETNAMESE_HANDWRITING_FONT,
   vietnameseFallbackFont,
 } from './preset-fonts.js';
 import { canOpenSfxRoom } from './sfx-room.js';
@@ -357,9 +357,6 @@ export async function renderPage(
     return entry;
   });
   let printable = needsProfile ? withRoleFonts(styled, family, presets) : styled;
-  if (family === VIETNAMESE_HANDWRITING_FONT || printable.some(entry => entry.style?.font === VIETNAMESE_HANDWRITING_FONT)) {
-    await prepareVietnameseHandwriting();
-  }
   const wildWords = installedDialogueFont();
   if (wildWords && wildWords !== MANGA_DIALOGUE_FONT) {
     printable = printable.map(entry => entry.style?.font === MANGA_DIALOGUE_FONT
@@ -429,6 +426,8 @@ export async function renderPage(
     );
   }
   const fonts = printable.map(entry => entry.style?.font?.trim() || family);
+  await Promise.all(printable.map((entry, index) =>
+    entry.translation ? prepareBuiltinFont(fonts[index], entry.style, entry.translation) : undefined));
   const { positions, layers, overflow, expandedRooms } = await layOutPage(
     core,
     context,

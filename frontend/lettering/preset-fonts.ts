@@ -1,10 +1,11 @@
 import { maybeById } from '../types/dom.js';
-import { type DialogueEntry, type FontRole } from '../types/domain.js';
+import { type DialogueEntry, type EntryStyle, type FontRole } from '../types/domain.js';
 import { tf } from '../i18n.js';
 import { setStatus } from '../status.js';
 import { PageJsonOp, type EditorCoreExports, type FontDefinition } from '../types/wasm.js';
 import { fontNames } from '../types/wasm-rules.js';
 import { editorCore, pageJson } from '../core/wasm.js';
+import { textFont } from './paint.js';
 
 const STORE = 'gai-bang';
 const MAX_FONT_BYTES = 8 * 1024 * 1024;
@@ -47,7 +48,6 @@ export function ensureExtraFontsLoaded(): Promise<void> {
 let englishDialogueFont: Promise<string | null> | undefined;
 let vietnameseHandwriting: Promise<string | null> | undefined;
 let vietnameseRoleFonts: Promise<Set<string>> | undefined;
-const webFonts = new Map<string, Promise<boolean>>();
 const faces = new Map<string, FontFace>();
 const customFonts = new Set<string>();
 const presetFamilies = new Set<string>();
@@ -135,21 +135,18 @@ export function listAvailableFonts(): AvailableFontOption[] {
   return result;
 }
 
-/** Loads a font of Studio's style sheets. False when it cannot be had, as in a browser without a connection. */
-async function loadWebFont(family: string): Promise<boolean> {
-  if (systemFamilies.has(family.toLowerCase())) return true;
-  if (typeof document === 'undefined' || !document.fonts?.load) return false;
-  let loading = webFonts.get(family);
-  if (!loading) {
-    // Before the style sheet is there, load() finds no such font and check() still says it is ready.
-    const load = ensureExtraFontsLoaded().then(() => document.fonts.load(`16px "${family}"`, 'ÁáẢảÃãẠạĂăĐđ'));
-    const late = new Promise<FontFace[]>(resolve => setTimeout(() => resolve([]), 2500));
-    loading = Promise.race([load, late]).then(found => found.length > 0, () => false);
-    webFonts.set(family, loading);
-  }
-  const ready = await loading;
-  if (!ready) webFonts.delete(family);
-  return ready;
+/**
+ * Loads a font of Studio's style sheets, in the weight and slant of `style` and for the letters of `text`.
+ * False when it cannot be had, as in a browser without a connection.
+ */
+async function loadWebFont(family: string, style?: EntryStyle, text = 'ÁáẢảÃãẠạĂăĐđ'): Promise<boolean> {
+  const installed = systemFamilies.has(family.toLowerCase());
+  if (typeof document === 'undefined' || !document.fonts?.load) return installed;
+  // Before the style sheet is there, load() finds no such font and check() still says it is ready.
+  const load = ensureExtraFontsLoaded().then(() => document.fonts.load(textFont(16, family, style), text));
+  const late = new Promise<FontFace[]>(resolve => setTimeout(() => resolve([]), 2500));
+  // A family of the style sheet hides the installed font of the same name, so that one does not spare the wait.
+  return Promise.race([load, late]).then(found => found.length > 0 || installed, () => installed);
 }
 
 /** The open font for text outside balloons whose own font is not on this computer. */
@@ -193,6 +190,19 @@ export function prepareVietnameseHandwriting(): Promise<string | null> {
       return null;
     });
   return vietnameseHandwriting;
+}
+
+/**
+ * Loads a font of the list in the weight, slant and letters that a page is about to be drawn with.
+ * A canvas does not wait for a font: until it is there, the letters are measured and drawn in Arial.
+ */
+export async function prepareBuiltinFont(family: string, style: EntryStyle | undefined, text: string): Promise<void> {
+  const name = BUILTIN_VI_FONTS.find(font => font.toLowerCase() === family.toLowerCase());
+  // A file the user added under the same name is the one to draw with.
+  if (!name || name === 'Arial' || faces.has(name)) return;
+  if (name === ENGLISH_DIALOGUE_FONT) await prepareEnglishDialogueFont();
+  else if (name === VIETNAMESE_HANDWRITING_FONT) await prepareVietnameseHandwriting();
+  else await loadWebFont(name, style, text);
 }
 
 export function prepareVietnameseRoleFonts(): Promise<Set<string>> {

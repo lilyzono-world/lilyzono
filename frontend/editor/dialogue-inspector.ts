@@ -23,7 +23,6 @@ import {
   MANGA_DIALOGUE_FONT,
   MANGA_DIALOGUE_LEADING,
   preparePresetFonts,
-  prepareVietnameseRoleFonts,
   VIETNAMESE_HANDWRITING_FONT,
 } from '../lettering/preset-fonts.js';
 
@@ -546,9 +545,6 @@ export function createDialogueInspector(
     const current = state.entries[index];
     if (!preset || !current) return false;
     ensureExtraFontsLoaded();
-    void prepareVietnameseRoleFonts().then(loaded => {
-      if (loaded.size && state.entries[index]) onChange();
-    });
     const nextStyle: EntryStyle = { ...current.style, ...preset.style };
     if (!preset.style.mangaVi) delete nextStyle.mangaVi;
     replace(
