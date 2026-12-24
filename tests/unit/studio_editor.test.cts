@@ -102,7 +102,7 @@ test('resumes the typesetting session without uploading or repeating finished pa
   fields.set('process-all-pages', mockElement());
   fields.get('process-all-pages').setAttribute('aria-pressed', 'true');
   await app.handleProcessSubmit(submit);
-  assert.match(fields.get('status-banner').textContent, /2\/2.*Không tải/);
+  assert.match(fields.get('status-banner').textContent, /1\/2.*trang 2: Không tải/);
   assert.equal(fields.get('translate-submit-btn').textContent, 'Dịch tiếp');
 
   await app.handleProcessSubmit(submit);
@@ -136,13 +136,13 @@ test('resuming after an API timeout uses the new timeout without repeating compl
   }, results, progress);
 
   await app.handleProcessSubmit(submit);
-  assert.match(fields.get('status-banner').textContent, /2\/3.*API timeout/);
+  assert.match(fields.get('status-banner').textContent, /2\/3.*trang 2: .*API timeout/);
   assert.equal(fields.get('translate-submit-btn').textContent, 'Dịch tiếp');
   const [first] = await app.uploadTypeset.exportPages();
 
   fields.get('api-timeout').value = '180';
   await app.handleProcessSubmit(submit);
-  assert.deepEqual(attempts, [['first.png', 60], ['middle.png', 60], ['middle.png', 180], ['last.png', 180]]);
+  assert.deepEqual(attempts, [['first.png', 60], ['middle.png', 60], ['last.png', 60], ['middle.png', 180]]);
   const pages = await app.uploadTypeset.exportPages();
   assert.equal(pages.length, 3);
   assert.equal(pages[0].output, first.output);
@@ -912,6 +912,41 @@ for (const [stage, method] of [['full', 'append'], ['detect', 'appendDetect'], [
   });
 }
 
+test('a page that fails does not hold up the others, and two in a row end the run', async () => {
+  const { app, fields } = loadFrontend({ URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} } });
+  const files = ['1.png', '2.png', '3.png', '4.png', '5.png'].map(name => new File(['image'], name, { type: 'image/png' }));
+  Object.assign(app.editorState, { translationMode: 'google', files });
+  const append = app.uploadTypeset.append;
+  const tried = [];
+  const broken = new Set(['2.png', '4.png', '5.png']);
+  app.uploadTypeset.append = (file, settings, ...rest) => append(file, {
+    ...settings,
+    async provider() {
+      tried.push(file.name);
+      if (broken.has(file.name)) throw new Error('refused ' + file.name);
+      return { entries: [] };
+    },
+  }, ...rest);
+  const status = () => fields.get('status-banner').textContent;
+
+  await app.runEditorProcess({ stage: 'full' });
+  assert.deepEqual(tried, ['1.png', '2.png', '3.png', '4.png', '5.png']);
+  assert.match(status(), /5\/5.*refused 5\.png/, 'the second failure in a row is what the run ended with');
+
+  broken.delete('5.png');
+  tried.length = 0;
+  await app.runEditorProcess({ stage: 'full' });
+  assert.deepEqual(tried, ['2.png', '4.png', '5.png'], 'finished pages are not repeated');
+  assert.match(status(), /3\/5.*trang 2: .*refused 2\.png.*trang 4: .*refused 4\.png/);
+
+  broken.delete('4.png');
+  tried.length = 0;
+  await app.runEditorProcess({ stage: 'full' });
+  assert.deepEqual(tried, ['2.png', '4.png']);
+  assert.match(status(), /4\/5.*trang 2: .*refused 2\.png/);
+  assert.equal((await app.uploadTypeset.exportPages()).length, 4);
+});
+
 test('skipped pages keep their place in numbered and flat scripts', async () => {
   const { app } = loadFrontend();
   const image = new File(['image'], 'middle.png');
@@ -1200,6 +1235,30 @@ for (const manualFirst of [true, false]) {
     assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-next.png']);
   });
 }
+
+test('a script stops at the page that fails, since its lines follow the pages in order', async () => {
+  const { app, fields } = loadFrontend({ URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} } });
+  const files = ['1.png', '2.png', '3.png'].map(name => new File(['image'], name, { type: 'image/png' }));
+  Object.assign(app.editorState, { translationMode: 'file', files });
+  fields.set('translation-text', Object.assign(mockElement(), { value: 'một\nhai\nba' }));
+  const append = app.uploadTypeset.append;
+  const tried = [];
+  app.uploadTypeset.append = (file, settings, ...rest) => {
+    tried.push(file.name);
+    if (file.name === '2.png') throw new Error('unreadable');
+    return append(file, { ...settings, async provider() { return { entries: [] }; } }, ...rest);
+  };
+  await app.runEditorProcess({ stage: 'full' });
+  assert.deepEqual(tried, ['1.png', '2.png']);
+  assert.match(fields.get('status-banner').textContent, /2\/3.*unreadable/);
+
+  // The failed page may have had its lines already. It asks for them again, before the page after it.
+  const clearPending = app.uploadTypeset.clearPending;
+  let cleared = 0;
+  app.uploadTypeset.clearPending = () => { cleared++; clearPending(); };
+  await app.runEditorProcess({ stage: 'full' });
+  assert.equal(cleared, 1);
+});
 
 test('a line typed on a scanned page does not have it scanned again', async () => {
   const { app, get, accept } = studioExportHarness();

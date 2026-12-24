@@ -379,6 +379,7 @@ export async function runEditorProcess({
   let completed = 0;
   let skipped = 0;
   const keptEdits = new Set<number>();
+  const failed = new Map<number, string>();
   const editsKeptStatus = () => tf('dyn.process.keptEdits', 'Đã giữ chỉnh sửa trên {count} trang có cài đặt khác. Chạy riêng từng trang nếu muốn thay thế chỉnh sửa.', { count: keptEdits.size });
   let currentIndex = targets[0];
   const session = uploadTypeset;
@@ -458,7 +459,8 @@ export async function runEditorProcess({
       } else if (stage === 'full' && mode === 'free') {
         provider = googleProvider(settings);
       }
-      if (!state.translationJob || deviceJob?.files !== files || deviceJob.signature !== signature || deviceJob.scriptFile !== scriptFile) {
+      // A script counts its lines from the first page that is not finished, so none may be half done.
+      if ((usesScript && provider) || !state.translationJob || deviceJob?.files !== files || deviceJob.signature !== signature || deviceJob.scriptFile !== scriptFile) {
         session.clearPending();
       }
       deviceJob = { files, signature, scriptFile, settings };
@@ -480,10 +482,20 @@ export async function runEditorProcess({
         const progress = thinkingProgress(setStatus, completed, targets.length);
         const next = aheadOfTime ? targets.slice(targets.indexOf(i) + 1).find(index => !done.has(index)) : undefined;
         void expectPage(next === undefined || drafts.has(files[next]) ? undefined : files[next]).catch(() => {});
-        if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);
-        else if (stage === 'detect') await session.appendDetect(files[i], options, results, progress);
-        else if (stage === 'typeset') await session.appendLettering(files[i], options, results, progress);
-        else await session.append(files[i], options, results, progress);
+        try {
+          if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);
+          else if (stage === 'detect') await session.appendDetect(files[i], options, results, progress);
+          else if (stage === 'typeset') await session.appendLettering(files[i], options, results, progress);
+          else await session.append(files[i], options, results, progress);
+        } catch (error) {
+          // One page can be refused or unreadable. When the page after it fails as well, the cause is
+          // elsewhere, such as the connection or the key, and going on would only repeat it.
+          // The lines of a script follow the pages in order, so the pages after this one need it.
+          const last = targets.filter(index => !done.has(index)).at(-1) === i;
+          if (stopRequested || (usesScript && provider) || failed.has(targets[targets.indexOf(i) - 1]) || (last && !fresh.size)) throw error;
+          failed.set(i, localize(error instanceof Error ? error.message : String(error)).replace(/[.\s]+$/, ''));
+          continue;
+        }
         done.add(i);
         fresh.add(i);
         completed = done.size;
@@ -501,6 +513,15 @@ export async function runEditorProcess({
             { done: completed, total: targets.length },
           ),
         );
+        return fresh.size;
+      }
+      if (failed.size) {
+        toolbar.hidden = !session.completed;
+        const reasons = [...failed].slice(0, 3).map(([index, message]) =>
+          tf('dyn.process.failedPage', 'trang {page}: {message}', { page: index + 1, message }));
+        setStatus(tf('dyn.process.someFailed', 'Xong {done}/{total} trang, còn {count} trang bị lỗi ({reasons}). Bấm lại thao tác để thử lại các trang đó.', {
+          done: completed, total: targets.length, count: failed.size, reasons: reasons.join('; ') + (failed.size > 3 ? '…' : ''),
+        }), true);
         return fresh.size;
       }
       state.translationJob = null;
