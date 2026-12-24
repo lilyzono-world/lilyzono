@@ -18,6 +18,7 @@ function sessionHarness(result={overlay:new Blob(),skipped:[],added:[],rejected:
   const modules={
     '../core/geometry.js':{pixelBox:(box,w,h)=>({left:box.left*w,top:box.top*h,right:box.right*w,bottom:box.bottom*h})},
     '../core/wasm.js':{editorCore:async()=>({})},
+    '../core/picture-blob.js':{pictureBlob:async()=>new Blob()},
     '../cleanup/probes.js':probes,
     '../quality/quality-check.js':probes,
     '../page-worker/japanese-page.js':{cleanJapanesePage:cleanup,recognizeImageScene:async()=>[],detectLayout:async(...args)=>{layoutCalls.push(args);return [entry('dialogue','はい',''),entry('free_text','ゴ','')];}, runSceneStage:async(stage,input)=>{

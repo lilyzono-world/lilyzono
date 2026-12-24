@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import {
   type ApiKeyConfig,
   type ApiKeyProvider,
@@ -1062,7 +1063,7 @@ export async function encodeBlobForVision(image: Blob, maxSide = 1568): Promise<
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, width, height);
       ctx.drawImage(bitmap, 0, 0, width, height);
-      outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.86 });
+      outBlob = await pictureBlob(canvas, 'image/jpeg', 0.86);
     } else if (typeof document !== 'undefined') {
       const canvas = document.createElement('canvas');
       canvas.width = width;

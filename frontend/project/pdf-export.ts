@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { wasmU8, wasmU8Copy } from '../types/wasm.js';
 import { editorCore, requireEditorCore } from '../core/wasm.js';
 
@@ -24,7 +25,7 @@ export async function blobToJpegPage(blob: Blob, quality = 0.92): Promise<PdfJpe
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, width, height);
       ctx.drawImage(bitmap, 0, 0, width, height);
-      outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
+      outBlob = await pictureBlob(canvas, 'image/jpeg', quality);
     } else if (typeof document !== 'undefined') {
       const canvas = document.createElement('canvas');
       canvas.width = width;

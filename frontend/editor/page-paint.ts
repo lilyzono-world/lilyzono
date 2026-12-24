@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { t, tf } from '../i18n.js';
 import { canvas, paintSegment } from '../layer-editor/pixels.js';
 import { require2d } from '../types/dom.js';
@@ -144,18 +145,16 @@ export function setupPagePaint(
   function persistLayer(activeOverlay: HTMLCanvasElement): void {
     const state = artwork.get(file) ?? {};
     artwork.set(file, state);
-    state.saving = new Promise<void>(resolve =>
-      activeOverlay.toBlob(blob => {
-        if (blob) state.blob = displayed = blob;
-        else notify(t('dyn.paint.saveError', 'Không lưu được lớp vẽ.'), true);
-        state.saving = undefined;
-        resolve();
-        if (blob) {
-          onHistoryChange?.();
-          onSave();
-        }
-      }, 'image/png'),
-    );
+    const saving = pictureBlob(activeOverlay).then(blob => {
+      state.blob = displayed = blob;
+      if (state.saving === saving) state.saving = undefined;
+      onHistoryChange?.();
+      onSave();
+    }, () => {
+      if (state.saving === saving) state.saving = undefined;
+      notify(t('dyn.paint.saveError', 'Không lưu được lớp vẽ.'), true);
+    });
+    state.saving = saving;
   }
 
   function ensureOverlayCanvas(): HTMLCanvasElement | undefined {

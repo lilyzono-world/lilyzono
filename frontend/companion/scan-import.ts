@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { setStudioReading } from '../app-mode.js';
 import { t, tf } from '../i18n.js';
 import { maybeById, require2d } from '../types/dom.js';
@@ -72,9 +73,7 @@ async function copyRows(name: string, ...rows: [HTMLImageElement, number, number
       ctx.drawImage(image, 0, start, canvas.width, height, 0, y, canvas.width, height);
       y += height;
     }
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
-    if (!blob) throw new Error();
-    return new File([blob], name, { type: 'image/png' });
+    return new File([await pictureBlob(canvas)], name, { type: 'image/png' });
   } finally {
     canvas.width = canvas.height = 0;
   }

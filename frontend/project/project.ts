@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { createRawChapterArchive } from './archive.js';
 import { require2d } from '../types/dom.js';
 import { type NormalizedBox, type PageState } from '../types/domain.js';
@@ -122,7 +123,7 @@ async function renderLegacy(page: LegacyPage): Promise<PageState> {
     const diff = core.project_cleanup(canvas.width * canvas.height);
     after.data.set(wasmU8(core, diff, raw.data.length));
     context.putImageData(after, 0, 0);
-    const clean = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+    const clean = await pictureBlob(canvas);
     const { entries, cleanKey, font } = pageJson(core, ProjectJsonOp.LEGACY_REGIONS, {
       regions: page.regions,
       width: canvas.width,

@@ -21,7 +21,7 @@
     "test": "node --test tests/unit/*.test.cts",
     "test:typeset-browser": "node tests/browser/lettering_containment.browser.cts",
     "test:e2e-browser": "node tests/browser/e2e_smoke.browser.cts",
-    "test:scene-browser": "node tests/browser/image_scene.browser.cts && node tests/browser/masked_patch.browser.cts && node tests/browser/strip_split.browser.cts",
+    "test:scene-browser": "node tests/browser/image_scene.browser.cts && node tests/browser/masked_patch.browser.cts && node tests/browser/strip_split.browser.cts && node tests/browser/picture_blob.browser.cts",
     "test:page-quality": "node tests/browser/page_quality.browser.cts"
   },
   "devDependencies": {

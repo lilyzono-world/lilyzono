@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { readStudioTranslationSettings, type StudioTranslationSettings } from '../editor/process.js';
 import { t } from '../i18n.js';
 import { cleanJapanesePage, readJapaneseLayout } from '../page-worker/japanese-page.js';
@@ -20,7 +21,7 @@ async function encodeFrame(frame: ImageData, top = 0, height = frame.height): Pr
   const canvas = new OffscreenCanvas(frame.width, height);
   canvas.getContext('2d')!.putImageData(frame, 0, -top);
   for (const type of ['image/webp', 'image/jpeg']) {
-    const blob = await canvas.convertToBlob({ type, quality: 0.92 });
+    const blob = await pictureBlob(canvas, type, 0.92);
     // Browsers can silently return PNG when WebP encoding is unavailable.
     if (blob.type === type) return blob;
   }

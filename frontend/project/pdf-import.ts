@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { wasmClampedCopy, wasmU8, wasmU8Copy } from '../types/wasm.js';
 import { PdfPageStatus, PdfReadStatus } from '../types/wasm-pdf.js';
 import { editorCore } from '../core/wasm.js';
@@ -14,7 +15,7 @@ async function encodeRgbaToPng(rgba: Uint8ClampedArray<ArrayBuffer>, width: numb
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Không khởi tạo được canvas giải mã PDF.');
     ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
-    return canvas.convertToBlob({ type: 'image/png' });
+    return pictureBlob(canvas);
   }
   if (typeof document !== 'undefined') {
     const canvas = document.createElement('canvas');

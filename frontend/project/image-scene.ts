@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import type { DialogueEntry, ImageBlock, ImageScene, SceneSnapshot } from '../types/domain.js';
 import { requireOffscreen2d } from '../types/dom.js';
 
@@ -96,6 +97,6 @@ export async function composeScene(scene: ImageScene, entries: readonly Dialogue
       if (raster) await draw(raster.blob, raster.box.left, raster.box.top);
     }
     if (!maskOnly && scene.retouch) await draw(scene.retouch);
-    return await canvas.convertToBlob({ type: 'image/png' });
+    return await pictureBlob(canvas);
   } finally { canvas.width = canvas.height = 0; }
 }

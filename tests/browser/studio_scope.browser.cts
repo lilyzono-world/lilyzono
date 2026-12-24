@@ -13,7 +13,10 @@ module.exports = async function verifyStudioScope(cdp, baseUrl) {
     await cdp.evaluate(`(async () => {
       window.__scopeCalls = [];
       window.__scopeThinking = [];
+      const NativeWorker = window.Worker;
       window.Worker = class {
+        // Pictures are compressed for real.
+        constructor(url, options) { if (String(url).includes('picture-worker')) return new NativeWorker(url, options); }
         postMessage({type,input}) {
           window.__scopeCalls.push({type,name:input?.image?.name ?? input?.name,cpuOnly:input?.cpuOnly});
           setTimeout(() => {

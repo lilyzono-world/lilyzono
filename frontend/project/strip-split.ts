@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { tf } from '../i18n.js';
 import { requireOffscreen2d } from '../types/dom.js';
 import type { EditorCoreExports } from '../types/wasm.js';
@@ -60,7 +61,7 @@ async function splitStrip(core: EditorCoreExports, file: File): Promise<{ pages:
       const bottom = i < count ? cuts[i * 2] : height;
       if (i < count && !cuts[i * 2 + 1]) rough++;
       rows(context, bitmap, top, bottom - top);
-      const page = await context.canvas.convertToBlob({ type: 'image/png' });
+      const page = await pictureBlob(context.canvas);
       pages.push(new File([page], `${name}-${String(i + 1).padStart(digits, '0')}.png`, { type: 'image/png' }));
       top = bottom;
     }

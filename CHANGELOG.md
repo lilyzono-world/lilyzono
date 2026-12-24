@@ -19,6 +19,7 @@
 - Vietnamese and Japanese page names in exported ZIP and CBZ files are readable in Windows Explorer. Before, `—` showed as `ΓÇö`.
 - Batch exports keep Vietnamese and Japanese chapter and page names in PNG ZIP, PSD ZIP and CBZ files. Page numbers still set the order.
 - Studio opens up to 120 pages at a time instead of 50, as many as a **Batch** chapter.
+- Studio compresses its pictures in a worker. Chromium puts that work off until the page is idle, for up to a second per picture, and while the window is covered or minimized it always takes that second. On 50 pages of 800 × 1149 with the window hidden, **Clean text** took 53 seconds instead of 172 on an i7-13650HX with an RTX 4060 Laptop, and the files are the same byte for byte. With the window in view the wait was shorter, so less is saved.
 
 ## [v0.10.1](https://github.com/lilyzono-world/lilyzono/tree/v0.10.1) — ChatGPT and speech without a download
 

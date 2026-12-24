@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { pageJson, requireEditorCore } from '../core/wasm.js';
 import { type NormalizedBox, type PageState } from '../types/domain.js';
 import { TranslationJsonOp } from '../types/wasm-translation.js';
@@ -200,7 +201,7 @@ export async function encodeAnnotatedPageForVision(
 
     let outBlob: Blob | null = null;
     if (typeof OffscreenCanvas !== 'undefined' && tmpCanvas instanceof OffscreenCanvas) {
-      outBlob = await tmpCanvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+      outBlob = await pictureBlob(tmpCanvas, 'image/jpeg', 0.8);
     } else if (tmpCanvas && 'toBlob' in tmpCanvas) {
       outBlob = await new Promise<Blob | null>(resolve =>
         (tmpCanvas as HTMLCanvasElement).toBlob(resolve, 'image/jpeg', 0.8),

@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import type { DialogueEntry } from '../types/domain.js';
 import { wasmU8 } from '../types/wasm.js';
 import { editorCore } from '../core/wasm.js';
@@ -33,6 +34,6 @@ export async function fastPaper(image: Blob, entries: DialogueEntry[]): Promise<
     }
     pixels.data.set(wasmU8(core, mask, pixels.data.length));
     ctx.putImageData(pixels, 0, 0);
-    return await canvas.convertToBlob({ type: 'image/png' });
+    return await pictureBlob(canvas);
   } finally { bitmap.close(); }
 }

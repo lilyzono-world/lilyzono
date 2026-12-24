@@ -18,6 +18,7 @@ const HASHED = {
   __HASH_SCENE_GPU_WORKER__: 'scene-gpu-worker.js',
   __HASH_GLYPH_GPU_WORKER__: 'glyph-gpu-worker.js',
   __HASH_LAMA_GPU_WORKER__: 'lama-gpu-worker.js',
+  __HASH_PICTURE_WORKER__: 'picture-worker.js',
 };
 const assetHash = file => createHash('sha256').update(readFileSync(path.join(DOCS_DIR, 'assets', file))).digest('hex').slice(0, 8);
 

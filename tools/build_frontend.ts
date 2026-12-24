@@ -60,6 +60,12 @@ await build({
 });
 await build({
   ...options,
+  entryPoints: [fileURLToPath(new URL('../frontend/core/picture-worker.ts', import.meta.url))],
+  outfile: fileURLToPath(new URL('../dist/site/assets/picture-worker.js', import.meta.url)),
+  format: 'esm',
+});
+await build({
+  ...options,
   entryPoints: [fileURLToPath(new URL('../frontend/lily-dive/microphone.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/site/assets/microphone.js', import.meta.url)),
   format: 'iife',
@@ -78,6 +84,7 @@ const baseDefine = {
   __HASH_SCENE_GPU_WORKER__: JSON.stringify(assetHash('assets/scene-gpu-worker.js')),
   __HASH_GLYPH_GPU_WORKER__: JSON.stringify(assetHash('assets/glyph-gpu-worker.js')),
   __HASH_LAMA_GPU_WORKER__: JSON.stringify(assetHash('assets/lama-gpu-worker.js')),
+  __HASH_PICTURE_WORKER__: JSON.stringify(assetHash('assets/picture-worker.js')),
   __HASH_MICROPHONE__: JSON.stringify(assetHash('assets/microphone.js')),
 };
 
@@ -296,6 +303,7 @@ self.addEventListener('fetch', (event) => {
       url.pathname === '/assets/scene-gpu-worker.js' ||
       url.pathname === '/assets/glyph-gpu-worker.js' ||
       url.pathname === '/assets/lama-gpu-worker.js' ||
+      url.pathname === '/assets/picture-worker.js' ||
       url.pathname === '/assets/koharu-layout-worker.js');
 
   const immutable =

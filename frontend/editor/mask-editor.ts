@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { canvas as makeCanvas } from '../layer-editor/pixels.js';
 import { require2d } from '../types/dom.js';
 import type { NormalizedBox } from '../types/domain.js';
@@ -237,7 +238,7 @@ export function setupMaskEditor(
     }
     const target = overlay;
     const entry: MaskCacheEntry = { blob: MASK_CACHE.get(file)?.blob };
-    entry.saving = new Promise<Blob | null>(resolve => target.toBlob(resolve, 'image/png')).then(blob => {
+    entry.saving = pictureBlob(target).catch(() => null).then(blob => {
       // Only update this encode's entry. Never put a superseded or cleared mask back.
       if (blob) entry.blob = blob;
       entry.saving = undefined;
@@ -457,7 +458,7 @@ export function setupMaskEditor(
     },
     async exportMaskBlob() {
       if (!overlay || !hasPixels) return null;
-      return new Promise<Blob | null>(resolve => overlay!.toBlob(resolve, 'image/png'));
+      return pictureBlob(overlay).catch(() => null);
     },
     async dilate(radius = 2) {
       await editorCore();

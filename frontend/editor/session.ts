@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { localize, onUiLanguageChange, setLabel, t, tf } from '../i18n.js';
 import { createRawChapterArchive } from '../project/archive.js';
@@ -175,15 +176,6 @@ function releaseCanvas(target: HTMLCanvasElement): void {
   target.height = 0;
 }
 
-function png(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(blob => {
-      if (blob) resolve(blob);
-      else reject(new Error('Không tạo được ảnh PNG.'));
-    }, 'image/png'),
-  );
-}
-
 export function download(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -312,7 +304,7 @@ async function updatePage(
     const { preview, overflow, expandedRooms, fonts } = await renderPage({ image: page.image, clean, entries, language: page.language,
       uniform: page.keepScreentone, cleanupSkipped, cleanupMode: page.cleanupMode, cleanupStrategy: page.cleanupStrategy, scene }, font);
     let output: Blob;
-    try { output = await png(preview); } finally { releaseCanvas(preview); }
+    try { output = await pictureBlob(preview); } finally { releaseCanvas(preview); }
     Object.assign(page, { entries, scene, font, clean, cleanKey, cleanupSkipped, output, overflow, expandedRooms, drawnFonts: fonts });
     rememberCleanedPage(page);
     return;
@@ -365,7 +357,7 @@ async function updatePage(
       if (clean) {
         const painted = await addPagePaint(page.baseClean, clean);
         try {
-          clean = await png(painted);
+          clean = await pictureBlob(painted);
         } finally {
           releaseCanvas(painted);
         }
@@ -387,7 +379,7 @@ async function updatePage(
   );
   let output: Blob;
   try {
-    output = await png(preview);
+    output = await pictureBlob(preview);
   } finally {
     releaseCanvas(preview);
   }
@@ -426,7 +418,7 @@ async function pngFor(page: PageState, paint?: Blob | null): Promise<Blob> {
   if (!layer) return page.output!;
   const painted = await addPagePaint(page.output!, layer);
   try {
-    return await png(painted);
+    return await pictureBlob(painted);
   } finally {
     releaseCanvas(painted);
   }
@@ -630,7 +622,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       const composited = await addPagePaint(page.image, page.clean);
       let blob: Blob;
       try {
-        blob = await png(composited);
+        blob = await pictureBlob(composited);
       } finally {
         releaseCanvas(composited);
       }
@@ -1065,7 +1057,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         await page.flush?.();
         const picture = await comparePicture(page.image, await pngFor(page), layout, percent);
         try {
-          download(await png(picture), `${stem}-${page.language}-compare.png`);
+          download(await pictureBlob(picture), `${stem}-${page.language}-compare.png`);
         } finally {
           releaseCanvas(picture);
         }
@@ -1205,7 +1197,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           let retouch = result.overlay;
           if (page.scene.retouch) {
             const merged = await addPagePaint(page.scene.retouch, retouch);
-            try { retouch = await png(merged); } finally { releaseCanvas(merged); }
+            try { retouch = await pictureBlob(merged); } finally { releaseCanvas(merged); }
           }
           page.scene = { ...replaceScene(page.scene, page.scene.blocks, 'Xóa mask bằng cọ'), retouch };
         } else {

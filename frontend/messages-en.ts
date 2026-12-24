@@ -174,7 +174,7 @@ export const EN_MESSAGES: Record<string, string> = {
   'Thêm vùng chữ để bắt đầu dàn chữ trên trang.': 'Add a text box to start typesetting this page.',
   'Kéo trên ảnh để tạo vùng chữ.': 'Drag on the image to make a text box.',
   'Ảnh vượt giới hạn dùng cọ Mask trên trình duyệt.': 'This image is too large for the mask brush.',
-  'Không tạo được ảnh PNG.': 'Could not create the PNG image.',
+  'Không tạo được tệp ảnh.': 'Could not create the image file.',
 
   // Layers of an exported PSD
   'Nền nhập / chỉnh tay': 'Imported or hand-edited background',

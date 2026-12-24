@@ -1,3 +1,4 @@
+import { pictureBlob } from '../core/picture-blob.js';
 import { localize, t, tf } from '../i18n.js';
 import { writePsd } from '../project/psd.js';
 import { editorCore } from '../core/wasm.js';
@@ -328,7 +329,7 @@ function mount(
     workspace.inert = true;
     try {
       notice(t('dyn.layer.preparingClean', 'Đang chuẩn bị xóa chữ…'));
-      const image = await new Promise<Blob | null>(resolve => ink.toBlob(resolve, 'image/png'));
+      const image = await pictureBlob(ink).catch(() => null);
       if (!image) throw new Error(t('dyn.layer.cantReadLayer', 'Không đọc được lớp ảnh.'));
       const polygon: Polygon = points.map(({ x, y }) => [x / ink.width, y / ink.height]);
       const { overlay: cleaned } = await cleanJapanesePage(image, [{ source, polygon }], message =>
@@ -604,7 +605,7 @@ function mount(
         composite(require2d(exported), doc.layers);
         const blob =
           format === 'png'
-            ? await new Promise<Blob | null>(resolve => exported.toBlob(resolve, 'image/png'))
+            ? await pictureBlob(exported).catch(() => null)
             : await writePsd(exported, psdLayers(doc.layers, width, height));
         if (!blob) throw new Error(t('dyn.layer.cantCreateImage', 'Không tạo được tệp ảnh.'));
         const url = URL.createObjectURL(blob);

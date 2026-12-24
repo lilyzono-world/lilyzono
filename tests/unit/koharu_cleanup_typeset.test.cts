@@ -819,6 +819,7 @@ test('page-paint supports rgbToHex, undo/redo, live cursor, Shift+Click line, an
   assert.equal(ctrl.canRedo, true);
   assert.equal(ctrl.redo(), true);
   assert.equal(ctrl.canRedo, false);
+  await new Promise(r => setTimeout(r, 10));
   assert.ok(saves >= 3);
   await ctrl.mode(undefined);
   assert.equal(cursor.hidden, true);
