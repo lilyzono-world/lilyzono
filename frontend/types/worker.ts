@@ -47,6 +47,8 @@ export interface JapaneseWorkerInputMap {
     keepScreentone?: boolean;
   };
   'ocr-layout': Blob;
+  /** The page after the one that is worked on next. */
+  'expect-layout': Blob | undefined;
   layout: {
     prepareCleanup?: boolean;
     cpuOnly?: boolean;
@@ -78,6 +80,7 @@ export interface JapaneseWorkerResultMap {
   'detect-mask': { mask: Blob };
   'inpaint-mask': { overlay: Blob; regionsInpainted: number; fastFilled?: number; screentoneFilled?: number; teleaFilled?: number; lamaInpainted?: number };
   'ocr-layout': DetectedLayoutEntry[];
+  'expect-layout': undefined;
   layout: DetectedLayoutEntry[];
   'ocr-regions': string[];
 }

@@ -219,6 +219,11 @@ async function recognizeLayout(
   });
 }
 
+/** Tells the worker which page follows the next one, so that its layout can be found ahead of time. */
+export async function expectPage(image: Blob | undefined): Promise<void> {
+  if (engineRequested()) await runWorker('expect-layout', image, () => {});
+}
+
 export function cleanJapanesePage(
   image: Blob,
   entries: CleanupRegionInput[],

@@ -5,7 +5,7 @@ import { type JapaneseWorkerRequest, type JapaneseWorkerResponse, type WorkerSco
 import { reportModelDownloads } from '../models/model-fetch.js';
 import { recognizeCjkRegions } from '../ocr/cjk-ocr.js';
 import { comicLayout } from '../detection/comic-layout.js';
-import { koharuLayout } from '../detection/koharu-layout.js';
+import { expectLayout, koharuLayout } from '../detection/koharu-layout.js';
 import { JAPANESE, recognizeRegions } from '../ocr/manga-ocr.js';
 import { pageCanvas } from '../ocr/ocr-image.js';
 import { hasSourceScript } from '../ocr/source-scripts.js';
@@ -82,6 +82,8 @@ workerSelf.onmessage = async ({ data }) => {
     } else if (data.type === 'inpaint-mask') {
       const { inpaintMask } = await import('../cleanup/cleanup.js');
       result = await inpaintMask(data.input, progress, onnxWasm.wasmPaths);
+    } else if (data.type === 'expect-layout') {
+      expectLayout(data.input);
     } else if (data.type === 'ocr-layout') {
       result = await readPage(data.input);
     } else if (data.type === 'layout') {

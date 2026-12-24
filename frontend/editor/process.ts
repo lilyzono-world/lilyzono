@@ -8,7 +8,7 @@ import { download, type TypesetSession } from './session.js';
 import { setStatus, setStatusProgress } from '../status.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { abortBrowserModelDownload } from '../translation/browser-llm.js';
-import { detectLayout, readJapaneseLayout } from '../page-worker/japanese-page.js';
+import { detectLayout, expectPage, readJapaneseLayout } from '../page-worker/japanese-page.js';
 import {
   encodeBlobForVision,
   translatePageWithVisionApi,
@@ -465,6 +465,8 @@ export async function runEditorProcess({
       state.translationJob = { provider: resultMode };
       completed = done.size;
       setStatusProgress(completed, targets.length, true);
+      // A model that translates on this computer needs the graphics card for itself.
+      const aheadOfTime = stage === 'detect' || stage === 'cleanup' || (stage === 'full' && mode !== 'local' && mode !== 'jvr');
       for (const i of targets) {
         if (stopRequested) break;
         if (done.has(i)) continue;
@@ -476,6 +478,8 @@ export async function runEditorProcess({
         const previous = active.get(i);
         if (!options.draft && !pageIndices && previous && !previous.manual && stages.get(i)?.includes('cleanup')) options.cleaned = previous.clean;
         const progress = thinkingProgress(setStatus, completed, targets.length);
+        const next = aheadOfTime ? targets.slice(targets.indexOf(i) + 1).find(index => !done.has(index)) : undefined;
+        void expectPage(next === undefined || drafts.has(files[next]) ? undefined : files[next]).catch(() => {});
         if (stage === 'cleanup') await session.appendCleanup(files[i], options, results, progress);
         else if (stage === 'detect') await session.appendDetect(files[i], options, results, progress);
         else if (stage === 'typeset') await session.appendLettering(files[i], options, results, progress);

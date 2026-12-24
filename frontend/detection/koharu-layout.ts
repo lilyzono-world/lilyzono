@@ -11,10 +11,31 @@ let queue: Promise<unknown> = Promise.resolve();
 const LIMIT = 15 * 60_000;
 /** Three times what a page takes on an RTX 4060. A card whose memory another program holds takes over a minute. */
 const SLOW_GPU = 15_000;
+/** The page that will be asked for next, and whether the app's engine ran the last one on a graphics card in good time. */
+let upcoming: Blob | undefined;
+let spare = false;
 const pending = new Map<string, { listeners: ProgressCallback[]; result: Promise<DetectedLayoutEntry[]> }>();
+
+/**
+ * Names the page that comes after the next one asked for. Its layout is found while the page
+ * before it is read, cleaned and lettered, which leaves the graphics card idle most of the time.
+ */
+export function expectLayout(image: Blob | undefined): void {
+  upcoming = image;
+}
 
 /** Serialize HighRes work off the OCR thread and retain one session across pages. */
 export async function koharuLayout(image: Blob, rtl: boolean, progress: ProgressCallback, cpuOnly = false): Promise<DetectedLayoutEntry[]> {
+  const entries = await pageLayout(image, rtl, progress, cpuOnly);
+  const next = upcoming;
+  upcoming = undefined;
+  // On the CPU both would share the same cores, and on a slow card LaMa would wait for too long.
+  // A failure is reported when that page is asked for.
+  if (next && next !== image && spare && !cpuOnly) void pageLayout(next, rtl, () => {}, false).catch(() => {});
+  return entries;
+}
+
+async function pageLayout(image: Blob, rtl: boolean, progress: ProgressCallback, cpuOnly: boolean): Promise<DetectedLayoutEntry[]> {
   const digest = await crypto.subtle.digest('SHA-256', await image.arrayBuffer());
   const forcedCpu = /[?&]cpu=1(?:&|$)/.test(globalThis.location?.search || '');
   const version = typeof __HASH_KOHARU_LAYOUT_WORKER__ === 'string' ? __HASH_KOHARU_LAYOUT_WORKER__ : 'dev';
@@ -68,6 +89,7 @@ async function layoutOnce(image: Blob, rtl: boolean, progress: ProgressCallback,
       if (data.error) reject(Error(data.error));
       else {
         console.info('Koharu Layout HighRes', data.metrics);
+        spare = /^engine-(?:cuda|directml)$/.test(data.metrics.backend) && data.metrics.inferenceMs < SLOW_GPU;
         progress(`HighRes: ${data.metrics.blocks} khối · suy luận ${(data.metrics.inferenceMs / 1000).toFixed(1)} giây · tổng ${(data.metrics.totalMs / 1000).toFixed(1)} giây.`);
         resolve(data.result);
       }
