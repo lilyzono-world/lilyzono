@@ -10,7 +10,7 @@ New here? The **Quick guide** opens on the first start and walks through a pract
 
 ## Translate a chapter
 
-1. **Open the pages.** Choose **Pick images / CBZ**, drop files on the window or paste a picture with `Ctrl+V`. Studio opens images, PDF, CBZ and ZIP, up to 50 pages at a time.
+1. **Open the pages.** Choose **Pick images / CBZ**, drop files on the window or paste a picture with `Ctrl+V`. Studio opens images, PDF, CBZ and ZIP, up to 120 pages at a time.
 2. **Choose the translator** by clicking the model name at the top of the window. In the **Config** tab, set the language the comic is in (**From**), **Translate to** and the reading order.
 3. **Try one page.** With **All pages** off, choose **Translate & Typeset**. Studio finds and reads the text, removes it, translates it and letters the page.
 4. **Do the rest.** Turn on **All pages** and choose **Translate & Typeset** again. Finished pages are skipped.
@@ -20,7 +20,7 @@ To work in steps, use **Edit → Detect dialogue**, **Clean text** and **Typeset
 
 ### Long webtoon strips
 
-An image taller than 3,000 px and more than 2.5 times as tall as it is wide is split into pages when you add it. The cuts go through the gaps between panels. If a strip has a stretch without any gap, Studio tells you how many cuts cross artwork; check those pages first. No pixel is changed, so the exported pages can be stacked again. A strip that needs more than 50 pages does not fit in the Studio; add it in **Batch**, which takes 120 pages per chapter.
+An image taller than 3,000 px and more than 2.5 times as tall as it is wide is split into pages when you add it. The cuts go through the gaps between panels. If a strip has a stretch without any gap, Studio tells you how many cuts cross artwork; check those pages first. No pixel is changed, so the exported pages can be stacked again.
 
 ## Languages and translators
 

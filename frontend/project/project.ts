@@ -144,7 +144,7 @@ async function renderLegacy(page: LegacyPage): Promise<PageState> {
 }
 
 /** Unpack chapter images from a ZIP/CBZ archive or image-based PDF sorted in reading order. */
-export async function readImageArchive(file: File, maxPages = 50): Promise<File[]> {
+export async function readImageArchive(file: File, maxPages: number): Promise<File[]> {
   if (isPdfFile(file)) return readPdfImageArchive(file, maxPages);
   const core = await editorCore();
   if (!core.project_size_within_limit(file.size)) throw new Error('Tệp nén vượt giới hạn 384 MB.');

@@ -15,7 +15,7 @@ import {
 } from '../project/draft-store.js';
 import { setGlossary } from '../translation/glossary.js';
 import { lockedTargetForModel, parseLocalModel } from './shared-settings.js';
-import { editorState as state, type TranslationMode } from './state.js';
+import { editorState as state, STUDIO_PAGE_LIMIT, type TranslationMode } from './state.js';
 import { setWorkbenchBusy, updateWorkbenchFiles } from './workbench.js';
 
 function hideRecoveryBanner(): void {
@@ -76,7 +76,7 @@ export async function openProjectFile(file: File, edit?: Parameters<typeof readP
   }
 }
 
-export const STUDIO_PAGE_LIMIT = 50;
+export const tooManyPages = (): string => tf('dyn.form.tooManyPages', 'Bộ ảnh tối đa {max} trang.', { max: STUDIO_PAGE_LIMIT });
 
 /** Keep the same array so existing Studio results and their undo history stay attached. */
 export function appendStudioPages(files: File[]): void {
@@ -111,10 +111,10 @@ export function setupDropzone(
     setStudioReading(false);
     valid.sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
     if (!valid.length) return;
-    if (state.files.length + valid.length > STUDIO_PAGE_LIMIT) throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
+    if (state.files.length + valid.length > STUDIO_PAGE_LIMIT) throw new Error(tooManyPages());
     const { files, strips, rough } = await splitLongStrips(valid, setStatus);
     if (state.files.length + files.length > STUDIO_PAGE_LIMIT) {
-      throw new Error(tf('dyn.strip.max50', 'Sau khi tách trang, chương này cần {count} trang, còn Studio mở tối đa 50 trang một lần. Theo lô nhận tối đa 120 trang mỗi chương.', { count: state.files.length + files.length }));
+      throw new Error(tf('dyn.strip.tooManyPages', 'Sau khi tách trang, chương này cần {count} trang, còn Studio mở tối đa {max} trang một lần.', { count: state.files.length + files.length, max: STUDIO_PAGE_LIMIT }));
     }
     const adding = state.files.length > 0;
     if (!adding) setFiles(files);
@@ -132,7 +132,7 @@ export function setupDropzone(
       for (const archive of archives) {
         const remaining = STUDIO_PAGE_LIMIT - state.files.length - collected.length;
         if (remaining <= 0) {
-          throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
+          throw new Error(tooManyPages());
         }
         setStatus(tf('dyn.form.extracting', 'Đang giải nén ảnh từ {name}…', { name: archive.name }));
         collected.push(...(await readImageArchive(archive, remaining)));

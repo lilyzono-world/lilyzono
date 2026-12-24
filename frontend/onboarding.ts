@@ -234,7 +234,7 @@ export function setupOnboarding(openFiles: (files: File[]) => Promise<void>): vo
       }
       if (card.hidden) return;
       await openFiles([page]);
-      // Studio says why in its status bar, for example when 50 pages are open.
+      // Studio says why in its status bar, for example when no more pages fit.
       if (pageIndex() < 0) { dismiss(); return; }
     }
     thumbnail()?.click();

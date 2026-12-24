@@ -1,3 +1,6 @@
+/** The pages Studio opens at a time: what a project file and a chapter in Batch hold as well. */
+export const STUDIO_PAGE_LIMIT = 120;
+
 export type TranslationMode = 'local' | 'file' | 'free' | 'jvr' | 'api';
 
 interface EditorState {

@@ -34,7 +34,7 @@ async function encodeRgbaToPng(rgba: Uint8ClampedArray<ArrayBuffer>, width: numb
 let lastImport: Promise<unknown> = Promise.resolve();
 
 /** Extract comic page images from an unencrypted PDF. Imports run one after another. */
-export function readPdfImageArchive(file: File, maxPages = 50): Promise<File[]> {
+export function readPdfImageArchive(file: File, maxPages: number): Promise<File[]> {
   const pages = lastImport.then(() => extractPages(file, maxPages));
   lastImport = pages.catch(() => {});
   return pages;

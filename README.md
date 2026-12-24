@@ -67,7 +67,7 @@ LilyDive works in Studio only and does not control other programs.
 
 <p align="center"><sub>The app found and removed the text and lettered the page. The English lines were typed in, and the two captions on the drawing were given wider boxes by hand.<br>The page is shown with permission and is not covered by this repository's license.</sub></p>
 
-1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP), up to 50 pages at a time. Long webtoon strips are split into pages in the gaps between panels.
+1. **Open** images, CBZ, ZIP, PDF, PSD/PSB or a Lilyzono project (LZP), up to 120 pages at a time. Long webtoon strips are split into pages in the gaps between panels.
 2. **Detect & OCR** finds balloons, text outside them and sound effects, and reads the original.
 3. **Clean text** removes the original text and redraws what is behind it.
 4. **Translate** with the translator you choose, type the lines yourself, or load a finished translation (TXT, DOCX, XLSX).
@@ -107,7 +107,7 @@ Read in your browser or comic reader as usual. When you stop scrolling, Lilyzono
 
 1. Go to the start of the chapter, choose the window, mark the comic closely, and choose **Auto-scroll**, scrolling by hand or turning pages by hand.
 2. Click **Start scan** and keep the window visible. If you scroll by hand, leave some of the last view on screen so that the app can join the pictures.
-3. Click **Finish** before the site goes on to the next chapter. Check the cuts that are marked, then import the pages into Studio, up to 50 in a set.
+3. Click **Finish** before the site goes on to the next chapter. Check the cuts that are marked, then import the pages into Studio, up to 120 in a set.
 
 ## Translators
 

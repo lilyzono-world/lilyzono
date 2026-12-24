@@ -67,7 +67,7 @@ LilyDive chỉ thao tác trong Studio, không điều khiển chương trình kh
 
 <p align="center"><sub>App tìm chữ, xóa chữ và dàn chữ. Lời Việt nhập tay.<br>Trang truyện được đăng với sự cho phép và không thuộc giấy phép của repo này.</sub></p>
 
-1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP), mỗi lần tối đa 50 trang. Dải webtoon dài được tách thành trang ở khoảng trống giữa các khung tranh.
+1. **Mở** ảnh, CBZ, ZIP, PDF, PSD/PSB hoặc dự án Lilyzono (LZP), mỗi lần tối đa 120 trang. Dải webtoon dài được tách thành trang ở khoảng trống giữa các khung tranh.
 2. **Quét thoại** tìm bóng thoại, chữ ngoài bóng và chữ hiệu ứng, rồi đọc chữ gốc.
 3. **Xóa chữ** bỏ chữ gốc và vẽ lại nền phía sau.
 4. **Dịch** bằng bộ dịch bạn chọn, hoặc tự gõ, hoặc nạp bản dịch có sẵn (TXT, DOCX, XLSX).
@@ -107,7 +107,7 @@ Cách dùng từng phần có trong [hướng dẫn sử dụng](docs/guides/huo
 
 1. Mở đầu chương, chọn cửa sổ, khoanh sát vùng truyện, rồi chọn **Tự cuộn**, cuộn bằng tay hoặc lật từng trang.
 2. Bấm **Bắt đầu quét** và để cửa sổ hiện trên màn hình. Nếu cuộn tay, chừa lại một phần ảnh cũ để app ghép.
-3. Bấm **Kết thúc** trước khi trang web sang chương khác. Xem lại các chỗ cắt được đánh dấu rồi nhập vào Studio, tối đa 50 trang mỗi bộ.
+3. Bấm **Kết thúc** trước khi trang web sang chương khác. Xem lại các chỗ cắt được đánh dấu rồi nhập vào Studio, tối đa 120 trang mỗi bộ.
 
 ## Bộ dịch
 

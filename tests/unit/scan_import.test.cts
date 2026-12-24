@@ -156,7 +156,7 @@ test('busy Studio, pending drafts and project changes cannot silently replace wo
 
 test('the page limit requires a deliberate edit; Escape discards edits and translation consent', async () => {
   const f = fixture();
-  const done = f.reviewScan(Array.from({ length: 51 }, (_, i) => png(i)), [], { reviewFirst: false, translate: true });
+  const done = f.reviewScan(Array.from({ length: 121 }, (_, i) => png(i)), [], { reviewFirst: false, translate: true });
   await tick();
   const { accept, remove, reset, translate, dialog } = f.review();
   assert.equal(accept.disabled, true);

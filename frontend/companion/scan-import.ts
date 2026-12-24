@@ -1,9 +1,9 @@
 import { setStudioReading } from '../app-mode.js';
 import { t, tf } from '../i18n.js';
 import { maybeById, require2d } from '../types/dom.js';
-import { appendStudioPages, draftRecoveryReady, STUDIO_PAGE_LIMIT, uploadTypeset } from '../editor/form.js';
+import { appendStudioPages, draftRecoveryReady, tooManyPages, uploadTypeset } from '../editor/form.js';
 import { runEditorProcess } from '../editor/process.js';
-import { editorState as state } from '../editor/state.js';
+import { editorState as state, STUDIO_PAGE_LIMIT } from '../editor/state.js';
 import { getWorkbenchSelection } from '../editor/workbench.js';
 
 interface ScanOptions { reviewFirst: boolean; translate: boolean }
@@ -44,7 +44,7 @@ export async function reviewScan(files: File[], review: boolean[], options?: Sca
     if (!choice) return;
     checkWorkspace();
     if (state.files.length + choice.files.length > STUDIO_PAGE_LIMIT) {
-      throw new Error(t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.'));
+      throw new Error(tooManyPages());
     }
     if (state.files.length !== before.length || before.some((file, i) => state.files[i] !== file)) {
       throw new ScanImportBlocked(t('scan.changed', 'Các trang trong Studio đã thay đổi. Hãy nhập lại chương.'));
@@ -148,7 +148,7 @@ function reviewPages(pages: ScanPage[], existing: number, translate: boolean): P
     join.disabled = busy || selected === pages.length - 1;
     remove.disabled = busy || pages.length === 1;
     reset.disabled = busy || (pages.length === original.length && pages.every((p, i) => p === original[i]));
-    notice.textContent = over ? t('dyn.form.max50', 'Bộ ảnh tối đa 50 trang.') : existing
+    notice.textContent = over ? tooManyPages() : existing
       ? tf('scan.existing', 'Giữ nguyên {count} trang đang mở và thêm trang mới vào cuối.', { count: existing }) : '';
   }
   function markCut(): void {

@@ -64,8 +64,8 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
         const input = document.getElementById('file-input'); input.files = files.files;
         input.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      // 14 open pages, then 35 pages and one more strip: 50 images, but 63 pages.
-      window.tooMany = () => pick(...Array.from({ length: 35 }, (_, i) => new File([page], i + '.png', { type: 'image/png' })), strip);
+      // 14 open pages, then 100 pages and one more strip: 115 images, but 128 pages.
+      window.tooMany = () => pick(...Array.from({ length: 100 }, (_, i) => new File([page], i + '.png', { type: 'image/png' })), strip);
       // Hatching from top to bottom leaves nowhere to cut.
       ctx.fillStyle = '#222';
       for (let y = 0; y < 4000; y += 9) for (let x = 0; x < width; x += 14) ctx.fillRect(x + (y % 5), y, 6, 5);
@@ -94,8 +94,8 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
     const refused = await waitFor(() => cdp.evaluate(`(() => {
       const banner = document.getElementById('status-banner');
       return banner.classList.contains('error') && { text: banner.textContent, pages: document.querySelectorAll('#file-list .page-select').length };
-    })()`), 'Studio refuses more than 50 pages after splitting');
-    assert.match(refused.text, /63 trang/);
+    })()`), 'Studio refuses more than 120 pages after splitting');
+    assert.match(refused.text, /128 trang/);
     assert.equal(refused.pages, result.names.length, 'the open pages stay');
     await cdp.evaluate('noGap()');
     const rough = await waitFor(() => cdp.evaluate(`(() => {

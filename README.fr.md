@@ -67,7 +67,7 @@ LilyDive n'agit que dans Studio et ne contrôle aucun autre programme.
 
 <p align="center"><sub>L'application a trouvé et retiré le texte, puis lettré la page. Les répliques anglaises ont été tapées à la main, et les cadres des deux légendes sur le dessin ont été élargis à la main.<br>La page est montrée avec autorisation et n'est pas couverte par la licence de ce dépôt.</sub></p>
 
-1. **Ouvrez** des images, un CBZ, ZIP, PDF, PSD/PSB ou un projet Lilyzono (LZP), jusqu'à 50 pages à la fois. Les longues bandes webtoon sont découpées en pages dans les espaces entre les cases.
+1. **Ouvrez** des images, un CBZ, ZIP, PDF, PSD/PSB ou un projet Lilyzono (LZP), jusqu'à 120 pages à la fois. Les longues bandes webtoon sont découpées en pages dans les espaces entre les cases.
 2. **Detect & OCR** trouve les bulles, le texte hors des bulles et les effets sonores, puis lit l'original.
 3. **Clean text** retire le texte original et redessine ce qui se trouve derrière.
 4. **Traduisez** avec le traducteur de votre choix, tapez les répliques vous-même ou chargez une traduction déjà faite (TXT, DOCX, XLSX).
@@ -107,7 +107,7 @@ Lisez dans votre navigateur ou votre lecteur de bandes dessinées comme d'habitu
 
 1. Allez au début du chapitre, choisissez la fenêtre, délimitez la bande dessinée au plus près, puis choisissez **Auto-scroll**, le défilement à la main ou les pages tournées à la main.
 2. Cliquez sur **Start scan** et gardez la fenêtre visible. Si vous défilez à la main, laissez une partie de la vue précédente à l'écran pour que l'application puisse joindre les images.
-3. Cliquez sur **Finish** avant que le site passe au chapitre suivant. Vérifiez les coupes signalées, puis importez les pages dans Studio, 50 au plus par lot.
+3. Cliquez sur **Finish** avant que le site passe au chapitre suivant. Vérifiez les coupes signalées, puis importez les pages dans Studio, 120 au plus par lot.
 
 ## Traducteurs
 

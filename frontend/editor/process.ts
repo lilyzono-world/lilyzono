@@ -33,7 +33,7 @@ import {
 } from '../types/domain.js';
 import type { BatchPlan, BatchStage } from '../batch/batch-queue.js';
 import { glossaryGuide } from '../translation/glossary.js';
-import { saveStudioDraft, setProcessing, updateTranslateButton, uploadTypeset } from './form.js';
+import { saveStudioDraft, setProcessing, tooManyPages, updateTranslateButton, uploadTypeset } from './form.js';
 import {
   lockedTargetForModel,
   parseLocalModel,
@@ -43,7 +43,7 @@ import {
   readSfxModeFromDom,
   readSourceLangFromDom,
 } from './shared-settings.js';
-import { editorState as state, type TranslationMode } from './state.js';
+import { editorState as state, STUDIO_PAGE_LIMIT, type TranslationMode } from './state.js';
 import { getWorkbenchSelection, setWorkbenchActivePage } from './workbench.js';
 
 /** The pages chosen by the switch between this page and all pages; undefined for all. */
@@ -148,8 +148,8 @@ export function moveEditorPage(files: File[], from: number, to: number): boolean
 
 export async function openManualPage(files: File[], index: number): Promise<boolean> {
   if (state.processing || files !== state.files || !files[index]) return false;
-  if (files.length > 50) {
-    throw new Error(t('dyn.process.tooManyPages', 'Bộ ảnh vượt giới hạn số trang của Lilyzono.'));
+  if (files.length > STUDIO_PAGE_LIMIT) {
+    throw new Error(tooManyPages());
   }
   const results = byId('local-typeset-results');
   setProcessing(true);
@@ -370,8 +370,8 @@ export async function runEditorProcess({
     setStatus(t('dyn.process.needOneImage', 'Chọn, kéo thả hoặc dán ít nhất 1 ảnh.'), true);
     return fresh.size;
   }
-  if (files.length > 50) {
-    setStatus(t('dyn.process.tooManyPages', 'Bộ ảnh vượt giới hạn số trang của Lilyzono.'), true);
+  if (files.length > STUDIO_PAGE_LIMIT) {
+    setStatus(tooManyPages(), true);
     return fresh.size;
   }
   const targets = pageIndices ? [...new Set(pageIndices)].filter(i => Number.isInteger(i) && i >= 0 && i < files.length) : files.map((_, i) => i);
