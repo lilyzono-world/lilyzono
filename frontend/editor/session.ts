@@ -413,10 +413,27 @@ async function psdFor(page: PageState): Promise<Blob> {
   return writePsd(preview, children ?? []);
 }
 
+/** The picture of a page that was never opened. A PNG stays the file it is. */
+async function originalPng(image: File): Promise<Blob> {
+  if (image.type === 'image/png') return image;
+  const bitmap = await createImageBitmap(image);
+  const canvas = document.createElement('canvas');
+  try {
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+    return await pictureBlob(canvas);
+  } finally {
+    bitmap.close();
+    releaseCanvas(canvas);
+  }
+}
+
 async function pngFor(page: PageState, paint?: Blob | null): Promise<Blob> {
   const layer = paint === undefined ? await readPagePaint(page.image) : paint;
-  if (!layer) return page.output!;
-  const painted = await addPagePaint(page.output!, layer);
+  const output = page.output ?? await originalPng(page.image);
+  if (!layer) return output;
+  const painted = await addPagePaint(output, layer);
   try {
     return await pictureBlob(painted);
   } finally {
@@ -484,6 +501,8 @@ export interface TypesetSession {
 
 interface TypesetSessionOptions {
   onMutate?: () => void;
+  /** All pages of the set, for exports. */
+  files?: () => ReadonlyArray<File>;
   /** Names and terms to save with the project. */
   glossary?: () => string;
   onRetranslate?: RetranslateHandler;
@@ -1542,8 +1561,27 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     chapterMemory = createChapterMemory?.() ?? { characters: [], relations: [], recentTurns: [] };
   }
 
-  function requireExportPages(): void {
+  const openedPage = (image: File, index: number, language: TargetLanguage): PageState => ({
+    image,
+    clean: null,
+    entries: [],
+    cleanupSkipped: [],
+    keepScreentone: true,
+    index,
+    manual: true,
+    cleanupStrategy: defaultCleanupStrategy(),
+    language,
+    font: 'Arial',
+  });
+
+  /** Every page of the set in its order. One that no step was used on, such as a page without dialogue, goes along as it is. */
+  function requireExportPages(): PageState[] {
     if (!pages.length) throw new Error(t('dyn.form.noExportPages', 'Chưa có trang nào sẵn sàng để xuất.'));
+    const placed = new Map(pages.map((page, i) => [page.index ?? i, page]));
+    for (const [index, image] of (sessionOptions?.files?.() ?? []).entries()) {
+      if (!placed.has(index)) placed.set(index, openedPage(image, index, pages[0].language));
+    }
+    return [...placed].sort(([a], [b]) => a - b).map(([, page]) => page);
   }
 
   return {
@@ -1567,7 +1605,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
     },
     async downloadPages(format, progress) {
-      requireExportPages();
+      const pages = requireExportPages();
       const files: Array<{ filename: string; image: Blob }> = [];
       for (const [index, page] of pages.entries()) {
         progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
@@ -1582,7 +1620,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       download(await createRawChapterArchive(files), `lilyzono-${format}.zip`);
     },
     async downloadPdf(filename, progress) {
-      requireExportPages();
+      const pages = requireExportPages();
       const pdfPages = [];
       for (const [index, page] of pages.entries()) {
         progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
@@ -1599,7 +1637,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       return pdfPages.length;
     },
     async downloadProject(progress) {
-      requireExportPages();
+      const pages = requireExportPages();
       for (const [index, page] of pages.entries()) {
         progress(tf('dyn.export.renderPage', 'Đang chuẩn bị trang {page}/{total}…', { page: index + 1, total: pages.length }));
         await page.flush?.();
@@ -1847,18 +1885,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     async appendManual(image, results, index, language) {
       if (pages.some(page => page.index === index && page.image === image)) return;
       const gen = sessionGeneration;
-      const page: PageState = {
-        image,
-        clean: null,
-        entries: [],
-        cleanupSkipped: [],
-        keepScreentone: true,
-        index,
-        manual: true,
-        cleanupStrategy: defaultCleanupStrategy(),
-        language,
-        font: 'Arial',
-      };
+      const page = openedPage(image, index, language);
       await updatePage(page, [], page.font, () => {});
       if (gen !== sessionGeneration) return;
       commitStage(page, undefined, results);

@@ -1175,7 +1175,7 @@ test('Studio uses an installed font in the picker and saves only its family in L
 });
 
 for (const manualFirst of [true, false]) {
-  test(`ZIP and LZP include both Studio pages (manual ${manualFirst ? 'first' : 'last'})`, async () => {
+  test(`ZIP and LZP include all Studio pages (manual ${manualFirst ? 'first' : 'last'})`, async () => {
     const { app, get, accept, click, downloads } = studioExportHarness();
     const files = ['one.png', 'two.png', 'unopened.png'].map(name => new File(['image'], name, { type: 'image/png' }));
     await accept(files);
@@ -1211,7 +1211,7 @@ for (const manualFirst of [true, false]) {
     assert.equal(manual.action('undo'), true);
     assert.equal(manual.action('redo'), true);
     await click('png');
-    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-one.png', '002-two.png']);
+    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-one.png', '002-two.png', '003-unopened.png']);
     await get('local-download-text').click();
     assert.match(await downloads.at(-1).blob.text(), /two\.png[\s\S]*My manual edit/);
     await click('lzp');
@@ -1219,15 +1219,16 @@ for (const manualFirst of [true, false]) {
     assert.equal(project.filename, 'lilyzono.lzp');
     const originalFiles = app.editorState.files.slice();
     await app.openProjectFile(new File([project.blob], project.filename));
-    assert.match(get('status-banner').textContent, /Đã mở 2 trang/);
+    assert.match(get('status-banner').textContent, /Đã mở 3 trang/);
     const restored = await app.uploadTypeset.exportPages();
-    assert.deepEqual(Array.from(restored, page => [page.index, page.image.name]), [[0, 'one.png'], [1, 'two.png']]);
+    assert.deepEqual(Array.from(restored, page => [page.index, page.image.name]), [[0, 'one.png'], [1, 'two.png'], [2, 'unopened.png']]);
     assert.ok(restored.every(page => !originalFiles.includes(page.image)));
     assert.equal(restored[0].sourceLang, 'ko', 'the source language survives saving and reopening');
     assert.equal(restored[1].entries[0].translation, 'My manual edit');
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     await click('png');
-    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-two.png']);
+    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-two.png', '002-unopened.png']);
+    assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     await accept([new File(['image'], 'next.png', { type: 'image/png' })]);
     await app.openManualPage(app.editorState.files, 0);
@@ -1413,6 +1414,37 @@ test('Studio reports an empty export and ignores whitespace-only dialogue', asyn
   assert.equal(get('status-banner').textContent, 'There is no text to export.');
   assert.equal(downloads.length, 0);
   assert.equal(get('local-download-text').disabled, false);
+});
+
+test('an export holds every page, also those no step was used on', async () => {
+  const { app, accept, click, downloads, get } = studioExportHarness();
+  const files = ['1.png', '2.jpg', '3.png', '4.png'].map(name => new File([`raw ${name}`], name, { type: name.endsWith('jpg') ? 'image/jpeg' : 'image/png' }));
+  await accept(files);
+  await app.runEditorProcess({ stage: 'detect', pageIndices: [2] });
+  for (const format of ['png', 'psd']) {
+    await click(format);
+    assert.equal(downloads.at(-1).filename, `lilyzono-${format}.zip`, get('status-banner').textContent);
+    assert.deepEqual(await zipMemberNames(downloads.at(-1).blob), ['001-1', '002-2', '003-3', '004-4'].map(name => `${name}.${format}`));
+    if (format === 'png') {
+      const zip = Buffer.from(await downloads.at(-1).blob.arrayBuffer()).toString('latin1');
+      assert.ok(zip.includes('raw 1.png') && zip.includes('raw 4.png'), 'an untouched PNG stays as it is');
+      assert.ok(!zip.includes('raw 2.jpg'), 'other pictures become PNG');
+    }
+  }
+  await click('pdf');
+  assert.equal(downloads.at(-1).filename, 'lilyzono-manga.pdf', get('status-banner').textContent);
+  assert.match(Buffer.from(await downloads.at(-1).blob.arrayBuffer()).toString('latin1'), /\/Count 4\b/);
+
+  await click('lzp');
+  assert.equal(app.uploadTypeset.completed, 1, 'an export opens no page');
+  await app.openProjectFile(new File([downloads.at(-1).blob], 'lilyzono.lzp'));
+  assert.deepEqual(Array.from(app.editorState.files, file => file.name), files.map(file => file.name));
+  // The pages that were not touched are still open for the steps.
+  const scanned = [];
+  const detect = app.uploadTypeset.appendDetect;
+  app.uploadTypeset.appendDetect = (file, ...rest) => { scanned.push(file.name); return detect(file, ...rest); };
+  await app.runEditorProcess({ stage: 'detect' });
+  assert.deepEqual(scanned, ['1.png', '2.jpg', '4.png']);
 });
 
 test('Studio disables exports during jobs and never shows completion before packing finishes', async () => {

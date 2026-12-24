@@ -23,7 +23,7 @@ Chưa có tệp? Mở **Hướng dẫn** để thực hành trên một trang t�
 
 ### Chỉnh sửa và xuất tệp
 
-1. Xuất một trang PNG/PSD hoặc cả bộ ZIP.
+1. Xuất một trang PNG/PSD hoặc cả bộ ZIP. Trang chưa xử lý, chẳng hạn trang không có thoại, cũng nằm trong tệp và giữ nguyên ảnh gốc.
 
    Thanh công cụ nổi áp dụng cho trang đang chọn. Dùng **Chỉnh khung thoại** để kéo vùng chữ trên ảnh, **Cọ vẽ** để vẽ lên lớp riêng, **Tẩy nét vẽ** để bỏ nét trên lớp đó và các nút **+ / −** để thu phóng. PNG, PSD và LZP lưu nét vẽ, còn PSD giữ lớp **Nét vẽ** riêng.
 

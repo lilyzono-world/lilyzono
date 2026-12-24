@@ -56,7 +56,7 @@ export function saveStudioDraft(): void {
   });
 }
 
-export const uploadTypeset = createTypesetSession({ onMutate: saveStudioDraft, glossary: () => state.glossary });
+export const uploadTypeset = createTypesetSession({ onMutate: saveStudioDraft, files: () => state.files, glossary: () => state.glossary });
 
 function clearUploadTypeset(): void {
   forgetRefusedDraft();

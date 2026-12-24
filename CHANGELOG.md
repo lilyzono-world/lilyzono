@@ -6,6 +6,7 @@
 - **Scanning and cleaning a chapter takes less than half the time with the window hidden.** **Detect & OCR** and **Clean text** on 50 pages of 800 × 1149 took 272 seconds instead of 623 on an i7-13650HX with an RTX 4060 Laptop. With the window in view less is saved.
 - **Your corrections stay.** Translating, reading or cleaning a page goes on from what an earlier step found. Before, **Translate** after **Detect & OCR** scanned the page again, and text you had corrected, boxes you had removed and the cleaned background were lost.
 - **A page that fails no longer stops the others.** At the end Studio says which pages failed and why, and pressing the button again does only those. Two failures in a row still end the run, as when the connection is lost, and so does one failure when lettering from a script, whose lines follow the pages in order.
+- **PNG ZIP**, **PSD ZIP**, **PDF** and **LZP** hold every page of the chapter. Before, a page on which no step was used, such as one without dialogue, was left out without a word.
 - **Help** has **Star on GitHub**, which opens the page of the project in your browser.
 - LilyDive names the right page when it is done. After “translate page 2” with page 1 open, it did translate page 2 but said that it had pressed “Translate page 01”.
 - **Names and terms** takes two columns copied from Excel or Google Sheets. Before, a line with a tab between the original and the translation was reported as not used ([#79](https://github.com/lilyzono-world/lilyzono/issues/79)).
