@@ -834,6 +834,11 @@ fn place_caption(
     let fit = |width, height| {
         caption::fit_caption(
             lettering.text,
+            if display {
+                caption::CAPTION_WORDS
+            } else {
+                caption::NOTE_WORDS
+            },
             target,
             width,
             height,
@@ -1477,6 +1482,22 @@ mod tests {
         assert!((x - 664.0).abs() <= 1.0, "{x}");
         // Four characters of print is as far as it spreads.
         assert!(position["box"]["width"].as_f64().unwrap() <= 4.0 * 18.0 + 1.0);
+    }
+
+    /// Dialogue without a balloon can be longer than a caption ever is.
+    #[test]
+    fn a_long_note_keeps_a_readable_size() {
+        let mut long = note(json!(18.0));
+        let area = json!({"left": 0.8, "top": 0.4, "right": 0.8575, "bottom": 0.7364});
+        long["source"] = area.clone();
+        long["room"] = area;
+        long["translation"] = json!(
+            "Mình đã đợi ở đây từ sáng sớm mà chẳng thấy ai đến cả, chắc là mọi người lại quên \
+             mất buổi hẹn hôm nay rồi, thôi thì mình về trước vậy nhé."
+        );
+        let position = run_page(long);
+        let size = position["size"].as_f64().unwrap();
+        assert!(size >= 13.0, "{size}");
     }
 
     #[test]

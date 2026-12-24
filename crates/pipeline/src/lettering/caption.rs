@@ -13,8 +13,11 @@ const MIN_SIZE: u32 = 5;
 /// A Latin capital is about three quarters of the font size tall, a printed
 /// Japanese character nearly all of it.
 const LATIN_SCALE: f64 = 1.25;
-/// Longer texts are narration, which the ordinary fitter handles.
-const MAX_WORDS: usize = 24;
+/// A longer caption is narration, which the ordinary fitter handles.
+pub const CAPTION_WORDS: usize = 24;
+/// Dialogue printed on the picture can be a few sentences. The ordinary fitter
+/// would squeeze them into the printed column.
+pub const NOTE_WORDS: usize = 80;
 
 /// Something the caption must not cover.
 #[derive(Clone, Copy, Debug)]
@@ -152,38 +155,37 @@ pub fn caption_span(source: Rect, height: f64, panel: Rect, neighbors: &[Neighbo
     (left.min(source.left), right.max(source.right))
 }
 
-/// Lines of `text` no wider than `width`, and how many of `joins` (gaps inside
-/// a two-syllable word) they break.
+/// Words `start..end` of a paragraph.
+type Row = (usize, usize, usize);
+
+/// Rows no wider than `width`, and how many of `joins` (gaps inside a
+/// two-syllable word) they break. `run` returns the width of a row.
 fn wrap(
-    text: &str,
+    paragraphs: &[Vec<&str>],
     width: f64,
     joins: &[usize],
-    measure: &mut impl FnMut(&str) -> f64,
-) -> Option<(Vec<String>, usize)> {
+    mut run: impl FnMut(Row) -> f64,
+) -> Option<(Vec<Row>, usize)> {
     let mut rows = Vec::new();
     let mut splits = 0;
-    let mut word_index = 0;
-    for paragraph in text.lines() {
-        let mut row = String::new();
-        for word in paragraph.split_whitespace() {
-            let next = if row.is_empty() {
-                word.to_owned()
-            } else {
-                format!("{row} {word}")
-            };
-            if measure(&next) <= width {
-                row = next;
-            } else if row.is_empty() || measure(word) > width {
-                return None;
-            } else {
-                splits += usize::from(joins.contains(&(word_index - 1)));
-                rows.push(std::mem::replace(&mut row, word.to_owned()));
+    let mut before = 0;
+    for (paragraph, words) in paragraphs.iter().enumerate() {
+        let mut start = 0;
+        for word in 0..words.len() {
+            if run((paragraph, start, word + 1)) <= width {
+                continue;
             }
-            word_index += 1;
+            if word == start || run((paragraph, word, word + 1)) > width {
+                return None;
+            }
+            splits += usize::from(joins.contains(&(before + word - 1)));
+            rows.push((paragraph, start, word));
+            start = word;
         }
-        if !row.is_empty() {
-            rows.push(row);
+        if !words.is_empty() {
+            rows.push((paragraph, start, words.len()));
         }
+        before += words.len();
     }
     (!rows.is_empty()).then_some((rows, splits))
 }
@@ -191,9 +193,12 @@ fn wrap(
 /// The largest size up to `target` at which `text` fits `max_width` ×
 /// `max_height`, in the narrowest block that size allows. One line may be
 /// taller than `max_height`: a printed row has no spare room above it.
-/// `measure` returns the width of a string at a size.
+/// `measure` returns the width of a string at a size. Texts of more than
+/// `most_words` words are not fitted.
+#[allow(clippy::too_many_arguments)]
 pub fn fit_caption(
     text: &str,
+    most_words: usize,
     target: f64,
     max_width: f64,
     max_height: f64,
@@ -205,62 +210,71 @@ pub fn fit_caption(
         .lines()
         .map(|line| line.split_whitespace().collect())
         .collect();
-    if paragraphs.iter().map(Vec::len).sum::<usize>() > MAX_WORDS {
+    if paragraphs.iter().map(Vec::len).sum::<usize>() > most_words {
         return None;
     }
-    let mut at = |size: u32| -> Option<CaptionFit> {
-        let mut measure = |s: &str| measure(s, size);
-        // Only the width of a run of whole words can be the width of a line.
-        let mut widths: Vec<f64> = Vec::new();
-        for words in &paragraphs {
-            for start in 0..words.len() {
-                for end in start + 1..=words.len() {
-                    let width = measure(&words[start..end].join(" "));
-                    if width > max_width {
-                        break;
-                    }
-                    widths.push(width);
-                }
-            }
-        }
-        widths.sort_by(f64::total_cmp);
-        widths.dedup();
-        let line = f64::from(size) * leading;
-        let mut best: Option<(usize, CaptionFit)> = None;
-        for width in widths {
-            let Some((rows, splits)) = wrap(text, width, joins, &mut measure) else {
-                continue;
-            };
-            let height = rows.len() as f64 * line;
-            if (rows.len() == 1 || height <= max_height)
-                && best.as_ref().is_none_or(|(fewest, _)| splits < *fewest)
-            {
-                let fit = CaptionFit {
-                    size,
-                    rows,
-                    width,
-                    height,
-                };
-                if splits == 0 {
-                    return Some(fit);
-                }
-                best = Some((splits, fit));
-            }
-        }
-        best.map(|(_, fit)| fit)
-    };
+    let text = |(paragraph, start, end): Row| paragraphs[paragraph][start..end].join(" ");
+    let height = |rows: usize, size: u32| rows as f64 * (f64::from(size) * leading);
+    let fits = |rows: usize, size: u32| rows == 1 || height(rows, size) <= max_height;
     let (mut low, mut high) = (MIN_SIZE, target.round() as u32);
-    let mut best = None;
+    let mut largest = None;
     while low <= high {
         let size = low + (high - low) / 2;
-        if let Some(fit) = at(size) {
-            best = Some(fit);
+        // Wider lines are never more lines, so the widest tell whether a size
+        // fits. Measuring is slow: Studio asks a canvas for every width.
+        let widest = wrap(&paragraphs, max_width, joins, |row| {
+            measure(&text(row), size)
+        });
+        if widest.is_some_and(|(rows, _)| fits(rows.len(), size)) {
+            largest = Some(size);
             low = size + 1;
         } else {
             high = size - 1;
         }
     }
-    best
+    let size = largest?;
+    // Only the width of a run of whole words can be the width of a line. The
+    // runs from each word end with the first one that is too wide.
+    let runs: Vec<Vec<Vec<f64>>> = (0..paragraphs.len())
+        .map(|paragraph| {
+            let words = paragraphs[paragraph].len();
+            (0..words)
+                .map(|start| {
+                    let mut widths = Vec::new();
+                    for end in start + 1..=words {
+                        widths.push(measure(&text((paragraph, start, end)), size));
+                        if widths[widths.len() - 1] > max_width {
+                            break;
+                        }
+                    }
+                    widths
+                })
+                .collect()
+        })
+        .collect();
+    let mut widths: Vec<f64> = runs.iter().flatten().flatten().copied().collect();
+    widths.retain(|&width| width <= max_width);
+    widths.sort_by(f64::total_cmp);
+    widths.dedup();
+    let mut best: Option<(usize, f64, Vec<Row>)> = None;
+    for width in widths {
+        let run = |(paragraph, start, end): Row| runs[paragraph][start][end - start - 1];
+        if let Some((rows, splits)) = wrap(&paragraphs, width, joins, run)
+            && fits(rows.len(), size)
+            && best.as_ref().is_none_or(|(fewest, ..)| splits < *fewest)
+        {
+            best = Some((splits, width, rows));
+            if splits == 0 {
+                break;
+            }
+        }
+    }
+    best.map(|(_, width, rows)| CaptionFit {
+        size,
+        width,
+        height: height(rows.len(), size),
+        rows: rows.into_iter().map(text).collect(),
+    })
 }
 
 /// The block centred on `source`, moved as little as needed to stay between
@@ -335,29 +349,93 @@ mod tests {
     #[test]
     fn lines_grow_past_the_column_at_the_printed_size() {
         let joins = crate::lettering::compound_gaps("KỸ NĂNG THÁNH KỴ SĨ");
-        let fit =
-            fit_caption("KỸ NĂNG THÁNH KỴ SĨ", 60.0, 423.0, 423.0, 1.1, &joins, half).unwrap();
+        let fit = fit_caption(
+            "KỸ NĂNG THÁNH KỴ SĨ",
+            CAPTION_WORDS,
+            60.0,
+            423.0,
+            423.0,
+            1.1,
+            &joins,
+            half,
+        )
+        .unwrap();
         assert_eq!(fit.size, 60);
         assert!(fit.width > 81.0 && fit.height <= 423.0);
         assert_eq!(fit.rows.join(" "), "KỸ NĂNG THÁNH KỴ SĨ");
         // A narrow opening lowers the size instead of crossing its edge.
-        let tight = fit_caption("KỸ NĂNG THÁNH KỴ SĨ", 60.0, 90.0, 423.0, 1.1, &[], half).unwrap();
+        let tight = fit_caption(
+            "KỸ NĂNG THÁNH KỴ SĨ",
+            CAPTION_WORDS,
+            60.0,
+            90.0,
+            423.0,
+            1.1,
+            &[],
+            half,
+        )
+        .unwrap();
         assert!(tight.size < 60 && tight.width <= 90.0);
     }
 
     #[test]
     fn a_compound_stays_on_one_line_when_there_is_room() {
-        let fit = fit_caption("AA BB CC", 20.0, 200.0, 200.0, 1.0, &[0], half).unwrap();
+        let fit = fit_caption(
+            "AA BB CC",
+            CAPTION_WORDS,
+            20.0,
+            200.0,
+            200.0,
+            1.0,
+            &[0],
+            half,
+        )
+        .unwrap();
         assert_eq!(fit.rows, ["AA BB", "CC"]);
-        let free = fit_caption("AA BB CC", 20.0, 200.0, 200.0, 1.0, &[], half).unwrap();
+        let free = fit_caption(
+            "AA BB CC",
+            CAPTION_WORDS,
+            20.0,
+            200.0,
+            200.0,
+            1.0,
+            &[],
+            half,
+        )
+        .unwrap();
         assert_eq!(free.rows, ["AA", "BB", "CC"]);
     }
 
     #[test]
     fn a_printed_row_takes_one_line_and_narration_is_left_alone() {
-        let fit = fit_caption("AA BB", 40.0, 400.0, 40.0, 1.2, &[], half).unwrap();
+        let fit = fit_caption("AA BB", CAPTION_WORDS, 40.0, 400.0, 40.0, 1.2, &[], half).unwrap();
         assert_eq!((fit.size, fit.rows.len()), (40, 1));
-        assert!(fit_caption(&"a ".repeat(25), 20.0, 900.0, 900.0, 1.0, &[], half).is_none());
+        let long = "a ".repeat(25);
+        assert!(fit_caption(&long, CAPTION_WORDS, 20.0, 900.0, 900.0, 1.0, &[], half).is_none());
+        assert!(fit_caption(&long, NOTE_WORDS, 20.0, 900.0, 900.0, 1.0, &[], half).is_some());
+    }
+
+    #[test]
+    fn a_long_note_is_measured_a_few_times_per_word() {
+        // Studio measures on a canvas while the user edits the page.
+        let note = "chúng mình đã đợi ở đây ".repeat(13);
+        let joins = crate::lettering::compound_gaps(&note);
+        let mut measured = 0;
+        let fit = fit_caption(
+            &note,
+            NOTE_WORDS,
+            30.0,
+            200.0,
+            400.0,
+            1.1,
+            &joins,
+            |text, size| {
+                measured += 1;
+                half(text, size)
+            },
+        );
+        assert!(fit.is_some());
+        assert!(measured < 1500, "{measured}");
     }
 
     #[test]
