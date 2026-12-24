@@ -364,6 +364,7 @@ export function createDialogueInspector(
     onGroupTravel,
     onAutoContrast,
     onAutoContrastPage,
+    closed,
   }: {
     onChange: () => void;
     onSelect: (open: boolean) => void;
@@ -375,6 +376,8 @@ export function createDialogueInspector(
     onGroupTravel?: (name: 'undo' | 'redo', group: string) => void;
     onAutoContrast?: (entry: DialogueEntry) => Promise<{ dark: boolean; luma: number } | null>;
     onAutoContrastPage?: () => Promise<Array<{ dark: boolean; luma: number }> | null>;
+    /** Aborted when the page is closed, so that nothing outside of it keeps it in memory. */
+    closed?: AbortSignal;
   },
 ): DialogueInspectorHandle {
   let state: HistoryState = {
@@ -1019,7 +1022,7 @@ export function createDialogueInspector(
     renderFields();
     renderRemaining();
     renderHistory();
-  });
+  }, closed);
 
   function snapshot(): HistorySnapshot {
     return { state, index, label: revision, ...(revisionGroup ? { group: revisionGroup } : {}) };
@@ -1405,7 +1408,7 @@ export function createDialogueInspector(
       { keepFields: true, merge: `${index}:font` },
     );
   });
-  document.addEventListener?.('lilyzono:preset-fonts', syncFontChoices);
+  document.addEventListener?.('lilyzono:preset-fonts', syncFontChoices, { signal: closed });
   syncFontChoices();
   pageFont.addEventListener('input', () =>
     commit(

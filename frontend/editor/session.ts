@@ -689,7 +689,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
     };
     let updateSceneTools = () => {};
+    const closing = new AbortController();
     const panel = createDialogueInspector(page, {
+      closed: closing.signal,
       notify,
       onChange() {
         entry.dispatchEvent?.(new Event('lilyzono:page-dialogue', { bubbles: true }));
@@ -869,6 +871,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       entry.dispatchEvent?.(new Event('lilyzono:page-tool', { bubbles: true }));
     }
     const editor = setupRoomEditor(image, {
+      closed: closing.signal,
       rooms: () =>
         page.expandedRooms
           ? panel.entries.map(item => {
@@ -1375,7 +1378,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       savePsd.textContent = t('dyn.session.savePsd', 'Tải PSD');
       if (editLayers) editLayers.textContent = t('dyn.session.editLayers', 'Chỉnh lớp ảnh');
       image.alt = tf('dyn.reader.pageAlt', 'Trang {num}', { num: index + 1 });
-    });
+    }, closing.signal);
     original.addEventListener('click', () => {
       handle.toggleCompare();
     });
@@ -1473,6 +1476,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       image.alt = `Trang ${next + 1}`;
     };
     page.close = () => {
+      closing.abort();
       clearTimeout(previewTimer);
       entry.remove();
       releaseUrl(rawUrl);

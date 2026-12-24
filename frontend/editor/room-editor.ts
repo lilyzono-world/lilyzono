@@ -63,6 +63,7 @@ export function setupRoomEditor(
     onToggleVisible,
     onBoxesChange,
     lift,
+    closed,
   }: {
     rooms: () => ReadonlyArray<DialogueEntry>;
     selected: () => number;
@@ -81,6 +82,8 @@ export function setupRoomEditor(
     onToggleVisible?: (index: number) => void;
     onBoxesChange?: (visible: boolean) => void;
     lift?: (index: number) => Promise<LiftedText | undefined>;
+    /** Aborted when the page is closed. */
+    closed?: AbortSignal;
   },
 ): RoomEditorHandle {
   const frame = document.createElement('div');
@@ -209,7 +212,7 @@ export function setupRoomEditor(
   onUiLanguageChange(() => {
     applyInlineLabels();
     syncInlineEditor();
-  });
+  }, closed);
 
   function positionInlinePopover(room: NormalizedBox): void {
     const centerX = Math.max(8, Math.min(82, ((room.left + room.right) / 2) * 100));

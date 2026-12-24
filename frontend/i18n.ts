@@ -788,10 +788,12 @@ export function setLabel<T extends HTMLElement>(el: T, vi: string): T {
   return el;
 }
 
-/** Subscribe to UI language changes (`vi` ↔ `en`). */
-export function onUiLanguageChange(listener: (lang: UiLanguage) => void): () => void {
+/** Subscribe to UI language changes (`vi` ↔ `en`), until `signal` is aborted or the returned function is called. */
+export function onUiLanguageChange(listener: (lang: UiLanguage) => void, signal?: AbortSignal): () => void {
+  const stop = (): void => { langListeners.delete(listener); };
   langListeners.add(listener);
-  return () => langListeners.delete(listener);
+  signal?.addEventListener('abort', stop, { once: true });
+  return stop;
 }
 
 function updateToggleButton(root: Document | HTMLElement): void {
