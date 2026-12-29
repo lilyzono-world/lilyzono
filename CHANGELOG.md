@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Tables in a Word translation stay on their page.** With a table under each page heading, all lines used to load onto the last page.
+- **Text added with Track Changes in Word is loaded.** Words and lines added to a translation this way were left out until the changes were accepted. Paragraphs in a content control are loaded as well.
 
 ## [v0.16.0](https://github.com/lilyzono-world/lilyzono/tree/v0.16.0) — Lettering edited in the Dialogue tab
 
