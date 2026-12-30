@@ -87,6 +87,9 @@ fn tag(node: Node<'_, '_>, namespace: &str, name: &str) -> bool {
 static PAGE_HEADER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^\s*(?:trang|page|p\.?|tr\.?)?\s*#?\s*([0-9]{1,4})\s*[:.\-–]?\s*$").unwrap()
 });
+static WORDED_PAGE_HEADER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\s*(?:trang|page|p\.?|tr\.?)\s*#?\s*([0-9]{1,4})\s*[:.\-–]?\s*$").unwrap()
+});
 static IMAGE_HEADER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^===\s*([^/\\]+?\.(?:png|jpe?g|webp|gif|avif))\s*===$").unwrap()
 });
@@ -133,6 +136,9 @@ fn paged(lines: &[&str]) -> Pages {
         .filter(|line| !line.is_empty())
         .collect();
     let named = lines.iter().any(|line| IMAGE_HEADER.is_match(line));
+    // Once a file uses a worded heading ("Page 1", "Trang 2"), a bare number on
+    // its own line is dialogue, not a page heading.
+    let worded = lines.iter().any(|line| WORDED_PAGE_HEADER.is_match(line));
     let mut pages = Pages::default();
     let mut current = PageKey::Number(0);
     for line in lines {
@@ -140,6 +146,10 @@ fn paged(lines: &[&str]) -> Pages {
             IMAGE_HEADER
                 .captures(line)
                 .map(|m| PageKey::Image(m[1].trim().to_owned()))
+        } else if worded {
+            WORDED_PAGE_HEADER
+                .captures(line)
+                .map(|m| PageKey::Number(m[1].parse().unwrap()))
         } else {
             PAGE_HEADER
                 .captures(line)
@@ -561,5 +571,27 @@ mod tests {
             ));
             assert_eq!(lines.len() == 2, kept, "w:val={value}");
         }
+    }
+
+    #[test]
+    fn numeric_dialogue_stays_when_page_headings_use_words() {
+        let text = "Page 1\nHow many?\n100\nThat many!\nPage 2\nbye";
+        let output = parse("txt", text.as_bytes()).unwrap();
+        assert_eq!(output.len(), 2);
+        assert_eq!(output[0].key, PageKey::Number(1));
+        assert_eq!(output[0].lines, ["How many?", "100", "That many!"]);
+        assert_eq!(output[1].key, PageKey::Number(2));
+        assert_eq!(output[1].lines, ["bye"]);
+    }
+
+    #[test]
+    fn bare_number_headings_still_start_pages_without_worded_headings() {
+        let text = "1\nfirst\n2\nsecond";
+        let output = parse("txt", text.as_bytes()).unwrap();
+        assert_eq!(output.len(), 2);
+        assert_eq!(output[0].key, PageKey::Number(1));
+        assert_eq!(output[0].lines, ["first"]);
+        assert_eq!(output[1].key, PageKey::Number(2));
+        assert_eq!(output[1].lines, ["second"]);
     }
 }
