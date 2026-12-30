@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **XLSX translations keep all lines on a page.** A blank or merged Page cell now continues the previous page. Labels such as `Page 1` and `Trang 1` also work.
+
 - **Tables in a Word translation stay on their page.** With a table under each page heading, all lines used to load onto the last page.
 - **Text added with Track Changes in Word is loaded.** Words and lines added to a translation this way were left out until the changes were accepted. Paragraphs in a content control are loaded as well.
 - **A line that is only a number stays in the dialogue** of a TXT or Word translation whose page headings have a word, such as `Page 1` or `Trang 1`. Before, it was taken for a page number. A file with only numbers as headings loads as before.

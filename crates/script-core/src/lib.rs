@@ -389,6 +389,7 @@ fn sheet_pages(archive: &mut Archive<'_>) -> Result<Pages, Error> {
     .ok_or(UNREADABLE)?;
     let style = column(&["type", "loại"]);
     let original = column(&["japanese", "raw", "jp", "original", "tiếng nhật"]);
+    let mut current = None;
     for row in rows {
         let cell = |column: Option<&str>| {
             column
@@ -396,11 +397,21 @@ fn sheet_pages(archive: &mut Archive<'_>) -> Result<Pages, Error> {
                 .map(String::as_str)
                 .unwrap_or("")
         };
-        let Ok(number) = cell(Some(page)).parse::<f64>() else {
+        // A merged page cell has a value only in its first row.
+        let label = cell(Some(page));
+        if !label.is_empty() {
+            current = label
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite())
+                .map(|n| n as i64)
+                .or_else(|| PAGE_HEADER.captures(label)?[1].parse().ok());
+        }
+        let Some(number) = current else {
             continue;
         };
         let line = clean(cell(Some(translation)));
-        if !number.is_finite() || line.is_empty() {
+        if line.is_empty() {
             continue;
         }
         let kind = kind(cell(style));
@@ -408,7 +419,7 @@ fn sheet_pages(archive: &mut Archive<'_>) -> Result<Pages, Error> {
             .chars()
             .filter(|&c| !c.is_whitespace() && !matches!(c, '⟧' | '|'))
             .collect();
-        let lines = pages.page(&PageKey::Number(number as i64));
+        let lines = pages.page(&PageKey::Number(number));
         if !source.is_empty() {
             lines.push(format!("⟦{kind}|{source}⟧{line}"));
         } else {
@@ -466,6 +477,44 @@ mod tests {
         assert_eq!(output[0].key, PageKey::Image("Bìa.webp".into()));
         assert_eq!(output[0].lines, ["10", "Tiêu đề"]);
         assert_eq!(output[1].lines, ["Tạm biệt"]);
+    }
+
+    #[test]
+    fn xlsx_continues_merged_and_labelled_pages() {
+        let sheet = format!(
+            r#"<worksheet xmlns="{SHEET}"><sheetData>
+                <row><c r="A1" t="inlineStr"><is><t>Page</t></is></c><c r="B1" t="inlineStr"><is><t>Translation</t></is></c></row>
+                <row><c r="B2" t="inlineStr"><is><t>before any page</t></is></c></row>
+                <row><c r="A3"><v>1</v></c><c r="B3" t="inlineStr"><is><t>one</t></is></c></row>
+                <row><c r="B4" t="inlineStr"><is><t>two</t></is></c></row>
+                <row><c r="A5"/><c r="B5" t="inlineStr"><is><t>three</t></is></c></row>
+                <row><c r="A6"><v>2</v></c><c r="B6" t="inlineStr"><is><t>four</t></is></c></row>
+                <row><c r="B7" t="inlineStr"><is><t>five</t></is></c></row>
+                <row><c r="A8" t="inlineStr"><is><t>Page 3</t></is></c></row>
+                <row><c r="B9" t="inlineStr"><is><t>six</t></is></c></row>
+                <row><c r="A10" t="inlineStr"><is><t>Trang 4</t></is></c><c r="B10" t="inlineStr"><is><t>seven</t></is></c></row>
+                <row><c r="A11" t="inlineStr"><is><t>invalid</t></is></c></row>
+                <row><c r="B12" t="inlineStr"><is><t>no valid page</t></is></c></row>
+            </sheetData><mergeCells count="2"><mergeCell ref="A3:A5"/><mergeCell ref="A6:A7"/></mergeCells></worksheet>"#
+        );
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file(
+            "xl/worksheets/sheet1.xml",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(sheet.as_bytes()).unwrap();
+
+        let pages = parse("xlsx", zip.finish().unwrap().get_ref()).unwrap();
+        assert_eq!(pages.len(), 4);
+        assert_eq!(pages[0].key, PageKey::Number(1));
+        assert_eq!(pages[0].lines, ["one", "two", "three"]);
+        assert_eq!(pages[1].key, PageKey::Number(2));
+        assert_eq!(pages[1].lines, ["four", "five"]);
+        assert_eq!(pages[2].key, PageKey::Number(3));
+        assert_eq!(pages[2].lines, ["six"]);
+        assert_eq!(pages[3].key, PageKey::Number(4));
+        assert_eq!(pages[3].lines, ["seven"]);
     }
 
     #[test]
