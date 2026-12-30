@@ -166,6 +166,9 @@ pub const MAX_IMAGE_PIXELS: u64 = 64_000_000;
 pub const PDF_HEADER_SCAN_LIMIT: usize = 1024;
 pub const STREAM_END_PROBE_LEN: usize = 32;
 pub const MAX_FORM_XOBJECT_DEPTH: usize = 1;
+/// Page-to-image entries kept to name unread pages. Pages can share one long list of
+/// images, so a small file can describe far more; its page numbers are then not known.
+const MAX_PAGE_IMAGE_ENTRIES: usize = 1_000_000;
 pub const JPEG_MARKER_SCAN_LIMIT: usize = 64;
 pub const FULL_PAGE_MIN_SIDE: u64 = 200;
 pub const TINY_ICON_MAX_SIDE: u64 = 120;
@@ -796,12 +799,14 @@ pub fn parse_pdf_objects(bytes: &[u8]) -> ParsedPdf {
     }
 }
 
-/// Traverse the `/Catalog -> /Pages -> /Kids` tree to collect page IDs in document order.
+/// Traverse the `/Catalog -> /Pages -> /Kids` tree to collect page IDs in document order,
+/// and tell whether every entry of the tree was read. If not, a position in the list
+/// is not a page number.
 pub fn collect_page_ids(
     bytes: &[u8],
     objects: &HashMap<u64, PdfObject>,
     order: &[u64],
-) -> Vec<u64> {
+) -> (Vec<u64>, bool) {
     let mut root_pages_id: Option<u64> = None;
     for &id in order {
         if let Some(obj) = objects.get(&id) {
@@ -826,17 +831,20 @@ pub fn collect_page_ids(
         }
     }
     let Some(root_id) = root_pages_id else {
-        return Vec::new();
+        return (Vec::new(), false);
     };
 
     let mut page_ids = Vec::new();
+    let mut complete = true;
     let mut visited = HashSet::new();
     let mut stack = vec![root_id];
     while let Some(id) = stack.pop() {
         if !visited.insert(id) {
+            complete = false;
             continue;
         }
         let Some(obj) = objects.get(&id) else {
+            complete = false;
             continue;
         };
         let dict = obj.dict(bytes);
@@ -849,9 +857,11 @@ pub fn collect_page_ids(
         }
         if has_key_name(dict, b"Type", b"Page") {
             page_ids.push(id);
+        } else {
+            complete = false;
         }
     }
-    page_ids
+    (page_ids, complete)
 }
 
 /// Resolve the `/Resources -> /XObject` dictionary slice (inline or indirect).
@@ -880,73 +890,90 @@ fn is_image_object(bytes: &[u8], objects: &HashMap<u64, PdfObject>, id: u64) -> 
     })
 }
 
-/// Collect the image XObject IDs listed by each page in `/Kids` order, descending
-/// into Form XObjects up to [`MAX_FORM_XOBJECT_DEPTH`].
-pub fn collect_page_image_ids(
+/// The images of a PDF, as its pages list them.
+#[derive(Debug, Default)]
+pub struct PageImages {
+    /// Image XObject IDs in `/Kids` page order, each once, or in object discovery
+    /// order when no page lists an image.
+    pub ordered: Vec<u64>,
+    /// Images listed by each page. Empty when the page numbers are not known.
+    pub pages: Vec<Vec<u64>>,
+}
+
+/// Collect image XObject IDs page by page, descending into Form XObjects up to
+/// [`MAX_FORM_XOBJECT_DEPTH`].
+pub fn collect_page_images(
     bytes: &[u8],
     objects: &HashMap<u64, PdfObject>,
     order: &[u64],
-) -> Vec<Vec<u64>> {
+) -> PageImages {
+    /// Adds each image and descends into each Form once per page.
     fn collect_from_xobj(
         bytes: &[u8],
         xobj_dict: &[u8],
         depth: usize,
         objects: &HashMap<u64, PdfObject>,
+        seen: &mut HashSet<u64>,
         images: &mut Vec<u64>,
     ) {
         for ref_id in find_all_refs(xobj_dict) {
             if is_image_object(bytes, objects, ref_id) {
-                images.push(ref_id);
+                if seen.insert(ref_id) {
+                    images.push(ref_id);
+                }
             } else if depth < MAX_FORM_XOBJECT_DEPTH
                 && let Some(sub_obj) = objects.get(&ref_id)
             {
                 let sub_dict = sub_obj.dict(bytes);
                 if has_key_name(sub_dict, b"Subtype", b"Form")
+                    && seen.insert(ref_id)
                     && let Some(sub_xobj) = resolve_xobject_dict(bytes, sub_dict, objects)
                 {
-                    collect_from_xobj(bytes, sub_xobj, depth + 1, objects, images);
+                    collect_from_xobj(bytes, sub_xobj, depth + 1, objects, seen, images);
                 }
             }
         }
     }
 
-    collect_page_ids(bytes, objects, order)
-        .into_iter()
-        .map(|page_id| {
-            let mut images = Vec::new();
-            if let Some(page_obj) = objects.get(&page_id)
-                && let Some(xobj_dict) = resolve_xobject_dict(bytes, page_obj.dict(bytes), objects)
-            {
-                collect_from_xobj(bytes, xobj_dict, 0, objects, &mut images);
-            }
-            images
-        })
-        .collect()
-}
-
-/// Image XObject IDs in the order of `pages` ([`collect_page_image_ids`]), each
-/// once, with fallback to object discovery order.
-pub fn collect_ordered_image_ids(
-    bytes: &[u8],
-    objects: &HashMap<u64, PdfObject>,
-    order: &[u64],
-    pages: &[Vec<u64>],
-) -> Vec<u64> {
+    let (page_ids, mut numbered) = collect_page_ids(bytes, objects, order);
+    let mut found = PageImages::default();
     let mut seen = HashSet::new();
-    let ordered: Vec<u64> = pages
-        .iter()
-        .flatten()
-        .copied()
-        .filter(|&id| seen.insert(id))
-        .collect();
-    if !ordered.is_empty() {
-        return ordered;
+    let mut listed = 0;
+    for page_id in page_ids {
+        let mut images = Vec::new();
+        if let Some(page_obj) = objects.get(&page_id)
+            && let Some(xobj_dict) = resolve_xobject_dict(bytes, page_obj.dict(bytes), objects)
+        {
+            collect_from_xobj(
+                bytes,
+                xobj_dict,
+                0,
+                objects,
+                &mut HashSet::new(),
+                &mut images,
+            );
+        }
+        found
+            .ordered
+            .extend(images.iter().copied().filter(|&id| seen.insert(id)));
+        listed += images.len();
+        numbered &= listed <= MAX_PAGE_IMAGE_ENTRIES;
+        if numbered {
+            found.pages.push(images);
+        } else {
+            found.pages = Vec::new();
+        }
     }
-    order
-        .iter()
-        .copied()
-        .filter(|&id| is_image_object(bytes, objects, id) && seen.insert(id))
-        .collect()
+
+    if found.ordered.is_empty() {
+        found.pages = Vec::new();
+        found.ordered = order
+            .iter()
+            .copied()
+            .filter(|&id| is_image_object(bytes, objects, id) && seen.insert(id))
+            .collect();
+    }
+    found
 }
 
 /// Parse `/Filter` (array `[ /A /B ]` or single `/A`) into filter name slices.
@@ -1266,7 +1293,7 @@ pub struct PdfArchive {
     bytes: Vec<u8>,
     objects: HashMap<u64, PdfObject>,
     candidates: Vec<PdfImageCandidate>,
-    /// Images listed by each page. Empty when the pages could not be followed.
+    /// Images listed by each page. Empty when the page numbers are not known.
     pages: Vec<Vec<u64>>,
 }
 
@@ -1307,12 +1334,9 @@ impl PdfArchive {
             }
         }
 
-        let mut pages = collect_page_image_ids(&bytes, &parsed.objects, &parsed.order);
-        let ordered_ids = collect_ordered_image_ids(&bytes, &parsed.objects, &parsed.order, &pages);
-        if pages.iter().all(Vec::is_empty) {
-            pages.clear();
-        }
-        let raw_candidates: Vec<PdfImageCandidate> = ordered_ids
+        let PageImages { ordered, pages } =
+            collect_page_images(&bytes, &parsed.objects, &parsed.order);
+        let raw_candidates: Vec<PdfImageCandidate> = ordered
             .into_iter()
             .filter(|id| {
                 if smask_ids.contains(id) {
@@ -2037,5 +2061,59 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn an_image_is_kept_once_per_page_however_often_it_is_listed() {
+        let jpeg = fake_jpeg(1);
+        let many = |id: u64| {
+            (0..50)
+                .map(|n| format!("/X{n} {id} 0 R"))
+                .collect::<String>()
+        };
+        let page = format!("<</Type/Page/Resources<</XObject<<{}>>>>>>", many(4));
+        let form = format!("<</Subtype/Form/Resources<</XObject<<{}>>>>>>", many(5));
+        let pdf = pdf_of(&[
+            ("<</Type/Catalog/Pages 2 0 R>>", None),
+            ("<</Type/Pages/Kids[3 0 R 6 0 R]>>", None),
+            (&page, None),
+            (&form, Some(b"q Q")),
+            (
+                "<</Subtype/Image/Width 8/Height 4/Filter/DCTDecode>>",
+                Some(&jpeg),
+            ),
+            (&page, None),
+        ]);
+        let parsed = parse_pdf_objects(&pdf);
+        let found = collect_page_images(&pdf, &parsed.objects, &parsed.order);
+        assert_eq!(found.ordered, [5]);
+        assert_eq!(found.pages, [[5], [5]]);
+    }
+
+    #[test]
+    fn no_page_is_named_when_part_of_the_page_tree_is_missing() {
+        let jpeg = fake_jpeg(1);
+        let bits = zlib_compress(&[0; 4]);
+        // Page 1 (object 9) is not in the file as a plain object, as when it is compressed.
+        let archive = PdfArchive::open(
+            pdf_of(&[
+                ("<</Type/Catalog/Pages 2 0 R>>", None),
+                ("<</Type/Pages/Kids[9 0 R 3 0 R 4 0 R]>>", None),
+                ("<</Type/Page/Resources<</XObject<</A 5 0 R>>>>>>", None),
+                ("<</Type/Page/Resources<</XObject<</A 6 0 R>>>>>>", None),
+                ("<</Subtype/Image/Width 8/Height 4/BitsPerComponent 1/ColorSpace/DeviceGray/Filter/FlateDecode>>", Some(&bits)),
+                ("<</Subtype/Image/Width 8/Height 4/Filter/DCTDecode>>", Some(&jpeg)),
+            ]),
+            10.0,
+        )
+        .unwrap();
+        assert_eq!(archive.decode_candidate(0).unwrap(), None);
+        assert_eq!(
+            archive.unread_pages(&[0]),
+            UnreadPdfPages {
+                pages: vec![],
+                other_images: 1,
+            }
+        );
     }
 }
