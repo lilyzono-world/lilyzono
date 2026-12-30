@@ -175,6 +175,36 @@ fn paged(lines: &[&str]) -> Pages {
     pages
 }
 
+/// The children of a node, with each content control replaced by what it holds.
+/// A table of contents and the prompt of an empty control are not translations.
+fn blocks<'a, 'i>(node: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
+    node.children()
+        .flat_map(|child| {
+            if !tag(child, WORD, "sdt") {
+                return vec![child];
+            }
+            let skip = child
+                .children()
+                .filter(|&n| tag(n, WORD, "sdtPr"))
+                .flat_map(|properties| properties.descendants())
+                .any(|n| {
+                    (tag(n, WORD, "showingPlcHdr")
+                        && !matches!(n.attribute((WORD, "val")), Some("0" | "false" | "off")))
+                        || (tag(n, WORD, "docPartGallery")
+                            && n.attribute((WORD, "val")) == Some("Table of Contents"))
+                });
+            if skip {
+                return vec![];
+            }
+            child
+                .children()
+                .filter(|&n| tag(n, WORD, "sdtContent"))
+                .flat_map(blocks)
+                .collect()
+        })
+        .collect()
+}
+
 fn word_lines(doc: &Document<'_>) -> Vec<String> {
     let Some(body) = doc
         .root_element()
@@ -184,7 +214,8 @@ fn word_lines(doc: &Document<'_>) -> Vec<String> {
         return vec![];
     };
     // A page heading applies to what follows it, so keep the order of the document.
-    body.children()
+    blocks(body)
+        .into_iter()
         .flat_map(|block| {
             if tag(block, WORD, "p") {
                 return vec![block];
@@ -192,11 +223,13 @@ fn word_lines(doc: &Document<'_>) -> Vec<String> {
             if !tag(block, WORD, "tbl") {
                 return vec![];
             }
-            block
-                .children()
+            blocks(block)
+                .into_iter()
                 .filter(|&n| tag(n, WORD, "tr"))
-                .flat_map(|row| row.children().filter(|&n| tag(n, WORD, "tc")))
-                .flat_map(|cell| cell.children().filter(|&n| tag(n, WORD, "p")))
+                .flat_map(blocks)
+                .filter(|&n| tag(n, WORD, "tc"))
+                .flat_map(blocks)
+                .filter(|&n| tag(n, WORD, "p"))
                 .collect()
         })
         .map(|paragraph| {
@@ -204,8 +237,11 @@ fn word_lines(doc: &Document<'_>) -> Vec<String> {
             for run in paragraph.descendants().filter(|&node| {
                 tag(node, WORD, "r")
                     && node
-                        .parent()
-                        .is_some_and(|p| p == paragraph || tag(p, WORD, "hyperlink"))
+                        .ancestors()
+                        .skip(1)
+                        // Text added or moved here with Track Changes.
+                        .find(|&n| !tag(n, WORD, "ins") && !tag(n, WORD, "moveTo"))
+                        .is_some_and(|n| n == paragraph || tag(n, WORD, "hyperlink"))
             }) {
                 for node in run.children() {
                     if tag(node, WORD, "t") {
@@ -458,5 +494,72 @@ mod tests {
         assert_eq!(result[0].lines, ["first page line"]);
         assert_eq!(result[1].key, PageKey::Number(2));
         assert_eq!(result[1].lines, ["second page line"]);
+    }
+
+    fn docx_lines(body: &str) -> Vec<String> {
+        let word = format!(
+            r#"<w:document xmlns:w="{WORD}"><w:body><w:p><w:r><w:t>Page 1</w:t></w:r></w:p>{body}</w:body></w:document>"#
+        );
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file(
+            "word/document.xml",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(word.as_bytes()).unwrap();
+        let mut pages = parse("docx", zip.finish().unwrap().get_ref()).unwrap();
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].key, PageKey::Number(1));
+        pages.remove(0).lines
+    }
+
+    #[test]
+    fn word_track_changes_load_as_if_accepted() {
+        let lines = docx_lines(
+            r#"<w:p><w:r><w:t xml:space="preserve">I will </w:t></w:r><w:del w:id="1"><w:r><w:delText>always</w:delText></w:r></w:del><w:ins w:id="2"><w:r><w:t>never</w:t></w:r><w:del w:id="3"><w:r><w:delText>ever</w:delText></w:r></w:del></w:ins><w:r><w:t xml:space="preserve"> forgive you.</w:t></w:r></w:p><w:p><w:pPr><w:rPr><w:ins w:id="4"/></w:rPr></w:pPr><w:ins w:id="5"><w:r><w:t>A new line.</w:t></w:r></w:ins></w:p><w:p><w:hyperlink><w:ins w:id="6"><w:r><w:t>A new link.</w:t></w:r></w:ins></w:hyperlink></w:p><w:p><w:moveFrom w:id="7"><w:r><w:t>Moved.</w:t></w:r></w:moveFrom></w:p><w:p><w:r><w:t>Last.</w:t></w:r></w:p><w:p><w:moveTo w:id="8"><w:r><w:t>Moved.</w:t></w:r></w:moveTo></w:p>"#,
+        );
+        assert_eq!(
+            lines,
+            [
+                "I will never forgive you.",
+                "A new line.",
+                "A new link.",
+                "Last.",
+                "Moved."
+            ]
+        );
+    }
+
+    #[test]
+    fn word_content_controls_keep_their_lines() {
+        let lines = docx_lines(
+            r#"<w:sdt><w:sdtPr/><w:sdtContent><w:p><w:r><w:t>one</w:t></w:r></w:p><w:sdt><w:sdtContent><w:p><w:r><w:t>two</w:t></w:r></w:p></w:sdtContent></w:sdt></w:sdtContent></w:sdt><w:tbl><w:sdt><w:sdtContent><w:tr><w:tc><w:sdt><w:sdtContent><w:p><w:r><w:t>three</w:t></w:r></w:p></w:sdtContent></w:sdt></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p><w:r><w:t>four</w:t></w:r></w:p>"#,
+        );
+        assert_eq!(lines, ["one", "two", "three", "four"]);
+    }
+
+    #[test]
+    fn word_contents_and_empty_controls_are_not_lines() {
+        let lines = docx_lines(
+            r#"<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Contents</w:t></w:r></w:p></w:sdtContent></w:sdt><w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Click here to enter text.</w:t></w:r></w:p></w:sdtContent></w:sdt><w:p><w:r><w:t>hello</w:t></w:r></w:p>"#,
+        );
+        assert_eq!(lines, ["hello"]);
+    }
+
+    #[test]
+    fn word_filled_controls_keep_their_lines() {
+        for (value, kept) in [
+            ("0", true),
+            ("false", true),
+            ("off", true),
+            ("1", false),
+            ("true", false),
+            ("on", false),
+        ] {
+            let lines = docx_lines(&format!(
+                r#"<w:sdt><w:sdtPr><w:showingPlcHdr w:val="{value}"/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>hello</w:t></w:r></w:p></w:sdtContent></w:sdt><w:p><w:r><w:t>last</w:t></w:r></w:p>"#
+            ));
+            assert_eq!(lines.len() == 2, kept, "w:val={value}");
+        }
     }
 }
