@@ -6,6 +6,7 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
 const { folderSaver } = require('../helpers/save-folder.cts');
+const { partlyReadPdf } = require('../helpers/partly-read-pdf.cts');
 const { loadedImage, pageModule } = require('../helpers/frontend-harness.cts');
 
 const core = bundleFrontend(`
@@ -623,4 +624,20 @@ test('retranslating a restored page loads the core first', async () => {
   assert.deepEqual(Array.from(translated), ['Xin chào Senpai']);
   assert.equal(requests.length, 1);
   assert.equal(new URL(requests[0]).searchParams.get('q'), 'こんにちはLZTERM0QZ');
+});
+
+test('a chapter whose PDF has pages that cannot be read says which, also when it is done', async () => {
+  const { app, get } = batchUiFixture();
+  wasm(app);
+  app.editorState.translationMode = 'local';
+  const addToBatch = app.setupStudioBatch();
+  addToBatch([
+    { label: 'Chapter 1', path: 'Chapter 1.pdf', input: { archive: partlyReadPdf('Chapter 1.pdf') } },
+    { label: 'Chapter 2', path: 'Chapter 2', input: { images: [image('1.png')] } },
+  ]);
+  await get('studio-batch-start').click();
+  const [first, second] = Array.from(get('studio-batch-queue').children);
+  assert.equal(first.dataset.batchState, 'completed');
+  assert.equal(first.children.at(-1).textContent, 'Một số trang của Chapter 1 bị bỏ qua hoặc thiếu ảnh vì Studio không đọc được: 2.');
+  assert.equal(second.children.length, 2, 'only its name and status');
 });

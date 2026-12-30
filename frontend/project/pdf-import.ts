@@ -2,6 +2,7 @@ import { pictureBlob } from '../core/picture-blob.js';
 import { wasmClampedCopy, wasmU8, wasmU8Copy } from '../types/wasm.js';
 import { PdfPageStatus, PdfReadStatus } from '../types/wasm-pdf.js';
 import { editorCore } from '../core/wasm.js';
+import { tf } from '../i18n.js';
 
 const MAX_PDF_BYTES = 250 * 1024 * 1024;
 
@@ -34,14 +35,39 @@ async function encodeRgbaToPng(rgba: Uint8ClampedArray<ArrayBuffer>, width: numb
 // The core keeps one open PDF, and encoding a page as PNG yields between pages.
 let lastImport: Promise<unknown> = Promise.resolve();
 
-/** Extract comic page images from an unencrypted PDF. Imports run one after another. */
-export function readPdfImageArchive(file: File, maxPages: number): Promise<File[]> {
-  const pages = lastImport.then(() => extractPages(file, maxPages));
+/** What an import left out. `otherImages` are pictures whose page is not known. */
+export interface UnreadPdfPages {
+  /** Page numbers in the PDF, from 1. */
+  pages: number[];
+  otherImages: number;
+}
+
+export function unreadPagesMessage(name: string, { pages, otherImages }: UnreadPdfPages): string {
+  const messages: string[] = [];
+  if (pages.length) {
+    messages.push(tf('dyn.pdf.unreadPages', 'Một số trang của {name} bị bỏ qua hoặc thiếu ảnh vì Studio không đọc được: {pages}.', { name, pages: pages.join(', ') }));
+  }
+  if (otherImages) {
+    messages.push(tf('dyn.pdf.unreadImages', 'Có {count} ảnh trong {name} không đọc được và không được thêm.', { name, count: otherImages }));
+  }
+  return messages.join(' ');
+}
+
+/**
+ * Extract comic page images from an unencrypted PDF. Imports run one after another.
+ * `onUnread` is called when some pages could not be read.
+ */
+export function readPdfImageArchive(
+  file: File, maxPages: number, onUnread?: (unread: UnreadPdfPages) => void,
+): Promise<File[]> {
+  const pages = lastImport.then(() => extractPages(file, maxPages, onUnread));
   lastImport = pages.catch(() => {});
   return pages;
 }
 
-async function extractPages(file: File, maxPages: number): Promise<File[]> {
+async function extractPages(
+  file: File, maxPages: number, onUnread?: (unread: UnreadPdfPages) => void,
+): Promise<File[]> {
   if (file.size > MAX_PDF_BYTES) {
     throw new Error('Tệp PDF vượt giới hạn 250 MB.');
   }
@@ -111,6 +137,11 @@ async function extractPages(file: File, maxPages: number): Promise<File[]> {
     if (!files.length) {
       throw new Error('PDF này không chứa ảnh trang truyện trích xuất được (chỉ hỗ trợ PDF truyện dạng ảnh không mã hóa).');
     }
+    const unread: UnreadPdfPages = {
+      pages: Array.from({ length: core.pdf_read_unread_pages() }, (_, i) => core.pdf_read_unread_page(i)),
+      otherImages: core.pdf_read_unread_other_images(),
+    };
+    if (unread.pages.length || unread.otherImages) onUnread?.(unread);
     return files;
   } finally {
     core.pdf_read_reset();

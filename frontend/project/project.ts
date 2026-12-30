@@ -6,7 +6,7 @@ import { wasmU8, wasmU8Copy } from '../types/wasm.js';
 import { ProjectJsonOp } from '../types/wasm-project.js';
 import { readPageMask } from '../editor/mask-editor.js';
 import { readPagePaint } from '../editor/page-paint.js';
-import { isPdfFile, readPdfImageArchive } from './pdf-import.js';
+import { isPdfFile, readPdfImageArchive, type UnreadPdfPages } from './pdf-import.js';
 import { deserializeScene, serializeScene } from './scene-project.js';
 import { editorCore, pageJson } from '../core/wasm.js';
 
@@ -145,8 +145,10 @@ async function renderLegacy(page: LegacyPage): Promise<PageState> {
 }
 
 /** Unpack chapter images from a ZIP/CBZ archive or image-based PDF sorted in reading order. */
-export async function readImageArchive(file: File, maxPages: number): Promise<File[]> {
-  if (isPdfFile(file)) return readPdfImageArchive(file, maxPages);
+export async function readImageArchive(
+  file: File, maxPages: number, onUnread?: (unread: UnreadPdfPages) => void,
+): Promise<File[]> {
+  if (isPdfFile(file)) return readPdfImageArchive(file, maxPages, onUnread);
   const core = await editorCore();
   if (!core.project_size_within_limit(file.size)) throw new Error('Tệp nén vượt giới hạn 384 MB.');
   if (!core.project_max_pages_valid(maxPages)) throw new Error('Bộ ảnh đã đạt giới hạn tối đa.');

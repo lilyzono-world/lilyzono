@@ -1,4 +1,5 @@
 import { getUiLanguage, localize, onUiLanguageChange } from '../i18n.js';
+import { unreadPagesMessage } from '../project/pdf-import.js';
 import { readImageArchive } from '../project/project.js';
 import { createTypesetSession } from '../editor/session.js';
 import { splitLongStrips } from '../project/strip-split.js';
@@ -259,6 +260,11 @@ export function setupStudioBatch(): ((sources: BatchSource[]) => void) | undefin
         const error = document.createElement('small');
         error.textContent = problem(row);
         li.append(error);
+      }
+      if (row.unread) {
+        const unread = document.createElement('small');
+        unread.textContent = unreadPagesMessage(displayName(row), row.unread);
+        li.append(unread);
       }
       return li;
     }));

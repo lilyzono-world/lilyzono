@@ -6,7 +6,7 @@
 //! Latin-1 byte classes, thresholds, and traversal order.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Read;
 
 use flate2::read::{DeflateDecoder, ZlibDecoder};
@@ -874,37 +874,29 @@ pub fn resolve_xobject_dict<'a>(
     (!xobj.is_empty()).then_some(xobj)
 }
 
-/// Collect image XObject IDs in `/Kids` page order, descending into Form XObjects
-/// up to [`MAX_FORM_XOBJECT_DEPTH`], with fallback to object discovery order.
-pub fn collect_ordered_image_ids(
+fn is_image_object(bytes: &[u8], objects: &HashMap<u64, PdfObject>, id: u64) -> bool {
+    objects.get(&id).is_some_and(|obj| {
+        obj.stream_start.is_some() && has_key_name(obj.dict(bytes), b"Subtype", b"Image")
+    })
+}
+
+/// Collect the image XObject IDs listed by each page in `/Kids` order, descending
+/// into Form XObjects up to [`MAX_FORM_XOBJECT_DEPTH`].
+pub fn collect_page_image_ids(
     bytes: &[u8],
     objects: &HashMap<u64, PdfObject>,
     order: &[u64],
-) -> Vec<u64> {
-    let is_image = |id: u64| -> bool {
-        objects.get(&id).is_some_and(|obj| {
-            obj.stream_start.is_some() && has_key_name(obj.dict(bytes), b"Subtype", b"Image")
-        })
-    };
-
-    let page_ids = collect_page_ids(bytes, objects, order);
-    let mut ordered = Vec::new();
-    let mut seen = HashSet::new();
-
+) -> Vec<Vec<u64>> {
     fn collect_from_xobj(
         bytes: &[u8],
         xobj_dict: &[u8],
         depth: usize,
         objects: &HashMap<u64, PdfObject>,
-        is_image: &impl Fn(u64) -> bool,
-        seen: &mut HashSet<u64>,
-        ordered: &mut Vec<u64>,
+        images: &mut Vec<u64>,
     ) {
         for ref_id in find_all_refs(xobj_dict) {
-            if is_image(ref_id) {
-                if seen.insert(ref_id) {
-                    ordered.push(ref_id);
-                }
+            if is_image_object(bytes, objects, ref_id) {
+                images.push(ref_id);
             } else if depth < MAX_FORM_XOBJECT_DEPTH
                 && let Some(sub_obj) = objects.get(&ref_id)
             {
@@ -912,39 +904,49 @@ pub fn collect_ordered_image_ids(
                 if has_key_name(sub_dict, b"Subtype", b"Form")
                     && let Some(sub_xobj) = resolve_xobject_dict(bytes, sub_dict, objects)
                 {
-                    collect_from_xobj(bytes, sub_xobj, depth + 1, objects, is_image, seen, ordered);
+                    collect_from_xobj(bytes, sub_xobj, depth + 1, objects, images);
                 }
             }
         }
     }
 
-    for page_id in page_ids {
-        let Some(page_obj) = objects.get(&page_id) else {
-            continue;
-        };
-        if let Some(xobj_dict) = resolve_xobject_dict(bytes, page_obj.dict(bytes), objects) {
-            collect_from_xobj(
-                bytes,
-                xobj_dict,
-                0,
-                objects,
-                &is_image,
-                &mut seen,
-                &mut ordered,
-            );
-        }
-    }
+    collect_page_ids(bytes, objects, order)
+        .into_iter()
+        .map(|page_id| {
+            let mut images = Vec::new();
+            if let Some(page_obj) = objects.get(&page_id)
+                && let Some(xobj_dict) = resolve_xobject_dict(bytes, page_obj.dict(bytes), objects)
+            {
+                collect_from_xobj(bytes, xobj_dict, 0, objects, &mut images);
+            }
+            images
+        })
+        .collect()
+}
 
+/// Image XObject IDs in the order of `pages` ([`collect_page_image_ids`]), each
+/// once, with fallback to object discovery order.
+pub fn collect_ordered_image_ids(
+    bytes: &[u8],
+    objects: &HashMap<u64, PdfObject>,
+    order: &[u64],
+    pages: &[Vec<u64>],
+) -> Vec<u64> {
+    let mut seen = HashSet::new();
+    let ordered: Vec<u64> = pages
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|&id| seen.insert(id))
+        .collect();
     if !ordered.is_empty() {
         return ordered;
     }
-
-    for &id in order {
-        if is_image(id) && seen.insert(id) {
-            ordered.push(id);
-        }
-    }
-    ordered
+    order
+        .iter()
+        .copied()
+        .filter(|&id| is_image_object(bytes, objects, id) && seen.insert(id))
+        .collect()
 }
 
 /// Parse `/Filter` (array `[ /A /B ]` or single `/A`) into filter name slices.
@@ -1117,12 +1119,42 @@ pub fn unfilter_raster(
     Cow::Borrowed(raw)
 }
 
-/// Resolve channel count (`3` RGB, `1` Gray, `4` CMYK) from `/ColorSpace`.
+/// The profile stream of an `[/ICCBased N 0 R]` colour space, written in the image
+/// dictionary or, as PyMuPDF does, as an object of its own.
+fn icc_profile<'a>(
+    bytes: &[u8],
+    dict: &[u8],
+    objects: &'a HashMap<u64, PdfObject>,
+) -> Option<&'a PdfObject> {
+    let array = if let Some(cs_ref) = extract_ref(dict, b"ColorSpace") {
+        // An object that is an array has no dictionary: `dict_start` is where it begins.
+        let body = &bytes[objects.get(&cs_ref)?.dict_start..];
+        let inner = body.strip_prefix(b"[")?;
+        &inner[..inner.iter().position(|&b| b == b']')?]
+    } else {
+        extract_bracket_array(dict, b"ColorSpace")?
+    };
+    // Only when it comes first: an `/Indexed` colour space can have a profile inside.
+    let array = &array[skip_ws(array, 0, array.len())..];
+    if !array.starts_with(b"/ICCBased") {
+        return None;
+    }
+    objects.get(&extract_ref(array, b"ICCBased")?)
+}
+
+/// Resolve channel count (`3` RGB, `1` Gray, `4` CMYK) from `/ColorSpace`. A colour
+/// profile is not applied: its pixels are read as the device colours of as many channels.
 pub fn resolve_color_channels(
     bytes: &[u8],
     dict: &[u8],
     objects: &HashMap<u64, PdfObject>,
 ) -> Option<usize> {
+    if let Some(profile) = icc_profile(bytes, dict, objects) {
+        return match extract_direct_int(profile.dict(bytes), b"N") {
+            Some(channels @ (1 | 3 | 4)) => Some(channels as usize),
+            _ => None,
+        };
+    }
     let cs = if let Some(cs_ref) = extract_ref(dict, b"ColorSpace") {
         objects
             .get(&cs_ref)
@@ -1234,6 +1266,17 @@ pub struct PdfArchive {
     bytes: Vec<u8>,
     objects: HashMap<u64, PdfObject>,
     candidates: Vec<PdfImageCandidate>,
+    /// Images listed by each page. Empty when the pages could not be followed.
+    pages: Vec<Vec<u64>>,
+}
+
+/// What an import leaves out of a PDF.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UnreadPdfPages {
+    /// Page numbers in the PDF, from 1.
+    pub pages: Vec<usize>,
+    /// Images that could not be read and cannot be tied to one page.
+    pub other_images: usize,
 }
 
 impl PdfArchive {
@@ -1264,7 +1307,11 @@ impl PdfArchive {
             }
         }
 
-        let ordered_ids = collect_ordered_image_ids(&bytes, &parsed.objects, &parsed.order);
+        let mut pages = collect_page_image_ids(&bytes, &parsed.objects, &parsed.order);
+        let ordered_ids = collect_ordered_image_ids(&bytes, &parsed.objects, &parsed.order, &pages);
+        if pages.iter().all(Vec::is_empty) {
+            pages.clear();
+        }
         let raw_candidates: Vec<PdfImageCandidate> = ordered_ids
             .into_iter()
             .filter(|id| {
@@ -1323,6 +1370,7 @@ impl PdfArchive {
             bytes,
             objects: parsed.objects,
             candidates,
+            pages,
         })
     }
 
@@ -1400,6 +1448,38 @@ impl PdfArchive {
             }
         }
         Ok(None)
+    }
+
+    /// The pages missing from an import in which the candidates `skipped` could not be
+    /// decoded: those with such an image, and those with no candidate at all.
+    pub fn unread_pages(&self, skipped: &[usize]) -> UnreadPdfPages {
+        let candidate_ids: HashSet<u64> = self.candidates.iter().map(|item| item.id).collect();
+        let mut unread: BTreeSet<usize> = (1..)
+            .zip(&self.pages)
+            .filter(|(_, images)| !images.iter().any(|id| candidate_ids.contains(id)))
+            .map(|(number, _)| number)
+            .collect();
+        let mut other_images = 0;
+        for candidate in skipped
+            .iter()
+            .filter_map(|&index| self.candidates.get(index))
+        {
+            let mut listed = (1..)
+                .zip(&self.pages)
+                .filter(|(_, images)| images.contains(&candidate.id))
+                .map(|(number, _)| number);
+            // Some PDFs list every image on every page; the page that shows it is not known then.
+            match (listed.next(), listed.next()) {
+                (Some(number), None) => {
+                    unread.insert(number);
+                }
+                _ => other_images += 1,
+            }
+        }
+        UnreadPdfPages {
+            pages: unread.into_iter().collect(),
+            other_images,
+        }
     }
 }
 
@@ -1844,5 +1924,118 @@ mod tests {
         let extracted = extract_pdf_images(&pdf, 10.0).unwrap();
         assert_eq!(extracted.len(), 1);
         assert_eq!(extracted[0].content, DecodedPdfPage::Jpeg(img1));
+    }
+
+    /// A PDF of `(dictionary or value, stream)` objects, numbered from 1.
+    fn pdf_of(objects: &[(&str, Option<&[u8]>)]) -> Vec<u8> {
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        for (index, (body, stream)) in objects.iter().enumerate() {
+            pdf.extend_from_slice(format!("{} 0 obj\n{body}", index + 1).as_bytes());
+            if let Some(stream) = stream {
+                pdf.extend_from_slice(b"\nstream\n");
+                pdf.extend_from_slice(stream);
+                pdf.extend_from_slice(b"\nendstream");
+            }
+            pdf.extend_from_slice(b"\nendobj\n");
+        }
+        pdf.extend_from_slice(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
+        pdf
+    }
+
+    #[test]
+    fn icc_based_images_are_read_by_their_number_of_components() {
+        let decode = |color_space: &str, components: u8, samples: &[u8]| {
+            let image = format!(
+                "<</Subtype/Image/Width 2/Height 1/BitsPerComponent 8/ColorSpace {color_space}/Filter/FlateDecode>>"
+            );
+            let profile = format!("<</N {components}/Alternate/DeviceRGB>>");
+            let pdf = pdf_of(&[
+                (&image, Some(&zlib_compress(samples))),
+                ("[/ICCBased 3 0 R]", None),
+                (&profile, Some(b"profile")),
+            ]);
+            PdfArchive::open(pdf, 10.0)
+                .unwrap()
+                .decode_candidate(0)
+                .unwrap()
+        };
+        let rgba = |data: Vec<u8>| {
+            Some(DecodedPdfPage::Rgba {
+                width: 2,
+                height: 1,
+                data,
+            })
+        };
+
+        let rgb = rgba(vec![1, 2, 3, 255, 4, 5, 6, 255]);
+        assert_eq!(decode("2 0 R", 3, &[1, 2, 3, 4, 5, 6]), rgb);
+        assert_eq!(decode("[/ICCBased 3 0 R]", 3, &[1, 2, 3, 4, 5, 6]), rgb);
+        assert_eq!(decode("[ /ICCBased 3 0 R ]", 3, &[1, 2, 3, 4, 5, 6]), rgb);
+        assert_eq!(
+            decode("2 0 R", 1, &[7, 9]),
+            rgba(vec![7, 7, 7, 255, 9, 9, 9, 255])
+        );
+        assert_eq!(
+            decode("2 0 R", 4, &[0, 0, 0, 0, 0, 0, 0, 255]),
+            rgba(vec![255, 255, 255, 255, 0, 0, 0, 255])
+        );
+
+        // Palette indexes are not samples of the profile, and no profile has two components.
+        let palette = "[/Indexed [/ICCBased 3 0 R] 1 <000000FFFFFF>]";
+        assert_eq!(decode(palette, 3, &[0, 1, 0, 1, 0, 1]), None);
+        assert_eq!(decode("2 0 R", 2, &[0; 8]), None);
+    }
+
+    #[test]
+    fn pages_left_out_of_an_import_are_listed() {
+        let jpeg = fake_jpeg(1);
+        let bits = zlib_compress(&[0; 4]);
+        let pages = "<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R 6 0 R]>>";
+        let jpeg_image = "<</Subtype/Image/Width 8/Height 4/Filter/DCTDecode>>";
+        let one_bit = "<</Subtype/Image/Width 8/Height 4/BitsPerComponent 1/ColorSpace/DeviceGray/Filter/FlateDecode>>";
+        let unread = |page_resources: [&str; 4]| {
+            let page = page_resources.map(|resources| format!("<</Type/Page{resources}>>"));
+            let archive = PdfArchive::open(
+                pdf_of(&[
+                    ("<</Type/Catalog/Pages 2 0 R>>", None),
+                    (pages, None),
+                    (&page[0], None),
+                    (&page[1], None),
+                    (&page[2], None),
+                    (&page[3], None),
+                    (jpeg_image, Some(&jpeg)),
+                    (one_bit, Some(&bits)),
+                ]),
+                10.0,
+            )
+            .unwrap();
+            let skipped: Vec<usize> = (0..archive.candidate_count())
+                .filter(|&index| archive.decode_candidate(index).unwrap().is_none())
+                .collect();
+            assert_eq!(skipped.len(), 1);
+            archive.unread_pages(&skipped)
+        };
+
+        // Page 2 has an unsupported picture, page 3 only text; page 4 shows the picture of page 1.
+        let first = "/Resources<</XObject<</A 7 0 R>>>>";
+        assert_eq!(
+            unread([first, "/Resources<</XObject<</A 8 0 R>>>>", "", first]),
+            UnreadPdfPages {
+                pages: vec![2, 3],
+                other_images: 0,
+            }
+        );
+        // With every picture listed on every page, or no pictures found through the pages,
+        // the page of the unsupported one is not known.
+        let all = "/Resources<</XObject<</A 7 0 R/B 8 0 R>>>>";
+        for resources in [all, ""] {
+            assert_eq!(
+                unread([resources; 4]),
+                UnreadPdfPages {
+                    pages: vec![],
+                    other_images: 1,
+                }
+            );
+        }
     }
 }

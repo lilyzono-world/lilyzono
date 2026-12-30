@@ -1,4 +1,5 @@
 import type { TypesetSession } from '../editor/session.js';
+import type { UnreadPdfPages } from '../project/pdf-import.js';
 import type { PageState, ProgressCallback } from '../types/domain.js';
 
 export type BatchStage = 'full' | 'cleanup';
@@ -28,6 +29,8 @@ export interface BatchChapter {
   readonly issue?: BatchIssue;
   /** Which page a failed run stopped at, from 1, and why. */
   readonly failure?: { page: number; message: string };
+  /** The pages of its PDF that are not among the pages here. */
+  readonly unread?: UnreadPdfPages;
   /** What was done with it. */
   readonly stage?: BatchStage;
   readonly saved?: () => void;
@@ -88,7 +91,7 @@ export function groupStudioBatch(
 
 interface BatchServices {
   createSession(): TypesetSession;
-  readArchive(file: File, limit: number): Promise<File[]>;
+  readArchive(file: File, limit: number, onUnread: (unread: UnreadPdfPages) => void): Promise<File[]>;
   split(files: File[]): Promise<File[]>;
   prepare(files: File[], stage: BatchStage): BatchPlan | Promise<BatchPlan>;
   stopDownload(): void;
@@ -186,7 +189,10 @@ export function createStudioBatchQueue(services: BatchServices) {
           if (!active) {
             try {
               const input = 'load' in row.input! ? await row.input.load() : row.input!;
-              const images = 'archive' in input ? await services.readArchive(input.archive, MAX_CHAPTER_PAGES) : input.images;
+              row.unread = undefined;
+              const images = 'archive' in input
+                ? await services.readArchive(input.archive, MAX_CHAPTER_PAGES, unread => { row.unread = unread; })
+                : input.images;
               const files = await services.split(images);
               active = { files };
               row.pageCount = files.length;

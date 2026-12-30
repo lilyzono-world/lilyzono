@@ -324,3 +324,33 @@ test('two PDFs imported at the same time keep their own pages', async () => {
   assert.match(broken.reason.message, /không phải PDF hợp lệ/);
   assert.deepEqual(await widths(second), ['3', '3']);
 });
+
+test('a PDF with a colour profile is read, and the pages that cannot be read are reported', async () => {
+  const { mod, getLastImageData } = loadPdfTools();
+  const enc = new TextEncoder();
+  const flate = bytes => new Uint8Array(deflateSync(Uint8Array.from(bytes)));
+  const image = (id, format, bytes) => [
+    enc.encode(`${id} 0 obj\n<</Subtype/Image/Width 2/Height 1/Filter/FlateDecode${format}/Length ${bytes.byteLength}>>\nstream\n`),
+    bytes,
+    enc.encode('\nendstream\nendobj\n'),
+  ];
+  const page = (id, picture) => enc.encode(`${id} 0 obj\n<</Type/Page/Resources<</XObject<</A ${picture} 0 R>>>>>>\nendobj\n`);
+  // PyMuPDF writes the colour space of an RGB PNG this way.
+  const pdf = new File([concatBytes([
+    enc.encode('%PDF-1.7\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]>>\nendobj\n'),
+    page(3, 6), page(4, 7), page(5, 6),
+    ...image(6, '/BitsPerComponent 8/ColorSpace 8 0 R', flate([1, 2, 3, 4, 5, 6])),
+    ...image(7, '/BitsPerComponent 1/ColorSpace/DeviceGray', flate([0x80])),
+    enc.encode('8 0 obj\n[/ICCBased 9 0 R]\nendobj\n9 0 obj\n<</N 3/Length 7>>\nstream\nprofile\nendstream\nendobj\n'),
+  ])], 'profile.pdf', { type: 'application/pdf' });
+
+  const unread = [];
+  const pages = await mod.readImageArchive(pdf, 10, left => unread.push(left));
+  assert.deepEqual(Array.from(pages, file => file.name), ['page-001.png']);
+  assert.deepEqual(Array.from(getLastImageData().data), [1, 2, 3, 255, 4, 5, 6, 255]);
+  assert.deepEqual(JSON.parse(JSON.stringify(unread)), [{ pages: [2], otherImages: 0 }]);
+
+  // Nothing is reported about a file that was read whole.
+  const whole = await mod.buildPdfFromJpegs([{ jpeg: fakeJpeg(1), width: 800, height: 1200 }]).arrayBuffer();
+  await mod.readImageArchive(new File([whole], 'whole.pdf'), 10, () => assert.fail('no page is missing'));
+});

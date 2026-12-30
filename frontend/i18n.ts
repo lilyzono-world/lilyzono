@@ -552,6 +552,8 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.strip.done': 'Split {strips} long strip(s): {count} pages added.',
   'dyn.strip.rough': 'Split {strips} long strip(s): {count} pages added. {rough} cut(s) found no gap between panels and cross artwork.',
   'dyn.strip.tooManyPages': 'Split into pages, this chapter needs {count} pages and Studio opens up to {max} at a time.',
+  'dyn.pdf.unreadPages': 'Some pages of {name} were left out or are missing a picture, because Studio could not read them: {pages}.',
+  'dyn.pdf.unreadImages': '{count} picture(s) in {name} could not be read and were not added.',
   'dyn.form.extracting': 'Extracting images from {name}…',
   'dyn.form.unsupported': 'Only PNG, JPG, WEBP, GIF, AVIF images, ZIP/CBZ/PDF files, LZP projects, or PSD/PSB files are supported.',
   'dyn.form.noExportPages': 'No pages are ready to export.',

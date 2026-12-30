@@ -1,5 +1,5 @@
 use lilyzono_pipeline::pdf::{
-    DecodedPdfPage, PdfArchive, PdfImportError, PdfJpegPage, build_pdf_from_jpegs,
+    DecodedPdfPage, PdfArchive, PdfImportError, PdfJpegPage, UnreadPdfPages, build_pdf_from_jpegs,
 };
 use std::cell::RefCell;
 
@@ -27,6 +27,8 @@ struct PdfImportState {
     width: u32,
     height: u32,
     output: Vec<u8>,
+    skipped: Vec<usize>,
+    unread: UnreadPdfPages,
 }
 
 thread_local! {
@@ -127,6 +129,8 @@ pub extern "C" fn pdf_read_open(max_pages: f64) -> i32 {
         state.width = 0;
         state.height = 0;
         state.output.clear();
+        state.skipped.clear();
+        state.unread = UnreadPdfPages::default();
         let bytes = std::mem::take(&mut state.input);
         match PdfArchive::open(bytes, max_pages) {
             Ok(archive) => {
@@ -183,11 +187,37 @@ pub extern "C" fn pdf_read_decode_candidate(index: usize) -> i32 {
                 state.output = data;
                 PDF_PAGE_RGBA
             }
-            Ok(None) => PDF_PAGE_SKIPPED,
             Err(PdfImportError::InflateFailed) => PDF_PAGE_ERR_INFLATE,
-            Err(_) => PDF_PAGE_SKIPPED,
+            Ok(None) | Err(_) => {
+                state.skipped.push(index);
+                PDF_PAGE_SKIPPED
+            }
         }
     })
+}
+
+/// Call after decoding every candidate. Returns how many page numbers
+/// `pdf_read_unread_page` has.
+#[unsafe(no_mangle)]
+pub extern "C" fn pdf_read_unread_pages() -> usize {
+    PDF_IMPORT.with_borrow_mut(|state| {
+        state.unread = match &state.archive {
+            Some(archive) => archive.unread_pages(&state.skipped),
+            None => UnreadPdfPages::default(),
+        };
+        state.unread.pages.len()
+    })
+}
+
+/// A page number in the PDF, from 1; 0 past the end of the list.
+#[unsafe(no_mangle)]
+pub extern "C" fn pdf_read_unread_page(index: usize) -> usize {
+    PDF_IMPORT.with_borrow(|state| state.unread.pages.get(index).copied().unwrap_or(0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn pdf_read_unread_other_images() -> usize {
+    PDF_IMPORT.with_borrow(|state| state.unread.other_images)
 }
 
 #[unsafe(no_mangle)]

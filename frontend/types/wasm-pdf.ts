@@ -31,6 +31,9 @@ export interface PdfWasmExports {
   pdf_read_candidate_count(): number;
   pdf_read_pad_width(): number;
   pdf_read_decode_candidate(index: number): number;
+  pdf_read_unread_pages(): number;
+  pdf_read_unread_page(index: number): number;
+  pdf_read_unread_other_images(): number;
   pdf_read_width(): number;
   pdf_read_height(): number;
   pdf_read_output_len(): number;

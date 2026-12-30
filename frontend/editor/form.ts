@@ -1,6 +1,7 @@
 import { isLibraryShown, setStudioReading } from '../app-mode.js';
 import { getUiLanguage, isFirstRun, onUiLanguageChange, t, tf, type UiLanguage } from '../i18n.js';
 import { readImageArchive, readProject } from '../project/project.js';
+import { unreadPagesMessage } from '../project/pdf-import.js';
 import { createTypesetSession } from './session.js';
 import { splitLongStrips } from '../project/strip-split.js';
 import { setSavedFolder, setStatus, setStatusProgress } from '../status.js';
@@ -133,7 +134,7 @@ export function setupDropzone(
     setStatus('');
   }
 
-  async function addImages(valid: File[], chapter: boolean): Promise<void> {
+  async function addImages(valid: File[], chapter: boolean, warnings: string[]): Promise<void> {
     hideRecoveryBanner();
     setStudioReading(false);
     if (!chapter) valid.sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
@@ -147,8 +148,9 @@ export function setupDropzone(
     if (!open) setFiles(files);
     else appendStudioPages(files);
     const count = files.length;
+    if (rough) warnings.push(tf('dyn.strip.rough', 'Đã tách {strips} dải ảnh dài: thêm {count} trang. {rough} chỗ cắt không có khoảng trống giữa các khung nên đi qua tranh.', { strips, count, rough }));
     // Shown as an error because the edit view hides every other message, and these pages need a look.
-    if (rough) setStatus(tf('dyn.strip.rough', 'Đã tách {strips} dải ảnh dài: thêm {count} trang. {rough} chỗ cắt không có khoảng trống giữa các khung nên đi qua tranh.', { strips, count, rough }), true);
+    if (warnings.length) setStatus(warnings.join(' '), true);
     else if (strips) setStatus(tf('dyn.strip.done', 'Đã tách {strips} dải ảnh dài: thêm {count} trang.', { strips, count }));
   }
 
@@ -156,15 +158,18 @@ export function setupDropzone(
     setProcessing(true);
     try {
       const collected = [...images];
+      const warnings: string[] = [];
       for (const archive of archives) {
         const remaining = STUDIO_PAGE_LIMIT - (chapter ? 0 : state.files.length) - collected.length;
         if (remaining <= 0) {
           throw new Error(tooManyPages());
         }
         setStatus(tf('dyn.form.extracting', 'Đang giải nén ảnh từ {name}…', { name: archive.name }));
-        collected.push(...(await readImageArchive(archive, remaining)));
+        collected.push(...(await readImageArchive(archive, remaining, unread => {
+          warnings.push(unreadPagesMessage(archive.name, unread));
+        })));
       }
-      await addImages(collected, chapter);
+      await addImages(collected, chapter, warnings);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true);
     } finally {
