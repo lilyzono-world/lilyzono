@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **XLSX translations leave out phonetic guides.** Japanese readings (furigana) are no longer appended to the original text.
+
 - **Tables in a Word translation stay on their page.** With a table under each page heading, all lines used to load onto the last page.
 
 ## [v0.16.0](https://github.com/lilyzono-world/lilyzono/tree/v0.16.0) — Lettering edited in the Dialogue tab
@@ -231,115 +233,5 @@
 
 ## [v0.9.4](https://github.com/lilyzono-world/lilyzono/tree/v0.9.4) — Captions at their printed size
 
-- Large text printed outside balloons, such as skill names, is lettered at the size of the original characters and centred on them. Before, it was squeezed into the width of the Japanese column. Lines may reach past the column but stay inside the panel and off other text. Several such texts in one panel share the size of the smallest.
-- Moving such a text box keeps its font and size.
 
-## [v0.9.3](https://github.com/lilyzono-world/lilyzono/tree/v0.9.3) — Two-tab Settings and full-screen reading
-
-- Read, pressed in Studio, shows the page alone on black instead of opening the library: the panels and tools are hidden, and the file name, page number and page buttons are in the middle of the header. Edit or Esc goes back. The library is opened from the logo or File → Library.
-- Settings has two tabs. API Key holds the provider, the key with three setup steps, the connection test, the model and the languages; choosing JVR, an on-device model or your own translation in the header shows that setup there instead. Text removal holds the sound effect, reading direction and cleanup choices.
-- Removed from Studio settings: the names and terms field, saved glossaries, the pronoun table and genre rules, and the font section. Studio no longer sends names and terms to the translator. The library keeps its glossary field, and fonts are added from the chapter reader's options. The two options for sending page images and reading a whole chapter's context are in the library's API settings and keep the saved choice.
-- Project quality check moved from Settings to the Dialogue tab.
-- Muse Glimmer 1.5 30B can be chosen as a translation model with an OpenRouter key.
-- The license is now Apache 2.0 instead of MIT. Releases up to v0.9.2 stay under MIT; third-party code, models and fonts keep their own licenses.
-
-## [v0.9.2](https://github.com/lilyzono-world/lilyzono/tree/v0.9.2) — Dialogue list and text style bar
-
-- The Dialogue tab is now the list of lines on the page: number, source text and translation, both edited in place. Sound effects are labelled. Text style and page tools are behind one closed row below the list.
-- Removed series memory (the form, and the notes it added to translation prompts). Notes saved earlier stay in the app's storage but are no longer read. The guide field and the glossary still reach the translator.
-- Text style is edited in a bar over the canvas, next to the selected line: preset, font, size, leading, bold, italic, capitals, colours, outline, direction, alignment and spacing. The less common options open from its last button. Boxes on the canvas show the same numbers as the list.
-- Choosing another translation model keeps the lettered page. Before, picking a JVR or on-device model cleared the results.
-- The translation model is chosen from the header, with search. The Assistant tab is now Settings and holds provider, API key and the other options; the translation check is shown there.
-- Text moves with its box while the box is dragged, instead of jumping there after the drop.
-- A box dragged out of its balloon keeps its text. Before, the text was still limited to the old balloon and disappeared.
-
-## [v0.9.1](https://github.com/lilyzono-world/lilyzono/tree/v0.9.1) — Scanned text is kept
-
-- Removing text after a scan keeps the text that was read, its translation and corrected regions. Before, the page was detected again and only empty regions were left; this also happened on a reopened draft. Pages scanned with another reading order, language or sound-effect setting are still detected again.
-- Lettering right after a scan keeps the text that was read when nothing is translated yet.
-
-## [v0.9.0](https://github.com/lilyzono-world/lilyzono/tree/v0.9.0) — Studio works offline in the Windows app
-
-- The Windows app opens Studio without an internet connection. Studio is now part of the package (`studio.pack`, 26.5 MB) instead of being loaded from the website at every start, so it changes only when the app is updated.
-- Projects, drafts, fonts, settings and downloaded models are kept. AI models still download once, on first use. Google Translate and API keys always need a connection.
-- Japanese OCR works without a connection once its model is downloaded. The library asked for one file outside the saved model at every start, so a scan stopped with "Failed to fetch" offline.
-- Text removal has two modes, With NVIDIA and Without NVIDIA. Both use HighRes detection and LaMa cleanup; the first runs on the NVIDIA card, the second on the CPU. The light mode with the older detector ("Lilyzono Medium") is gone: saved settings and chapters that chose it now use Without NVIDIA. The default follows the graphics card the browser or app reports, so phones and machines without NVIDIA start in Without NVIDIA.
-- The app's engine now runs all of HighRes detection itself and returns finished text areas, balloons and masks, instead of passing about 900 KB of scores per text area to Studio.
-- Moved the remaining page-processing and chapter-scan logic from TypeScript to Rust (`crates/pipeline`, `crates/wasm-editor`, `crates/reader-core`, `crates/wasm-reader`): PDF 1.4 JPEG export and unencrypted image-PDF import (FlateDecode via `flate2`/`zlib-rs`, fixing multi-digit indirect reference backtracking and truncated TIFF predictor 2 streams), balloon paper sampling, line continuation and mask sizing, project quality checks, lettering paint geometry, layer bounds, SFX room expansion and mask alpha normalization (shared between Studio and `frontend/core`), LZP project manifest/archive/legacy-region/PSD layer math, and chapter scan capture, video extraction and live-frame trimming. Re-verified against the prior TypeScript across 182,762 cases (plus 65,536 CMYK grid pairs and 3 lone-surrogate checks) with 0 diffs and 279/279 threshold perturbations caught.
-- Moved four more rule sets from TypeScript to Rust: assigning the browser's own text detection to regions (`crates/pipeline`), the scan review and saved scan profiles (`crates/reader-core`), series memory and its guide text (`crates/translation-core`), and font names read from imported fonts (`crates/pipeline`). Results match the previous TypeScript on 8,000, 11,200, 9,600 and 2,200 generated cases, plus a sweep of every Unicode code point where text is classified. With the changes above, `koharu-page.wasm` is 2,965,817 bytes (limit 3,120,000) and `reader-core.wasm` is 533,862 bytes (limit 550,000).
-- Removed the code of two reader features that were switched off earlier: the public comic catalogue (AniList search, publisher feeds, `/api/official`) and live tab translation. Neither was part of the built site.
-- Importing two PDFs at the same time, for example one in Studio and one in the reader, no longer mixes their pages. This affected the website for a few hours after PDF import moved to Rust; no released app had it.
-- Release builds no longer contain paths from the computer that built them, and a release is published only after its Git history passes a secret scan.
-
-## [v0.8.0](https://github.com/lilyzono-world/lilyzono/tree/v0.8.0) — Updates install themselves
-
-- Update in the app's update notice now downloads the new version, checks it against the SHA-256 published with the release and installs it next to `Lilyzono.exe`, then offers a restart. Projects, settings and downloaded models are kept. If the app folder is not writable (for example under Program Files) or a step fails, the app keeps the current version and the notice offers the download page. This works from v0.8.0 on; v0.7.x still opens the download page for this update.
-- Feedback in the Studio header opens the repository's GitHub Issues and is shown in the app too.
-- Vietnamese lettering after HighRes detection uses the whole speech balloon again. The detector labels dialogue 0, but room assignment only opened a balloon for label 1, so every line was fitted into the narrow box of the original vertical Japanese column: one or two words per line at 4 to 10 px on real pages. Text now spreads across the balloon at a readable size.
-
-- A line whose share of a double balloon is too awkward to fill (for example the lower half of the box around an upper-right lobe) is now lettered in its own room instead of being dropped. Before, the original text was erased and the balloon stayed empty.
-
-- Dialogue sizes on a page are more even: a short line in a large balloon can now be at most 10% larger than the page's typical dialogue size, down from 22%. On a reconstruction of chapter 10 page 7 (same boxes, oval balloons) the sizes outside the smallest balloon went from 19–35 px to 19–31 px.
-
-- Vietnamese dialogue falls back to Shantell Sans SemiBold instead of Patrick Hand when WildWords is not installed. Its heavier strokes stay readable on a phone screen; it is wider, so text in narrow balloons is a little smaller. The bundled file is subset to Latin and Vietnamese (207 KB). Patrick Hand stays in the font list, loaded from Google Fonts like Pangolin.
-
-## [v0.7.1](https://github.com/lilyzono-world/lilyzono/tree/v0.7.1) — Faster on machines without a graphics card
-
-- On a machine where no GPU works with the engine, the cleanup settings offer a CPU speed-up pack (about 80 MB). It is used after the app restarts.
-- Windows app: machines without a usable GPU can download an OpenVINO pack (ONNX Runtime 1.24.1 with OpenVINO 2025.4.1, 9 files, 79 MB). HighRes then runs on the CPU in 18.8 s instead of 30.9 s on an i7-13650HX. OpenVINO miscomputes the first decoder self-attention when it fuses it, so the engine declares that Softmax as an extra graph output before loading, which keeps the results identical to the CPU reference (IoU 0.9997 to 1.0 on three pages).
-
-## [v0.7.0](https://github.com/lilyzono-world/lilyzono/tree/v0.7.0) — Detection and cleanup run in the app
-
-- The Windows app runs HighRes text detection and LaMa cleanup itself, with ONNX Runtime and DirectML, instead of inside WebView2. On an RTX 4060 laptop detection takes about 4.3 s per page and LaMa about 0.2 s per 512 px window. The web Studio is unchanged and still uses WebGPU or WASM; the app falls back to that path when the engine is unavailable.
-- The first time the engine is used, the app downloads about 380 MB of models into `%LOCALAPPDATA%\Lilyzono`. Each file is checked against a pinned SHA-256.
-- On a machine with an NVIDIA card, the cleanup settings offer an optional CUDA pack (about 1.5 GB to download, 2.2 GB on disk, from the official ONNX Runtime, CUDA 12.9 and cuDNN 9.10 wheels on PyPI). It is used after the app restarts and brings detection down to about 2.6 s. If CUDA fails, the app notes it and goes back to DirectML.
-- The Windows package now includes ONNX Runtime 1.24.4 with DirectML (`onnxruntime.dll`, `DirectML.dll`, licenses in `licenses/`), about 15 MB more.
-- Engine details (`crates/engine`): Studio talks to it at `https://lilyzono-engine.localhost`, an address that only exists inside the app. Detection sends the page's RGB bytes, which the engine resizes with the same Rust code as Studio, instead of a 44 MB tensor. DirectML runs HighRes with graph fusion off; CUDA runs with TF32 off and shrinks the GPU arena after each page. LaMa's 5-D DFT MatMuls fail on DirectML, so the engine rewrites them before loading (same output). Requests are logged to `%LOCALAPPDATA%\Lilyzono\engine\engine.log`.
-- The 7,300-line frontend test file was split by topic (analytics, cleanup and OCR, Studio, reader, browser models, translation services, library and backup, site pages) with its shared setup in `tests/helpers/frontend-harness.cts`.
-
-## [v0.6.1](https://github.com/lilyzono-world/lilyzono/tree/v0.6.1) — Faster on laptops with two GPUs
-
-- The app asks Windows for the high-performance GPU, so WebGPU detection and cleanup run on the NVIDIA or AMD card instead of the integrated one. On a test laptop, HighRes detection took 7 s on its RTX 4060 and 160 s on its Intel UHD graphics.
-- The window title shows the open chapter and page.
-- Rust code is formatted with rustfmt and CI checks it. The `psd` and `script-core` crates use the standard `src/` layout, and every package declares the MIT license. Added `.editorconfig`.
-- Removed the unused Studio client for the Native backend and the outdated Qt plan in `docs/archive`.
-- Text detection (Layout HighRes) runs on the GPU again. Since the switch to GPU mask output it failed on every page and quietly fell back to the CPU, so a page took about 55 s on an RTX 4060; it now takes about 6.6 s from detection to lettering.
-- Vietnamese lettering keeps common two-syllable words such as "chiến đấu" on one line when the balloon has room.
-- Added `tests/pipeline_benchmark.browser.cts` to time each pipeline stage on a folder of pages, and `tools/ort-bench`, a native ONNX Runtime timer for the layout and LaMa models.
-
-## [v0.6.0](https://github.com/lilyzono-world/lilyzono/tree/v0.6.0) — Studio layout for the app
-
-- Studio opens in a layout made for the app: one toolbar from scanning to typesetting, a clear This page / All pages switch and the Ctrl+Enter shortcut on the main button.
-- Rendered, clean, original, compare and mask views are always one click away, and each tool shows its shortcut key.
-- Progress and errors appear as a small card over the page instead of pushing it down. The web Studio in a browser is unchanged.
-- The web Studio, server, native backend and engine moved here from `lilyzono-web`, replacing the hand-copied engine subset. The engine API now lives in `frontend/core/` and builds on the same modules as the Studio. Core fixes kept: lettering presets accept RGB arrays, the LaMa worker only loads the pinned model.
-- Website sources moved to `site/`; builds go to `dist/` and are no longer committed. Pushes to `main` deploy the website to Cloudflare Pages. Download packages are served from GitHub Releases.
-- Removed Lilyzono for Photoshop: the plug-in, its local bridge (`lilyzono-web photoshop`, port 16343), `package-photoshop`, the download link and "Send to Photoshop". PSD import and export in the Studio are unchanged.
-- Removed unused code: the withdrawn Accelerator build helper, the Vercel sandbox backend, `render.yaml` and a duplicate Python dev server. Tests use snake_case names; helpers and fixtures live in `tests/helpers` and `tests/fixtures`. Brand artwork moved to `docs/brand`.
-- Tests, test helpers and the benchmark script are TypeScript (`.cts`, run directly by Node 22.18+), and the engine demo is `demo/demo.ts`, type-checked against `frontend/core`. The repository no longer contains hand-written JavaScript.
-- Lilyzono Native is no longer a separate download: the web Studio needs nothing installed, and Native is moving into the Windows app as an optional component. Removed the `native.html` page and its download links; old links redirect to the home page.
-- Developer docs moved to `docs/`; new English README, contributing guide, notices and engine guide.
-
-## [v0.5.0](https://github.com/lilyzono-world/lilyzono/tree/v0.5.0) — Smoother desktop app
-
-- A start-up screen is shown while Studio loads, so the window no longer opens blank. It says when you are offline and keeps retrying.
-- Update notices: the app checks GitHub Releases at start and every six hours, then shows what's new with Download, Later and Skip this version. It never downloads or installs anything by itself.
-- The window reopens at its last size, position and maximized state, and never off-screen after a monitor is unplugged.
-- Project health files: issue and pull request templates, security policy, code of conduct and monthly Dependabot updates. `package.json` now reports the same version as the desktop release.
-
-## [v0.4.0](https://github.com/lilyzono-world/lilyzono/tree/v0.4.0) — Lilyzono Desktop
-
-- Windows x64 application written in Rust, using WebView2 to open the live Studio with a dedicated user profile. The Studio UI and model downloads require network access.
-- Windows builds, tests and GitHub Releases for version tags, including a SHA-256 checksum. The accompanying Studio update was deployed at revision `3e81183`; the hosted UI can change independently.
-
-## [v0.3.0](https://github.com/lilyzono-world/lilyzono/tree/v0.3.0) — Display lettering
-
-- Detect large freestanding effects and titles independently of the dialogue preset. Prefer 000 ObelixPro TB and scale the white outline to the final size. Preserve explicit edits and balloon dialogue.
-
-## [v0.2.0](https://github.com/lilyzono-world/lilyzono/tree/v0.2.0) — Canvas typesetting
-
-- Studio glyph painting, local font loading, Vietnamese balloon fitting, PNG export, synthetic sample page and bilingual usage guides.
-
-## [v0.1.0](https://github.com/lilyzono-world/lilyzono/tree/v0.1.0) — Open-source core
-
-- Browser-based HighRes detection, mask inspection, WebGPU/CPU restoration and Rust/WASM layout.
+[Showing lines 1-235 of 348 (50.0KB limit). Use offset=236 to continue.]
