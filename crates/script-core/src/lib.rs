@@ -230,7 +230,9 @@ fn word_lines(doc: &Document<'_>) -> Vec<String> {
 
 fn strings(node: Node<'_, '_>) -> String {
     node.descendants()
-        .filter(|&n| tag(n, SHEET, "t"))
+        .filter(|&n| {
+            tag(n, SHEET, "t") && !n.ancestors().any(|ancestor| tag(ancestor, SHEET, "rPh"))
+        })
         .filter_map(|n| n.text())
         .collect()
 }
@@ -420,6 +422,47 @@ mod tests {
         assert_eq!(output[0].key, PageKey::Image("Bìa.webp".into()));
         assert_eq!(output[0].lines, ["10", "Tiêu đề"]);
         assert_eq!(output[1].lines, ["Tạm biệt"]);
+    }
+
+    #[test]
+    fn xlsx_phonetic_guides_are_not_part_of_the_text() {
+        let shared = format!(
+            r#"<sst xmlns="{SHEET}">
+                <si><t>漢字</t><rPh sb="0" eb="2"><t>カンジ</t></rPh></si>
+                <si><r><t>日</t></r><r><t>本</t></r></si>
+            </sst>"#
+        );
+        let sheet = format!(
+            r#"<worksheet xmlns="{SHEET}"><sheetData>
+                <row><c r="A1" t="inlineStr"><is><t>Page</t></is></c><c r="B1" t="inlineStr"><is><t>Japanese</t></is></c><c r="C1" t="inlineStr"><is><t>Translation</t></is></c></row>
+                <row><c r="A2"><v>1</v></c><c r="B2" t="s"><v>0</v></c><c r="C2" t="inlineStr"><is><t>Kanji</t></is></c></row>
+                <row><c r="A3"><v>1</v></c><c r="B3" t="s"><v>1</v></c><c r="C3" t="inlineStr"><is><r><t>Ja</t></r><r><t>pan</t></r></is></c></row>
+                <row><c r="A4"><v>1</v></c><c r="B4" t="inlineStr"><is><r><t>東京</t></r><r><t>スカイツリー</t></r><rPh sb="0" eb="2"><t>トウキョウ</t></rPh></is></c><c r="C4" t="inlineStr"><is><t>Tokyo Skytree</t></is></c></row>
+                <row><c r="A5"><v>1</v></c><c r="B5" t="inlineStr"><is><t>山田太郎</t><rPh sb="0" eb="2"><t>ヤマダ</t></rPh><rPh sb="2" eb="4"><t>タロウ</t></rPh></is></c><c r="C5" t="inlineStr"><is><t>Yamada Taro</t></is></c></row>
+            </sheetData></worksheet>"#
+        );
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, content) in [
+            ("xl/sharedStrings.xml", shared),
+            ("xl/worksheets/sheet1.xml", sheet),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(content.as_bytes()).unwrap();
+        }
+
+        let pages = parse("xlsx", zip.finish().unwrap().get_ref()).unwrap();
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].key, PageKey::Number(1));
+        assert_eq!(
+            pages[0].lines,
+            [
+                "⟦|漢字⟧Kanji",
+                "⟦|日本⟧Japan",
+                "⟦|東京スカイツリー⟧Tokyo Skytree",
+                "⟦|山田太郎⟧Yamada Taro",
+            ]
+        );
     }
 
     #[test]
