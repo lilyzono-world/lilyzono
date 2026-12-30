@@ -188,7 +188,8 @@ fn blocks<'a, 'i>(node: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
                 .filter(|&n| tag(n, WORD, "sdtPr"))
                 .flat_map(|properties| properties.descendants())
                 .any(|n| {
-                    tag(n, WORD, "showingPlcHdr")
+                    (tag(n, WORD, "showingPlcHdr")
+                        && !matches!(n.attribute((WORD, "val")), Some("0" | "false" | "off")))
                         || (tag(n, WORD, "docPartGallery")
                             && n.attribute((WORD, "val")) == Some("Table of Contents"))
                 });
@@ -543,5 +544,22 @@ mod tests {
             r#"<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Contents</w:t></w:r></w:p></w:sdtContent></w:sdt><w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Click here to enter text.</w:t></w:r></w:p></w:sdtContent></w:sdt><w:p><w:r><w:t>hello</w:t></w:r></w:p>"#,
         );
         assert_eq!(lines, ["hello"]);
+    }
+
+    #[test]
+    fn word_filled_controls_keep_their_lines() {
+        for (value, kept) in [
+            ("0", true),
+            ("false", true),
+            ("off", true),
+            ("1", false),
+            ("true", false),
+            ("on", false),
+        ] {
+            let lines = docx_lines(&format!(
+                r#"<w:sdt><w:sdtPr><w:showingPlcHdr w:val="{value}"/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>hello</w:t></w:r></w:p></w:sdtContent></w:sdt><w:p><w:r><w:t>last</w:t></w:r></w:p>"#
+            ));
+            assert_eq!(lines.len() == 2, kept, "w:val={value}");
+        }
     }
 }
