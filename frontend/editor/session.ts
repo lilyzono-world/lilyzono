@@ -82,6 +82,22 @@ async function prepareImageScene(page: PageState, input: DialogueEntry[], progre
   return entries.map(({ layoutMask: _mask, layoutSource: _source, ...entry }) => entry);
 }
 
+const sameBox = (a: NormalizedBox, b: NormalizedBox): boolean =>
+  a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
+
+/**
+ * The lines with the space their text was drawn in, such as the whole balloon. An edit and a redraw both make
+ * new objects of a line, so it is found by its id. One whose box was moved has its own box until it is drawn.
+ */
+export function drawnRooms(entries: DialogueEntry[], { entries: drawn, expandedRooms }: Pick<PageState, 'entries' | 'expandedRooms'>): DialogueEntry[] {
+  if (!expandedRooms) return entries;
+  return entries.map(entry => {
+    const same = drawn.includes(entry) ? entry : drawn.find(other => other.id !== undefined && other.id === entry.id && sameBox(other.room, entry.room));
+    const room = same && expandedRooms.get(same);
+    return room ? { ...entry, room } : entry;
+  });
+}
+
 export type PageTool = 'room' | 'brush' | 'erase' | 'clone' | 'mask-add' | 'mask-erase' | 'mask-rect' | undefined;
 export type PageViewMode = 'rendered' | 'clean' | 'original' | 'split' | 'mask';
 
@@ -920,13 +936,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     }
     const editor = setupRoomEditor(image, {
       closed: closing.signal,
-      rooms: () =>
-        page.expandedRooms
-          ? panel.entries.map(item => {
-              const room = page.expandedRooms!.get(item);
-              return room ? { ...item, room } : item;
-            })
-          : panel.entries,
+      rooms: () => drawnRooms(panel.entries, page),
       selected: () => panel.selected,
       choose: (idx, focus) => panel.choose(idx, focus, false),
       change: panel.changeRoom,

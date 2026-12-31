@@ -46,7 +46,7 @@ const bundle = bundleFrontend(`
   export { EN_UI_STRINGS, getUiLanguage, localize, onUiLanguageChange, setUiLanguage, setupUiLanguageToggle, t, tf, toggleUiLanguage } from './i18n.js';
   export { EN_MESSAGES } from './messages-en.js';
   export { buildPdfFromJpegs } from './project/pdf-export.js';
-  export { createTypesetSession, download, getPageEditor } from './editor/session.js';
+  export { createTypesetSession, download, drawnRooms, getPageEditor } from './editor/session.js';
   export {
     cleanJapanesePage,
     readJapaneseLayout,

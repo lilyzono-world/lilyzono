@@ -359,6 +359,20 @@ test('custom font upload registers any TTF/WOFF2, lists built-in Vietnamese font
   assert.ok(fontStore.has('My Comic Font'));
 });
 
+test('the box of a line keeps the size of its balloon after the line is edited', () => {
+  const { app } = loadFrontend();
+  const room = { left: .2, top: .2, right: .4, bottom: .4 }, balloon = { left: .1, top: .1, right: .5, bottom: .5 };
+  const line = { id: 'a', kind: 'dialogue', ja: 'はい', translation: 'Vâng', room, source: room };
+  const page = { entries: [line], expandedRooms: new Map([[line, balloon]]) };
+  const shown = entry => app.drawnRooms([entry], page)[0].room;
+  assert.deepEqual(shown(line), balloon);
+  assert.deepEqual(shown({ ...line, translation: 'Ừ', room: { ...room } }), balloon);
+  const moved = { ...room, left: .25 };
+  assert.deepEqual(shown({ ...line, room: moved }), moved);
+  assert.deepEqual(shown({ ...line, id: 'b' }), room);
+  assert.deepEqual(app.drawnRooms([line], { entries: [line] })[0].room, room);
+});
+
 test('Studio opens in editing; Read and the logo switch the canvas', () => {
   const { app, fields } = loadFrontend();
   const changes = [];
