@@ -104,6 +104,33 @@ test('Studio and editable PSD layers agree on display font, case and final-size 
   }
 });
 
+test('artwork dialogue has the same contrasting stroke on the page and editable PSD layer', async () => {
+  const api = renderer(true);
+  const place = box(.35, .22);
+  const line = { kind: 'dialogue', ja: 'はい', translation: 'Hi', source: place, room: place, balloon: place };
+  const draw = async (change, style = {}) => {
+    const entry = { ...line, ...change, style: { size: 20, font: 'Arial', ...style } };
+    const input = { image: { width: 1000, height: 1500 }, entries: [entry], language: 'vi' };
+    const flat = await api.renderPage(input, 'Arial');
+    const { preview, children } = await api.renderPage(input, 'Arial', true);
+    const layer = children.at(-1).children[0];
+    assert.deepEqual(flat.preview.strokes, preview.strokes);
+    assert.deepEqual(preview.strokes, layer.canvas.strokes);
+    const effect = layer.effects?.stroke?.[0];
+    if (!effect) { assert.equal(preview.strokes.length, 0); return null; }
+    const color = Object.values(effect.color);
+    assert.equal(preview.strokes[0][1], effect.size.value);
+    assert.equal(preview.strokes[0][2], `rgb(${color.join(',')})`);
+    return [effect.size.value, color];
+  };
+  assert.equal(await draw({}), null);
+  assert.deepEqual(await draw({ onArtwork: true }), [4.4, [255, 255, 255]]);
+  assert.deepEqual(await draw({ fontRole: 'sfx' }, { fill: [255, 255, 255] }), [4.4, [0, 0, 0]]);
+  assert.deepEqual(await draw({ kind: 'free_text' }, { fill: [255, 255, 255] }), [5, [0, 0, 0]]);
+  assert.deepEqual(await draw({ onArtwork: true }, { stroke: 1.5, strokeFill: [20, 30, 40] }), [1.5, [20, 30, 40]]);
+  assert.equal(await draw({ onArtwork: true }, { stroke: 0 }), null);
+});
+
 test('plain dialogue is drawn with the WildWords of this computer, whatever its name', async () => {
   const PROFILE_FONT = '000 WildWords2 TB';
   const place = box(.4, .2);

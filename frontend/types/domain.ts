@@ -73,6 +73,8 @@ export interface DialogueEntry {
   panel?: NormalizedBox;
   polygon?: Polygon;
   outlinedEffect?: boolean;
+  /** The paper around the original text has enough ink to need an outline. */
+  onArtwork?: boolean;
   corroboratedSmall?: boolean;
   preserveCaption?: boolean;
   fontRole?: FontRole;

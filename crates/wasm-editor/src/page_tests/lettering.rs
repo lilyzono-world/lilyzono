@@ -585,6 +585,36 @@ fn text_on_dark_balloons_and_dark_art_is_white_with_a_black_outline() {
 }
 
 #[test]
+fn textured_art_behind_a_detected_balloon_needs_an_outline_but_white_paper_does_not() {
+    Page::drawn(
+        200,
+        200,
+        |x, y| {
+            if x < 100 && (x + y) % 3 == 0 { 65 } else { 255 }
+        },
+    )
+    .load();
+    let line = |left: f64| {
+        let place = area([left, 0.3, left + 0.3, 0.6]);
+        json!({"kind": "dialogue", "source": place, "room": place, "balloon": place,
+            "ja": "a", "translation": "Hi"})
+    };
+    for ink_only in [true, false] {
+        let entries = super::json(
+            8,
+            &json!({"width": 200, "height": 200, "inkOnly": ink_only,
+            "entries": [line(0.1), line(0.6)]}),
+        );
+        assert_eq!(entries[0]["onArtwork"], true);
+        assert!(entries[1]["onArtwork"].is_null());
+        let result =
+            layout(json!({"width": 200, "height": 200, "entries": entries, "psdFont": "Arial"}));
+        assert!(num(&result["positions"][0]["stroke"]) >= 3.0);
+        assert!(result["positions"][1]["stroke"].is_null());
+    }
+}
+
+#[test]
 fn typed_text_gets_only_the_ink_and_keeps_a_chosen_colour() {
     let side = 220;
     let mut page = Page::new(side, side, 255);

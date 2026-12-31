@@ -451,7 +451,6 @@ struct Placed {
     frame: Rect,
     size: u32,
     rows: Vec<String>,
-    outlined: bool,
     hyphenated: bool,
 }
 
@@ -493,7 +492,6 @@ impl Lettering<'_> {
             frame,
             size,
             rows,
-            outlined: false,
             hyphenated: false,
         })
     }
@@ -557,7 +555,6 @@ impl Lettering<'_> {
                         frame,
                         size,
                         rows,
-                        outlined: false,
                         hyphenated: true,
                     });
                 }
@@ -923,7 +920,6 @@ fn place_caption(
         },
         size: found.size,
         rows: found.rows,
-        outlined: false,
         hyphenated: false,
     })
 }
@@ -1133,7 +1129,6 @@ fn layout_with(
                     frame,
                     size,
                     rows,
-                    outlined: false,
                     hyphenated: false,
                 });
             }
@@ -1158,7 +1153,6 @@ fn layout_with(
                 frame,
                 size,
                 rows,
-                outlined: false,
                 hyphenated: false,
             })
         } else {
@@ -1224,11 +1218,7 @@ fn layout_with(
             ..
         } = lettering;
         let Some(Placed {
-            frame,
-            size,
-            rows,
-            outlined,
-            ..
+            frame, size, rows, ..
         }) = fit
         else {
             if visible {
@@ -1243,24 +1233,33 @@ fn layout_with(
         let (left, top) = (frame.left + dx, frame.top + dy);
         let (width, height) = (frame.width(), frame.height());
         let leading = size as f64 * style.leading;
+        let entry = &entries[index];
+        let entry_style = &entry["style"];
+        // A dragged line keeps the original balloon for undo. It no longer
+        // protects the letters from the artwork at their new position.
+        let on_picture = outside[index]
+            || !entry["balloon"].is_object()
+            || entry["onArtwork"] == true
+            || entry["outlinedEffect"] == true
+            || entry["fontRole"] == "sfx";
         let stroke = style
             .stroke
             .or_else(|| {
-                if entries[index]["style"]["displayLettering"] == true {
-                    Some((size as f64 * 0.16).clamp(2.0, 12.0))
-                } else if entries[index]["kind"] == "free_text" {
-                    Some((size as f64 * 0.25).clamp(3.0, 12.0))
-                } else if entries[index]["balloon"].is_null() {
-                    // Text on the picture, which may be dark, is outlined as in print.
-                    Some((size as f64 * 0.16).clamp(2.0, 12.0))
+                let em = f64::from(size);
+                if entry_style["displayLettering"] == true {
+                    Some((em * 0.16).clamp(2.0, 12.0))
+                } else if entry["kind"] == "free_text" {
+                    Some((em * 0.25).clamp(3.0, 12.0))
+                } else if on_picture {
+                    // The fill covers the inner half of a centred canvas stroke.
+                    Some((em * 0.22).clamp(3.0, 12.0))
                 } else {
-                    (!dialogue || outlined).then_some((size as f64 * 0.13).max(1.0))
+                    (!dialogue).then_some((em * 0.13).max(1.0))
                 }
             })
             .filter(|&value| value > 0.0);
-        let on_picture = dialogue && entries[index]["balloon"].is_null();
-        let stroke_fill = if (outlined || on_picture)
-            && entries[index]["style"]["strokeFill"].is_null()
+        let stroke_fill = if stroke.is_some()
+            && entry_style["strokeFill"].is_null()
             && (u16::from(style.fill[0]) * 3
                 + u16::from(style.fill[1]) * 6
                 + u16::from(style.fill[2]))
@@ -1270,7 +1269,6 @@ fn layout_with(
         } else {
             style.stroke_fill
         };
-        let entry_style = &entries[index]["style"];
         let row_widths =
             if entry_style["mangaVi"] == true && style.align == "center" && rows.len() > 1 {
                 lettering.bounds.as_ref().and_then(|bounds| {
@@ -1545,7 +1543,10 @@ mod tests {
         assert_eq!(position["fill"], json!([255, 255, 255]));
         let mut balloon = note(Value::Null);
         balloon["balloon"] = json!({"left": 0.75, "top": 0.35, "right": 0.91, "bottom": 0.63});
-        assert!(run_page(balloon)["stroke"].is_null());
+        assert!(run_page(balloon.clone())["stroke"].is_null());
+        balloon["roomEdited"] = json!(true);
+        balloon["room"] = json!({"left": 0.1, "top": 0.2, "right": 0.3, "bottom": 0.48});
+        assert!(run_page(balloon)["stroke"].as_f64().unwrap() >= 3.0);
     }
 
     /// A line in an oval balloon of 200 x 200 pixels, its box `by` off and `width` wide.

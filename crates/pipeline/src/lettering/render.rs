@@ -9,6 +9,79 @@
 
 use crate::cleanup::windows::Rect;
 
+#[derive(Default)]
+pub struct LetteringBackground {
+    pub dark: bool,
+    pub on_artwork: bool,
+}
+
+/// Sample outside the source letters, so the original ink cannot turn a clean
+/// white balloon into a textured background. A mostly black surround also
+/// needs a dark interior before we switch to white ink.
+pub fn lettering_background(
+    rgba: &[u8],
+    width: usize,
+    height: usize,
+    [x1, y1, x2, y2]: [usize; 4],
+    is_sfx: bool,
+) -> LetteringBackground {
+    if x1 >= x2
+        || y1 >= y2
+        || x2 > width
+        || y2 > height
+        || width.checked_mul(height).and_then(|n| n.checked_mul(4)) != Some(rgba.len())
+    {
+        return LetteringBackground::default();
+    }
+    let luma = |x: usize, y: usize| -> u16 {
+        let p = 4 * (y * width + x);
+        if rgba[p + 3] < 128 {
+            return 255;
+        }
+        (3 * u16::from(rgba[p]) + 6 * u16::from(rgba[p + 1]) + u16::from(rgba[p + 2])) / 10
+    };
+    let rx0 = x1.saturating_sub(3);
+    let ry0 = y1.saturating_sub(3);
+    let rx1 = (x2 + 3).min(width);
+    let ry1 = (y2 + 3).min(height);
+    let mut ring = Vec::new();
+    let mut ring_dark = 0usize;
+    for y in ry0..ry1 {
+        for x in rx0..rx1 {
+            if (x1..x2).contains(&x) && (y1..y2).contains(&y) {
+                continue;
+            }
+            let lum = luma(x, y);
+            ring.push(lum);
+            ring_dark += usize::from(lum < 75);
+        }
+    }
+    // Even a light screentone can have dark hatching across the glyphs.
+    // Ignore isolated specks and the occasional stroke of a nearby border.
+    let mut background = LetteringBackground {
+        dark: false,
+        on_artwork: ring.len() >= 12 && ring.iter().filter(|&&l| l < 190).count() * 5 >= ring.len(),
+    };
+    if ring.len() < 12 || ring_dark * 100 < ring.len() * 65 {
+        return background;
+    }
+    ring.sort_unstable();
+    if ring[ring.len() / 2] >= 70 {
+        return background;
+    }
+    let mut inside_total = 0usize;
+    let mut inside_dark = 0usize;
+    for y in y1..y2 {
+        for x in x1..x2 {
+            inside_total += 1;
+            inside_dark += usize::from(luma(x, y) < 75);
+        }
+    }
+    let min_inside_pct = if is_sfx { 35 } else { 45 };
+    background.dark = inside_total > 0 && inside_dark * 100 >= inside_total * min_inside_pct;
+    background
+}
+
 pub const SPACING_MIN: f64 = -4.0;
 pub const SPACING_MAX: f64 = 20.0;
 pub const VERTICAL_MIN_CHARS_PER_COL: f64 = 1.0;

@@ -1,5 +1,6 @@
 use lilyzono_pipeline::lettering::balloon_role::balloon_role;
 use lilyzono_pipeline::lettering::entry_fonts::DIALOGUE_FONT;
+use lilyzono_pipeline::lettering::render::lettering_background;
 use serde_json::{Value, json};
 
 const FONTS: [(&str, &str, &str); 4] = [
@@ -116,55 +117,6 @@ fn box_at(value: &Value, width: usize, height: usize) -> Option<[usize; 4]> {
     (bounds[0] < bounds[2] && bounds[1] < bounds[3]).then_some(bounds)
 }
 
-fn background_is_dark(
-    rgba: &[u8],
-    width: usize,
-    height: usize,
-    [x1, y1, x2, y2]: [usize; 4],
-    is_sfx: bool,
-) -> bool {
-    let luma = |x: usize, y: usize| -> u16 {
-        let p = 4 * (y * width + x);
-        if rgba[p + 3] < 128 {
-            return 255;
-        }
-        (3 * u16::from(rgba[p]) + 6 * u16::from(rgba[p + 1]) + u16::from(rgba[p + 2])) / 10
-    };
-    let rx0 = x1.saturating_sub(3);
-    let ry0 = y1.saturating_sub(3);
-    let rx1 = (x2 + 3).min(width);
-    let ry1 = (y2 + 3).min(height);
-    let mut ring = Vec::new();
-    let mut ring_dark = 0usize;
-    for y in ry0..ry1 {
-        for x in rx0..rx1 {
-            if (x1..x2).contains(&x) && (y1..y2).contains(&y) {
-                continue;
-            }
-            let lum = luma(x, y);
-            ring.push(lum);
-            ring_dark += usize::from(lum < 75);
-        }
-    }
-    if ring.len() < 12 || ring_dark * 100 < ring.len() * 65 {
-        return false;
-    }
-    ring.sort_unstable();
-    if ring[ring.len() / 2] >= 70 {
-        return false;
-    }
-    let mut inside_total = 0usize;
-    let mut inside_dark = 0usize;
-    for y in y1..y2 {
-        for x in x1..x2 {
-            inside_total += 1;
-            inside_dark += usize::from(luma(x, y) < 75);
-        }
-    }
-    let min_inside_pct = if is_sfx { 35 } else { 45 };
-    inside_total > 0 && inside_dark * 100 >= inside_total * min_inside_pct
-}
-
 /// Gives each entry the font of its role, and white letters where it was printed on black.
 /// With `inkOnly` the fonts and roles are left alone. A fill that is already set is kept.
 /// `dialogueFont` is what the user chose for plain dialogue in place of the profile's font;
@@ -205,8 +157,13 @@ pub fn apply(value: &Value, rgba: &[u8]) -> Option<Value> {
                         .find(|entry| entry.0 == kind)
                         .unwrap_or(&FONTS[0])
                 });
-                let dark_bg = source_bounds
-                    .is_some_and(|bounds| background_is_dark(rgba, w, h, bounds, role == "sfx"));
+                let background = source_bounds
+                    .map(|bounds| lettering_background(rgba, w, h, bounds, role == "sfx"))
+                    .unwrap_or_default();
+                if region["balloon"].is_object() && background.on_artwork {
+                    output["onArtwork"] = json!(true);
+                }
+                let dark_bg = background.dark;
                 if ink_only && !dark_bg {
                     return output;
                 }
