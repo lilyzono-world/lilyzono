@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { loadFrontend } = require('../helpers/frontend-harness.cts');
+const { partlyReadPdf } = require('../helpers/partly-read-pdf.cts');
 
 test('draft-store saves, peeks, loads, clears, debounces, and rejects oversized drafts', async () => {
   const store = new Map();
@@ -167,6 +168,20 @@ test('a chapter from the bookshelf takes the place of the open pages, in its own
   await accept(pages(...Array.from({ length: 121 }, (_, index) => `${index}.png`)), true);
   assert.deepEqual(open(), ['2.png', '1.png', '2.png']);
   assert.match(fields.get('status-banner').textContent, /tối đa 120 trang/);
+});
+
+test('pages of a PDF that cannot be read are named when the others are added', async () => {
+  const { app, fields } = loadFrontend({ URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} } });
+  const accept = app.setupDropzone();
+  const status = () => fields.get('status-banner').textContent;
+  await accept([partlyReadPdf('chap.pdf')]);
+  assert.equal(app.editorState.files.length, 2);
+  assert.equal(status(), 'Một số trang của chap.pdf bị bỏ qua hoặc thiếu ảnh vì Studio không đọc được: 2.');
+  app.setUiLanguage('en');
+  await accept([partlyReadPdf('next.pdf'), partlyReadPdf('last.pdf')]);
+  assert.equal(app.editorState.files.length, 6);
+  assert.equal(status(), 'Some pages of next.pdf were left out or are missing a picture, because Studio could not read them: 2. '
+    + 'Some pages of last.pdf were left out or are missing a picture, because Studio could not read them: 2.');
 });
 
 test('dialogue inspector supports per-bubble and whole-page retranslation with undo', async () => {

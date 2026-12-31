@@ -7,6 +7,7 @@
 - **Tables in a Word translation stay on their page.** With a table under each page heading, all lines used to load onto the last page.
 - **Text added with Track Changes in Word is loaded.** Words and lines added to a translation this way were left out until the changes were accepted. Paragraphs in a content control are loaded as well.
 - **A line that is only a number stays in the dialogue** of a TXT or Word translation whose page headings have a word, such as `Page 1` or `Trang 1`. Before, it was taken for a page number. A file with only numbers as headings loads as before.
+- **Pages of a PDF are no longer left out without a message.** Pictures with a colour profile, which PyMuPDF writes for an ordinary PNG, are read now. When a page cannot be read, Studio and **Batch** say which one and add the rest.
 
 ## [v0.16.0](https://github.com/lilyzono-world/lilyzono/tree/v0.16.0) — Lettering edited in the Dialogue tab
 
