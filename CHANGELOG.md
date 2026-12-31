@@ -1,6 +1,12 @@
 # Release history
 
-## Unreleased
+## [v0.18.0](https://github.com/lilyzono-world/lilyzono/tree/v0.18.0) — Your own dialogue font, and a light interface
+
+- Default dialogue font in Settings, also for the Companion
+- Pale blue light interface, with its switch at the top
+- The box of a line no longer shrinks after an edit
+
+### In detail
 
 - **The default dialogue font can be changed.** Automatic translation always put WildWords on plain dialogue. **Settings** now has **Default dialogue font**, with every font Studio has, and the font list of the style bar ends with a way there. The Companion uses it too. Pages that are open change with it, one undo step on each. Thoughts, captions and sound effects keep their fonts. Lines in the chosen font are set in capitals, as WildWords draws them; **TT** in the style bar turns that off.
 - **The light interface is pale blue throughout.** The canvas and **Read** stayed black in it, and buttons came in two blues. The sun or moon button at the top switches between light and dark; before, only the **View** menu did. The dark interface looks as before. To make room, **Quick guide** at the top is an icon in windows narrower than 1480 pixels.
