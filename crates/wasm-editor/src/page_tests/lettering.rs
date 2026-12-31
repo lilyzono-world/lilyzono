@@ -418,6 +418,57 @@ fn the_font_profile_tells_dialogue_narration_thought_and_effects_apart() {
 }
 
 #[test]
+fn joined_boxes_and_panel_clipped_balloons_keep_their_own_fonts() {
+    let side = 320;
+    Page::drawn(side, side, |x, y| {
+        // Two offset caption boxes share a single stepped outline. Their bounding
+        // box has a lower fill ratio than the speech balloon cut by a panel corner.
+        let caption = (20..100).contains(&x) && (70..180).contains(&y)
+            || (88..165).contains(&x) && (20..110).contains(&y);
+        let round = x >= 192
+            && y >= 20
+            && ((x as f64 - 215.0) / 70.0).hypot((y as f64 - 50.0) / 90.0) < 1.0;
+        if caption || round { 255 } else { 0 }
+    })
+    .load();
+    let line = |edges: Edges, change: Value| {
+        let source = area(edges.map(|edge| edge / side as f64));
+        with(
+            &json!({"source": source, "room": source, "kind": "dialogue", "translation": "Hi"}),
+            change,
+        )
+    };
+    let upper = [99.0, 35.0, 150.0, 90.0];
+    let lower = [40.0, 90.0, 80.0, 155.0];
+    let clipped = [207.0, 36.0, 265.0, 96.0];
+    let entries = super::json(
+        8,
+        &json!({"width": side, "height": side, "dialogueFont": "Patrick Hand", "entries": [
+            line(upper, json!({})),
+            line(lower, json!({})),
+            line(clipped, json!({})),
+            line(upper, json!({"kind": "free_text", "balloon": area([0.06, 0.06, 0.52, 0.57])})),
+            line(lower, json!({"outlinedEffect": true})),
+            line(clipped, json!({"fontRole": "sfx"})),
+        ]}),
+    );
+    for (index, (role, family)) in [
+        ("square", "00 CE Scriptorama Markdown JF"),
+        ("square", "00 CE Scriptorama Markdown JF"),
+        ("normal", "Patrick Hand"),
+        ("square", "00 CE Scriptorama Markdown JF"),
+        ("sfx", "MTO augie"),
+        ("sfx", "MTO augie"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(entries[index]["fontRole"], role, "line {index}");
+        assert_eq!(entries[index]["style"]["font"], family);
+    }
+}
+
+#[test]
 fn the_font_the_user_chose_goes_on_plain_dialogue_only() {
     Page::drawn(64, 64, |_, _| 255).load();
     let place = area([0.2, 0.2, 0.6, 0.5]);

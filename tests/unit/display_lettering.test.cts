@@ -15,7 +15,7 @@ const column = { kind: 'dialogue', ja: '大発見！！', translation: 'bam', so
 // Use the real layout engine with an in-memory canvas and deterministic font availability.
 const studio = bundleFrontend(`
   export { renderPage } from './lettering/lettering.js';
-  export { BUILTIN_VI_FONTS, preparePresetFonts, importUserFonts } from './lettering/preset-fonts.js';
+  export { BUILTIN_VI_FONTS, preparePresetFonts, importUserFonts, withDialogueFont } from './lettering/preset-fonts.js';
 `);
 function renderer(installed, { system = [], missing = [], web = [], chosen = '' } = {}) {
   // Like a browser: a face of a style sheet is there only after load() asked for that weight and slant.
@@ -150,6 +150,19 @@ test('the default font the user chose takes the place of WildWords in plain dial
   assert.match((await draw({ chosen: 'Gone' }, line))[0], /^000 WildWords2 TB: /);
   assert.match((await draw({ chosen: 'Patrick Hand' }, { ...line, fontRole: 'thought' }))[0], /^000 AnimeAce3/);
   assert.match((await draw({ chosen: 'Patrick Hand' }, { ...line, style: { font: '000 WildWords2 TB' } }))[0], /^000 WildWords2 TB: /);
+});
+
+test('changing the default leaves other roles alone even when they share the old font', () => {
+  const { withDialogueFont } = renderer(true);
+  const from = '00 CE Scriptorama Markdown JF';
+  const line = { kind: 'dialogue', style: { font: from } };
+  const others = ['square', 'thought', 'sfx'].map(fontRole => ({ ...line, fontRole }));
+  others.push({ ...line, kind: 'free_text' });
+  assert.equal(withDialogueFont(others, from, 'Arial'), undefined);
+  const changed = withDialogueFont([...others, line, { ...line, fontRole: 'normal' }], from, 'Arial');
+  others.forEach((entry, i) => assert.equal(changed[i], entry));
+  assert.equal(changed.at(-2).style.font, 'Arial');
+  assert.equal(changed.at(-1).style.font, 'Arial');
 });
 
 test('a small effect is drawn in Bangers in every language when its own font is missing', async () => {
