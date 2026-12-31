@@ -29,6 +29,8 @@ export interface EngineStatus {
   layout?: boolean;
   /** The app came with the speech models, for the /speech routes. */
   speech?: boolean;
+  /** /speech/languages, /speech/fetch and `only`. Absent before app 0.17. */
+  speechLanguages?: boolean;
   /** The /read routes: finding and reading the text of a page. Absent before app 0.13. */
   reader?: EngineReader;
 }
@@ -247,9 +249,33 @@ export async function engineHasSpeech(): Promise<boolean> {
   return (await engineStatus())?.speech === true;
 }
 
-/** Loads the speech models, so that they are ready when the user has finished speaking. */
-export async function engineOpenListening(): Promise<void> {
-  await post('/speech/open', '');
+/** A language the engine can recognize when it is told that it is spoken. */
+export interface SpeechLanguage {
+  code: string;
+  /** Its model is on this computer. */
+  ready: boolean;
+  /** Size of the download. */
+  bytes: number;
+  /** How much of it is there, while it is downloaded. */
+  received: number | null;
+}
+
+/** The languages to pick from; none with an app that only knows Vietnamese and English. */
+export async function engineSpeechLanguages(): Promise<SpeechLanguage[]> {
+  if (!(await engineStatus())?.speechLanguages) return [];
+  const response = await fetch(`${ENGINE_ORIGIN}/speech/languages`, { cache: 'no-store' });
+  if (!response.ok) throw new Error(await response.text());
+  return response.json() as Promise<SpeechLanguage[]>;
+}
+
+/** Downloads the model of a language, and resolves once it is there. */
+export async function engineFetchSpeech(language: string): Promise<void> {
+  await post(`/speech/fetch?only=${language}`, '');
+}
+
+/** Loads the speech models, so that they are ready when the user has finished speaking. `only` is the language they have picked. */
+export async function engineOpenListening(only?: string): Promise<void> {
+  await post(only ? `/speech/open?only=${only}` : '/speech/open', '');
 }
 
 /** Frees the speech models. */
@@ -262,9 +288,9 @@ export async function engineHeard(samples: Float32Array): Promise<{ speech: bool
   return (await post('/speech/heard', owned(samples))).json() as Promise<{ speech: boolean; quiet: number }>;
 }
 
-/** What was said in these samples, or null when nobody spoke. Both languages of Studio are understood; `language` is the likelier one. */
-export async function engineListen(samples: Float32Array, language: UiLanguage): Promise<string | null> {
-  return ((await (await post(`/speech/listen?language=${language}`, owned(samples))).json()) as { text: string | null }).text;
+/** What was said in these samples, or null when nobody spoke. Both languages of Studio are understood, `language` being the likelier one, unless the user speaks `only` another. */
+export async function engineListen(samples: Float32Array, language: UiLanguage, only?: string): Promise<string | null> {
+  return ((await (await post(`/speech/listen?language=${language}${only ? `&only=${only}` : ''}`, owned(samples))).json()) as { text: string | null }).text;
 }
 
 /** Stops using the engine in this context after an error; the browser path takes over. */

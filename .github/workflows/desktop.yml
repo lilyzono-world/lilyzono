@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
-    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/fetch_ocr_models.ts', 'tools/fetch_speech_models.ts', 'tools/fetch_pinned.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'vendor/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/fetch_ocr_models.ts', 'tools/fetch_speech_models.ts', 'tools/fetch_pinned.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/fetch_ocr_models.ts', 'tools/fetch_speech_models.ts', 'tools/fetch_pinned.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'frontend/**', 'site/**', 'crates/**', 'vendor/**', 'package.json', 'package-lock.json', 'tools/build_desktop.ts', 'tools/build_frontend.ts', 'tools/fetch_app_fonts.ts', 'tools/fetch_ocr_models.ts', 'tools/fetch_speech_models.ts', 'tools/fetch_pinned.ts', 'tools/rust_release.ts', 'tools/build_script.ts', 'tools/strip_types.ts', 'Cargo.toml', 'Cargo.lock', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:

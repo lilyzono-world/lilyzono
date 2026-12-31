@@ -35,10 +35,15 @@
 //! - `POST /speech/listen?language=vi` (or `en`) takes mono 16 kHz f32 samples and
 //!   returns `{"text": ...}`, null when nobody spoke or when a newer recording came
 //!   before it was done. The language is the likelier one; both are understood.
-//!   `POST /speech/open` loads the models ahead of it, and they stay loaded until
-//!   `POST /speech/close`. `POST /speech/heard` takes the samples
+//!   With `&only=ja` the user speaks that language instead.
+//!   `POST /speech/open` loads the models ahead of it, also with `?only=`, and they stay
+//!   loaded until `POST /speech/close`. `POST /speech/heard` takes the samples
 //!   so far and returns `{"speech": bool, "quiet": seconds}`. `/status` reports
 //!   `"speech": true` when the app came with these models.
+//! - `GET /speech/languages` lists what `only` can be as `[{"code", "ready", "bytes",
+//!   "received"}]`. `POST /speech/fetch?only=ja` downloads the model of one that is not
+//!   ready and answers when it is there; `received` counts the bytes meanwhile. `/status`
+//!   reports `"speechLanguages": true`.
 
 pub mod ahead;
 pub mod files;
@@ -326,7 +331,10 @@ impl Engine {
         Engine {
             loaded: Default::default(),
             // The app ships these models next to its own ONNX Runtime.
-            speech: speech::Speech::new(runtime.with_file_name("speech")),
+            speech: speech::Speech::new(
+                runtime.with_file_name("speech"),
+                models_dir.join("speech"),
+            ),
             reader: reader::Reader::default(),
             ahead: ahead::Ahead::default(),
             runtime,
@@ -759,6 +767,8 @@ impl Engine {
             "layout": true,
             // The same for the /speech routes.
             "speech": self.speech.there(),
+            // Of /speech/languages, /speech/fetch and `only`.
+            "speechLanguages": true,
             // Of the /read routes; older apps answer no such field.
             "reader": self.reader.status(),
         })
@@ -841,9 +851,15 @@ impl Engine {
 
     fn handle_speech(&self, request: &Request) -> Result<(Vec<u8>, &'static str), String> {
         let action = request.path.trim_start_matches("/speech");
+        let spoken = || speech::Spoken::parse(param(&request.query, "only"));
         let answer = match (request.method.as_str(), action) {
+            ("GET", "/languages") => self.speech.languages(),
+            ("POST", "/fetch") => {
+                self.speech.fetch(spoken()?)?;
+                json!({})
+            }
             ("POST", "/open") => {
-                self.speech.open(&self.environment()?)?;
+                self.speech.open(spoken()?)?;
                 json!({})
             }
             ("POST", "/close") => {
@@ -851,17 +867,15 @@ impl Engine {
                 json!({})
             }
             ("POST", "/heard") => {
-                let samples = f32s(&request.body)?;
-                let heard = self.speech.heard(&self.environment()?, &samples)?;
+                let heard = self.speech.heard(&f32s(&request.body)?)?;
                 json!({"speech": heard.speech, "quiet": heard.quiet})
             }
             ("POST", "/listen") => {
                 let samples = f32s(&request.body)?;
                 let expected = param(&request.query, "language")
-                    .and_then(speech::Language::parse)
+                    .filter(|code| matches!(*code, "vi" | "en"))
                     .ok_or("Expected ?language=vi or ?language=en")?;
-                let env = self.environment()?;
-                json!({"text": self.speech.listen(&env, &samples, expected)?})
+                json!({"text": self.speech.listen(&samples, spoken()?, expected)?})
             }
             _ => return Err("No such speech request".into()),
         };

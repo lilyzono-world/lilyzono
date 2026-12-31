@@ -22,6 +22,7 @@
 | [crates/js-text](../../crates/js-text/) | Các quy tắc chuỗi và số của JavaScript mà mã chuyển sang Rust phải giữ đúng |
 | [crates/engine](../../crates/engine/) | Engine của app Windows: chạy HighRes, LaMa, bộ dò chữ nhẹ và MangaOCR bằng ONNX Runtime (CUDA, DirectML hoặc CPU) cho Studio qua `https://lilyzono-engine.localhost` |
 | [crates/xtask](../../crates/xtask/) | Lệnh cho người phát triển: kiểm tra dung lượng tệp WASM (`wasm-budget`), đếm dòng Rust/TypeScript (`lang-report`) và gói Studio cho app Windows (`studio-pack`) |
+| [vendor/tinyasr](../../vendor/tinyasr/) | Nhận giọng nói cho engine, chép nguyên từ dự án gốc |
 | [site](../../site/) | Tệp tĩnh nguồn của Studio (CSS, icon, font, giấy phép, `_headers`) |
 | `dist/` | Đầu ra build, không commit: `dist/site` (đầu vào để đóng gói `studio.pack`), `dist/app-fonts` |
 | [desktop](../../desktop/) | App Windows (Rust, tao + wry WebView2); `desktop/pages/` là script TypeScript của màn hình mở app và thông báo cập nhật; `desktop/offline/` ghim font web và model đọc chữ Anh đi kèm Studio trong `studio.pack` |

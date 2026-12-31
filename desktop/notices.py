@@ -20,9 +20,10 @@ while pending:
             pending.append(dep['pkg'])
 licenses = {}
 for package in metadata['packages']:
-    if not package['source'] or package['id'] not in shipped:
-        continue
     folder = Path(package['manifest_path']).parent
+    # Of the code in this repository, only what is copied from others.
+    if not (package['source'] or folder.parent.name == 'vendor') or package['id'] not in shipped:
+        continue
     label = f"{package['name']} {package['version']} ({package['license']})"
     files = [p for p in sorted(folder.iterdir()) if p.is_file() and
              p.name.lower().startswith(('license', 'licence', 'copying', 'notice')) and p.suffix != '.spdx']

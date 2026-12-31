@@ -22,6 +22,7 @@
 | [crates/js-text](../../crates/js-text/) | The JavaScript rules for strings and numbers that code moved to Rust has to keep |
 | [crates/engine](../../crates/engine/) | The engine of the Windows app: runs HighRes, LaMa, the light comic detector and MangaOCR with ONNX Runtime (CUDA, DirectML or CPU) for Studio at `https://lilyzono-engine.localhost` |
 | [crates/xtask](../../crates/xtask/) | Commands for developers: the size limit of the WASM file (`wasm-budget`), Rust and TypeScript line counts (`lang-report`) and the Studio package for the Windows app (`studio-pack`) |
+| [vendor/tinyasr](../../vendor/tinyasr/) | Speech recognition for the engine, copied unchanged from its own project |
 | [site](../../site/) | Static source files of Studio (CSS, icons, fonts, licenses, `_headers`) |
 | `dist/` | Build output, not committed: `dist/site` (what `studio.pack` is made from), `dist/app-fonts` |
 | [desktop](../../desktop/) | The Windows app (Rust, tao + wry WebView2); `desktop/pages/` holds the TypeScript of the start screen and the update notice; `desktop/offline/` pins the web fonts and the model for reading English that ship with Studio in `studio.pack` |

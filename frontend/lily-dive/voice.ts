@@ -19,7 +19,7 @@ const KEEP_SECONDS = 1;
 const CHECK_MS = 50;
 
 /** The result of `work`, or the signal's error as soon as it is aborted. */
-function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+export function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason);
     if (signal.aborted) abort();
@@ -34,13 +34,15 @@ export class Microphone {
   /** Chunks received so far. */
   received = 0;
   /** Resolves once the speech models are loaded. */
-  readonly model = engineOpenListening();
+  readonly model: Promise<void>;
   #closed = false;
-  private constructor(private readonly stream: MediaStream, private readonly context: AudioContext) {
+  private constructor(private readonly stream: MediaStream, private readonly context: AudioContext, readonly language?: string) {
+    this.model = engineOpenListening(language);
     this.model.catch(() => undefined);
   }
 
-  static async open(signal: AbortSignal): Promise<Microphone> {
+  /** `language` is the one the user speaks; without it, Vietnamese or English. */
+  static async open(signal: AbortSignal, language?: string): Promise<Microphone> {
     const asked = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     let stream: MediaStream;
     try {
@@ -58,7 +60,7 @@ export class Microphone {
       const version = typeof __HASH_MICROPHONE__ === 'string' ? __HASH_MICROPHONE__ : 'dev';
       await context.audioWorklet.addModule(`/assets/microphone.js?v=${version}`);
       signal.throwIfAborted();
-      const microphone = new Microphone(stream, context);
+      const microphone = new Microphone(stream, context, language);
       const node = new AudioWorkletNode(context, 'microphone', { numberOfOutputs: 0 });
       node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => { microphone.#chunks.push(data); microphone.received++; };
       context.createMediaStreamSource(stream).connect(node);
@@ -141,7 +143,7 @@ export async function listen(microphone: Microphone, { signal, begun, ended, hea
       const done = quiet >= DONE_SECONDS || seconds >= MAX_SECONDS;
       // The engine drops the work on a recording as soon as it gets a newer one.
       if (!early && (done || quiet >= EARLY_SECONDS)) {
-        const text = microphone.model.then(() => engineListen(samples, getUiLanguage()));
+        const text = microphone.model.then(() => engineListen(samples, getUiLanguage(), microphone.language));
         const recognition: Recognition = { length: samples.length, text };
         early = recognition;
         text.then(words => {

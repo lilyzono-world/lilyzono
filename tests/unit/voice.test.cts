@@ -41,8 +41,8 @@ function studio({ heard = () => ({ speech: false, quiet: 0 }), text = 'Quét tho
   const api = runInNewContext(code, { fetch, window, navigator, AudioContext, AbortController, AbortSignal, Error, Float32Array, ArrayBuffer,
     AudioWorkletNode: class { port = {}; constructor() { node = this; } } });
   /** Opens the microphone, listens once and closes it, as LilyDive does. */
-  const listen = async ({ signal = never(), ...options } = {}) => {
-    const mic = await api.Microphone.open(signal);
+  const listen = async ({ signal = never(), language, ...options } = {}) => {
+    const mic = await api.Microphone.open(signal, language);
     try { return await api.listen(mic, { signal, ...options }); } finally { mic.close(); }
   };
   const hear = length => node.port.onmessage({ data: new Float32Array(length * RATE) });
@@ -61,6 +61,13 @@ test('a recording ends when the user has been quiet for a while', async () => {
   assert.deepEqual(log, ['open', 'listen?language=vi 2.1', 'close']);
   assert.deepEqual(told, ['begun', 'ended']);
   assert.deepEqual([audio.stopped, audio.contexts[0].state, audio.contexts[0].sampleRate], [1, 'closed', RATE]);
+});
+
+test('the language the user speaks goes with the models and every recording', async () => {
+  const { listen, log } = studio({ heard: seconds => ({ speech: true, quiet: Math.max(0, seconds - 2) }) });
+  await listen({ language: 'ja' });
+  await settled();
+  assert.deepEqual(log, ['open?only=ja', 'listen?language=vi&only=ja 2.1', 'close']);
 });
 
 test('someone who only paused is heard to the end', async () => {

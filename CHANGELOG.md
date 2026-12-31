@@ -8,6 +8,8 @@
 - **Text added with Track Changes in Word is loaded.** Words and lines added to a translation this way were left out until the changes were accepted. Paragraphs in a content control are loaded as well.
 - **A line that is only a number stays in the dialogue** of a TXT or Word translation whose page headings have a word, such as `Page 1` or `Trang 1`. Before, it was taken for a page number. A file with only numbers as headings loads as before.
 - **Pages of a PDF are no longer left out without a message.** Pictures with a colour profile, which PyMuPDF writes for an ordinary PNG, are read now. When a page cannot be read, Studio and **Batch** say which one and add the rest.
+- **LilyDive hears better.** Speech is recognized with [TinyASR](https://github.com/dkaraush/tinyasr) now. On the same 120 recordings each, 7.5% of the Vietnamese words came out wrong instead of 9.7%, and 8.5% of the English ones instead of 17.1%. The models that come with the app take 76 MB instead of 103 MB.
+- **LilyDive can be spoken to in 78 languages.** Vietnamese and English are recognized without a choice, as before. Any other is picked in the list beside the microphone button, and its model is downloaded once, 30 to 40 MB. Requests in these languages need a connected model.
 
 ## [v0.16.0](https://github.com/lilyzono-world/lilyzono/tree/v0.16.0) — Lettering edited in the Dialogue tab
 

@@ -1,0 +1,20 @@
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Lightweight speech recognition library, see README.md"
+repository = "https://github.com/dkaraush/tinyasr"
+publish = false
+
+[features]
+default = ["std"]
+std = []
+c-api = []
+
+# The code is upstream's, unchanged; what Lilyzono's own code is checked for does not apply to it.
+[lints.rust]
+warnings = "allow"
+
+[lints.clippy]
+all = "allow"

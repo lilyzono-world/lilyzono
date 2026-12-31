@@ -1592,7 +1592,14 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
       window.fetch = async (url, options) => {
         const { hostname, pathname } = new URL(url, location.href);
         if (hostname === 'lilyzono-engine.localhost') {
-          if (pathname === '/status') return Response.json({ engine: 'test', state: { phase: 'ready' }, highres: null, lama: null, speech: true });
+          if (pathname === '/status') return Response.json({ engine: 'test', state: { phase: 'ready' }, highres: null, lama: null, speech: true, speechLanguages: true });
+          if (pathname === '/speech/languages') return Response.json([['ja', app.japanese ?? null], ['en', true], ['vi', true]]
+            .map(([code, ready]) => ({ code, ready: ready === true, bytes: 40_000_000, received: ready === true ? null : ready })));
+          if (pathname === '/speech/fetch') return new Promise((resolve, reject) => { app.fetched = ok => {
+            app.japanese = ok || null;
+            resolve(ok ? Response.json({}) : new Response('offline', { status: 500 }));
+          }; });
+          if (pathname === '/speech/open') app.opened = new URL(url, location.href).search;
           // Someone speaks while the test has a sentence for them, then says nothing for 'quiet' seconds, or for as many as each check hears.
           if (pathname === '/speech/heard') {
             const { saying } = app;
@@ -1787,6 +1794,27 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
     assert.deepEqual(await cdp.evaluate(`[document.getElementById('dock-settings').ariaSelected, appTest.goals.length]`), ['true', 4]);
     await pressOrb();
     await unfolded(true);
+    await clickBar('Tắt micro');
+    await barSays('Bật micro');
+    // Another language is downloaded once, when the microphone goes on, and is the one heard from then on.
+    const speak = code => cdp.evaluate(`(() => { const list = document.querySelector('.lily-dive select');
+      const names = [...list.options].map(option => option.textContent);
+      list.value = '${code}'; list.dispatchEvent(new Event('change', { bubbles: true })); return names; })()`);
+    assert.deepEqual(await speak('ja'), ['Tiếng Việt hoặc Anh', 'Tiếng Anh', 'Tiếng Việt', 'Tiếng Nhật (tải 40 MB)']);
+    assert.equal(await cdp.evaluate(`appTest.fetched === undefined`), true, 'nothing is downloaded while the microphone is off');
+    await clickBar('Bật micro');
+    await barSays('Đang tải tiếng Nhật: 0%');
+    await cdp.evaluate(`appTest.japanese = 10_000_000`);
+    await barSays('Đang tải tiếng Nhật: 25%');
+    await cdp.evaluate(`appTest.fetched(false)`);
+    await barSays('Không tải được ngôn ngữ này.');
+    await clickBar('Bật micro');
+    await barSays('Đang tải tiếng Nhật: 0%');
+    await cdp.evaluate(`appTest.fetched(true)`);
+    await waitFor(() => cdp.evaluate(`!!document.querySelector('.lily-dive-hears') && appTest.opened === '?only=ja'`), 'the microphone hears Japanese');
+    await cdp.evaluate(`document.querySelector('.lily-dive-orb').click()`);
+    assert.equal((await speak('')).at(-1), 'Tiếng Nhật');
+    await waitFor(() => cdp.evaluate(`!!document.querySelector('.lily-dive-hears') && appTest.opened === ''`), 'the microphone hears Vietnamese and English again');
     await clickBar('Tắt micro');
     await barSays('Bật micro');
     assert.deepEqual(await cdp.evaluate(`[appTest.stream.getTracks()[0].readyState, document.querySelector('.lily-dive').dataset.mode]`), ['ended', 'idle']);

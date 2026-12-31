@@ -89,7 +89,7 @@ Bấm **LilyDive** ở thanh trên cùng. Một bông hoa hiện ở đầu cử
 - Bấm chuột, cuộn hoặc gõ phím là bạn giành lại quyền ngay. Bạn ngừng tay 5 giây thì LilyDive làm tiếp.
 - `Esc` dừng yêu cầu, bấm thêm lần nữa thì tắt LilyDive.
 
-**Phần nghe giọng nói có sẵn trong app**, không phải tải thêm và không cần card đồ họa. App tự biết bạn đang nói tiếng Việt hay tiếng Anh. Âm thanh được xử lý trên máy bạn, không lưu lại và không gửi đi. Micro bật cho tới khi bạn bấm **Tắt micro** hoặc tắt LilyDive; lúc LilyDive rảnh, câu nào nghe được cũng tính là yêu cầu mới, nên hãy tắt micro khi nói chuyện với người khác. Trên i7-13650HX, một câu lệnh ngắn được nhận ra trong khoảng 0,1 giây, một câu dài 11 giây trong 0,3 giây. App vẫn nghe nhầm: trên 80 bản thu người đọc tiếng Việt, sai 8,7% số từ; trên 60 bản tiếng Anh, sai 13,1%.
+**Phần nghe giọng nói có sẵn trong app**, không phải tải thêm và không cần card đồ họa. App tự biết bạn đang nói tiếng Việt hay tiếng Anh. Nếu nói tiếng khác, hãy chọn trong danh sách cạnh nút micro: có tất cả 78 ngôn ngữ, model của mỗi tiếng chỉ tải một lần (30 đến 40 MB). Studio chỉ tự làm yêu cầu ngắn bằng tiếng Việt và tiếng Anh; tiếng khác thì cần một model đã kết nối đọc giúp. Âm thanh được xử lý trên máy bạn, không lưu lại và không gửi đi. Micro bật cho tới khi bạn bấm **Tắt micro** hoặc tắt LilyDive; lúc LilyDive rảnh, câu nào nghe được cũng tính là yêu cầu mới, nên hãy tắt micro khi nói chuyện với người khác. Trên i7-13650HX, một câu lệnh ngắn được nhận ra trong khoảng 0,1 giây, một câu dài 11 giây trong 0,3 giây. App vẫn nghe nhầm: trên 120 bản thu người đọc tiếng Việt, sai 7,5% số từ; trên 120 bản tiếng Anh, sai 8,5%.
 
 LilyDive chỉ thao tác trong Studio, không điều khiển chương trình khác.
 

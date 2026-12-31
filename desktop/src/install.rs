@@ -16,6 +16,19 @@ use std::{
 pub const STAGING: &str = ".update";
 const OLD_SUFFIX: &str = ".old";
 const EXE: &str = "Lilyzono.exe";
+/// The speech models of v0.10.1 to v0.16.0, 103 MB in the folder `speech`. An
+/// update only adds and replaces files, so these would stay for good.
+const OLD_SPEECH: [&str; 9] = [
+    "vi-encoder.onnx",
+    "vi-decoder.onnx",
+    "vi-joiner.onnx",
+    "vi-tokens.txt",
+    "en-encoder.onnx",
+    "en-decoder.onnx",
+    "en-joiner.onnx",
+    "en-tokens.txt",
+    "silero-vad.onnx",
+];
 /// The ZIP is about 126 MB; anything far larger is not ours.
 pub const MAX_ZIP_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -148,10 +161,14 @@ pub fn apply(staging: &Path, files: &[PathBuf], dest: &Path) -> io::Result<()> {
     result
 }
 
-/// Removes what an earlier update left behind: `*.old` files (now unused)
-/// and the staging folder. Best effort; called at start.
+/// Removes what an earlier update left behind: `*.old` files (now unused),
+/// the staging folder and speech models no longer used. Best effort; called
+/// at start.
 pub fn cleanup(dest: &Path) {
     let _ = fs::remove_dir_all(dest.join(STAGING));
+    for name in OLD_SPEECH {
+        let _ = fs::remove_file(dest.join("speech").join(name));
+    }
     let mut pending = vec![(dest.to_path_buf(), 0)];
     while let Some((dir, depth)) = pending.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -293,6 +310,8 @@ mod tests {
         fs::write(dest.join("Lilyzono.exe"), b"old exe").unwrap();
         fs::write(dest.join("licenses/a.txt"), b"old a").unwrap();
         fs::write(dest.join("mine.txt"), b"kept").unwrap();
+        fs::create_dir_all(dest.join("speech")).unwrap();
+        fs::write(dest.join("speech/vi-encoder.onnx"), b"old model").unwrap();
         let zip = root.join("u.zip");
         zip_of(
             &zip,
@@ -300,6 +319,7 @@ mod tests {
                 ("Lilyzono.exe", b"new exe"),
                 ("licenses/a.txt", b"new a"),
                 ("licenses/b.txt", b"b"),
+                ("speech/vi.tzf.gz", b"new model"),
             ],
         );
 
@@ -315,6 +335,8 @@ mod tests {
         assert!(!dest.join("Lilyzono.exe.old").exists());
         assert!(!dest.join("licenses/a.txt.old").exists());
         assert!(!dest.join(STAGING).exists());
+        assert!(!dest.join("speech/vi-encoder.onnx").exists());
+        assert!(dest.join("speech/vi.tzf.gz").exists());
         assert_eq!(fs::read(dest.join("mine.txt")).unwrap(), b"kept");
         let _ = fs::remove_dir_all(&root);
     }

@@ -158,6 +158,21 @@ test('speech goes to its own routes, whatever became of the page models',async()
     'POST /speech/open','POST /speech/heard','POST /speech/listen?language=en','POST /speech/close']);
 });
 
+test('the languages of speech are asked for only where the app has them',async()=>{
+  const languages=[{code:'vi',ready:true,bytes:36794068,received:null},{code:'ja',ready:false,bytes:38764152,received:null}];
+  const {api,calls}=context('?engine=1',{
+    '/status':()=>({body:{...ready,speech:true,speechLanguages:true}}),
+    '/speech/languages':()=>({body:languages}),
+    '/speech/fetch':()=>({body:{}}),
+  });
+  assert.deepEqual(await api.engineSpeechLanguages(),languages);
+  await api.engineFetchSpeech('ja');
+  assert.deepEqual(calls.map(call=>call.replace('https://lilyzono-engine.localhost','')),['GET /status','GET /speech/languages','POST /speech/fetch?only=ja']);
+  const older=context('?engine=1',{'/status':()=>({body:{...ready,speech:true}})});
+  assert.equal((await older.api.engineSpeechLanguages()).length,0);
+  assert.equal(older.calls.length,1);
+});
+
 test('an app without the speech models says so, and errors reach the caller',async()=>{
   for(const status of [ready,{...ready,speech:false}])
     assert.equal(await context('?engine=1',{'/status':()=>({body:status})}).api.engineHasSpeech(),false);

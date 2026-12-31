@@ -8,14 +8,14 @@ The Apache License 2.0 ([LICENSE](LICENSE)) applies to the original Lilyzono con
 
 - HighRes postprocessing, PSD text encoding and portions of the layout and cleanup pipeline are adapted from or depend on [Koharu](https://github.com/koharu-rs/koharu/tree/3fb220a6c3e265e765d95dfd14d155b0a2f23779) by Mayo Takanashi and contributors ([MIT notice](site/licenses/koharu-mit.txt), [crates/psd notice](crates/psd/LICENSE-KOHARU)). See also the [Leptonica notices](site/licenses/leptonica.txt) for image-processing routines.
 - Browser inference uses [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) ([MIT](site/licenses/ort.txt)); on-device translation uses [wllama](https://github.com/ngxson/wllama) / llama.cpp (MIT) and [Bergamot](https://github.com/browsermt/bergamot-translator) ([MPL-2.0](site/assets/bergamot/LICENSE)). Hashing uses [hash-wasm](site/licenses/hash-wasm.txt). PSD parsing is informed by [PhotoCraft](site/licenses/photocraft.txt).
-- The input of the speech recognition models (`crates/engine/src/speech/fbank.rs`) follows the filter bank of [Kaldi](https://github.com/kaldi-asr/kaldi) (Apache-2.0) with the options of [icefall](https://github.com/k2-fsa/icefall) (Apache-2.0), whose greedy search the decoding (`transducer.rs`) follows.
+- Speech is recognized with [tinyasr](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) by dkaraush (Apache-2.0), copied to [vendor/tinyasr](vendor/tinyasr/).
 - Line breaking in English, Spanish, Portuguese, French and Italian uses [Hypher](https://github.com/typst/hypher) ([code and pattern notices](site/licenses/hypher.txt); [LGPL text](site/licenses/lgpl-3.0.txt)). Review applicable dependency terms, including hyphenation data, when distributing compiled builds.
 - Dependency versions and sources are locked in [package-lock.json](package-lock.json) and [Cargo.lock](Cargo.lock).
 - The Windows app uses [Tao](https://github.com/tauri-apps/tao) (Apache-2.0), [Wry](https://github.com/tauri-apps/wry) (MIT or Apache-2.0) and [webview2-com](desktop/licenses/webview2-rs.txt). Microsoft Edge WebView2 and its loader are subject to [Microsoft's terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution).
 
 ## Models
 
-Models are downloaded at run time from pinned revisions, except those for speech, which come with the Windows app ([notice](desktop/speech/LICENSE.txt)). None are stored in this repository.
+Models are downloaded at run time from pinned revisions, except those for speech in Vietnamese and English, which come with the Windows app ([notice](desktop/speech/LICENSE.txt)). None are stored in this repository.
 
 | Used for | Model | License on its model card |
 | --- | --- | --- |
@@ -29,12 +29,11 @@ Models are downloaded at run time from pinned revisions, except those for speech
 | Reading Chinese | [PP-OCRv4](https://huggingface.co/deepghs/paddleocr/tree/e7bd63d9c674c96bd4fdab435af0efb383919c18), exported by DeepGHS from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | DeepGHS's [redistribution disclaimer](https://huggingface.co/spaces/deepghs/RDLicence); PaddleOCR is Apache-2.0 |
 | Reading English (comes with the app) | [PP-OCRv5, English](https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65), exported by monkt from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | Apache-2.0 |
 | Repairing the drawing | [LaMa Manga ONNX](https://huggingface.co/mayocream/lama-manga-onnx/tree/b55497aadbfcb9740e1ed16f008268d71b4f3f79) by Mayo Takanashi | Apache-2.0 |
-| Recognizing Vietnamese speech | [VietASR, Zipformer 68M](https://huggingface.co/zzasdf/viet_iter3_pseudo_label/tree/e827965a37aab92a4455566fac49c0e80a23afef) by zzasdf | Apache-2.0 |
-| Recognizing English speech | [Zipformer small](https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26/tree/e8add5377a6cb7b629b5a0e08d6afe7a73442814), exported by csukuangfj from the [original model](https://huggingface.co/Zengwei/icefall-asr-librispeech-zipformer-small-2023-05-16) by Zengwei Yao | Apache-2.0 |
-| Telling speech from silence | [Silero VAD ONNX](https://huggingface.co/onnx-community/silero-vad/tree/e71cae966052b992a7eca6b17738916ce0eca4ec), exported by onnx-community from [Silero VAD](https://github.com/snakers4/silero-vad) | MIT |
+| Recognizing speech, and telling Vietnamese from English | [TinyASR and tinylid](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239) by dkaraush, trained mainly on [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (CC BY 3.0) | Apache-2.0 |
+| Telling speech from silence | [Silero VAD](https://github.com/snakers4/silero-vad), the copy that comes with TinyASR | MIT |
 | Translating | Index-Translate 9B, Hy-MT3 1.8B, JVR and Bergamot | See [site/model-licenses](site/model-licenses/local-translation-notice.md) |
 
-A license named here is what the model's page states; it was last checked on 21 December 2026, and on 23 December 2026 for the speech models. Consult the model cards and their upstream terms, training data included, before you use the models commercially or pass them on.
+A license named here is what the model's page states; it was last checked on 21 December 2026, and on 31 December 2026 for the speech models. Consult the model cards and their upstream terms, training data included, before you use the models commercially or pass them on.
 
 ## Fonts and assets
 

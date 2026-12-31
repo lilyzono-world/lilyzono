@@ -1,6 +1,6 @@
-import { onUiLanguageChange, t, tf } from '../i18n.js';
+import { getUiLanguage, onUiLanguageChange, t, tf } from '../i18n.js';
 import { editorCore } from '../core/wasm.js';
-import { engineHasSpeech } from '../models/native-engine.js';
+import { engineFetchSpeech, engineHasSpeech, engineSpeechLanguages, type SpeechLanguage } from '../models/native-engine.js';
 import { maybeById } from '../types/dom.js';
 import { requestAgentCancel, requestAgentSteps, type AgentMessage, type AgentProvider } from '../agent/agent-commands.js';
 import { KnownRequest } from './lily-dive-known.js';
@@ -9,7 +9,8 @@ import { autoOn, barHost, knownSteps, openDialog, readDiveScreen, ruleOf, setAut
 import type { SpokenCommand } from '../types/wasm-request.js';
 import { requestStopProcessing } from '../editor/process.js';
 import { editorState } from '../editor/state.js';
-import { listen, Microphone } from './voice.js';
+import { fillLanguages, languageName, setSpokenLanguage, spokenLanguage } from './spoken-language.js';
+import { listen, Microphone, until } from './voice.js';
 
 const MOVE_MS = 180;
 /** Between the edge of the window and the bar. */
@@ -22,6 +23,8 @@ const CALM_MS = 5000;
 const EARLIER = 3;
 /** Quiet after which a request that LilyDive knows is done, if doing it too early harms nothing. */
 const LIGHT_SECONDS = 0.4;
+/** Between two looks at how far a download is. */
+const FETCH_MS = 300;
 
 /**
  * What these commands press. They leave the work alone, and the model is never told of the buttons,
@@ -76,6 +79,11 @@ class DiveBar {
   readonly #refuse = this.#button('btn-secondary', () => t('dive.refuse', 'Không'));
   readonly #resume = this.#button('btn-primary', () => t('dive.resume', 'Để LilyDive làm tiếp'));
   readonly #talk = this.#button('btn-secondary', () => this.#microphone ? t('voice.off', 'Tắt micro') : t('voice.on', 'Bật micro'));
+  /** What the user speaks. */
+  readonly #spoken = document.createElement('select');
+  #languages: readonly SpeechLanguage[] = [];
+  /** What the list was last filled with; filling it again would close it under the user's hand. */
+  #filled = '';
   readonly #pause = this.#button('btn-secondary', () => t('dive.pause', 'Tạm dừng'));
   readonly #auto = this.#button('btn-secondary', () => t('dive.auto', 'Auto'));
   /** Tells that Auto is on, also while the row is folded away. */
@@ -148,7 +156,7 @@ class DiveBar {
     });
     pill.append(this.#sign, this.#text, this.#stop);
     this.#more.className = 'lily-dive-more';
-    this.#more.append(this.#allow, this.#refuse, this.#resume, this.#field, this.#talk, this.#pause, this.#auto);
+    this.#more.append(this.#allow, this.#refuse, this.#resume, this.#field, this.#talk, this.#spoken, this.#pause, this.#auto);
     this.#bar.append(this.#orb, pill, this.#more);
     this.#root.append(this.#pointer, this.#bar);
     // An open menu closes at a press outside it, and the step just allowed may be in that menu.
@@ -183,6 +191,14 @@ class DiveBar {
       if (this.#microphone) this.#microphone.abort();
       else void this.#listen();
     });
+    this.#labels.push(() => { this.#spoken.title = this.#spoken.ariaLabel = t('voice.language', 'Ngôn ngữ bạn nói'); });
+    this.#spoken.addEventListener('change', () => {
+      setSpokenLanguage(this.#spoken.value);
+      // Off, the microphone stays off, and a model that is missing is downloaded when it goes on.
+      if (!this.#microphone) return;
+      this.#microphone.abort();
+      void this.#listen();
+    });
     this.#stop.addEventListener('click', () => this.#quit());
     this.#orb.addEventListener('pointerdown', event => this.#drag(event));
     this.#orb.addEventListener('click', event => {
@@ -201,6 +217,7 @@ class DiveBar {
     // The microphone goes on with LilyDive.
     void engineHasSpeech().then(has => {
       this.#speech = has;
+      if (has) void this.#lookUp().catch(() => undefined);
       if (has && !this.#closed) void this.#listen();
     });
     this.#sizes.observe(this.#bar);
@@ -299,6 +316,30 @@ class DiveBar {
     this.#next = undefined;
   }
 
+  async #lookUp(): Promise<readonly SpeechLanguage[]> {
+    this.#languages = await engineSpeechLanguages();
+    if (!this.#closed) this.#render();
+    return this.#languages;
+  }
+
+  /** Downloads the model of the language the user speaks, if it is not there. */
+  async #fetch(code: string, signal: AbortSignal) {
+    const missing = async () => (await until(signal, this.#lookUp())).find(language => language.code === code && !language.ready);
+    let model = await missing();
+    if (!model) return;
+    this.#notice = () => tf('voice.fetching', 'Đang tải {language}: {percent}%', { language: languageName(code, true), percent: Math.floor(100 * (model?.received ?? 0) / (model?.bytes || 1)) });
+    this.#render();
+    const timer = window.setInterval(() => { void missing().then(now => { if (now) { model = now; this.#render(); } }, () => undefined); }, FETCH_MS);
+    try {
+      await until(signal, engineFetchSpeech(code));
+    } catch {
+      signal.throwIfAborted();
+      throw new Error('download');
+    } finally { window.clearInterval(timer); }
+    await missing();
+    this.#notice = undefined;
+  }
+
   /** Listens until the microphone is turned off. The work goes on until the user speaks. */
   async #listen() {
     const off = new AbortController();
@@ -307,7 +348,9 @@ class DiveBar {
     this.#render();
     let microphone: Microphone | undefined;
     try {
-      microphone = await Microphone.open(off.signal);
+      const language = spokenLanguage();
+      if (language) await this.#fetch(language, off.signal);
+      microphone = await Microphone.open(off.signal, language);
       this.#hears = true;
       this.#render();
       for (;;) {
@@ -346,10 +389,12 @@ class DiveBar {
         this.#hear(text, before);
       }
     } catch (error) {
-      this.#notice = undefined;
+      // Aborted, the notice may already be that of the language picked next.
+      if (this.#microphone === off) this.#notice = undefined;
       if (!off.signal.aborted) {
-        const lost = error instanceof Error && error.message === 'microphone';
-        this.#notice = () => lost ? t('voice.noMicrophone', 'Không dùng được micro. Kiểm tra quyền dùng micro trong Windows.')
+        const why = error instanceof Error ? error.message : '';
+        this.#notice = () => why === 'microphone' ? t('voice.noMicrophone', 'Không dùng được micro. Kiểm tra quyền dùng micro trong Windows.')
+          : why === 'download' ? t('voice.notFetched', 'Không tải được ngôn ngữ này. Kiểm tra mạng rồi bật lại micro, hoặc chọn ngôn ngữ khác.')
           : t('voice.failed', 'Không nhận ra được lời nói. Micro đã tắt.');
       }
     } finally {
@@ -424,6 +469,8 @@ class DiveBar {
 
   #render() {
     for (const label of this.#labels) label();
+    const list = JSON.stringify([getUiLanguage(), this.#languages.map(({ code, ready }) => [code, ready])]);
+    if (list !== this.#filled) { this.#filled = list; fillLanguages(this.#spoken, this.#languages); }
     const message = this.#mode === 'paused'
       ? this.#held ? t('dive.held', 'Đã tạm dừng. LilyDive chờ bạn cho làm tiếp.')
         : t('dive.paused', 'Bạn đang điều khiển. Ngừng tay 5 giây thì LilyDive làm tiếp.')
@@ -435,10 +482,11 @@ class DiveBar {
     const open = this.#open;
     this.#orb.ariaExpanded = String(open);
     // The keys pressed next are still not for Studio.
-    if (!open && [this.#field, this.#talk, this.#auto].some(item => item === document.activeElement)) this.#bar.focus();
+    if (!open && [this.#field, this.#talk, this.#spoken, this.#auto].some(item => item === document.activeElement)) this.#bar.focus();
     this.#pause.hidden = this.#mode === 'paused' ? this.#held : this.#mode !== 'work' || !open;
     this.#field.hidden = !open;
     this.#talk.hidden = !open || !this.#speech;
+    this.#spoken.hidden = this.#talk.hidden || !this.#languages.length;
     this.#auto.hidden = !open && !(this.#mode === 'confirm' && !autoOn() && this.#autoAllows());
     this.#auto.ariaPressed = String(autoOn());
     this.#sign.hidden = !autoOn();

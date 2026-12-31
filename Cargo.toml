@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/*", "desktop"]
+# Upstream code, copied: see its README.
+exclude = ["vendor"]
 resolver = "3"
 
 [profile.release]

@@ -1,18 +1,15 @@
-The files in the folder "speech" are models for speech recognition. They were
-renamed and are otherwise unchanged. files.json in Lilyzono's repository
-(desktop/speech) has the address and SHA-256 of each.
+The files in the folder "speech" are models for speech recognition, unchanged.
+files.json in Lilyzono's repository (desktop/speech) has the address and SHA-256
+of each.
 
-vi-*  VietASR, a Zipformer transducer for Vietnamese by zzasdf, trained with
-      icefall of the k2-fsa project.
-      https://huggingface.co/zzasdf/viet_iter3_pseudo_label
+vi.tzf.gz, en-ru-uk.tzf.gz, tinylid.bin.gz
+      TinyASR and tinylid by dkaraush. TinyASR was trained mainly on YODAS v3
+      by ESPnet (CC BY 3.0, https://huggingface.co/datasets/espnet/yodas3).
+      https://github.com/dkaraush/tinyasr
+      https://huggingface.co/TelegramMessenger/TinyASR
       Apache License 2.0, the same text as in the file LICENSE.
 
-en-*  Zipformer small for English by Zengwei Yao, trained on LibriSpeech with
-      icefall of the k2-fsa project and exported by Fangjun Kuang.
-      https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26
-      Apache License 2.0, the same text as in the file LICENSE.
-
-silero-vad.onnx  Silero VAD, exported by onnx-community.
+silero_vad.onnx.gz  Silero VAD, as it comes with TinyASR.
       https://github.com/snakers4/silero-vad
 
 MIT License
