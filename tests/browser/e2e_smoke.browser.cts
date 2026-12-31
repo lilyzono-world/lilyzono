@@ -1723,7 +1723,7 @@ const { bundleFrontend } = require('../helpers/bundle-frontend.cts');
         width: bar.width, inside: bar.left >= 0 && bar.top >= 0 && bar.right <= innerWidth && bar.bottom <= innerHeight, clear: flower.right <= button.left || flower.left >= button.right };
     })()`);
     const resize = width => cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 560, deviceScaleFactor: 1, mobile: false });
-    for (const width of [900, 961, 1600, 780]) {
+    for (const width of [900, 961, 1100, 1240, 1600, 780]) {
       await resize(width);
       const at = await waitFor(async () => { const now = await orb(); return now.inside && now.clear && (width === 780 || Math.abs(now.off) <= 1) && now; }, `the flower at ${width}`);
       assert.ok(at.width <= 380 && at.y < 40, JSON.stringify(at));

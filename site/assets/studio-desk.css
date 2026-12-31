@@ -1,11 +1,17 @@
 /* Lilyzono's editing desk. Only the edit mode gets this chrome, never the reader. */
 .studio[data-app-mode="edit"] {
   --desk-blue: #50b5f9;
+  --desk-blue-hover: #86ceff;
   --desk-board: #08090a;
+  --desk-scroll: #475461;
   --desk-primary-ink: #082030;
   --desk-active: var(--accent);
   --display: var(--sans);
   background: var(--surface);
+}
+:root[data-theme="light"] .studio[data-app-mode="edit"] {
+  --desk-blue: #1a6fd4; --desk-blue-hover: #155cb0; --desk-primary-ink: #fff;
+  --desk-board: var(--studio-canvas); --desk-scroll: #8fb2d4;
 }
 :root[data-theme="dark"] .studio[data-app-mode="edit"] {
   --paper: #0d0f11; --surface: #121416; --subtle-surface: #181c20; --muted-surface: #22292e;
@@ -23,7 +29,7 @@
 .studio[data-app-mode="edit"] .app-mode-tabs button { border-radius: 99px; }
 .studio[data-app-mode="edit"] .app-mode-tabs button[aria-selected="true"],
 .studio[data-app-mode="edit"] .btn-primary { background: var(--desk-blue); border-color: var(--desk-blue); color: var(--desk-primary-ink); box-shadow: none; }
-.studio[data-app-mode="edit"] .btn-primary:not(:disabled):hover { background: #86ceff; border-color: #86ceff; }
+.studio[data-app-mode="edit"] .btn-primary:not(:disabled):hover { background: var(--desk-blue-hover); border-color: var(--desk-blue-hover); }
 .studio[data-app-mode="edit"] :focus-visible { outline: 2px solid var(--desk-active); outline-offset: 2px; }
 .studio[data-app-mode="edit"] .btn { border-radius: 5px; }
 .studio[data-app-mode="edit"] .inspector-tabs { gap: 0; padding-inline: 6px; }
@@ -121,7 +127,7 @@
   .studio[data-app-mode="edit"] .dock-footer, .studio[data-app-mode="edit"] .page-dock .file-selection-head { display: none; }
   .studio[data-app-mode="edit"] .page-dock .file-selection { overflow: hidden; }
   .studio[data-app-mode="edit"] .page-dock .file-list { gap: calc(10 * var(--desk-u)); padding: calc(5 * var(--desk-u)) 0; overflow-x: clip; }
-  .studio[data-app-mode="edit"] :is(.file-list, .canvas-surface, .studio-layers-body) { scrollbar-width: thin; scrollbar-color: #475461 transparent; }
+  .studio[data-app-mode="edit"] :is(.file-list, .canvas-surface, .studio-layers-body) { scrollbar-width: thin; scrollbar-color: var(--desk-scroll) transparent; }
   .studio[data-app-mode="edit"] .page-select { min-height: calc(89 * var(--desk-u)); padding: calc(6 * var(--desk-u)) calc(8 * var(--desk-u)); gap: calc(8 * var(--desk-u)); }
   .studio[data-app-mode="edit"] .page-select img { width: calc(46 * var(--desk-u)); height: calc(66 * var(--desk-u)); flex: 0 0 auto; object-fit: cover; }
   .studio[data-app-mode="edit"] .page-select-copy strong { font-size: var(--desk-text); }
@@ -174,6 +180,7 @@
 .studio.is-studio-reading .workbench { grid-template-columns: minmax(0, 1fr); grid-template-areas: "canvas"; }
 /* The page is at most 900 px wide and scrolls; a zoomed page may use the whole width. */
 .studio.is-studio-reading .canvas-surface { align-items: start; padding: 0 max(0px, calc((100% - 900px) / 2)); background: #000; }
+:root[data-theme="light"] .studio.is-studio-reading .canvas-surface { background: var(--studio-canvas); }
 .studio.is-studio-reading .canvas-surface[data-page-zoom] { padding-inline: 0; }
 .studio.is-studio-reading .canvas-results .qwen-page { margin: 0; }
 .studio.is-studio-reading .canvas-surface :is(.canvas-preview, .lettering-frame, img) { border-radius: 0; box-shadow: none; }

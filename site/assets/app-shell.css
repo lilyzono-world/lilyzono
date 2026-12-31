@@ -15,16 +15,22 @@ html[data-shell="desktop"] .studio :is(input, textarea, [contenteditable="true"]
 }
 @media (min-width: 761px) {
   /* Keyboard shortcuts remain available through Help and the ? key. */
-  html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, .desktop-language, #window-translate:not([hidden]), #lily-dive-toggle:not([hidden])) {
+  html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > :is(#open-guide, .desktop-language, #theme-toggle, #window-translate:not([hidden]), #lily-dive-toggle:not([hidden])) {
     display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 7px; font-size: var(--desk-text); white-space: nowrap;
   }
   #lily-dive-toggle[aria-pressed="true"] { background: var(--studio-selected); color: var(--accent); }
   html[data-shell="desktop"] .studio[data-app-mode="edit"] #open-guide svg { width: 14px; height: 14px; }
   /* Icons only: LilyDive's flower needs the middle of the top bar. */
   html[data-shell="desktop"] .studio[data-app-mode="edit"] :is(#about-feedback, .desktop-language) span { display: none; }
-  @media (max-width: 1060px) {
-    /* It is also in the Help menu. */
+  @media (max-width: 1480px) {
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] #open-guide span { display: none; }
+  }
+  /* They are also in the Help and View menus. */
+  @media (max-width: 1200px) {
     html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > #open-guide:not([hidden]) { display: none; }
+  }
+  @media (max-width: 1080px) {
+    html[data-shell="desktop"] .studio[data-app-mode="edit"] .header-inner > .header-actions > #theme-toggle:not([hidden]) { display: none; }
   }
 
   /* Toolbar: one pipeline, read left to right. */

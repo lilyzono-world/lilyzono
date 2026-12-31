@@ -30,7 +30,7 @@
     const dark = theme === 'dark';
     document.documentElement.dataset.theme = theme;
     if (themeColor) {
-      themeColor.content = dark ? '#14171a' : '#e8eff8';
+      themeColor.content = dark ? '#14171a' : '#dcecfb';
     }
     if (toggle) {
       toggle.setAttribute('aria-pressed', String(dark));

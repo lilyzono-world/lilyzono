@@ -146,8 +146,8 @@ a { color: var(--accent); }
 }
 
 .theme-toggle { width: 44px; height: 44px; flex: 0 0 44px; }
-.theme-icon::before { content: "☾"; font: 1.45rem/1 "Segoe UI Symbol", system-ui, sans-serif; }
-.theme-toggle[aria-pressed="true"] .theme-icon::before { content: "☀"; }
+.theme-toggle svg { display: block; }
+.theme-toggle[aria-pressed="true"] .theme-moon, .theme-toggle:not([aria-pressed="true"]) .theme-sun { display: none; }
 .lang-toggle { min-width: 40px; height: 44px; padding-inline: 10px; font-weight: 700; font-size: 0.78rem; letter-spacing: 0.03em; }
 
 .app-main { padding-bottom: 80px; }

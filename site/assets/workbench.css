@@ -7,6 +7,17 @@
   --studio-shadow: #0f172a1c;
 }
 
+:root[data-theme="light"] .studio {
+  --paper: #e4f0fc; --surface: #f6faff; --subtle-surface: #edf5fd; --muted-surface: #d8e8f8;
+  --ink: #10263d; --muted: #44607b; --placeholder: #5b748d;
+  --line: #cbdef0; --line-strong: #a5c3e0;
+  --accent: #1767c4; --accent-hover: #10529f;
+  --info: #1558a8; --info-bg: #dcecfd; --info-line: #a3caf2;
+  --studio-chrome: #dcecfb; --studio-canvas: #cfe2f5; --studio-dots: #aac6e2;
+  --studio-selected: #d3e7fc; --studio-brand: #10263d; --studio-shadow: #1c4a7824;
+  --menu-shadow: #1c4a7824;
+}
+
 :root[data-theme="dark"] .studio {
   --studio-chrome: #141720;
   --studio-canvas: #0a0c12;
@@ -33,7 +44,6 @@
 .project-tools { padding-left: 12px; border-left: 1px solid var(--line-strong); }
 .studio .header-inner .btn { min-height: 34px; padding: 5px 10px; font-size: .78rem; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
 .studio .theme-toggle { width: 34px; height: 34px; flex-basis: 34px; }
-.studio .theme-icon::before { font-size: 1.1rem; }
 .studio .app-main { padding: 0; }
 .studio .workspace-card { overflow: visible; border: 0; border-radius: 0; }
 
