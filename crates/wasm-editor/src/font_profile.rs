@@ -1,8 +1,9 @@
+use lilyzono_pipeline::lettering::entry_fonts::DIALOGUE_FONT;
 use serde_json::{Value, json};
 use std::f64::consts::TAU;
 
 const FONTS: [(&str, &str, &str); 4] = [
-    ("normal", "000 WildWords2 TB", "000WildWords2TB-Roman"),
+    ("normal", DIALOGUE_FONT, "000WildWords2TB-Roman"),
     (
         "thought",
         "000 AnimeAce3 [TeddyBear]",
@@ -272,6 +273,8 @@ fn background_is_dark(
 
 /// Gives each entry the font of its role, and white letters where it was printed on black.
 /// With `inkOnly` the fonts and roles are left alone. A fill that is already set is kept.
+/// `dialogueFont` is what the user chose for plain dialogue in place of the profile's font;
+/// that one draws small letters as capitals, so lines in the other are set in capitals.
 pub fn apply(value: &Value, rgba: &[u8]) -> Option<Value> {
     let [w, h] = [
         value["width"].as_u64()? as usize,
@@ -282,6 +285,7 @@ pub fn apply(value: &Value, rgba: &[u8]) -> Option<Value> {
     }
     let regions = value["entries"].as_array()?;
     let ink_only = value["inkOnly"] == true;
+    let chosen = value["dialogueFont"].as_str();
     Some(json!(
         regions
             .iter()
@@ -314,7 +318,11 @@ pub fn apply(value: &Value, rgba: &[u8]) -> Option<Value> {
                 }
                 let style = output["style"].as_object_mut().expect("style object");
                 if !ink_only {
-                    style.entry("font").or_insert(json!(font));
+                    let chosen = chosen.filter(|_| role == "normal" && !style.contains_key("font"));
+                    if chosen.is_some() {
+                        style.entry("uppercase").or_insert(json!(true));
+                    }
+                    style.entry("font").or_insert(json!(chosen.unwrap_or(font)));
                     style.entry("italic").or_insert(json!(role == "thought"));
                 }
                 if dark_bg && !style.contains_key("fill") {

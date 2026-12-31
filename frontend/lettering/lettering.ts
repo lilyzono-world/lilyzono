@@ -23,6 +23,7 @@ import {
 } from '../types/domain.js';
 import {
   type EditorCoreExports,
+  type FontDefinition,
   type LayoutLayerSpec,
   type LayoutPosition,
   type LayoutResult,
@@ -33,18 +34,14 @@ import { LetteringJsonOp } from '../types/wasm-lettering.js';
 import { pixelBox } from '../core/geometry.js';
 import { letteringContours } from './lettering-contour.js';
 import {
+  chosenDialogueFont,
   hasPresetFont,
   installedDialogueFont,
   MANGA_DIALOGUE_FONT,
-  withRoleFonts,
   prepareBuiltinFont,
-  prepareComicCapitals,
   prepareDisplayFont,
-  prepareEnglishDialogueFont,
+  prepareOpenFont,
   preparePresetFonts,
-  prepareVietnameseHandwriting,
-  prepareVietnameseRoleFonts,
-  vietnameseFallbackFont,
 } from './preset-fonts.js';
 import { canOpenSfxRoom } from './sfx-room.js';
 import { editorCore, pageJson, requireEditorCore } from '../core/wasm.js';
@@ -285,6 +282,38 @@ export async function pageForPixels(image: Blob, entries: ReadonlyArray<Dialogue
   return page;
 }
 
+/** The lines with the fonts they are drawn with. These are for this picture only and must not be saved. */
+async function withFonts(
+  core: EditorCoreExports, entries: DialogueEntry[], pageFont: string, presets: FontDefinition[], language: TargetLanguage,
+): Promise<DialogueEntry[]> {
+  const unavailable: string[] = [];
+  for (;;) {
+    const found = pageJson(core, LetteringJsonOp.ENTRY_FONTS, {
+      entries: entries.map(({ kind, fontRole, style = {} }) => {
+        const { font, vertical, leading, italic, uppercase } = style;
+        return { kind, fontRole, style: { font, vertical, leading, italic, uppercase } };
+      }),
+      roles: presets.map(({ role, family }) => ({ role, family, ready: hasPresetFont(family) })),
+      pageFont,
+      defaultFont: DEFAULT_FONT,
+      language,
+      installedDialogue: installedDialogueFont(),
+      chosenDialogue: chosenDialogueFont(),
+      unavailable,
+    });
+    const fonts = [...new Set(found.map(({ style }) => style.font))]
+      .filter((font): font is string => font !== undefined && !unavailable.includes(font));
+    const ready = await Promise.all(fonts.map(prepareOpenFont));
+    if (ready.every(Boolean)) {
+      return entries.map((entry, index) => {
+        const { style, ...role } = found[index];
+        return Object.keys(style).length ? { ...entry, ...role, style: { ...entry.style, ...style } } : entry;
+      });
+    }
+    unavailable.push(...fonts.filter((_, index) => !ready[index]));
+  }
+}
+
 export async function renderPage(
   {
     image,
@@ -368,69 +397,12 @@ export async function renderPage(
     } };
     if (styleKind === 2) return { ...entry, style: {
       mangaVi: true,
-      font: MANGA_DIALOGUE_FONT,
       uppercase: true,
       align: 'center' as const,
     } };
     return entry;
   });
-  let printable = needsProfile ? withRoleFonts(styled, family, presets, language) : styled;
-  const wildWords = installedDialogueFont();
-  if (wildWords && wildWords !== MANGA_DIALOGUE_FONT) {
-    printable = printable.map(entry => entry.style?.font === MANGA_DIALOGUE_FONT
-      ? { ...entry, style: { ...entry.style, font: wildWords } } : entry);
-  }
-  if (presets.length) {
-    if (language !== 'vi') {
-      const fallbackFor = new Set(
-        presets
-          .filter(({ role, family: presetFamily }) => (role === 'normal' || role === 'thought') && !hasPresetFont(presetFamily))
-          .map(({ family: presetFamily }) => presetFamily),
-      );
-      const usesFallback = (entry: DialogueEntry): boolean =>
-        entry.kind === 'dialogue' && Boolean(entry.style?.font && fallbackFor.has(entry.style.font));
-      const effectFont = presets.find(({ role, family: presetFamily }) => role === 'sfx' && !hasPresetFont(presetFamily))?.family;
-      const isEffect = (entry: DialogueEntry): boolean => Boolean(effectFont) && entry.style?.font === effectFont;
-      const [dialogue, capitals] = await Promise.all([
-        printable.some(usesFallback) ? prepareEnglishDialogueFont() : null,
-        printable.some(isEffect) ? prepareComicCapitals() : null,
-      ]);
-      printable = printable.map(entry => {
-        const fallback = usesFallback(entry) ? dialogue : isEffect(entry) ? capitals : null;
-        return fallback ? { ...entry, style: { ...entry.style, font: fallback } } : entry;
-      });
-    } else {
-      const missingRoles = new Map(
-        presets
-          .filter(({ family: presetFamily }) => !hasPresetFont(presetFamily))
-          .map(({ family: presetFamily, role }) => [presetFamily, role] as const),
-      );
-      const missingManga = missingRoles.has(MANGA_DIALOGUE_FONT)
-        && printable.some(entry => entry.style?.font === MANGA_DIALOGUE_FONT);
-      const missingOther = printable.some(entry => entry.fontRole && entry.style?.font
-        && entry.style.font !== MANGA_DIALOGUE_FONT && missingRoles.has(entry.style.font));
-      const [handwriting, loaded] = await Promise.all([
-        missingManga ? prepareVietnameseHandwriting() : null,
-        missingOther ? prepareVietnameseRoleFonts() : null,
-      ]);
-      printable = printable.map(entry => {
-        const currentFont = entry.style?.font;
-        if (!currentFont || !missingRoles.has(currentFont)) return entry;
-        if (currentFont === MANGA_DIALOGUE_FONT) {
-          // WildWords2 already draws lower-case input as comic capitals.
-          return { ...entry, style: {
-            ...entry.style,
-            font: handwriting || DEFAULT_FONT,
-            uppercase: entry.style?.uppercase ?? true,
-          } };
-        }
-        if (!entry.fontRole || !loaded) return entry;
-        const preferred = vietnameseFallbackFont(entry.fontRole);
-        const replacement = loaded.has(preferred) ? preferred : loaded.has('Be Vietnam Pro') ? 'Be Vietnam Pro' : undefined;
-        return replacement ? { ...entry, style: { ...entry.style, font: replacement } } : entry;
-      });
-    }
-  }
+  let printable = needsProfile ? await withFonts(core, styled, family, presets, language) : styled;
   if (cleanupSkipped.length) {
     printable = printable.map((entry, index) =>
       cleanupSkipped.includes(index + 1) ? { ...entry, translation: '' } : entry,

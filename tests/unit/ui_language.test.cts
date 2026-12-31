@@ -34,7 +34,7 @@ test('a quote in a comment is not the start of a text', () => {
 const NOT_TRANSLATED = [
   { file: 'frontend/messages-en.ts', text: /./u }, // the table itself
   { file: 'frontend/i18n.ts', text: /^Chuyển giao diện sang Tiếng Việt$/u }, // offers Vietnamese to whoever reads it
-  { file: 'frontend/editor/dialogue-inspector.ts', text: /^Gái Băng$/u }, // name of a font collection
+  { file: 'frontend/editor/font-choices.ts', text: /^Gái Băng$/u }, // name of a font collection
   { file: 'frontend/lettering/preset-fonts.ts', text: /^(?:ÁáẢảÃãẠạĂăĐđ|Á)$/u }, // letters a font is tested with
   { file: 'frontend/translation/providers.ts', text: /^Google Dịch trả lỗi HTTP $/u }, // compared with an error, not shown
   { file: 'frontend/translation/pronoun-memory.ts', text: /^\S+ – \S+(?: \S+)?$/u }, // pairs of Vietnamese pronouns

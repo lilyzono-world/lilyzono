@@ -1,5 +1,5 @@
 import { maybeById } from '../types/dom.js';
-import { type DialogueEntry, type EntryStyle, type FontRole, type TargetLanguage } from '../types/domain.js';
+import { type DialogueEntry, type EntryStyle } from '../types/domain.js';
 import { tf } from '../i18n.js';
 import { setStatus } from '../status.js';
 import { PageJsonOp, type EditorCoreExports, type FontDefinition } from '../types/wasm.js';
@@ -10,7 +10,6 @@ import { textFont } from './paint.js';
 const STORE = 'gai-bang';
 const MAX_FONT_BYTES = 8 * 1024 * 1024;
 export const MANGA_DIALOGUE_FONT = '000 WildWords2 TB';
-const MANGA_DIALOGUE_LEADING = 1.28;
 export const VIETNAMESE_HANDWRITING_FONT = 'Shantell Sans';
 export const ENGLISH_DIALOGUE_FONT = 'Comic Neue';
 const DISPLAY_FONT = '000 ObelixPro TB';
@@ -47,7 +46,6 @@ export function ensureExtraFontsLoaded(): Promise<void> {
 }
 let englishDialogueFont: Promise<string | null> | undefined;
 let vietnameseHandwriting: Promise<string | null> | undefined;
-let vietnameseRoleFonts: Promise<Set<string>> | undefined;
 const faces = new Map<string, FontFace>();
 const customFonts = new Set<string>();
 const presetFamilies = new Set<string>();
@@ -92,30 +90,46 @@ function fontDefinitions(core: EditorCoreExports): FontDefinition[] {
   return definitions;
 }
 
-// Resolve unstyled entries (including older saved chapters) from the same
-// profile as the inspector. Temporary rendering fallbacks must not be saved.
-export function withRoleFonts(entries: DialogueEntry[], pageFont: string, definitions: FontDefinition[], language: TargetLanguage): DialogueEntry[] {
-  const families = new Map(definitions.map(({ role, family }) => [role, family]));
-  return entries.map(entry => {
-    const custom = entry.style?.font?.trim();
-    if (entry.style?.vertical || (custom && custom !== MANGA_DIALOGUE_FONT)) return entry;
-    if (!custom && pageFont !== 'Arial') return entry;
-    const role = entry.fontRole ?? (entry.kind === 'dialogue' ? 'normal' : 'sfx');
-    const font = custom || families.get(role);
-    if (!font) return entry;
-    return { ...entry, fontRole: role, style: {
-      ...entry.style, font,
-      // The core spaces Vietnamese lines by the marks in them.
-      ...(font === MANGA_DIALOGUE_FONT && language !== 'vi' ? { leading: entry.style?.leading ?? MANGA_DIALOGUE_LEADING } : {}),
-      ...(role === 'thought' ? { italic: entry.style?.italic ?? true } : {}),
-    } };
-  });
+const DIALOGUE_FONT_KEY = 'lilyzono.lettering.font';
+
+function savedDialogueFont(): string {
+  try { return globalThis.localStorage?.getItem(DIALOGUE_FONT_KEY)?.trim() ?? ''; } catch { return ''; }
 }
 
-export function vietnameseFallbackFont(role?: FontRole): string {
-  if (role === 'sfx') return COMIC_CAPITALS_FONT;
-  if (role === 'square') return 'Be Vietnam Pro';
-  return VIETNAMESE_HANDWRITING_FONT;
+/** The font the user wants for plain dialogue in place of WildWords, while Studio has it. */
+export function chosenDialogueFont(): string | undefined {
+  const saved = savedDialogueFont();
+  return saved && listAvailableFonts().find(({ family }) => family.toLowerCase() === saved.toLowerCase())?.family || undefined;
+}
+
+/** The same, for a page that may come before the fonts the user added are read. */
+export async function readyDialogueFont(): Promise<string | undefined> {
+  if (savedDialogueFont()) await preparePresetFonts();
+  return chosenDialogueFont();
+}
+
+/** Tells open pages to change lines from one font to the other. */
+export interface DialogueFontChange { from: string; to: string }
+
+/** An empty name goes back to the automatic font. */
+export function setDialogueFont(family: string): void {
+  const from = savedDialogueFont() || MANGA_DIALOGUE_FONT;
+  if (from === (family || MANGA_DIALOGUE_FONT)) return;
+  try {
+    if (family) globalThis.localStorage?.setItem(DIALOGUE_FONT_KEY, family);
+    else globalThis.localStorage?.removeItem(DIALOGUE_FONT_KEY);
+  } catch {}
+  document.dispatchEvent(new CustomEvent<DialogueFontChange>('lilyzono:dialogue-font', { detail: { from, to: family || MANGA_DIALOGUE_FONT } }));
+}
+
+/** `style` with the font `to`. WildWords draws small letters as capitals, so what takes its place is set in capitals. */
+export const inDialogueFont = (style: EntryStyle, to = chosenDialogueFont() ?? MANGA_DIALOGUE_FONT): EntryStyle =>
+  to === MANGA_DIALOGUE_FONT ? { ...style, font: to } : { ...style, font: to, uppercase: style.uppercase ?? true };
+
+/** The lines with those in the font `from` changed to `to`; `undefined` when there are none. */
+export function withDialogueFont(entries: ReadonlyArray<DialogueEntry>, from: string, to: string): DialogueEntry[] | undefined {
+  const uses = ({ style }: DialogueEntry): boolean => style?.font?.trim() === from;
+  return entries.some(uses) ? entries.map(entry => uses(entry) ? { ...entry, style: inDialogueFont(entry.style!, to) } : entry) : undefined;
 }
 
 export function listAvailableFonts(): AvailableFontOption[] {
@@ -151,7 +165,7 @@ async function loadWebFont(family: string, style?: EntryStyle, text = 'ÁáẢ�
 }
 
 /** The open font for text outside balloons whose own font is not on this computer. */
-export const prepareComicCapitals = async (): Promise<string | null> =>
+const prepareComicCapitals = async (): Promise<string | null> =>
   await loadWebFont(COMIC_CAPITALS_FONT) ? COMIC_CAPITALS_FONT : null;
 
 /** The font for large text outside balloons: the ObelixPro of this computer under any name, or the open one. */
@@ -160,7 +174,7 @@ export async function prepareDisplayFont(): Promise<string | null> {
   return hasPresetFont(DISPLAY_FONT) ? DISPLAY_FONT : obelix ?? prepareComicCapitals();
 }
 
-export function prepareEnglishDialogueFont(): Promise<string | null> {
+function prepareEnglishDialogueFont(): Promise<string | null> {
   const family = ENGLISH_DIALOGUE_FONT;
   englishDialogueFont ??= new FontFace(family, 'url(/assets/ComicNeue-Bold.ttf)')
     .load()
@@ -175,7 +189,7 @@ export function prepareEnglishDialogueFont(): Promise<string | null> {
   return englishDialogueFont;
 }
 
-export function prepareVietnameseHandwriting(): Promise<string | null> {
+function prepareVietnameseHandwriting(): Promise<string | null> {
   if (typeof FontFace === 'undefined' || typeof document === 'undefined' || !document.fonts?.add) {
     return Promise.resolve(null);
   }
@@ -193,6 +207,14 @@ export function prepareVietnameseHandwriting(): Promise<string | null> {
   return vietnameseHandwriting;
 }
 
+/** Loads an open font that may stand in for one this computer does not have. False when it cannot be had. */
+export async function prepareOpenFont(family: string): Promise<boolean> {
+  if (faces.has(family)) return true;
+  if (family === ENGLISH_DIALOGUE_FONT) return await prepareEnglishDialogueFont() !== null;
+  if (family === VIETNAMESE_HANDWRITING_FONT) return await prepareVietnameseHandwriting() !== null;
+  return (family !== 'Be Vietnam Pro' && family !== COMIC_CAPITALS_FONT) || loadWebFont(family);
+}
+
 /**
  * Loads a font of the list in the weight, slant and letters that a page is about to be drawn with.
  * A canvas does not wait for a font: until it is there, the letters are measured and drawn in Arial.
@@ -204,24 +226,6 @@ export async function prepareBuiltinFont(family: string, style: EntryStyle | und
   if (name === ENGLISH_DIALOGUE_FONT) await prepareEnglishDialogueFont();
   else if (name === VIETNAMESE_HANDWRITING_FONT) await prepareVietnameseHandwriting();
   else await loadWebFont(name, style, text);
-}
-
-export function prepareVietnameseRoleFonts(): Promise<Set<string>> {
-  if (typeof document === 'undefined' || !document.fonts?.load) {
-    return Promise.resolve(new Set());
-  }
-  vietnameseRoleFonts ??= (async () => {
-    const ready = new Set<string>();
-    const targets = [VIETNAMESE_HANDWRITING_FONT, 'Pangolin', 'Be Vietnam Pro', 'Lora', COMIC_CAPITALS_FONT] as const;
-    await Promise.all(
-      targets.map(async family => {
-        const loaded = family === VIETNAMESE_HANDWRITING_FONT ? await prepareVietnameseHandwriting() : await loadWebFont(family);
-        if (loaded) ready.add(family);
-      }),
-    );
-    return ready;
-  })();
-  return vietnameseRoleFonts;
 }
 
 function openFonts(): Promise<IDBDatabase> {

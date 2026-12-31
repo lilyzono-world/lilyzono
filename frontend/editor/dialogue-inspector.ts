@@ -4,6 +4,7 @@ import { hasBlockGeometry, identifyBlocks, sceneBlock } from '../project/image-s
 import { languageOfPage } from '../ocr/source-scripts.js';
 import { freeTextOcrFlags } from '../quality/quality-check.js';
 import { maybeById } from '../types/dom.js';
+import { fontOptions, showDefaultFont } from './font-choices.js';
 import {
   asNormalizedBox,
   type DialogueEntry,
@@ -18,13 +19,16 @@ import {
   type TextShape,
 } from '../types/domain.js';
 import {
+  chosenDialogueFont,
   ENGLISH_DIALOGUE_FONT,
   ensureExtraFontsLoaded,
+  inDialogueFont,
   installedDialogueFont,
   listAvailableFonts,
   MANGA_DIALOGUE_FONT,
   preparePresetFonts,
   VIETNAMESE_HANDWRITING_FONT,
+  withDialogueFont,
 } from '../lettering/preset-fonts.js';
 
 const initialBox = asNormalizedBox({ left: 0.25, top: 0.4, right: 0.75, bottom: 0.6 });
@@ -81,6 +85,9 @@ function hexToRgb(hex: string): [number, number, number] | undefined {
   if (!m) return undefined;
   return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
 }
+
+/** The entry of the font list that opens the default font in Settings. No font has this name. */
+const CHANGE_DEFAULT = '@default';
 
 export const KOHARU_STYLE_PRESETS: readonly KoharuStylePreset[] = [
   {
@@ -341,6 +348,8 @@ export interface DialogueInspectorHandle {
    * when the group changed lines here but newer edits keep it in place.
    */
   travelGroup(name: 'undo' | 'redo', group: string): 'moved' | 'later' | undefined;
+  /** Puts the lines that have one font in another, as one step. False when there are none. */
+  replaceFont(from: string, to: string): boolean;
   applyTranslations(translations: ReadonlyArray<string>, label?: string): void;
   applySources(sources: ReadonlyArray<{ id: string; text: string }>): void;
   /** Shows the page number again after pages were moved or removed. */
@@ -453,12 +462,6 @@ export function createDialogueInspector(
   fontQuickSelect.className = 'font-quick-select';
   fontQuickSelect.setAttribute('aria-label', localize('Chọn nhanh font'));
   const syncFontChoices = (): void => {
-    const categoryLabels = {
-      custom: t('dyn.fonts.custom', 'Đã nạp'),
-      preset: 'Gái Băng',
-      builtin: t('dyn.fonts.builtin', 'Có sẵn'),
-      system: t('dyn.fonts.system', 'Font trên máy'),
-    };
     const fonts = listAvailableFonts();
     const datalistId = 'lilyzono-font-datalist';
     let datalist = maybeById<HTMLDataListElement>(datalistId);
@@ -479,11 +482,8 @@ export function createDialogueInspector(
     const previous = styleInputs.font?.value.trim() ?? '';
     fontQuickSelect.replaceChildren(
       new Option(t('dyn.inspector.fontAutoPage', 'Theo trang (tự động)'), ''),
-      ...fonts.map(({ family, category }) => {
-        const opt = new Option(`${family} · ${categoryLabels[category]}`, family);
-        if (opt.style) opt.style.fontFamily = `"${family.replace(/["\\\r\n]/g, '')}", sans-serif`;
-        return opt;
-      }),
+      ...fontOptions(),
+      new Option(t('dyn.inspector.changeDefaultFont', 'Đổi font mặc định…'), CHANGE_DEFAULT),
     );
     if (previous && fonts.some(item => item.family === previous)) {
       fontQuickSelect.value = previous;
@@ -494,13 +494,13 @@ export function createDialogueInspector(
   };
   const showAutomaticFont = (): void => {
     const fallback = page.language === 'vi' ? VIETNAMESE_HANDWRITING_FONT : ENGLISH_DIALOGUE_FONT;
-    pageFont.placeholder = tf('dyn.inspector.fontAuto', 'Tự động: {font}', { font: installedDialogueFont() ?? fallback });
+    pageFont.placeholder = tf('dyn.inspector.fontAuto', 'Tự động: {font}', { font: chosenDialogueFont() ?? installedDialogueFont() ?? fallback });
     const automatic = fontQuickSelect.options?.[0];
     if (!automatic) return;
     const entry = state.entries[index];
     const own = entry?.style?.font?.trim();
     const drawn = !own || own === MANGA_DIALOGUE_FONT ? page.drawnFonts?.[index] : undefined;
-    const missing = (entry?.fontRole ?? 'normal') === 'normal' && !installedDialogueFont()
+    const missing = (entry?.fontRole ?? 'normal') === 'normal' && !chosenDialogueFont() && !installedDialogueFont()
       && drawn === fallback;
     automatic.textContent = !drawn
       ? t('dyn.inspector.fontAutoPage', 'Theo trang (tự động)')
@@ -537,12 +537,15 @@ export function createDialogueInspector(
   presetStrip.className = 'koharu-style-presets';
   const presetSelect = element('select');
   presetSelect.className = 'text-style-preset';
+  // The presets for plain dialogue follow the default font.
+  const presetStyle = ({ style }: KoharuStylePreset): EntryStyle =>
+    style.font === MANGA_DIALOGUE_FONT ? inDialogueFont(style) : style;
   const applyPreset = (presetId: string): boolean => {
     const preset = KOHARU_STYLE_PRESETS.find(item => item.id === presetId);
     const current = state.entries[index];
     if (!preset || !current) return false;
     ensureExtraFontsLoaded();
-    const nextStyle: EntryStyle = { ...current.style, ...preset.style };
+    const nextStyle: EntryStyle = { ...current.style, ...presetStyle(preset) };
     if (!preset.style.mangaVi) delete nextStyle.mangaVi;
     replace(
       index,
@@ -601,7 +604,7 @@ export function createDialogueInspector(
         JSON.stringify(style[key]) === JSON.stringify(entry.style?.[key]));
     const custom = loadCustomStylePresets().find(preset => matches(preset.style, preset.fontRole));
     if (custom) return `custom:${custom.id}`;
-    return KOHARU_STYLE_PRESETS.find(preset => matches(preset.style, preset.fontRole))?.id ?? '';
+    return KOHARU_STYLE_PRESETS.find(preset => matches(presetStyle(preset), preset.fontRole))?.id ?? '';
   };
   presetSelect.addEventListener('change', () => {
     const id = presetSelect.value;
@@ -1424,6 +1427,11 @@ export function createDialogueInspector(
     replace(index, { style: nextStyle }, { keepFields: true, merge: `${index}:fillEnd` });
   });
   fontQuickSelect.addEventListener('change', () => {
+    if (fontQuickSelect.value === CHANGE_DEFAULT) {
+      renderFields();
+      showDefaultFont();
+      return;
+    }
     const selectedFont = fontQuickSelect.value.trim();
     styleInputs.font.value = selectedFont;
     replace(
@@ -1456,7 +1464,7 @@ export function createDialogueInspector(
           {
             fontRole: value,
             kind: value === 'sfx' ? 'free_text' : target.kind,
-            style: { ...target.style, font: match.family, italic: value === 'thought' },
+            style: { ...(value === 'normal' ? inDialogueFont(target.style ?? {}) : { ...target.style, font: match.family }), italic: value === 'thought' },
           },
         );
       }
@@ -1626,6 +1634,12 @@ export function createDialogueInspector(
       }
       commit({ ...state, entries, unplaced }, index, { label, group });
       renderRemaining();
+    },
+    replaceFont(from, to) {
+      const entries = withDialogueFont(state.entries, from, to);
+      if (!entries) return false;
+      commit({ ...state, entries }, index, { label: 'Đổi font mặc định' });
+      return true;
     },
     travelGroup(name, group) {
       if (groupInTurn(name) === group) {

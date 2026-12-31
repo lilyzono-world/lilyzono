@@ -18,7 +18,6 @@ const bundle = bundleFrontend(`
   export {
     importUserFonts,
     listAvailableFonts,
-    vietnameseFallbackFont,
   } from './lettering/preset-fonts.js';
   export { createDialogueInspector } from './editor/dialogue-inspector.js';
   export { setupRoomEditor } from './editor/room-editor.js';

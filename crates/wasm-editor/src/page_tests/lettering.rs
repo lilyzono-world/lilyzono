@@ -418,6 +418,36 @@ fn the_font_profile_tells_dialogue_narration_thought_and_effects_apart() {
 }
 
 #[test]
+fn the_font_the_user_chose_goes_on_plain_dialogue_only() {
+    Page::drawn(64, 64, |_, _| 255).load();
+    let place = area([0.2, 0.2, 0.6, 0.5]);
+    let entry = |change: Value| {
+        let entry = json!({"source": place, "room": place, "kind": "dialogue", "ja": "",
+            "translation": "Chào!", "fontRole": "normal"});
+        with(&entry, change)
+    };
+    let entries = super::json(
+        8,
+        &json!({"width": 64, "height": 64, "dialogueFont": "Patrick Hand", "entries": [
+            entry(json!({})),
+            entry(json!({"style": {"uppercase": false}})),
+            entry(json!({"style": {"font": "Mine"}})),
+            entry(json!({"fontRole": "thought"})),
+        ]}),
+    );
+    let expected = [
+        ("Patrick Hand", json!(true)),
+        ("Patrick Hand", json!(false)),
+        ("Mine", Value::Null),
+        ("000 AnimeAce3 [TeddyBear]", Value::Null),
+    ];
+    for (entry, (font, uppercase)) in list(&entries).iter().zip(expected) {
+        assert_eq!(entry["style"]["font"], font);
+        assert_eq!(entry["style"]["uppercase"], uppercase);
+    }
+}
+
+#[test]
 fn plain_dialogue_takes_the_wild_words_of_this_computer_under_any_name() {
     let installed = |families: &[&str]| {
         let fonts = super::json(9, &json!({ "families": families }));

@@ -1,7 +1,8 @@
-import type { NormalizedBox, TargetLanguage } from './domain.js';
+import type { EntryStyle, FontRole, NormalizedBox, TargetLanguage } from './domain.js';
 
 export const LetteringJsonOp = {
   CLASSIFY_RENDER_ENTRIES: 65,
+  ENTRY_FONTS: 66,
 } as const;
 
 export type LetteringJsonOpCode =
@@ -44,6 +45,22 @@ export interface LetteringJsonContract {
       cleanupStrategy?: string;
     };
     res: RenderEntryClassificationResult;
+  };
+  66: {
+    req: {
+      entries: Array<{ kind: string; fontRole?: FontRole; style: Pick<EntryStyle, 'font' | 'vertical' | 'leading' | 'italic' | 'uppercase'> }>;
+      /** The fonts of the profile, and whether this computer has them. */
+      roles: Array<{ role: string; family: string; ready: boolean }>;
+      pageFont: string;
+      defaultFont: string;
+      language: TargetLanguage;
+      installedDialogue?: string;
+      chosenDialogue?: string;
+      /** Open fonts that could not be loaded. */
+      unavailable: string[];
+    };
+    /** Only what differs from the line as it is saved. */
+    res: Array<{ fontRole?: FontRole; style: Pick<EntryStyle, 'font' | 'leading' | 'italic' | 'uppercase'> }>;
   };
 }
 

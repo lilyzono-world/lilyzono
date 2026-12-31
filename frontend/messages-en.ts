@@ -102,6 +102,7 @@ export const EN_MESSAGES: Record<string, string> = {
   'Xóa vùng chữ': 'Delete text box',
   'Nhân bản vùng chữ': 'Duplicate text box',
   'Chỉnh khung chữ': 'Change text box',
+  'Đổi font mặc định': 'Change the default font',
   'Áp dụng kiểu hàng loạt': 'Apply style to selection',
   'Áp dụng kiểu cho cả trang': 'Apply style to page',
   'Đã áp dụng kiểu chữ cho {0} thoại trên trang.': 'Applied the text style to {0} text boxes on this page.',

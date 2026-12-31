@@ -37,6 +37,7 @@ import { pixelBox } from '../core/geometry.js';
 import { maskBounds } from '../cleanup/cleanup-mask.js';
 import { createDialogueInspector, type DialogueInspectorHandle } from './dialogue-inspector.js';
 import { applyGaiBang, applyInk } from '../lettering/gai-bang.js';
+import { type DialogueFontChange, withDialogueFont } from '../lettering/preset-fonts.js';
 import { addPagePaint, computeRegionContrast, renderPage } from '../lettering/lettering.js';
 import { readPageMask, restorePageMask, setupMaskEditor } from './mask-editor.js';
 import { readPagePaint, restorePagePaint, setupPagePaint } from './page-paint.js';
@@ -536,6 +537,17 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
   document.addEventListener('lilyzono:preset-fonts', () => {
     fontRevision++;
     for (const page of pages) page.refreshFonts?.();
+  });
+  document.addEventListener('lilyzono:dialogue-font', event => {
+    const { from, to } = (event as CustomEvent<DialogueFontChange>).detail;
+    fontRevision++;
+    for (const page of pages) {
+      const panel = pageInspectors.get(page);
+      if (panel?.replaceFont(from, to)) continue;
+      if (!panel) page.entries = withDialogueFont(page.entries, from, to) ?? page.entries;
+      // A line without a font of its own is only drawn anew.
+      page.refreshFonts?.();
+    }
   });
 
   let drawing: Promise<void> = Promise.resolve();

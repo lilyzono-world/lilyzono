@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- **The default dialogue font can be changed.** Automatic translation always put WildWords on plain dialogue. **Settings** now has **Default dialogue font**, with every font Studio has, and the font list of the style bar ends with a way there. The Companion uses it too. Pages that are open change with it, one undo step on each. Thoughts, captions and sound effects keep their fonts. Lines in the chosen font are set in capitals, as WildWords draws them; **TT** in the style bar turns that off.
+
 ## [v0.17.0](https://github.com/lilyzono-world/lilyzono/tree/v0.17.0) — Speech in 78 languages
 
 - LilyDive hears Vietnamese and English better

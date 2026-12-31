@@ -358,6 +358,8 @@
 .speed-option span { display: grid; gap: 1px; font-size: .78rem; line-height: 1.35; }
 .speed-option em { color: var(--accent); font-size: .7rem; font-style: normal; font-weight: 600; }
 .speed-option small { color: var(--muted); font-size: .68rem; }
+.studio .default-font { display: grid; gap: 6px; margin: 12px 14px 0; }
+.studio .default-font .field-note { font-size: .66rem; line-height: 1.4; }
 .speed-choice .field-note { margin: 0; font-size: .66rem; line-height: 1.4; }
 .settings-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 12px 14px 0; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--subtle-surface); }
 .settings-tabs button { margin: 0; padding: 4px 6px; min-height: 32px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-size: .78rem; font-weight: 600; cursor: pointer; }

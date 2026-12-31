@@ -356,9 +356,6 @@ test('custom font upload registers any TTF/WOFF2, lists built-in Vietnamese font
   assert.deepEqual(available.filter(([, c]) => c === 'system'), [['Consolas', 'system'], ['Việt Nhật 日本', 'system']]);
   assert.equal(available.filter(([f]) => f.toLowerCase() === 'arial').length, 1);
   assert.equal(available.filter(([f]) => f.toLowerCase() === 'my comic font').length, 1);
-  assert.equal(app.vietnameseFallbackFont('sfx'), 'Bangers');
-  assert.equal(app.vietnameseFallbackFont('square'), 'Be Vietnam Pro');
-  assert.equal(app.vietnameseFallbackFont('normal'), 'Shantell Sans');
   assert.ok(fontStore.has('My Comic Font'));
 });
 

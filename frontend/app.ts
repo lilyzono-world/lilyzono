@@ -13,6 +13,7 @@ import { setupDeskMenus } from './editor/desk-menus.js';
 import { setupModelPicker } from './editor/model-picker.js';
 import { setupSharedTranslationSettings } from './editor/shared-settings.js';
 import { setupPresetFonts } from './lettering/preset-fonts.js';
+import { setupDefaultFont } from './editor/font-choices.js';
 import { setupFindReplace } from './editor/find-replace.js';
 import { setupSeriesMemory } from './translation/series-memory.js';
 import { setupQualityTools } from './quality/quality.js';
@@ -30,6 +31,7 @@ function bootstrap(): void {
   };
   const acceptFiles = setupEditor(openLayersLazy);
   setupPresetFonts();
+  setupDefaultFont();
 
   const layerInput = maybeById<HTMLInputElement>('layer-file');
   maybeById('open-layer-file')?.addEventListener('click', () => layerInput?.click());

@@ -31,7 +31,7 @@ const koharuBundle = bundleFrontend(`
     layOutVerticalColumns,
     measureTextWithSpacing,
   } from './lettering/lettering.js';
-  export { BUILTIN_VI_FONTS, withRoleFonts } from './lettering/preset-fonts.js';
+  export { BUILTIN_VI_FONTS } from './lettering/preset-fonts.js';
   export { rgbToHex, setupPagePaint } from './editor/page-paint.js';
   export { readProject, writeProject } from './project/project.js';
   export { setEditorCore } from './core/wasm.js';
@@ -389,26 +389,6 @@ test('the fast mode takes the place of the cleaning mode, which stays chosen for
   assert.equal(mod.readProcessingStrategy(), 'medium');
 });
 
-test('the defaults use the four Studio roles without replacing saved fonts or mutating dialogue', () => {
-  const { mod } = createHarness();
-  const families = ['000 WildWords2 TB', '000 AnimeAce3 [TeddyBear]', '00 CE Scriptorama Markdown JF', 'MTO augie'];
-  const definitions = ['normal', 'thought', 'square', 'sfx'].map((role, i) => ({ role, family: families[i] }));
-  const entries = definitions.map(({ role }) => ({ kind: 'dialogue', fontRole: role }));
-  const auto = mod.withRoleFonts(entries, 'Arial', definitions, 'en');
-  assert.deepEqual(Array.from(auto, e => e.style.font), families);
-  assert.equal(auto[0].style.leading, 1.28);
-  // Vietnamese lines are spaced by the marks in them, in the core.
-  assert.equal(mod.withRoleFonts(entries, 'Arial', definitions, 'vi')[0].style.leading, undefined);
-  assert.equal(auto[1].style.italic, true);
-  assert.equal(entries[0].style, undefined);
-  const manual = { kind: 'dialogue', manual: true, style: { leading: 1.5 } };
-  const selected = { kind: 'dialogue', style: { font: 'My Lettering' } };
-  const [a, b, c] = mod.withRoleFonts([manual, selected, { kind: 'dialogue' }], 'Arial', definitions, 'vi');
-  assert.equal(a.style.font, families[0]); assert.equal(a.style.leading, 1.5);
-  assert.equal(b, selected); assert.equal(c.style.font, families[0]);
-  assert.equal(mod.withRoleFonts([manual], 'Custom page font', definitions, 'vi')[0], manual);
-});
-
 test('createDialogueInspector applies Koharu 1-click presets, uppercase/letterSpacing batch styles, and Auto size reset', () => {
   const { mod } = createHarness();
   const page = {
@@ -646,6 +626,29 @@ test('the style bar names the font that automatic lettering uses', () => {
   // Other kinds of text have other fonts, and a font chosen by hand is not automatic.
   assert.equal(automatic('Bangers', { ...line, fontRole: 'sfx' }), 'Tự động: Bangers');
   assert.equal(automatic('My Lettering', { ...line, style: { font: 'My Lettering' } }), 'Theo trang (tự động)');
+});
+
+test('a new default font changes the lines that had the old one, as one step', () => {
+  const { mod, storage } = createHarness();
+  const place = { left: 0.1, top: 0.1, right: 0.5, bottom: 0.3 };
+  const line = font => ({ ja: 'はい', translation: 'Vâng', kind: 'dialogue', room: place, source: place, style: { font } });
+  const page = {
+    image: new Blob(['x'], { type: 'image/png' }), language: 'vi', clean: null, cleanupSkipped: [], font: 'Arial',
+    entries: [line('000 WildWords2 TB'), line('MTO augie'), line('My Lettering')],
+  };
+  const inspector = mod.createDialogueInspector(page, { onChange() {}, onSelect() {}, notify() {} });
+  const fonts = () => Array.from(inspector.entries, entry => entry.style.font);
+  assert.equal(inspector.replaceFont('000 WildWords2 TB', 'Pangolin'), true);
+  assert.deepEqual(fonts(), ['Pangolin', 'MTO augie', 'My Lettering']);
+  assert.equal(inspector.entries[0].style.uppercase, true);
+  assert.equal(inspector.replaceFont('000 WildWords2 TB', 'Pangolin'), false);
+  inspector.action('undo');
+  assert.deepEqual(fonts(), ['000 WildWords2 TB', 'MTO augie', 'My Lettering']);
+  // The preset for dialogue gives the same font.
+  storage.set('lilyzono.lettering.font', 'Pangolin');
+  inspector.choose(0, false);
+  inspector.applyPreset('dialogue');
+  assert.equal(fonts()[0], 'Pangolin');
 });
 
 test('mask-editor supports redo/canRedo, fillRectOnMaskCanvas, and mask-rect drag', () => {

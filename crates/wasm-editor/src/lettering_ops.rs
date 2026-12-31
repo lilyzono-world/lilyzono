@@ -1,6 +1,7 @@
 //! WASM bindings and JSON op dispatch (`65..=69`) for `lilyzono_pipeline::lettering::render`.
 
 use lilyzono_pipeline::cleanup::windows::Rect;
+use lilyzono_pipeline::lettering::entry_fonts::{FontEntry, FontRules, RoleFont, entry_fonts};
 use lilyzono_pipeline::lettering::render::{
     self, HorizontalPaintInput, LayerBoundsInput, LineMetric, RenderEntryMeta, TextAlign,
     VerticalPaintInput,
@@ -447,8 +448,73 @@ pub extern "C" fn lettering_sfx_select_trial(
 pub fn dispatch(op: u32, value: &Value) -> Option<Value> {
     match op {
         65 => classify_render_entries_json(value),
+        66 => entry_fonts_json(value),
         _ => None,
     }
+}
+
+/// Per line the values to draw it with, without those that stay as saved.
+fn entry_fonts_json(value: &Value) -> Option<Value> {
+    let roles: Vec<_> = value["roles"]
+        .as_array()?
+        .iter()
+        .map(|font| {
+            Some(RoleFont {
+                role: font["role"].as_str()?,
+                family: font["family"].as_str()?,
+                ready: font["ready"].as_bool()?,
+            })
+        })
+        .collect::<Option<_>>()?;
+    let unavailable: Vec<_> = value["unavailable"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let rules = FontRules {
+        roles: &roles,
+        page_font: value["pageFont"].as_str()?,
+        default_font: value["defaultFont"].as_str()?,
+        language: value["language"].as_str()?,
+        installed_dialogue: value["installedDialogue"].as_str(),
+        chosen_dialogue: value["chosenDialogue"].as_str(),
+        unavailable: &unavailable,
+    };
+    let entries: Vec<_> = value["entries"]
+        .as_array()?
+        .iter()
+        .map(|entry| {
+            let style = &entry["style"];
+            FontEntry {
+                kind: entry["kind"].as_str().unwrap_or(""),
+                role: entry["fontRole"].as_str(),
+                font: style["font"].as_str(),
+                vertical: style["vertical"] == true,
+                leading: style["leading"].as_f64(),
+                italic: style["italic"].as_bool(),
+                uppercase: style["uppercase"].as_bool(),
+            }
+        })
+        .collect();
+    let fonts = entry_fonts(&entries, &rules).into_iter().map(|line| {
+        let mut style = serde_json::Map::new();
+        let values = [
+            ("font", line.font.map(Value::from)),
+            ("leading", line.leading.map(Value::from)),
+            ("italic", line.italic.map(Value::from)),
+            ("uppercase", line.uppercase.map(Value::from)),
+        ];
+        for (key, found) in values {
+            if let Some(found) = found {
+                style.insert(key.to_owned(), found);
+            }
+        }
+        match line.role {
+            Some(role) => json!({ "fontRole": role, "style": style }),
+            None => json!({ "style": style }),
+        }
+    });
+    Some(fonts.collect())
 }
 
 fn classify_render_entries_json(value: &Value) -> Option<Value> {

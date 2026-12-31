@@ -431,5 +431,6 @@ mod tests {
 }
 
 pub mod caption;
+pub mod entry_fonts;
 pub mod lobe;
 pub mod render;

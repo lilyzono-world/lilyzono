@@ -17,7 +17,7 @@ const studio = bundleFrontend(`
   export { renderPage } from './lettering/lettering.js';
   export { BUILTIN_VI_FONTS, preparePresetFonts, importUserFonts } from './lettering/preset-fonts.js';
 `);
-function renderer(installed, { system = [], missing = [], web = [] } = {}) {
+function renderer(installed, { system = [], missing = [], web = [], chosen = '' } = {}) {
   // Like a browser: a face of a style sheet is there only after load() asked for that weight and slant.
   const loaded = new Set();
   const face = font => font.replace(/[\d.]+px /, '').replace(/,.*/, '');
@@ -32,7 +32,7 @@ function renderer(installed, { system = [], missing = [], web = [] } = {}) {
     if (!loaded.has(face(font)) && ![...fonts].some(({ family }) => font.includes(`"${family}"`))) early.add(face(font));
   };
   const api = runInNewContext(studio + ';frontend', {
-    __lilyzonoSystemFonts: system, TextEncoder, TextDecoder, Event, setTimeout, window: { location: { hostname: 'localhost' } },
+    __lilyzonoSystemFonts: system, localStorage: { getItem: key => key === 'lilyzono.lettering.font' ? chosen : null }, TextEncoder, TextDecoder, Event, setTimeout, window: { location: { hostname: 'localhost' } },
     fetch: () => new Response(wasm, { headers: { 'Content-Type': 'application/wasm' } }),
     createImageBitmap: async image => ({ ...image, close() {} }),
     FontFace: class {
@@ -128,6 +128,28 @@ test('plain dialogue is drawn with the WildWords of this computer, whatever its 
     assert.deepEqual(await draw(api, language), ['000 WildWords TB', '000 WildWords TB']);
   }
   assert.equal(line.style, undefined);
+});
+
+test('the default font the user chose takes the place of WildWords in plain dialogue', async () => {
+  const place = box(.4, .2);
+  const line = { kind: 'dialogue', ja: 'はい', translation: 'chào', source: place, room: place, balloon: place };
+  const draw = async (options, entry, language = 'vi') => {
+    const api = renderer(true, { web: ['Patrick Hand', 'Bangers'], ...options });
+    const input = { image: { width: 1000, height: 1500 }, entries: [entry], language };
+    // The way a page translated in Studio is drawn too.
+    const pages = [await api.renderPage(input, 'Arial', true), await api.renderPage({ ...input, cleanupStrategy: 'koharu' }, 'Arial', true)];
+    return pages.map(page => `${page.fonts[0]}: ${page.children.at(-1).children[0].text.text}`);
+  };
+  for (const missing of [[], ['000 WildWords2 TB']]) {
+    for (const language of ['vi', 'en']) {
+      assert.deepEqual(await draw({ missing, chosen: 'Patrick Hand' }, line, language), Array(2).fill('Patrick Hand: CHÀO'));
+      assert.deepEqual(await draw({ missing, chosen: 'My Hand', system: ['my hand'] }, line, language), Array(2).fill('my hand: CHÀO'));
+    }
+  }
+  // A font that is no longer here counts as none, and other text keeps the font of its kind.
+  assert.match((await draw({ chosen: 'Gone' }, line))[0], /^000 WildWords2 TB: /);
+  assert.match((await draw({ chosen: 'Patrick Hand' }, { ...line, fontRole: 'thought' }))[0], /^000 AnimeAce3/);
+  assert.match((await draw({ chosen: 'Patrick Hand' }, { ...line, style: { font: '000 WildWords2 TB' } }))[0], /^000 WildWords2 TB: /);
 });
 
 test('a small effect is drawn in Bangers in every language when its own font is missing', async () => {

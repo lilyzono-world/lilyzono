@@ -79,6 +79,7 @@ In a later chapter, open **Past lines** and choose the series again. Every line 
 
 - **Dialogue** lists the source text and the translation of every balloon. The numbers match the boxes on the page. Double-click a balloon to edit it in place.
 - **The style bar** at the top of the **Dialogue** tab changes the selected line: font, size, colours, outline, alignment and spacing. Drag a box to move it, or its corner to resize it together with its text. The crossed-out eye in the bar hides the text of the box; **Show text** at the line in the list below brings it back.
+- **Default dialogue font** in **Settings** is the font automatic translation and the Companion put on plain dialogue. **Automatic** is WildWords, or a free handwriting font when it is not on the computer. Fonts you added are in the list too.
 - **Click beside the page** to clear the selection. The boxes go away with it, and the style bar waits for the next line. Click a balloon to select it again, or press `H` to show all boxes.
 - **Undo** and **Redo** are at the end of the tools on the left, and on `Ctrl+Z` and `Ctrl+Y`. With a brush or in the mask view they take back strokes, otherwise edits of the dialogue and its boxes.
 - **Edit text boxes** changes the area the letters may fill. **Brush** paints on a layer of its own, and **Eraser** removes only that paint.
