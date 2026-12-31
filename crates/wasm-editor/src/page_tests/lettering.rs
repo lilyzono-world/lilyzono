@@ -418,6 +418,31 @@ fn the_font_profile_tells_dialogue_narration_thought_and_effects_apart() {
 }
 
 #[test]
+fn slightly_tilted_captions_keep_the_box_font() {
+    for degrees in [-3.0_f64, -2.0, 2.0, 3.0] {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        Page::drawn(320, 160, |x, y| {
+            let (x, y) = (x as f64 - 160.0, y as f64 - 80.0);
+            if (x * cos + y * sin).abs() < 150.0 && (y * cos - x * sin).abs() < 50.0 {
+                255
+            } else {
+                0
+            }
+        })
+        .load();
+        let source = area([0.3, 0.35, 0.7, 0.65]);
+        let entries = super::json(
+            8,
+            &json!({"width": 320, "height": 160, "entries": [
+                {"kind": "dialogue", "source": source, "room": source}
+            ]}),
+        );
+        assert_eq!(entries[0]["fontRole"], "square", "{degrees} degrees");
+        assert_eq!(entries[0]["style"]["font"], "00 CE Scriptorama Markdown JF");
+    }
+}
+
+#[test]
 fn joined_boxes_and_panel_clipped_balloons_keep_their_own_fonts() {
     let side = 320;
     Page::drawn(side, side, |x, y| {

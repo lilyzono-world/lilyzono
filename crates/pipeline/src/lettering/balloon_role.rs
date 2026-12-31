@@ -17,25 +17,29 @@ fn straight_sides(pixels: &[usize], stride: usize, [left, top, right, bottom]: [
         column[0] = column[0].min(y);
         column[1] = column[1].max(y);
     }
-    // Most spans of a sixth of a side should be flat to within a scan pixel.
-    // Spans that cross a step between two captions need not be flat.
+    // Most spans of a sixth of a side should be straight. A span can cross
+    // the step between two captions, so not all of them have to pass.
     [rows, columns].iter().all(|edges| {
         let span = (edges.len() / 6).max(4);
         (0..2).all(|side| {
             let windows = edges.windows(span);
             let count = windows.len();
-            let flat = windows
+            let straight = windows
                 .filter(|window| {
-                    let mut low = window[0][side];
-                    let mut high = low;
-                    window.iter().all(|point| {
-                        low = low.min(point[side]);
-                        high = high.max(point[side]);
-                        high - low <= 1
-                    })
+                    // Allow up to about four degrees of scan skew plus one pixel
+                    // of rounding. Check distance from the chord, not the axis:
+                    // merely widening a horizontal band would admit curved edges.
+                    let run = (span - 1) as f64;
+                    let start = window[0][side] as f64;
+                    let rise = window[span - 1][side] as f64 - start;
+                    rise.abs() <= 1.0 + run * 0.07
+                        && window.iter().enumerate().all(|(i, point)| {
+                            let offset = point[side] as f64 - start;
+                            (offset * run - rise * i as f64).abs() <= run
+                        })
                 })
                 .count();
-            flat * 2 > count
+            straight * 2 > count
         })
     })
 }
