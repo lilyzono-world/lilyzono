@@ -1,7 +1,7 @@
 use super::{Rect, WORDS, lettering_bounds::Bounds, lettering_style::LetteringStyle, shaped_lines};
 use hypher::{Lang, hyphenate_bounded};
 use lilyzono_pipeline::cleanup::windows::Rect as Area;
-use lilyzono_pipeline::lettering::caption;
+use lilyzono_pipeline::lettering::{caption, render::OutlineInput};
 use serde_json::{Value, json};
 
 #[cfg(target_arch = "wasm32")]
@@ -1235,39 +1235,20 @@ fn layout_with(
         let leading = size as f64 * style.leading;
         let entry = &entries[index];
         let entry_style = &entry["style"];
-        // A dragged line keeps the original balloon for undo. It no longer
-        // protects the letters from the artwork at their new position.
-        let on_picture = outside[index]
-            || !entry["balloon"].is_object()
-            || entry["onArtwork"] == true
-            || entry["outlinedEffect"] == true
-            || entry["fontRole"] == "sfx";
-        let stroke = style
-            .stroke
-            .or_else(|| {
-                let em = f64::from(size);
-                if entry_style["displayLettering"] == true {
-                    Some((em * 0.16).clamp(2.0, 12.0))
-                } else if entry["kind"] == "free_text" {
-                    Some((em * 0.25).clamp(3.0, 12.0))
-                } else if on_picture {
-                    // The fill covers the inner half of a centred canvas stroke.
-                    Some((em * 0.22).clamp(3.0, 12.0))
-                } else {
-                    (!dialogue).then_some((em * 0.13).max(1.0))
-                }
-            })
-            .filter(|&value| value > 0.0);
-        let stroke_fill = if stroke.is_some()
-            && entry_style["strokeFill"].is_null()
-            && (u16::from(style.fill[0]) * 3
-                + u16::from(style.fill[1]) * 6
-                + u16::from(style.fill[2]))
-                > 1600
-        {
-            [0; 3]
-        } else {
-            style.stroke_fill
+        let mut outline = OutlineInput {
+            kind: entry["kind"].as_str().unwrap_or_default(),
+            display: entry_style["displayLettering"] == true,
+            effect: entry["outlinedEffect"] == true || entry["fontRole"] == "sfx",
+            outside: outside[index],
+            on_artwork: entry["onArtwork"] == true,
+            balloon: rect(&entry["balloon"])
+                .map(|r| Area::new(r.left * w, r.top * h, r.right * w, r.bottom * h)),
+            edited: None,
+            align: style.align,
+            size: f64::from(size),
+            fill: style.fill,
+            stroke: style.stroke,
+            stroke_fill: (!entry_style["strokeFill"].is_null()).then_some(style.stroke_fill),
         };
         let row_widths =
             if entry_style["mangaVi"] == true && style.align == "center" && rows.len() > 1 {
@@ -1277,7 +1258,7 @@ fn layout_with(
                         rows.len(),
                         size,
                         style.leading,
-                        stroke.unwrap_or(0.0),
+                        outline.width().unwrap_or(0.0),
                     )
                 })
             } else {
@@ -1310,6 +1291,19 @@ fn layout_with(
             rows
         };
         let text_height = rows.len() as f64 * leading;
+        if entry["roomEdited"] == true && outline.balloon.is_some() {
+            let widest = rows
+                .iter()
+                .map(|row| advance(row, size, index))
+                .fold(0.0, f64::max);
+            outline.edited = Some((
+                Area::new(left, top, left + width, top + height),
+                widest,
+                text_height,
+            ));
+        }
+        let stroke = outline.width();
+        let stroke_fill = outline.colour();
         let center = top + (height - text_height + leading) / 2.0;
         let x = match style.align {
             "left" => left,
@@ -1559,6 +1553,18 @@ mod tests {
                 "top": 0.2 + by[1], "bottom": 0.4 + by[1]},
             "roomEdited": edited, "style": {"mangaVi": true}
         })
+    }
+
+    #[test]
+    fn a_partial_drag_outlines_only_text_that_reaches_the_artwork() {
+        for offset in [[0.09, 0.0], [-0.09, 0.0], [0.0, 0.09], [0.0, -0.09]] {
+            let line = in_balloon(offset, 0.2, true);
+            assert!(!left_balloon(&line, false));
+            let position = &run(&[line])["positions"][0];
+            assert!(position["stroke"].as_f64().unwrap() >= 3.0, "{offset:?}");
+        }
+        let small = in_balloon([0.003, 0.0], 0.2, true);
+        assert!(run(&[small])["positions"][0]["stroke"].is_null());
     }
 
     #[test]
