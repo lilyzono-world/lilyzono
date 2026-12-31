@@ -1487,7 +1487,10 @@ test('Studio reports an empty export and ignores whitespace-only dialogue', asyn
 
 test('Studio keeps page stems for direct downloads and resolves folder collisions on Windows', async () => {
   const { app, accept, click, downloads, get, saver } = studioExportHarness();
-  await accept(['0007.v2.png', 'Cover.png', 'cover.webp', 'NUL.png'].map(name => new File(['image'], name, { type: 'image/png' })));
+  await accept([
+    new File(['image'], '0007.v2.jfif', { type: 'image/jpeg' }),
+    ...['Cover.png', 'cover.webp', 'NUL.png'].map(name => new File(['image'], name, { type: 'image/png' })),
+  ]);
   await app.openManualPage(app.editorState.files, 0);
   for (const format of ['png', 'psd']) {
     const button = firstIn(get('local-typeset-results'), el => el.dataset?.action === `page_export_${format}`);

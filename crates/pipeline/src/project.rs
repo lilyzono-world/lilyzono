@@ -231,7 +231,14 @@ fn image_stem(name: &str) -> &str {
 const PAGE_STEM_LIMIT: usize = 120;
 
 fn page_stem(name: &str, index: usize) -> String {
-    let mut stem: String = image_stem(name)
+    // Studio also accepts images by MIME type (e.g. JPEG in a .jfif file).
+    // Only archive entries are restricted to the archive extension list.
+    let name = leaf(name);
+    let base = match name.rsplit_once('.') {
+        Some((base, _)) if !base.is_empty() => base,
+        _ => name,
+    };
+    let mut stem: String = base
         .trim_start()
         .chars()
         .map(filename_char)
@@ -768,6 +775,23 @@ pub fn parse_hex_rgb(color: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loose_pages_replace_only_the_last_extension_even_for_mime_only_images() {
+        assert_eq!(
+            page_export_stems([
+                "018.jfif",
+                "018.png",
+                "dir.v1/cover.v2.JFIF",
+                "scan.tiff",
+                "plain",
+                ".cover"
+            ]),
+            ["018", "018 (2)", "cover.v2", "scan", "plain", ".cover"]
+        );
+        let (_, pages) = batch_archive_stems(1, "Chapter", ["018.jfif"]);
+        assert_eq!(pages, ["001-018.jfif"]);
+    }
 
     #[test]
     fn loose_pages_keep_stems_and_reserve_existing_suffixes() {
