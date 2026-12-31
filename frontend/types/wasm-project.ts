@@ -41,6 +41,7 @@ export const ProjectJsonOp = {
   FILTER_IMAGE_ARCHIVE: 73,
   NAME_IMAGE_ARCHIVE: 74,
   BATCH_NAMES: 80,
+  PAGE_EXPORT_STEMS: 81,
 } as const;
 
 export type ProjectJsonOpCode = (typeof ProjectJsonOp)[keyof typeof ProjectJsonOp];
@@ -125,4 +126,5 @@ export interface ProjectJsonContract {
     req: { id: number; label: string; pages: string[] };
     res: { chapter: string; pages: string[] };
   };
+  81: { req: string[]; res: string[] };
 }

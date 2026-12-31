@@ -1,11 +1,17 @@
 // Exports with several files are saved as a folder. The Windows app writes it
 // (desktop/src/save.rs): the page can only hand WebView2 one file at a time.
+import { pageJson, requireEditorCore } from '../core/wasm.js';
+import { ProjectJsonOp } from '../types/wasm-project.js';
 import { t, tf } from '../i18n.js';
 import type { ChapterArchiveEntry } from './archive.js';
 
 export const SAVE_ORIGIN = 'https://lilyzono-save.localhost';
 /** A chapter as one PDF or CBZ can be large, so files go over in parts. */
 const PART = 8 * 1024 * 1024;
+
+export function pageExportStems(names: string[]): string[] {
+  return pageJson(requireEditorCore(), ProjectJsonOp.PAGE_EXPORT_STEMS, names);
+}
 
 export interface FolderOptions {
   /** The folder to make. Without it the files go straight into the place. */

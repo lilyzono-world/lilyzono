@@ -4,7 +4,7 @@ import { renderPage } from '../lettering/lettering.js';
 import { blobToJpegPage, buildPdfFromJpegs, type PdfJpegPage } from '../project/pdf-export.js';
 import { writePsd } from '../project/psd.js';
 import { createRawChapterArchive, type ChapterArchiveEntry } from '../project/archive.js';
-import { saveFolder } from '../project/save-folder.js';
+import { pageExportStems, saveFolder } from '../project/save-folder.js';
 import type { PageState, PsdExportLayer } from '../types/domain.js';
 import type { BatchChapter } from './batch-queue.js';
 
@@ -41,13 +41,15 @@ interface FinishedChapter {
   pageNames: readonly string[];
 }
 
-function finishedChapters(chapters: readonly BatchChapter[]): FinishedChapter[] {
+function finishedChapters(chapters: readonly BatchChapter[], format: BatchFormat): FinishedChapter[] {
   return chapters.flatMap(row => {
     if (!row.result?.length) return [];
+    const sources = row.result.map(page => page.image.name);
     const names = pageJson(requireEditorCore(), ProjectJsonOp.BATCH_NAMES, {
-      id: row.id, label: row.label, pages: row.result.map(page => page.image.name),
+      id: row.id, label: row.label, pages: format === 'cbz' ? sources : [],
     });
-    return [{ name: names.chapter, pages: row.result, pageNames: names.pages }];
+    const pageNames = format === 'png' || format === 'psd' ? pageExportStems(sources) : names.pages;
+    return [{ name: names.chapter, pages: row.result, pageNames }];
   });
 }
 
@@ -91,7 +93,7 @@ async function* batchFiles(
 export async function saveStudioBatch(
   rows: readonly BatchChapter[], format: BatchFormat, ask: boolean, progress: Progress, signal: AbortSignal,
 ): Promise<string | undefined> {
-  const chapters = finishedChapters(rows);
+  const chapters = finishedChapters(rows, format);
   if (!chapters.length) throw new Error('No finished pages');
   const single = chapters.length === 1;
   // One PDF or CBZ needs no folder of its own.

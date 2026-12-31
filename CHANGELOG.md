@@ -1,5 +1,9 @@
 # Release history
 
+## Unreleased
+
+- Studio and batch PNG and PSD exports keep the original page names, adding a suffix only to distinguish duplicates. CBZ pages still use numbers to keep their reading order.
+
 ## [v0.18.0](https://github.com/lilyzono-world/lilyzono/tree/v0.18.0) — Your own dialogue font, and a light interface
 
 - Default dialogue font in Settings, also for the Companion
