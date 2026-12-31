@@ -674,6 +674,16 @@ pub(crate) fn batch_names(value: &Value) -> Option<Value> {
     Some(json!({ "chapter": chapter, "pages": pages }))
 }
 
+/// Op 81: name loose PNG or PSD files from Studio or one batch chapter.
+pub(crate) fn page_export_stems(value: &Value) -> Option<Value> {
+    let names = value
+        .as_array()?
+        .iter()
+        .map(Value::as_str)
+        .collect::<Option<Vec<_>>>()?;
+    Some(json!(project::page_export_stems(names)))
+}
+
 /// Op 74: assign unique filenames and MIME types to extracted archive image entries.
 pub(crate) fn name_image_archive(value: &Value) -> Option<Value> {
     let entries_arr = value.get("entries")?.as_array()?;

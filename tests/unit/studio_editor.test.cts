@@ -1280,7 +1280,7 @@ for (const manualFirst of [true, false]) {
     assert.equal(manual.travel('undo'), true);
     assert.equal(manual.travel('redo'), true);
     await click('png');
-    assert.deepEqual(savedNames(saver), ['001-one.png', '002-two.png', '003-unopened.png']);
+    assert.deepEqual(savedNames(saver), ['one.png', 'two.png', 'unopened.png']);
     await get('local-download-text').click();
     assert.match(await downloads.at(-1).blob.text(), /two\.png[\s\S]*My manual edit/);
     await click('lzp');
@@ -1296,13 +1296,13 @@ for (const manualFirst of [true, false]) {
     assert.equal(restored[1].entries[0].translation, 'My manual edit');
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     await click('png');
-    assert.deepEqual(savedNames(saver), ['001-two.png', '002-unopened.png']);
+    assert.deepEqual(savedNames(saver), ['two.png', 'unopened.png']);
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     assert.equal(app.closeEditorPage(app.editorState.files, 0), true);
     await accept([new File(['image'], 'next.png', { type: 'image/png' })]);
     await app.openManualPage(app.editorState.files, 0);
     await click('png');
-    assert.deepEqual(savedNames(saver), ['001-next.png']);
+    assert.deepEqual(savedNames(saver), ['next.png']);
   });
 }
 
@@ -1485,6 +1485,19 @@ test('Studio reports an empty export and ignores whitespace-only dialogue', asyn
   assert.equal(get('local-download-text').disabled, false);
 });
 
+test('Studio keeps page stems for direct downloads and resolves folder collisions on Windows', async () => {
+  const { app, accept, click, downloads, get, saver } = studioExportHarness();
+  await accept(['0007.v2.png', 'Cover.png', 'cover.webp', 'NUL.png'].map(name => new File(['image'], name, { type: 'image/png' })));
+  await app.openManualPage(app.editorState.files, 0);
+  for (const format of ['png', 'psd']) {
+    const button = firstIn(get('local-typeset-results'), el => el.dataset?.action === `page_export_${format}`);
+    await button.click();
+    assert.equal(downloads.at(-1).filename, `0007.v2.${format}`);
+    await click(format);
+    assert.deepEqual(savedNames(saver), ['0007.v2', 'Cover', 'cover (2)', '_NUL'].map(name => `${name}.${format}`));
+  }
+});
+
 test('an export holds every page, also those no step was used on', async () => {
   const { app, accept, click, downloads, get, saver } = studioExportHarness();
   const files = ['1.png', '2.jpg', '3.png', '4.png'].map(name => new File([`raw ${name}`], name, { type: name.endsWith('jpg') ? 'image/jpeg' : 'image/png' }));
@@ -1496,10 +1509,10 @@ test('an export holds every page, also those no step was used on', async () => {
     assert.equal(name, `lilyzono-${format}`);
     assert.equal(get('status-banner').textContent, `Đã lưu vào thư mục D:\\Downloads\\lilyzono-${format}`);
     assert.equal(get('open-saved-folder').hidden, false);
-    assert.deepEqual([...written.keys()], ['001-1', '002-2', '003-3', '004-4'].map(name => `${name}.${format}`));
+    assert.deepEqual([...written.keys()], ['1', '2', '3', '4'].map(name => `${name}.${format}`));
     if (format === 'png') {
-      assert.deepEqual(['001-1.png', '004-4.png'].map(name => written.get(name).toString()), ['raw 1.png', 'raw 4.png'], 'an untouched PNG stays as it is');
-      assert.ok(!written.get('002-2.png').includes('raw 2.jpg'), 'other pictures become PNG');
+      assert.deepEqual(['1.png', '4.png'].map(name => written.get(name).toString()), ['raw 1.png', 'raw 4.png'], 'an untouched PNG stays as it is');
+      assert.ok(!written.get('2.png').includes('raw 2.jpg'), 'other pictures become PNG');
     }
   }
   assert.equal(downloads.length, 0);
