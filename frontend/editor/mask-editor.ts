@@ -1,4 +1,5 @@
 import { pictureBlob } from '../core/picture-blob.js';
+import { t } from '../i18n.js';
 import { canvas as makeCanvas } from '../layer-editor/pixels.js';
 import { require2d } from '../types/dom.js';
 import type { NormalizedBox } from '../types/domain.js';
@@ -252,7 +253,14 @@ export function setupMaskEditor(
   const restoring = cached ? readPageMask(file).then(blob => blob && setMaskBlobInternal(blob, 'restore')) : Promise.resolve();
 
   async function setMaskBlobInternal(blob: Blob, mode: 'restore' | 'replace' | 'add'): Promise<void> {
-    const bmp = await createImageBitmap(blob);
+    let bmp: ImageBitmap;
+    try {
+      bmp = await createImageBitmap(blob);
+    } catch (error) {
+      if (mode !== 'restore') throw error;
+      notify(t('dyn.session.maskRestoreFailed', 'Không đọc được Mask đã lưu. Hãy tự động dò lại hoặc chọn Mask của một khối.'), true);
+      return;
+    }
     try {
       const cvs = overlay ?? makeCanvas(bmp.width, bmp.height);
       if (mode !== 'restore') pushUndo(cvs);

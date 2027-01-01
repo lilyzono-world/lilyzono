@@ -198,6 +198,21 @@ const { randomUUID } = require('node:crypto');
         selection.undo();
         const prior = await raster(await selection.exportMaskBlob());
         check(prior[at(22,22)+3] && !prior[at(340,200)+3], 'undo detection must preserve manual mask');
+        const damaged = new Blob(['broken PNG'], {type:'image/png'});
+        for (const mode of ['replace', 'add']) {
+          const errors = [];
+          api.restorePageMask(latest.image, damaged);
+          const recovered = api.setupMaskEditor(resumed.image, document.createElement('div'), latest.image,
+            (message, error) => { if (error) errors.push(message); }, ()=>{});
+          await recovered.setMaskBlob(paint, mode);
+          await recovered.ready;
+          check(errors.length === 1 && errors[0], 'a damaged saved mask must be reported once');
+          check(await api.readPageMask(latest.image) === paint, mode + ' must replace the damaged cache entry');
+          const replacement = await raster(await recovered.exportMaskBlob());
+          check(replacement[at(22,22)+3], mode + ' must export the new selection after a failed restore');
+          const rejected = await recovered.setMaskBlob(damaged).then(() => false, () => true);
+          check(rejected && await api.readPageMask(latest.image) === paint, 'invalid replacements must still fail without losing the selection');
+        }
         session.reset(); results.remove();
         const automatic=api.createTypesetSession();
         await automatic.append(image,{language:'vi',sfxMode:'keep',cleanupStrategy:'koharu',provider:async()=>({entries,ocr:true})},null,()=>{});

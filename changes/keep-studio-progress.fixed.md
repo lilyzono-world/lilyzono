@@ -1,1 +1,1 @@
-Studio keeps the current cleanup, lettering and hand-painted edits visible when you switch to mask tools, apply LaMa or undo a repair.
+Studio keeps the current cleanup, lettering and hand-painted edits visible when you switch to mask tools, apply LaMa or undo a repair. You can replace a damaged saved mask with auto-detection or a block mask.
