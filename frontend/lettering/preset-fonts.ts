@@ -128,7 +128,9 @@ export const inDialogueFont = (style: EntryStyle, to = chosenDialogueFont() ?? M
 
 /** The lines with those in the font `from` changed to `to`; `undefined` when there are none. */
 export function withDialogueFont(entries: ReadonlyArray<DialogueEntry>, from: string, to: string): DialogueEntry[] | undefined {
-  const uses = ({ style }: DialogueEntry): boolean => style?.font?.trim() === from;
+  // The same family can also be the preset for captions, thoughts or effects.
+  const uses = ({ kind, fontRole, style }: DialogueEntry): boolean =>
+    (fontRole ? fontRole === 'normal' : kind === 'dialogue') && style?.font?.trim() === from;
   return entries.some(uses) ? entries.map(entry => uses(entry) ? { ...entry, style: inDialogueFont(entry.style!, to) } : entry) : undefined;
 }
 

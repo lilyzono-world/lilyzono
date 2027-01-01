@@ -9,6 +9,150 @@
 
 use crate::cleanup::windows::Rect;
 
+#[derive(Default)]
+pub struct LetteringBackground {
+    pub dark: bool,
+    pub on_artwork: bool,
+}
+
+/// Sample outside the source letters, so the original ink cannot turn a clean
+/// white balloon into a textured background. A mostly black surround also
+/// needs a dark interior before we switch to white ink.
+pub fn lettering_background(
+    rgba: &[u8],
+    width: usize,
+    height: usize,
+    [x1, y1, x2, y2]: [usize; 4],
+    is_sfx: bool,
+) -> LetteringBackground {
+    if x1 >= x2
+        || y1 >= y2
+        || x2 > width
+        || y2 > height
+        || width.checked_mul(height).and_then(|n| n.checked_mul(4)) != Some(rgba.len())
+    {
+        return LetteringBackground::default();
+    }
+    let luma = |x: usize, y: usize| -> u16 {
+        let p = 4 * (y * width + x);
+        if rgba[p + 3] < 128 {
+            return 255;
+        }
+        (3 * u16::from(rgba[p]) + 6 * u16::from(rgba[p + 1]) + u16::from(rgba[p + 2])) / 10
+    };
+    let rx0 = x1.saturating_sub(3);
+    let ry0 = y1.saturating_sub(3);
+    let rx1 = (x2 + 3).min(width);
+    let ry1 = (y2 + 3).min(height);
+    let mut ring = Vec::new();
+    let mut ring_dark = 0usize;
+    for y in ry0..ry1 {
+        for x in rx0..rx1 {
+            if (x1..x2).contains(&x) && (y1..y2).contains(&y) {
+                continue;
+            }
+            let lum = luma(x, y);
+            ring.push(lum);
+            ring_dark += usize::from(lum < 75);
+        }
+    }
+    // Even a light screentone can have dark hatching across the glyphs.
+    // Ignore isolated specks and the occasional stroke of a nearby border.
+    let mut background = LetteringBackground {
+        dark: false,
+        on_artwork: ring.len() >= 12 && ring.iter().filter(|&&l| l < 190).count() * 5 >= ring.len(),
+    };
+    if ring.len() < 12 || ring_dark * 100 < ring.len() * 65 {
+        return background;
+    }
+    ring.sort_unstable();
+    if ring[ring.len() / 2] >= 70 {
+        return background;
+    }
+    let mut inside_total = 0usize;
+    let mut inside_dark = 0usize;
+    for y in y1..y2 {
+        for x in x1..x2 {
+            inside_total += 1;
+            inside_dark += usize::from(luma(x, y) < 75);
+        }
+    }
+    let min_inside_pct = if is_sfx { 35 } else { 45 };
+    background.dark = inside_total > 0 && inside_dark * 100 >= inside_total * min_inside_pct;
+    background
+}
+
+/// Stroke settings and layout evidence for a line at its final size.
+pub struct OutlineInput<'a> {
+    pub kind: &'a str,
+    pub display: bool,
+    pub effect: bool,
+    pub on_artwork: bool,
+    pub outside: bool,
+    pub balloon: Option<Rect>,
+    /// The final shifted frame and measured text extent for an edited line.
+    pub edited: Option<(Rect, f64, f64)>,
+    pub align: &'a str,
+    pub size: f64,
+    pub fill: [u8; 3],
+    pub stroke: Option<f64>,
+    pub stroke_fill: Option<[u8; 3]>,
+}
+
+impl OutlineInput<'_> {
+    /// The box can straddle the edge even with its centre inside. Only outline
+    /// the letters if their aligned, shifted extent actually crosses the edge.
+    fn over_artwork(&self) -> bool {
+        let Some(balloon) = self.balloon else {
+            return true;
+        };
+        if self.on_artwork || self.outside || self.effect {
+            return true;
+        }
+        let Some((frame, width, height)) = self.edited else {
+            return false;
+        };
+        let left = match self.align {
+            "left" => frame.left,
+            "right" => frame.right - width,
+            _ => (frame.left + frame.right - width) / 2.0,
+        };
+        let top = (frame.top + frame.bottom - height) / 2.0;
+        left < balloon.left
+            || left + width > balloon.right
+            || top < balloon.top
+            || top + height > balloon.bottom
+    }
+
+    pub fn width(&self) -> Option<f64> {
+        self.stroke
+            .or_else(|| {
+                if self.display {
+                    Some((self.size * 0.16).clamp(2.0, 12.0))
+                } else if self.kind == "free_text" {
+                    Some((self.size * 0.25).clamp(3.0, 12.0))
+                } else if self.over_artwork() {
+                    // The fill covers the inner half of a centred canvas stroke.
+                    Some((self.size * 0.22).clamp(3.0, 12.0))
+                } else {
+                    (self.kind != "dialogue").then_some((self.size * 0.13).max(1.0))
+                }
+            })
+            .filter(|&width| width > 0.0)
+    }
+
+    pub fn colour(&self) -> [u8; 3] {
+        self.stroke_fill.unwrap_or_else(|| {
+            let [r, g, b] = self.fill.map(u16::from);
+            if 3 * r + 6 * g + b > 1600 {
+                [0; 3]
+            } else {
+                [255; 3]
+            }
+        })
+    }
+}
+
 pub const SPACING_MIN: f64 = -4.0;
 pub const SPACING_MAX: f64 = 20.0;
 pub const VERTICAL_MIN_CHARS_PER_COL: f64 = 1.0;

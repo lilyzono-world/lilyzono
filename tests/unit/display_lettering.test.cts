@@ -15,7 +15,7 @@ const column = { kind: 'dialogue', ja: '大発見！！', translation: 'bam', so
 // Use the real layout engine with an in-memory canvas and deterministic font availability.
 const studio = bundleFrontend(`
   export { renderPage } from './lettering/lettering.js';
-  export { BUILTIN_VI_FONTS, preparePresetFonts, importUserFonts } from './lettering/preset-fonts.js';
+  export { BUILTIN_VI_FONTS, preparePresetFonts, importUserFonts, withDialogueFont } from './lettering/preset-fonts.js';
 `);
 function renderer(installed, { system = [], missing = [], web = [], chosen = '' } = {}) {
   // Like a browser: a face of a style sheet is there only after load() asked for that weight and slant.
@@ -104,6 +104,33 @@ test('Studio and editable PSD layers agree on display font, case and final-size 
   }
 });
 
+test('artwork dialogue has the same contrasting stroke on the page and editable PSD layer', async () => {
+  const api = renderer(true);
+  const place = box(.35, .22);
+  const line = { kind: 'dialogue', ja: 'はい', translation: 'Hi', source: place, room: place, balloon: place };
+  const draw = async (change, style = {}) => {
+    const entry = { ...line, ...change, style: { size: 20, font: 'Arial', ...style } };
+    const input = { image: { width: 1000, height: 1500 }, entries: [entry], language: 'vi' };
+    const flat = await api.renderPage(input, 'Arial');
+    const { preview, children } = await api.renderPage(input, 'Arial', true);
+    const layer = children.at(-1).children[0];
+    assert.deepEqual(flat.preview.strokes, preview.strokes);
+    assert.deepEqual(preview.strokes, layer.canvas.strokes);
+    const effect = layer.effects?.stroke?.[0];
+    if (!effect) { assert.equal(preview.strokes.length, 0); return null; }
+    const color = Object.values(effect.color);
+    assert.equal(preview.strokes[0][1], effect.size.value);
+    assert.equal(preview.strokes[0][2], `rgb(${color.join(',')})`);
+    return [effect.size.value, color];
+  };
+  assert.equal(await draw({}), null);
+  assert.deepEqual(await draw({ onArtwork: true }), [4.4, [255, 255, 255]]);
+  assert.deepEqual(await draw({ fontRole: 'sfx' }, { fill: [255, 255, 255] }), [4.4, [0, 0, 0]]);
+  assert.deepEqual(await draw({ kind: 'free_text' }, { fill: [255, 255, 255] }), [5, [0, 0, 0]]);
+  assert.deepEqual(await draw({ onArtwork: true }, { stroke: 1.5, strokeFill: [20, 30, 40] }), [1.5, [20, 30, 40]]);
+  assert.equal(await draw({ onArtwork: true }, { stroke: 0 }), null);
+});
+
 test('plain dialogue is drawn with the WildWords of this computer, whatever its name', async () => {
   const PROFILE_FONT = '000 WildWords2 TB';
   const place = box(.4, .2);
@@ -150,6 +177,19 @@ test('the default font the user chose takes the place of WildWords in plain dial
   assert.match((await draw({ chosen: 'Gone' }, line))[0], /^000 WildWords2 TB: /);
   assert.match((await draw({ chosen: 'Patrick Hand' }, { ...line, fontRole: 'thought' }))[0], /^000 AnimeAce3/);
   assert.match((await draw({ chosen: 'Patrick Hand' }, { ...line, style: { font: '000 WildWords2 TB' } }))[0], /^000 WildWords2 TB: /);
+});
+
+test('changing the default leaves other roles alone even when they share the old font', () => {
+  const { withDialogueFont } = renderer(true);
+  const from = '00 CE Scriptorama Markdown JF';
+  const line = { kind: 'dialogue', style: { font: from } };
+  const others = ['square', 'thought', 'sfx'].map(fontRole => ({ ...line, fontRole }));
+  others.push({ ...line, kind: 'free_text' });
+  assert.equal(withDialogueFont(others, from, 'Arial'), undefined);
+  const changed = withDialogueFont([...others, line, { ...line, fontRole: 'normal' }], from, 'Arial');
+  others.forEach((entry, i) => assert.equal(changed[i], entry));
+  assert.equal(changed.at(-2).style.font, 'Arial');
+  assert.equal(changed.at(-1).style.font, 'Arial');
 });
 
 test('a small effect is drawn in Bangers in every language when its own font is missing', async () => {

@@ -430,6 +430,7 @@ mod tests {
     }
 }
 
+pub mod balloon_role;
 pub mod caption;
 pub mod entry_fonts;
 pub mod lobe;

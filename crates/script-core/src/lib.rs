@@ -323,12 +323,11 @@ fn kind(name: &str) -> &'static str {
         "narration" | "box" => "square",
         "shoutangry" | "shout" | "angry" => "bold",
         "writing" | "writting" => "writing",
-        "outsidetext" | "outside" => "free",
+        "outsidetext" | "outside" | "sfx" => "sfx",
         "nervouscrying" | "nervous" | "crying" => "flustered",
         "cutehappy" | "cute" | "happy" => "cute",
         "chaptertitle" | "title" => "title",
         "phonetext" | "phone" => "phone",
-        "sfx" => "sfx",
         _ => "",
     }
 }
@@ -471,6 +470,12 @@ pub fn parse(extension: &str, raw: &[u8]) -> Result<Vec<Page>, Error> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn outside_text_uses_the_profile_role_for_unframed_text() {
+        assert_eq!(kind("Outside Text"), "sfx");
+        assert_eq!(kind("Outside"), "sfx");
+    }
 
     #[test]
     fn named_pages_keep_numeric_dialogue_and_strip_notes() {
