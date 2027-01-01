@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@browsermt/bergamot-translator": "0.4.9",
-    "@huggingface/transformers": "4.3.2",
+    "@huggingface/transformers": "4.4.0",
     "@webgpu/types": "^0.1.74",
     "@wllama/wllama": "4.1.0",
     "@wllama/wllama-compat": "4.1.0",
