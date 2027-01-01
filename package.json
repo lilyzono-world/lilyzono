@@ -13,6 +13,8 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "notes": "node tools/changelog.ts",
+    "notes:release": "node tools/changelog.ts release",
     "build": "npm run build:editor && npm run build:web",
     "build:editor": "node tools/build_wasm_editor.ts",
     "build:web": "node tools/build_frontend.ts",

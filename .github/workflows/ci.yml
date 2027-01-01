@@ -26,6 +26,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Validate pending release notes
+        run: npm run notes
       - run: npm ci
         env:
           # This job runs ONNX in Chromium/WASM; native CUDA downloads are unused.
