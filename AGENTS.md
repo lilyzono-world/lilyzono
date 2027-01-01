@@ -40,5 +40,6 @@ Rules that hold however the code is arranged. Where files live, commands and cra
 
 ## Commits and releases
 
+- For user-visible changes add a unique `changes/<topic>.<kind>.md` per PR and run `npm run notes`. See [changes/README.md](changes/README.md). Only release preparation edits `CHANGELOG.md`, using `npm run notes:release` after the version bump.
 - Never commit model weights, fonts without an open license, user images, credentials or build output.
 - Merge into `main` only with green CI. A `vX.Y.Z` tag releases the Windows app; tag only what has been tested in the app.

@@ -65,4 +65,4 @@ The Windows release workflow uses MSVC and links Microsoft's WebView2 loader sta
 
 ## Publish an update
 
-Increment `desktop/Cargo.toml` and update the root `Cargo.lock` (`cargo update -p lilyzono-desktop`), update `CHANGELOG.md`, test and commit. Create a new annotated `vMAJOR.MINOR.PATCH` tag matching the desktop version. Push the commit and the tag together. The Windows workflow checks the version and tests the host before publishing a ZIP and checksum to GitHub Releases. Do not move existing tags.
+Increment `desktop/Cargo.toml` and update the root `Cargo.lock` (`cargo update -p lilyzono-desktop`). Bump `package.json` and `package-lock.json` to match. Run `npm run notes:release`, review the [collected notes](../changes/README.md), test and commit the changelog and fragment deletions with the version files. Create a new annotated `vMAJOR.MINOR.PATCH` tag matching the desktop version. Push the commit and the tag together. The Windows workflow checks the version and tests the host before publishing a ZIP and checksum to GitHub Releases. Do not move existing tags.

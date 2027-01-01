@@ -53,7 +53,7 @@ Clippy runs in CI with `-D warnings` for every crate in the root workspace.
 3. Never commit user images, manga pages you may not share, credentials, API keys, font files without an open license, model weights, `node_modules`, `target/` or `dist/`.
 4. Preserve upstream notices. Contributions must be compatible with the Apache License 2.0. A new model needs a pinned source, license information and a documented download path; add it to [NOTICE.md](NOTICE.md).
 5. When you move a file, update manifests, build tools, CI, test helpers and links in the same change.
-6. Add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
+6. For anything a user would notice, add a [release note](changes/README.md) in its own file (for example `changes/page-names.fixed.md`) and run `npm run notes`. Leave the shared changelog to the release PR.
 
 For interface changes, rebuild the desktop package and check the changed state in the Windows app. Include a screenshot in the pull request. Report browser-only checks separately.
 
@@ -68,6 +68,7 @@ If a real credential was exposed, revoke or rotate it immediately and contact th
 ## Windows releases
 
 - Merging into `main` does not publish an app update. Test the packaged executable and `studio.pack` together before tagging a release.
+- Bump `package.json` and `package-lock.json` together, then `desktop/Cargo.toml` and the root `Cargo.lock`. Run `npm run notes:release` to assemble [CHANGELOG.md](CHANGELOG.md) and commit the removed fragments with the new version. See [release steps](changes/README.md#preparing-a-release).
 - Versions follow [Semantic Versioning](https://semver.org/). `package.json`, `desktop/Cargo.toml` (with the root `Cargo.lock`) and the changelog carry the same version. Pushing a `vX.Y.Z` tag builds the Windows app and publishes a GitHub Release with its SHA-256 checksum.
 
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately ([SECURITY.md](SECURITY.md)).
