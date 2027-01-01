@@ -38,7 +38,7 @@ base64 = "0.23"
 lilyzono-engine = { path = "../crates/engine" }
 lilyzono-pipeline = { path = "../crates/pipeline" }
 # Pictures of another window, and the translation drawn over it.
-xcap = "0.10"
+xcap = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 tempfile = "3"
 softbuffer = { version = "0.4", default-features = false }
