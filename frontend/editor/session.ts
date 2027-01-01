@@ -2,7 +2,7 @@ import { pictureBlob } from '../core/picture-blob.js';
 import { thinkingProgress } from '../thinking-progress.js';
 import { localize, onUiLanguageChange, setLabel, t, tf } from '../i18n.js';
 import type { ChapterArchiveEntry } from '../project/archive.js';
-import { saveFolder } from '../project/save-folder.js';
+import { pageExportStems, saveFolder } from '../project/save-folder.js';
 import {
   cleanJapanesePage,
   detectKoharuMask,
@@ -1132,7 +1132,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         await page.flush?.();
         const picture = await comparePicture(page.image, await pngFor(page), layout, percent);
         try {
-          download(await pictureBlob(picture), `${stem}-${page.language}-compare.png`);
+          download(await pictureBlob(picture), `${exportStem()}-${page.language}-compare.png`);
         } finally {
           releaseCanvas(picture);
         }
@@ -1327,13 +1327,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     handle.refresh();
     results.append(entry);
     results.hidden = false;
-    const stem = page.image.name.replace(/\.[^.]+$/, '');
+    const exportStem = () => pageExportStems([page.image.name])[0];
     editLayers?.addEventListener('click', async () => {
       if (editLayers) editLayers.disabled = true;
       savePng.disabled = savePsd.disabled = true;
       try {
         const { openLayerEditor } = await import('../layer-editor/editor.js');
-        await openLayerEditor(await psdFor(page), `${stem}-${page.language}.psd`);
+        await openLayerEditor(await psdFor(page), `${exportStem()}.psd`);
       } catch (error) {
         notify(error instanceof Error ? error.message : String(error), true);
       } finally {
@@ -1454,7 +1454,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       savePng.disabled = savePsd.disabled = true;
       try {
         await page.flush?.();
-        download(await pngFor(page), `${stem}-${page.language}.png`);
+        download(await pngFor(page), `${exportStem()}.png`);
       } catch (error) {
         notify(error instanceof Error ? error.message : String(error), true);
       } finally {
@@ -1464,7 +1464,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     savePsd.addEventListener('click', async () => {
       savePsd.disabled = savePng.disabled = true;
       try {
-        download(await psdFor(page), `${stem}-${page.language}.psd`);
+        download(await psdFor(page), `${exportStem()}.psd`);
       } catch (error) {
         notify(error instanceof Error ? error.message : String(error), true);
       } finally {
@@ -1658,13 +1658,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     },
     async savePages(format, progress) {
       const pages = requireExportPages();
+      const stems = pageExportStems(pages.map(page => page.image.name));
       async function* files(): AsyncGenerator<ChapterArchiveEntry> {
         for (const [index, page] of pages.entries()) {
           progress(tf('dyn.export.savePage', 'Đang lưu trang {page}/{total}…', { page: index + 1, total: pages.length }));
           if (format === 'png') await page.flush?.();
-          const name = page.image.name.replace(/\.[^.]+$/, '').replace(/[\\/]/g, '_');
           yield {
-            filename: `${String((page.index ?? index) + 1).padStart(3, '0')}-${name}.${format}`,
+            filename: `${stems[index]}.${format}`,
             image: format === 'psd' ? await psdFor(page) : await pngFor(page),
           };
         }

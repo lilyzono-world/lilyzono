@@ -2,8 +2,8 @@
 
 ## Unreleased
 
+- Studio and batch PNG and PSD exports keep the original page names, adding a suffix only to distinguish duplicates. CBZ pages still use numbers to keep their reading order.
 - Dialogue over artwork gets a contrasting outline scaled to the final text size, including lines dragged out of a balloon. A stroke width or colour set by hand still takes priority.
-
 - Joined caption boxes and round balloons cut off by panel edges now use their own fonts more consistently. Outside text in a script uses the effect font. Changing the default dialogue font leaves other roles alone even when they share the old font.
 
 ## [v0.18.0](https://github.com/lilyzono-world/lilyzono/tree/v0.18.0) — Your own dialogue font, and a light interface

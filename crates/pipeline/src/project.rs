@@ -201,6 +201,107 @@ pub fn image_archive_mime(ext: &str) -> Option<&'static str> {
     }
 }
 
+fn leaf(name: &str) -> &str {
+    name.rsplit(['/', '\\']).next().unwrap_or("")
+}
+
+fn filename_char(c: char) -> char {
+    if c.is_control() || "<>:\"/\\|?*".contains(c) {
+        '_'
+    } else {
+        c
+    }
+}
+
+fn image_stem(name: &str) -> &str {
+    let name = leaf(name);
+    match name.rsplit_once('.') {
+        Some((stem, ext))
+            if image_archive_mime(&ext.to_ascii_lowercase()).is_some()
+                || ext.eq_ignore_ascii_case("bmp") =>
+        {
+            stem
+        }
+        _ => name,
+    }
+}
+
+// Match the desktop folder saver's stem limit. Keep room for the suffix even
+// when two names collide only after truncation.
+const PAGE_STEM_LIMIT: usize = 120;
+
+fn page_stem(name: &str, index: usize) -> String {
+    // Studio also accepts images by MIME type (e.g. JPEG in a .jfif file).
+    // Only archive entries are restricted to the archive extension list.
+    let name = leaf(name);
+    let base = match name.rsplit_once('.') {
+        Some((base, _)) if !base.is_empty() => base,
+        _ => name,
+    };
+    let mut stem: String = base
+        .trim_start()
+        .chars()
+        .map(filename_char)
+        .take(PAGE_STEM_LIMIT)
+        .collect();
+    let trim = |c: char| c == '.' || c.is_whitespace();
+    stem.truncate(stem.trim_end_matches(trim).len());
+    if stem.is_empty() {
+        return format!("{:03}", index + 1);
+    }
+    // Windows treats a device name even before another extension as reserved.
+    let device = stem
+        .split('.')
+        .next()
+        .unwrap()
+        .trim_end()
+        .to_ascii_uppercase();
+    if matches!(
+        device.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || (device.starts_with("COM") || device.starts_with("LPT"))
+        && device.chars().count() == 4
+        && device.ends_with(|c: char| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³'))
+    {
+        stem.insert(0, '_');
+        if stem.chars().count() > PAGE_STEM_LIMIT {
+            stem.pop();
+            stem.truncate(stem.trim_end_matches(trim).len());
+        }
+    }
+    stem
+}
+
+/// Loose PNG and PSD files keep the source stem. Reserve actual names first so
+/// a duplicate of `cover` cannot take the name of a later `cover (2)`.
+pub fn page_export_stems<'a>(pages: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut stems: Vec<_> = pages
+        .into_iter()
+        .enumerate()
+        .map(|(i, name)| page_stem(name, i))
+        .collect();
+    let mut reserved: HashSet<_> = stems.iter().map(|stem| stem.to_uppercase()).collect();
+    let mut counts = std::collections::HashMap::new();
+    for stem in &mut stems {
+        let count = counts.entry(stem.to_uppercase()).or_insert(0);
+        *count += 1;
+        if *count == 1 {
+            continue;
+        }
+        loop {
+            let suffix = format!(" ({count})");
+            let mut candidate: String = stem.chars().take(PAGE_STEM_LIMIT - suffix.len()).collect();
+            candidate.push_str(&suffix);
+            if reserved.insert(candidate.to_uppercase()) {
+                *stem = candidate;
+                break;
+            }
+            *count += 1;
+        }
+    }
+    stems
+}
+
 /// Returns a safe Windows filename stem for a chapter and for each exported page.
 /// Ordinals keep names distinct even after trimming, and prevent reserved device names.
 pub fn batch_archive_stems<'a>(
@@ -208,19 +309,11 @@ pub fn batch_archive_stems<'a>(
     label: &str,
     pages: impl IntoIterator<Item = &'a str>,
 ) -> (String, Vec<String>) {
-    fn leaf(name: &str) -> &str {
-        name.rsplit(['/', '\\']).next().unwrap_or("")
-    }
-
     fn safe_label(name: &str) -> String {
         let trim = |c: char| c.is_whitespace() || c == '.';
         let mut out = String::new();
         for c in name.trim_matches(trim).chars().take(80) {
-            let c = if c.is_control() || "<>:\"/\\|?*".contains(c) {
-                '_'
-            } else {
-                c
-            };
+            let c = filename_char(c);
             // Leave room for the ordinal, extension, and archive format suffix.
             if out.len() + c.len_utf8() > 216 {
                 break;
@@ -238,17 +331,7 @@ pub fn batch_archive_stems<'a>(
         .into_iter()
         .enumerate()
         .map(|(index, name)| {
-            let name = leaf(name);
-            let stem = match name.rsplit_once('.') {
-                Some((stem, ext))
-                    if image_archive_mime(&ext.to_ascii_lowercase()).is_some()
-                        || ext.eq_ignore_ascii_case("bmp") =>
-                {
-                    stem
-                }
-                _ => name,
-            };
-            let stem = safe_label(stem);
+            let stem = safe_label(image_stem(name));
             let number = index + 1;
             if stem.bytes().all(|b| b.is_ascii_digit()) {
                 format!("{number:03}")
@@ -692,6 +775,64 @@ pub fn parse_hex_rgb(color: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loose_pages_replace_only_the_last_extension_even_for_mime_only_images() {
+        assert_eq!(
+            page_export_stems([
+                "018.jfif",
+                "018.png",
+                "dir.v1/cover.v2.JFIF",
+                "scan.tiff",
+                "plain",
+                ".cover"
+            ]),
+            ["018", "018 (2)", "cover.v2", "scan", "plain", ".cover"]
+        );
+        let (_, pages) = batch_archive_stems(1, "Chapter", ["018.jfif"]);
+        assert_eq!(pages, ["001-018.jfif"]);
+    }
+
+    #[test]
+    fn loose_pages_keep_stems_and_reserve_existing_suffixes() {
+        assert_eq!(
+            page_export_stems([
+                "../0007.PNG",
+                "nested\\Chương 1.日本語.jpg",
+                "COVER.jpeg",
+                "cover.webp",
+                "Cover (2).png",
+                "cover.bmp",
+                "a:b.png",
+                "A?B.gif",
+                "NUL.txt.png",
+                "com¹.jpg",
+                "..",
+                " . ",
+                "name . .png",
+            ]),
+            [
+                "0007",
+                "Chương 1.日本語",
+                "COVER",
+                "cover (3)",
+                "Cover (2)",
+                "cover (4)",
+                "a_b",
+                "A_B (2)",
+                "_NUL.txt",
+                "_com¹",
+                "011",
+                "012",
+                "name",
+            ]
+        );
+        let long = "絵".repeat(130);
+        assert_eq!(
+            page_export_stems([long.as_str(), &long]),
+            ["絵".repeat(120), format!("{} (2)", "絵".repeat(116))]
+        );
+    }
 
     #[test]
     fn batch_archive_stems_preserve_unicode_and_sort_by_ordinal() {

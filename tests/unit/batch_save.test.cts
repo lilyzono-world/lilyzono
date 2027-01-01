@@ -43,14 +43,14 @@ const bytes = async blob => Buffer.from(await blob.arrayBuffer());
 
 test('one chapter is a folder of pages, several are a folder for each, and PDF and CBZ a file for each', async () => {
   const one = [chapter(2)], more = [chapter(2), { status: 'paused' }, chapter(8, 1)];
-  const pages = extension => [`001-trang tiếng Việt.${extension}`, `002-日本語.${extension}`];
+  const pages = extension => [`trang tiếng Việt.${extension}`, `日本語.${extension}`];
   for (const [rows, format, name, files] of [
     [one, 'png', '002-Chương 2-png', pages('png')],
     [one, 'psd', '002-Chương 2-psd', pages('psd')],
     [one, 'pdf', undefined, ['002-Chương 2.pdf']],
     [one, 'cbz', undefined, ['002-Chương 2.cbz']],
-    [more, 'png', 'lilyzono-batch-png', [...pages('png').map(page => `002-Chương 2/${page}`), '008-Chương 8/001-trang tiếng Việt.png']],
-    [more, 'psd', 'lilyzono-batch-psd', [...pages('psd').map(page => `002-Chương 2/${page}`), '008-Chương 8/001-trang tiếng Việt.psd']],
+    [more, 'png', 'lilyzono-batch-png', [...pages('png').map(page => `002-Chương 2/${page}`), '008-Chương 8/trang tiếng Việt.png']],
+    [more, 'psd', 'lilyzono-batch-psd', [...pages('psd').map(page => `002-Chương 2/${page}`), '008-Chương 8/trang tiếng Việt.psd']],
     [more, 'pdf', 'lilyzono-batch-pdf', ['002-Chương 2.pdf', '008-Chương 8.pdf']],
     [more, 'cbz', 'lilyzono-batch-cbz', ['002-Chương 2.cbz', '008-Chương 8.cbz']],
   ]) {
@@ -116,7 +116,7 @@ test('cancelling stops before the next chapter and removes what was written', as
 
 test('a refused write tells the reason of Windows, and a missing app says what to use', async () => {
   const { saver, save } = fixture();
-  saver.onWrite = async path => path.startsWith('002') && 'There is not enough space on the disk.';
+  saver.onWrite = async path => path === '日本語.png' && 'There is not enough space on the disk.';
   await assert.rejects(save([chapter(1)], 'png'), /Không lưu được: There is not enough space on the disk\./);
   assert.deepEqual([saver.saved.length, saver.discarded], [0, 1]);
   saver.onWrite = () => { throw new TypeError('Failed to fetch'); };

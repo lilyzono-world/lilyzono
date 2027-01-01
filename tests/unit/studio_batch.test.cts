@@ -270,7 +270,7 @@ test('reads a real local CBZ and saves processed PNG, CBZ, PDF and PSD outputs',
   const progress = [];
   const pngs = await exported(app, saver, f.queue.chapters, 'png', (done, total) => progress.push([done, total]));
   assert.equal(saver.saved[0].name, 'lilyzono-batch-png');
-  assert.deepEqual([...pngs.keys()], ['001-Truyện Chương 2/001.png', '001-Truyện Chương 2/002.png', '002-Truyện Chương 10/001.png', '002-Truyện Chương 10/002.png']);
+  assert.deepEqual([...pngs.keys()], ['001-Truyện Chương 2/2.png', '001-Truyện Chương 2/10.png', '002-Truyện Chương 10/2.png', '002-Truyện Chương 10/10.png']);
   assert.equal(pngs.values().next().value.toString(), 'rendered:2.png');
   assert.deepEqual(progress, [[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]]);
   const cbzs = await exported(app, saver, f.queue.chapters, 'cbz');
@@ -280,7 +280,7 @@ test('reads a real local CBZ and saves processed PNG, CBZ, PDF and PSD outputs',
   const pdf = await exported(app, saver, [f.queue.chapters[0]], 'pdf');
   assert.match(pdf.get('001-Truyện Chương 2.pdf').toString('latin1'), /^%PDF-/);
   const psd = await exported(app, saver, [f.queue.chapters[0]], 'psd');
-  assert.equal(psd.get('001.psd').subarray(0, 4).toString(), '8BPS');
+  assert.equal(psd.get('2.psd').subarray(0, 4).toString(), '8BPS');
 });
 
 test('batch exports preserve meaningful chapter and page names in every shape', async () => {
@@ -294,10 +294,11 @@ test('batch exports preserve meaningful chapter and page names in every shape', 
     ] },
     { id: 2, label: '第02話 tiếng Việt', status: 'completed', result: [page(image('絵.png'))] },
   ];
-  const stems = ['001-01-trang tiếng Việt', '002-02-日本語のページ', '003-01-trang tiếng Việt', '004'];
+  const cbzStems = ['001-01-trang tiếng Việt', '002-02-日本語のページ', '003-01-trang tiếng Việt', '004'];
   for (const kind of ['png', 'psd', 'cbz']) {
     const chapter = '001-Chương 01 日本語';
     const extension = kind === 'psd' ? 'psd' : 'png';
+    const stems = kind === 'cbz' ? cbzStems : ['01-trang tiếng Việt', '02-日本語のページ', '01-trang tiếng Việt (2)', '003'];
     const pages = stems.map(stem => `${stem}.${extension}`);
     const single = await exported(app, saver, rows.slice(0, 1), kind);
     const multiple = await exported(app, saver, rows, kind);
@@ -310,7 +311,7 @@ test('batch exports preserve meaningful chapter and page names in every shape', 
     } else {
       assert.equal(saver.saved.at(-2).name, `${chapter}-${kind}`);
       assert.deepEqual([...single.keys()], pages);
-      assert.deepEqual([...multiple.keys()], [...pages.map(name => `${chapter}/${name}`), `002-第02話 tiếng Việt/001-絵.${extension}`]);
+      assert.deepEqual([...multiple.keys()], [...pages.map(name => `${chapter}/${name}`), `002-第02話 tiếng Việt/絵.${extension}`]);
     }
   }
 });
@@ -484,7 +485,7 @@ test('Studio batch mounts once, switches language, and only uses a detached sess
   assert.equal(get('studio-batch-open-folder').hidden, true);
   await get('studio-batch-save').click();
   assert.equal(saver.saved[0].name, '002-Chapter 2-png');
-  assert.equal(saver.saved[0].files.get('001.png').toString(), 'rendered:1.png');
+  assert.equal(saver.saved[0].files.get('1.png').toString(), 'rendered:1.png');
   assert.equal(get('studio-batch-status').textContent, 'Saved to the folder D:\\Downloads\\002-Chapter 2-png');
   assert.equal(get('studio-batch-open-folder').hidden, false);
   await get('studio-batch-open-folder').click();
