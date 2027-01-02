@@ -9,6 +9,7 @@
   <a href="https://github.com/lilyzono-world/lilyzono/releases"><img src="https://img.shields.io/github/v/release/lilyzono-world/lilyzono" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
   <img src="https://visitor-badge.laobi.icu/badge?page_id=lilyzono-world.lilyzono&amp;left_text=views" alt="Lượt xem trang">
+  <a href="https://github.com/lilyzono-world/lilyzono/releases"><img src="https://img.shields.io/github/downloads/lilyzono-world/lilyzono/total?label=downloads&amp;color=blue" alt="Lượt tải"></a>
 </p>
 
 <p align="center"><a href="https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip"><img src="docs/brand/download-windows.svg" alt="Download for Windows"></a></p>
