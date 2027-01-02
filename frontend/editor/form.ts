@@ -111,6 +111,12 @@ export function appendStudioPages(files: File[]): void {
   setStatus(tf('dyn.form.addedImages', 'Đã thêm {count} ảnh.', { count: files.length }));
 }
 
+const filenames = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
+
+/** For loose images and archives. The pages inside an archive already come in reading order. */
+const sortByFileName = (files: File[]): File[] =>
+  [...files].sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
+
 /** `chapter`: a whole chapter, its pages in order, that takes the place of the open pages. */
 export type AcceptFiles = (fileList: FileList | File[] | null | undefined, chapter?: boolean) => Promise<void>;
 
@@ -121,7 +127,6 @@ export function setupDropzone(
   const surface = byId('canvas-surface');
   const fileInput = byId<HTMLInputElement>('file-input');
   const clearPages = byId<HTMLDialogElement>('clear-pages-dialog');
-  const filenames = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 
   function setFiles(files: File[]): void {
     hideRecoveryBanner();
@@ -137,7 +142,6 @@ export function setupDropzone(
   async function addImages(valid: File[], chapter: boolean, warnings: string[]): Promise<void> {
     hideRecoveryBanner();
     setStudioReading(false);
-    if (!chapter) valid.sort((a, b) => filenames.compare(a.name, b.name) || a.name.localeCompare(b.name, 'vi'));
     if (!valid.length) return;
     const open = chapter ? 0 : state.files.length;
     if (open + valid.length > STUDIO_PAGE_LIMIT) throw new Error(tooManyPages());
@@ -157,9 +161,9 @@ export function setupDropzone(
   async function importFiles(archives: File[], images: File[], chapter: boolean): Promise<void> {
     setProcessing(true);
     try {
-      const collected = [...images];
+      const collected = chapter ? [...images] : sortByFileName(images);
       const warnings: string[] = [];
-      for (const archive of archives) {
+      for (const archive of sortByFileName(archives)) {
         const remaining = STUDIO_PAGE_LIMIT - (chapter ? 0 : state.files.length) - collected.length;
         if (remaining <= 0) {
           throw new Error(tooManyPages());
