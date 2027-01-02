@@ -226,6 +226,7 @@ Cảm ơn những người đã góp mã cho Lilyzono:
 <a href="https://github.com/jay23606"><img src="https://avatars.githubusercontent.com/u/4602056?s=128&amp;v=4" width="64" height="64" alt="jay23606" title="jay23606"></a>
 <a href="https://github.com/Beehtrix"><img src="https://avatars.githubusercontent.com/u/26940511?s=128&amp;v=4" width="64" height="64" alt="Beehtrix" title="Beehtrix"></a>
 <a href="https://github.com/MUHAMMADUSAMA64874"><img src="https://avatars.githubusercontent.com/u/141457800?s=128&amp;v=4" width="64" height="64" alt="MUHAMMADUSAMA64874" title="MUHAMMADUSAMA64874"></a>
+<a href="https://github.com/S0CloseYetS0Far"><img src="https://avatars.githubusercontent.com/u/261806419?s=128&amp;v=4" width="64" height="64" alt="S0CloseYetS0Far" title="S0CloseYetS0Far"></a>
 </p>
 
 ## Giấy phép
