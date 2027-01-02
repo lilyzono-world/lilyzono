@@ -29,6 +29,7 @@ export interface PdfWasmExports {
   pdf_read_input(length: number): WasmPtr;
   pdf_read_open(maxPages: number): number;
   pdf_read_candidate_count(): number;
+  pdf_read_page_order_known(): WasmBool;
   pdf_read_pad_width(): number;
   pdf_read_decode_candidate(index: number): number;
   pdf_read_unread_pages(): number;

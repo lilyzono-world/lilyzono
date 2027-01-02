@@ -215,6 +215,20 @@ test('pages of a PDF that cannot be read are named when the others are added', a
     + 'Some pages of next.pdf were left out or are missing a picture, because Studio could not read them: 2.');
 });
 
+test('a PDF whose page list cannot be read is added with a warning about the order', async () => {
+  const { app, fields } = loadFrontend({ URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} } });
+  const accept = app.setupDropzone();
+  const status = () => fields.get('status-banner').textContent;
+  const picture = id => `${id} 0 obj\n<</Subtype/Image/Width 800/Height 1200/Filter/DCTDecode>>\nstream\n\xff\xd8${id}\xff\xd9\nendstream\nendobj\n`;
+  const pdf = new File([Buffer.from(`%PDF-1.7\n${picture(1)}${picture(2)}`, 'latin1')], 'chap.pdf', { type: 'application/pdf' });
+  await accept([pdf]);
+  assert.equal(app.editorState.files.length, 2);
+  assert.equal(status(), 'Không đọc được danh sách trang của chap.pdf, nên các trang có thể sai thứ tự.');
+  app.setUiLanguage('en');
+  await accept([pdf]);
+  assert.equal(status(), 'The page list of chap.pdf could not be read, so its pages may be in the wrong order.');
+});
+
 test('dialogue inspector supports per-bubble and whole-page retranslation with undo', async () => {
   const created = [];
   const makeNode = tag => {

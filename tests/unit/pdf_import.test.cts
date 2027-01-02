@@ -348,7 +348,7 @@ test('a PDF with a colour profile is read, and the pages that cannot be read are
   const pages = await mod.readImageArchive(pdf, 10, left => unread.push(left));
   assert.deepEqual(Array.from(pages, file => file.name), ['page-001.png']);
   assert.deepEqual(Array.from(getLastImageData().data), [1, 2, 3, 255, 4, 5, 6, 255]);
-  assert.deepEqual(JSON.parse(JSON.stringify(unread)), [{ pages: [2], otherImages: 0 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(unread)), [{ pages: [2], otherImages: 0, orderUnknown: false }]);
 
   // Nothing is reported about a file that was read whole.
   const whole = await mod.buildPdfFromJpegs([{ jpeg: fakeJpeg(1), width: 800, height: 1200 }]).arrayBuffer();

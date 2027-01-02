@@ -35,14 +35,16 @@ async function encodeRgbaToPng(rgba: Uint8ClampedArray<ArrayBuffer>, width: numb
 // The core keeps one open PDF, and encoding a page as PNG yields between pages.
 let lastImport: Promise<unknown> = Promise.resolve();
 
-/** What an import left out. `otherImages` are pictures whose page is not known. */
+/** What an import left out or could not tell. `otherImages` are pictures whose page is not known. */
 export interface UnreadPdfPages {
   /** Page numbers in the PDF, from 1. */
   pages: number[];
   otherImages: number;
+  /** The pages come in the order in which the file holds their pictures. */
+  orderUnknown: boolean;
 }
 
-export function unreadPagesMessage(name: string, { pages, otherImages }: UnreadPdfPages): string {
+export function unreadPagesMessage(name: string, { pages, otherImages, orderUnknown }: UnreadPdfPages): string {
   const messages: string[] = [];
   if (pages.length) {
     messages.push(tf('dyn.pdf.unreadPages', 'Một số trang của {name} bị bỏ qua hoặc thiếu ảnh vì Studio không đọc được: {pages}.', { name, pages: pages.join(', ') }));
@@ -50,12 +52,15 @@ export function unreadPagesMessage(name: string, { pages, otherImages }: UnreadP
   if (otherImages) {
     messages.push(tf('dyn.pdf.unreadImages', 'Có {count} ảnh trong {name} không đọc được và không được thêm.', { name, count: otherImages }));
   }
+  if (orderUnknown) {
+    messages.push(tf('dyn.pdf.orderUnknown', 'Không đọc được danh sách trang của {name}, nên các trang có thể sai thứ tự.', { name }));
+  }
   return messages.join(' ');
 }
 
 /**
  * Extract comic page images from an unencrypted PDF. Imports run one after another.
- * `onUnread` is called when some pages could not be read.
+ * `onUnread` is called when some pages, or their order, could not be read.
  */
 export function readPdfImageArchive(
   file: File, maxPages: number, onUnread?: (unread: UnreadPdfPages) => void,
@@ -140,8 +145,9 @@ async function extractPages(
     const unread: UnreadPdfPages = {
       pages: Array.from({ length: core.pdf_read_unread_pages() }, (_, i) => core.pdf_read_unread_page(i)),
       otherImages: core.pdf_read_unread_other_images(),
+      orderUnknown: !core.pdf_read_page_order_known(),
     };
-    if (unread.pages.length || unread.otherImages) onUnread?.(unread);
+    if (unread.pages.length || unread.otherImages || unread.orderUnknown) onUnread?.(unread);
     return files;
   } finally {
     core.pdf_read_reset();

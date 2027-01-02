@@ -115,6 +115,9 @@ pub extern "C" fn pdf_read_reset() {
 #[unsafe(no_mangle)]
 pub extern "C" fn pdf_read_input(length: usize) -> *mut u8 {
     PDF_IMPORT.with_borrow_mut(|state| {
+        // Room for the text of object streams, which `PdfArchive::open` adds: without it, a
+        // few kilobytes of text would move the file and take its size in memory again.
+        state.input.reserve_exact(length + (1 << 20));
         state.input.resize(length, 0);
         state.input.as_mut_ptr()
     })
@@ -156,6 +159,18 @@ pub extern "C" fn pdf_read_open(max_pages: f64) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn pdf_read_candidate_count() -> usize {
     PDF_IMPORT.with_borrow(|state| state.candidate_count)
+}
+
+/// False when the pages of the PDF could not be found, so that its pictures come in the
+/// order in which the file holds them.
+#[unsafe(no_mangle)]
+pub extern "C" fn pdf_read_page_order_known() -> bool {
+    PDF_IMPORT.with_borrow(|state| {
+        state
+            .archive
+            .as_ref()
+            .is_none_or(PdfArchive::page_order_known)
+    })
 }
 
 #[unsafe(no_mangle)]
