@@ -170,6 +170,36 @@ test('a chapter from the bookshelf takes the place of the open pages, in its own
   assert.match(fields.get('status-banner').textContent, /tối đa 120 trang/);
 });
 
+test('pages of several chapters added together stay in chapter order', async () => {
+  const { app } = loadFrontend({ URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} } });
+  const accept = app.setupDropzone();
+  // Each picture holds its own path, which tells the pages apart whatever they are named in Studio.
+  const picture = path => new Blob([path]);
+  const archive = async (name, paths) => new File(
+    [await app.createRawChapterArchive(paths.map(filename => ({ filename, image: picture(`${name}/${filename}`) })))], name);
+  const open = () => Promise.all(Array.from(app.editorState.files, file => file.text()));
+  const clear = () => { app.editorState.files.length = 0; };
+
+  const names = ['001.png', '002.png', '003.png'];
+  await accept([await archive('ch10.cbz', names), await archive('ch2.cbz', names)]);
+  assert.deepEqual(await open(), ['ch2.cbz', 'ch10.cbz'].flatMap(name => names.map(page => `${name}/${page}`)));
+
+  clear();
+  const folders = [...names.map(page => `chapter 1/${page}`), ...[...names, '004.png', '005.png'].map(page => `chapter 2/${page}`)];
+  await accept([await archive('book.zip', folders)]);
+  assert.deepEqual(await open(), folders.map(page => `book.zip/${page}`));
+
+  // Loose images are sorted by name, and come before the pages of archives.
+  clear();
+  const loose = name => new File([picture(name)], name, { type: 'image/png' });
+  await accept([loose('10.png'), await archive('ch1.cbz', ['001.png']), loose('2.png')]);
+  assert.deepEqual(await open(), ['2.png', '10.png', 'ch1.cbz/001.png']);
+
+  // A whole chapter keeps the order it is given in, in archives as in loose images.
+  await accept([await archive('b.cbz', ['001.png']), await archive('a.cbz', ['001.png'])], true);
+  assert.deepEqual(await open(), ['b.cbz/001.png', 'a.cbz/001.png']);
+});
+
 test('pages of a PDF that cannot be read are named when the others are added', async () => {
   const { app, fields } = loadFrontend({ URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL() {} } });
   const accept = app.setupDropzone();
@@ -180,8 +210,9 @@ test('pages of a PDF that cannot be read are named when the others are added', a
   app.setUiLanguage('en');
   await accept([partlyReadPdf('next.pdf'), partlyReadPdf('last.pdf')]);
   assert.equal(app.editorState.files.length, 6);
-  assert.equal(status(), 'Some pages of next.pdf were left out or are missing a picture, because Studio could not read them: 2. '
-    + 'Some pages of last.pdf were left out or are missing a picture, because Studio could not read them: 2.');
+  // Archives are read in name order, the order their pages take.
+  assert.equal(status(), 'Some pages of last.pdf were left out or are missing a picture, because Studio could not read them: 2. '
+    + 'Some pages of next.pdf were left out or are missing a picture, because Studio could not read them: 2.');
 });
 
 test('dialogue inspector supports per-bubble and whole-page retranslation with undo', async () => {
