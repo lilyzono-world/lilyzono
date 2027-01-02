@@ -176,6 +176,9 @@ pub const MIN_PAGE_PAD_WIDTH: usize = 3;
 /// Cap inflated FlateDecode output to protect against decompression bombs while
 /// allowing the largest valid CMYK PNG-predicted raster (64M * 4 + 16384 bytes).
 pub const MAX_INFLATE_BYTES: usize = 256 * 1024 * 1024;
+/// Limit for the text of all object streams of a file. They hold no pictures, so a comic
+/// needs some kilobytes, but a small file can unpack to more objects than fit in memory.
+const MAX_OBJECT_STREAM_BYTES: usize = 32 * 1024 * 1024;
 
 /// Parsed indirect PDF object (`dict` and `stream` byte ranges into the input slice).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -799,6 +802,87 @@ pub fn parse_pdf_objects(bytes: &[u8]) -> ParsedPdf {
     }
 }
 
+/// Unpack the object streams (`/Type /ObjStm`) in which a PDF 1.5 file can keep the objects
+/// that have no stream of their own, such as the page tree. Returns their text and the
+/// objects in it, whose byte ranges count from the start of `bytes` with the text after it.
+///
+/// `None` if one of them cannot be read: it may hold a newer version of an object that
+/// another one holds too.
+fn read_object_streams(
+    bytes: &[u8],
+    objects: &HashMap<u64, PdfObject>,
+) -> Option<(Vec<u8>, Vec<PdfObject>)> {
+    let mut containers: Vec<&PdfObject> = objects
+        .values()
+        .filter(|obj| has_key_name(obj.dict(bytes), b"Type", b"ObjStm"))
+        .collect();
+    // As with plain objects, the last version in the file counts.
+    containers.sort_by_key(|obj| obj.dict_start);
+
+    let mut unpacked = Vec::new();
+    let mut found = Vec::new();
+    for container in containers {
+        let dict = container.dict(bytes);
+        let (start, end) = (container.stream_start?, container.stream_end?);
+        let text = match parse_filters(dict).as_slice() {
+            [] => Cow::Borrowed(&bytes[start..end]),
+            [b"FlateDecode"] => {
+                // Flate data says itself where it ends. `end` can be one byte short: when `/Length`
+                // is a reference, as cairo writes it, a last 0x0d is taken for a line break.
+                let mut text = Vec::new();
+                ZlibDecoder::new(&bytes[start..])
+                    .take(MAX_OBJECT_STREAM_BYTES as u64 + 1)
+                    .read_to_end(&mut text)
+                    .ok()?;
+                Cow::Owned(text)
+            }
+            _ => return None,
+        };
+        if unpacked.len() + text.len() > MAX_OBJECT_STREAM_BYTES {
+            return None;
+        }
+
+        // The text begins with a pair for each object: its number, and its offset from `/First`.
+        let first = usize::try_from(extract_direct_int(dict, b"First")?).ok()?;
+        let header = text
+            .get(..first)?
+            .split(u8::is_ascii_whitespace)
+            .filter(|number| !number.is_empty())
+            .map(parse_ascii_u64)
+            .collect::<Option<Vec<u64>>>()?;
+        let position = |offset: u64| first.checked_add(usize::try_from(offset).ok()?);
+        let base = bytes.len() + unpacked.len();
+        let (entries, _) = header.as_chunks::<2>();
+        for (index, &[id, offset]) in entries.iter().enumerate() {
+            let end = match entries.get(index + 1) {
+                Some(&[_, next]) => position(next)?,
+                None => text.len(),
+            };
+            let start = skip_ws(&text, position(offset)?, end);
+            let body = text.get(start..end).filter(|body| !body.is_empty())?;
+            let dict_len = if body.starts_with(b"<<") {
+                find_dict_end(body, 0, body.len())?
+            } else {
+                0
+            };
+            if objects
+                .get(&id)
+                .is_none_or(|plain| plain.dict_start < container.dict_start)
+            {
+                found.push(PdfObject {
+                    id,
+                    dict_start: base + start,
+                    dict_end: base + start + dict_len,
+                    stream_start: None,
+                    stream_end: None,
+                });
+            }
+        }
+        unpacked.extend_from_slice(&text);
+    }
+    Some((unpacked, found))
+}
+
 /// Traverse the `/Catalog -> /Pages -> /Kids` tree to collect page IDs in document order,
 /// and tell whether every entry of the tree was read. If not, a position in the list
 /// is not a page number.
@@ -898,6 +982,8 @@ pub struct PageImages {
     pub ordered: Vec<u64>,
     /// Images listed by each page. Empty when the page numbers are not known.
     pub pages: Vec<Vec<u64>>,
+    /// Whether `ordered` follows the pages.
+    pub in_page_order: bool,
 }
 
 /// Collect image XObject IDs page by page, descending into Form XObjects up to
@@ -965,7 +1051,8 @@ pub fn collect_page_images(
         }
     }
 
-    if found.ordered.is_empty() {
+    found.in_page_order = !found.ordered.is_empty();
+    if !found.in_page_order {
         found.pages = Vec::new();
         found.ordered = order
             .iter()
@@ -1295,6 +1382,7 @@ pub struct PdfArchive {
     candidates: Vec<PdfImageCandidate>,
     /// Images listed by each page. Empty when the page numbers are not known.
     pages: Vec<Vec<u64>>,
+    in_page_order: bool,
 }
 
 /// What an import leaves out of a PDF.
@@ -1308,7 +1396,7 @@ pub struct UnreadPdfPages {
 
 impl PdfArchive {
     /// Validate header, encryption, page limits, and collect ordered image candidates.
-    pub fn open(bytes: Vec<u8>, max_pages: f64) -> Result<Self, PdfImportError> {
+    pub fn open(mut bytes: Vec<u8>, max_pages: f64) -> Result<Self, PdfImportError> {
         if bytes.len() > MAX_PDF_BYTES {
             return Err(PdfImportError::TooLarge);
         }
@@ -1320,9 +1408,20 @@ impl PdfArchive {
             return Err(PdfImportError::NotPdf);
         }
 
-        let parsed = parse_pdf_objects(&bytes);
+        let mut parsed = parse_pdf_objects(&bytes);
         if parsed.encrypted {
             return Err(PdfImportError::Encrypted);
+        }
+        if let Some((text, objects)) = read_object_streams(&bytes, &parsed.objects) {
+            // `extend_from_slice` alone can double a buffer that already holds 250 MB.
+            bytes.reserve_exact(text.len());
+            bytes.extend_from_slice(&text);
+            for obj in objects {
+                if !parsed.objects.contains_key(&obj.id) {
+                    parsed.order.push(obj.id);
+                }
+                parsed.objects.insert(obj.id, obj);
+            }
         }
 
         let mut smask_ids = HashSet::new();
@@ -1334,8 +1433,11 @@ impl PdfArchive {
             }
         }
 
-        let PageImages { ordered, pages } =
-            collect_page_images(&bytes, &parsed.objects, &parsed.order);
+        let PageImages {
+            ordered,
+            pages,
+            in_page_order,
+        } = collect_page_images(&bytes, &parsed.objects, &parsed.order);
         let raw_candidates: Vec<PdfImageCandidate> = ordered
             .into_iter()
             .filter(|id| {
@@ -1395,11 +1497,18 @@ impl PdfArchive {
             objects: parsed.objects,
             candidates,
             pages,
+            in_page_order,
         })
     }
 
     pub fn candidate_count(&self) -> usize {
         self.candidates.len()
+    }
+
+    /// Whether the candidates are in the order of the pages. If not, they are in the order
+    /// in which the file holds them.
+    pub fn page_order_known(&self) -> bool {
+        self.in_page_order || self.candidates.len() == 1
     }
 
     /// Zero-padding width used for `page-001.jpg` / `page-0001.png` filenames.
@@ -2094,7 +2203,7 @@ mod tests {
     fn no_page_is_named_when_part_of_the_page_tree_is_missing() {
         let jpeg = fake_jpeg(1);
         let bits = zlib_compress(&[0; 4]);
-        // Page 1 (object 9) is not in the file as a plain object, as when it is compressed.
+        // Page 1 (object 9) is not in the file.
         let archive = PdfArchive::open(
             pdf_of(&[
                 ("<</Type/Catalog/Pages 2 0 R>>", None),
@@ -2115,5 +2224,112 @@ mod tests {
                 other_images: 1,
             }
         );
+    }
+
+    /// The dictionary and the text of an object stream with these objects.
+    fn object_stream(filter: &str, objects: &[(u64, &str)]) -> (String, Vec<u8>) {
+        let (mut header, mut bodies) = (String::new(), String::new());
+        for (id, body) in objects {
+            header += &format!("{id} {} ", bodies.len());
+            bodies += &format!("{body} ");
+        }
+        let dict = format!("<</Type/ObjStm/First {}{filter}>>", header.len());
+        (dict, (header + &bodies).into_bytes())
+    }
+
+    /// The first sample, or the tag of the JPEG, of each picture in the order they are read,
+    /// and whether that is the order of the pages.
+    fn picture_order(pdf: Vec<u8>) -> (Vec<u8>, bool) {
+        let archive = PdfArchive::open(pdf, 10.0).unwrap();
+        let tags = (0..archive.candidate_count())
+            .map(|index| match archive.decode_candidate(index).unwrap() {
+                Some(DecodedPdfPage::Jpeg(jpeg)) => jpeg[6],
+                Some(DecodedPdfPage::Rgba { data, .. }) => data[0],
+                None => 0,
+            })
+            .collect();
+        (tags, archive.page_order_known())
+    }
+
+    #[test]
+    fn pages_come_in_order_when_their_list_is_in_an_object_stream() {
+        // The file holds the picture of page 2 first. That of page 1 has its colour space, an
+        // array, in the object stream.
+        let (dict, text) = object_stream(
+            "/Filter/FlateDecode",
+            &[
+                (10, "<</Type/Catalog/Pages 11 0 R>>"),
+                (11, "<</Type/Pages/Kids[13 0 R 12 0 R]>>"),
+                (12, "<</Type/Page/Resources<</XObject<</A 1 0 R>>>>>>"),
+                (13, "<</Type/Page/Resources<</XObject<</A 2 0 R>>>>>>"),
+                (14, "[/ICCBased 3 0 R]"),
+            ],
+        );
+        let order = |updated: &str, stream: &[u8]| {
+            picture_order(pdf_of(&[
+                ("<</Subtype/Image/Filter/DCTDecode>>", Some(&fake_jpeg(1))),
+                (
+                    "<</Subtype/Image/Width 1/Height 1/ColorSpace 14 0 R/Filter/FlateDecode>>",
+                    Some(&zlib_compress(&[2, 2, 2])),
+                ),
+                ("<</N 3>>", Some(b"profile")),
+                (&dict, Some(&zlib_compress(&text))),
+                (updated, Some(stream)),
+            ]))
+        };
+        let flate = "<</Type/ObjStm/First 5/Filter/FlateDecode>>";
+        // Without a `/Length`, the last byte of this stream is taken for a line break.
+        let ends_in_cr = zlib_compress(b"20 0 :");
+        assert!(ends_in_cr.ends_with(b"\r"));
+        assert_eq!(order(flate, &ends_in_cr), (vec![2, 1], true));
+
+        // A stream that cannot be read may have a newer page list, so the other is not used either.
+        let too_long = format!("20 0 null{}", " ".repeat(MAX_OBJECT_STREAM_BYTES));
+        for (updated, stream) in [
+            (flate, &b"20 0 null"[..]),
+            ("<</Type/ObjStm/First 5>>", too_long.as_bytes()),
+            ("<</Type/ObjStm/First 5/Filter/LZWDecode>>", b"20 0 null"),
+            ("<</Type/ObjStm/First 50>>", b"20 0 null"),
+            ("<</Type/ObjStm/First 5>>", b"20 9 null"),
+        ] {
+            assert_eq!(order(updated, stream), (vec![1, 0], false), "{updated}");
+        }
+
+        // One picture has no order that could be wrong.
+        let single = pdf_of(&[("<</Subtype/Image/Filter/DCTDecode>>", Some(&fake_jpeg(1)))]);
+        assert_eq!(picture_order(single), (vec![1], true));
+    }
+
+    #[test]
+    fn the_last_version_of_an_object_counts_in_and_out_of_object_streams() {
+        let (forward, backward) = (
+            "<</Type/Pages/Kids[3 0 R 4 0 R]>>",
+            "<</Type/Pages/Kids[4 0 R 3 0 R]>>",
+        );
+        let (old_dict, old) = object_stream("", &[(7, forward)]);
+        let (new_dict, new) = object_stream("", &[(7, backward)]);
+        let old = (old_dict.as_str(), Some(old.as_slice()));
+        let new = (new_dict.as_str(), Some(new.as_slice()));
+        let order = |page_lists: &[(&str, Option<&[u8]>)]| {
+            let (first, second) = (fake_jpeg(1), fake_jpeg(2));
+            let image = "<</Subtype/Image/Filter/DCTDecode>>";
+            let mut objects: Vec<(&str, Option<&[u8]>)> = vec![
+                (image, Some(&first)),
+                (image, Some(&second)),
+                ("<</Type/Page/Resources<</XObject<</A 1 0 R>>>>>>", None),
+                ("<</Type/Page/Resources<</XObject<</A 2 0 R>>>>>>", None),
+                ("<</Type/Catalog/Pages 7 0 R>>", None),
+            ];
+            objects.extend_from_slice(page_lists);
+            picture_order(pdf_of(&objects))
+        };
+        // Object 7 is the page list. The second of these is a plain one.
+        let plain = (forward, None);
+        assert_eq!(order(&[new, plain]), (vec![1, 2], true));
+        // With this many streams, one read out of turn is seen.
+        let mut versions = vec![old; 30];
+        versions[1] = plain;
+        versions.push(new);
+        assert_eq!(order(&versions), (vec![2, 1], true));
     }
 }
