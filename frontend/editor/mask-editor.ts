@@ -1,4 +1,5 @@
 import { pictureBlob } from '../core/picture-blob.js';
+import { t } from '../i18n.js';
 import { canvas as makeCanvas } from '../layer-editor/pixels.js';
 import { require2d } from '../types/dom.js';
 import type { NormalizedBox } from '../types/domain.js';
@@ -9,11 +10,12 @@ import { editorCore } from '../core/wasm.js';
 type MaskToolKind = 'mask-add' | 'mask-erase' | 'mask-rect';
 
 interface MaskEditorController {
+  readonly ready: Promise<void>;
   mode(tool?: MaskToolKind, getSize?: () => number): void;
   setVisible(visible: boolean): void;
   setOpacity(opacity: number): void;
   fillBoxes(boxes: ReadonlyArray<NormalizedBox>, padPx?: number): boolean;
-  setMaskBlob(blob: Blob): Promise<void>;
+  setMaskBlob(blob: Blob, mode?: 'replace' | 'add'): Promise<void>;
   exportMaskBlob(): Promise<Blob | null>;
   dilate(radius?: number): Promise<boolean>;
   erode(radius?: number): Promise<boolean>;
@@ -248,14 +250,20 @@ export function setupMaskEditor(
   };
 
   const cached = MASK_CACHE.get(file);
-  if (cached?.blob) {
-    void setMaskBlobInternal(cached.blob, false);
-  }
+  const restoring = cached ? readPageMask(file).then(blob => blob && setMaskBlobInternal(blob, 'restore')) : Promise.resolve();
 
-  async function setMaskBlobInternal(blob: Blob, shouldSave = true): Promise<void> {
-    const bmp = await createImageBitmap(blob);
+  async function setMaskBlobInternal(blob: Blob, mode: 'restore' | 'replace' | 'add'): Promise<void> {
+    let bmp: ImageBitmap;
+    try {
+      bmp = await createImageBitmap(blob);
+    } catch (error) {
+      if (mode !== 'restore') throw error;
+      notify(t('dyn.session.maskRestoreFailed', 'Không đọc được Mask đã lưu. Hãy tự động dò lại hoặc chọn Mask của một khối.'), true);
+      return;
+    }
     try {
       const cvs = overlay ?? makeCanvas(bmp.width, bmp.height);
+      if (mode !== 'restore') pushUndo(cvs);
       if (!overlay) {
         overlay = cvs;
         overlay.className = 'koharu-mask-overlay';
@@ -267,13 +275,16 @@ export function setupMaskEditor(
         cvs.height = bmp.height;
       }
       const ctx = require2d(cvs, { willReadFrequently: true });
-      ctx.clearRect(0, 0, cvs.width, cvs.height);
+      // Detection extends the user's selection. Loading a specific block must stay isolated.
+      const add = mode === 'add' && hasPixels;
+      if (!add) ctx.clearRect(0, 0, cvs.width, cvs.height);
       ctx.drawImage(bmp, 0, 0);
       hasPixels = canvasHasAlpha(cvs);
-      MASK_CACHE.set(file, { blob });
+      if (add) void persistMaskCache();
+      else if (mode !== 'restore') MASK_CACHE.set(file, { blob });
       syncClass();
       onMaskChange();
-      if (shouldSave) onSave?.();
+      if (mode !== 'restore') onSave?.();
     } finally {
       bmp.close();
     }
@@ -419,6 +430,7 @@ export function setupMaskEditor(
   frame.addEventListener?.('pointercancel', endStroke);
 
   return {
+    ready: restoring,
     mode(tool, getSize) {
       activeTool = tool;
       readBrushSize = getSize;
@@ -451,12 +463,12 @@ export function setupMaskEditor(
       }
       return drew;
     },
-    async setMaskBlob(blob) {
-      const cvs = ensureCanvas();
-      if (cvs) pushUndo(cvs);
-      await setMaskBlobInternal(blob, true);
+    async setMaskBlob(blob, mode = 'replace') {
+      await restoring;
+      await setMaskBlobInternal(blob, mode);
     },
     async exportMaskBlob() {
+      await restoring;
       if (!overlay || !hasPixels) return null;
       return pictureBlob(overlay).catch(() => null);
     },

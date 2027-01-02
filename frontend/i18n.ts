@@ -796,6 +796,7 @@ export const EN_UI_STRINGS: Record<string, string> = {
   'dyn.inline.delete': 'Delete box',
   'dyn.session.viewCleanUnavailable': 'This page does not have an inpainted clean layer yet.',
   'dyn.session.maskDetecting': 'Scanning text to build Mask…',
+  'dyn.session.maskRestoreFailed': 'Could not read the saved mask. Run auto-detection again or load a block mask.',
   'dyn.session.maskReady': 'Mask ready. Paint / erase Mask strokes then click Inpaint Mask.',
   'dyn.session.maskNeedBrush': 'Auto-detect or brush a Mask over text before inpainting.',
   'dyn.session.maskInpainting': 'Inpainting masked regions with LaMa…',

@@ -5,7 +5,7 @@ const { randomUUID } = require('node:crypto');
 (async () => {
   const bundle = `scene-test-${randomUUID()}.js`;
   const artifact = path.join(DOCS_DIR, 'assets', bundle);
-  buildSync({ stdin: { contents: `export * from './project/image-scene.js'; export * from './cleanup/cleanup-capture.js'; export * from './lettering/gai-bang.js'; export * from './project/project.js'; export * from './editor/session.js'; export * from './lettering/lettering.js';`, resolveDir: path.join(ROOT, 'frontend') }, bundle: true, format: 'esm', outfile: artifact });
+  buildSync({ stdin: { contents: `export * from './project/image-scene.js'; export * from './cleanup/cleanup-capture.js'; export * from './lettering/gai-bang.js'; export * from './project/project.js'; export * from './editor/session.js'; export * from './editor/mask-editor.js'; export * from './lettering/lettering.js';`, resolveDir: path.join(ROOT, 'frontend') }, bundle: true, format: 'esm', outfile: artifact });
   const server = await startStaticDocsServer();
   const profileDir = mkdtempSync(path.join(tmpdir(), 'lilyzono-scene-'));
   let chrome, cdp;
@@ -110,7 +110,10 @@ const { randomUUID } = require('node:crypto');
         check(latePixels.every((v,i)=>v===lateExpected[i]),'accepted residual repairs and overlap ownership must survive capture');
         const beforeBytes=await scene.blocks[0].cleanup.blob.arrayBuffer();
         const session=api.createTypesetSession(), results=document.createElement('div'); document.body.append(results);
-        await session.restore([{...page,image,cleanKey:api.sceneRenderKey(scene,entries)}],results,()=>{});
+        const marks = new OffscreenCanvas(400,240), ink = marks.getContext('2d');
+        ink.fillRect(20,20,8,8);
+        const paint = await marks.convertToBlob();
+        await session.restore([{...page,image,paint,cleanKey:api.sceneRenderKey(scene,entries)}],results,()=>{});
         const current=async()=>(await session.exportPages())[0];
         check(results.textContent.includes('Xử lý từng khối'),'Studio must expose scene controls');
         check(results.querySelector('[data-action="scene_save_mask"]'),'Studio must expose mask persistence');
@@ -130,6 +133,86 @@ const { randomUUID } = require('node:crypto');
         const lockedRevision=(await current()).scene.revision;
         await clickStage('scene_detect');
         check((await current()).scene.revision===lockedRevision,'Studio must refuse detection on a locked block');
+        // A red selection belongs over the current work, never over a fresh copy of the scan.
+        const editor = api.getPageEditor(results.firstElementChild), img = editor.image;
+        await editor.refresh(); await img.decode();
+        const brush = results.querySelector('.page-paint-overlay'), preview = img.src;
+        for (const tool of ['mask-add','mask-erase','mask-rect']) {
+          await editor.selectTool(tool);
+          check(img.src === preview && !brush.hidden, tool + ' hid the lettering or hand-painted layer');
+        }
+        editor.editLines([{field:'translation',index:0,text:'Mới'}], 'Edit');
+        await current();
+        check(img.src !== preview && editor.viewMode === 'mask', 'pending lettering must refresh under the mask');
+        await editor.setViewMode('original');
+        check(brush.hidden, 'explicit original must still hide paint');
+        await editor.setViewMode('clean'); await img.decode();
+        const background = img.src;
+        await editor.selectTool('mask-add');
+        check(img.src === background && !brush.hidden, 'mask must stay on the cleaned background');
+        const dot = async x => {
+          await img.decode();
+          const bounds = img.getBoundingClientRect();
+          for (const type of ['pointerdown','pointerup']) img.dispatchEvent(new PointerEvent(type, {
+            pointerId:1, isPrimary:true, button:0, bubbles:true,
+            clientX:bounds.left + bounds.width*x/400, clientY:bounds.top + bounds.height*200/240,
+          }));
+          check(editor.hasMask, 'mask stroke missing');
+          await editor.applyMaskInpaint();
+        };
+        await dot(50);
+        check(editor.viewMode === 'clean', 'inpaint must return to the chosen background');
+        editor.clearMask();
+        await editor.setViewMode('rendered');
+        await editor.selectTool('mask-add');
+        await dot(340);
+        const edited = await current(), pixels = await raster(edited.scene.retouch);
+        check(pixels[at(50,200)+3] && pixels[at(340,200)+3] && !pixels[at(198,200)+3], 'two repairs must accumulate without touching the panel rule');
+        check(edited.entries[0].translation === 'Mới' && edited.paint === paint && edited.scene.blocks[0].locked, 'inpaint discarded page edits');
+        await clickStage('scene_lock');
+        check(!(await current()).scene.blocks[0].locked, 'unlock after repair failed');
+        const twice = img.src;
+        await editor.selectTool('mask-erase');
+        check(img.src === twice, 'reopening mask must keep both repairs visible');
+        await editor.undoCleanLayer();
+        const undone = await raster((await current()).scene.retouch);
+        check(undone[at(50,200)+3] && !undone[at(340,200)+3], 'undo must keep the first repair');
+        check(!(await current()).scene.blocks[0].locked, 'undo repair must not undo a later block edit');
+        check(img.src !== twice && editor.viewMode === 'mask' && !brush.hidden, 'undo must refresh the visible mask background');
+        const savedEdits = await session.snapshotProject();
+        const reopened = await api.readProject(new File([savedEdits.blob], 'repairs.lzp'));
+        await session.restore(reopened.pages, results, ()=>{});
+        const resumed = api.getPageEditor(results.firstElementChild);
+        await resumed.selectTool('mask-add');
+        const latest = await current();
+        check(resumed.hasMask && latest.paint && latest.entries[0].translation === 'Mới', 'reopen lost mask, paint or lettering');
+        check((await raster(latest.scene.retouch)).every((v,i)=>v === undone[i]), 'reopen changed the remaining repair');
+        resumed.clearMask();
+        check(!(await current()).mask, 'clearing a restored mask must not resurrect the imported selection');
+        // Use two known transparent masks instead of downloading a detector model.
+        const selection = api.setupMaskEditor(resumed.image, document.createElement('div'), latest.image, ()=>{}, ()=>{});
+        await selection.setMaskBlob(paint);
+        await selection.setMaskBlob(latest.mask, 'add');
+        const combined = await raster(await api.readPageMask(latest.image));
+        check(combined[at(22,22)+3] && combined[at(340,200)+3], 'auto mask must add to hand selections');
+        selection.undo();
+        const prior = await raster(await selection.exportMaskBlob());
+        check(prior[at(22,22)+3] && !prior[at(340,200)+3], 'undo detection must preserve manual mask');
+        const damaged = new Blob(['broken PNG'], {type:'image/png'});
+        for (const mode of ['replace', 'add']) {
+          const errors = [];
+          api.restorePageMask(latest.image, damaged);
+          const recovered = api.setupMaskEditor(resumed.image, document.createElement('div'), latest.image,
+            (message, error) => { if (error) errors.push(message); }, ()=>{});
+          await recovered.setMaskBlob(paint, mode);
+          await recovered.ready;
+          check(errors.length === 1 && errors[0], 'a damaged saved mask must be reported once');
+          check(await api.readPageMask(latest.image) === paint, mode + ' must replace the damaged cache entry');
+          const replacement = await raster(await recovered.exportMaskBlob());
+          check(replacement[at(22,22)+3], mode + ' must export the new selection after a failed restore');
+          const rejected = await recovered.setMaskBlob(damaged).then(() => false, () => true);
+          check(rejected && await api.readPageMask(latest.image) === paint, 'invalid replacements must still fail without losing the selection');
+        }
         session.reset(); results.remove();
         const automatic=api.createTypesetSession();
         await automatic.append(image,{language:'vi',sfxMode:'keep',cleanupStrategy:'koharu',provider:async()=>({entries,ocr:true})},null,()=>{});

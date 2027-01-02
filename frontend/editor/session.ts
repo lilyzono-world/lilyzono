@@ -658,8 +658,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     const rawUrl = useUrl(page.image);
     let previewUrl = useUrl(page.output!);
     let cleanUrl: string | undefined;
-    let cleanUrlKey: string | undefined;
+    let cleanUrlLayer: Blob | undefined;
     let viewMode: PageViewMode = 'rendered';
+    let maskBackground: 'rendered' | 'clean' = 'rendered';
+    const showingClean = () => viewMode === 'clean' || (viewMode === 'mask' && maskBackground === 'clean');
     image.src = previewUrl;
     let tool: PageTool;
     let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -682,17 +684,21 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     }
     async function ensureCleanUrl(): Promise<string | undefined> {
       if (!page.clean) return undefined;
-      if (cleanUrl && cleanUrlKey === page.cleanKey) return cleanUrl;
-      const composited = await addPagePaint(page.image, page.clean);
+      const layer = page.clean;
+      if (cleanUrl && cleanUrlLayer === layer) return cleanUrl;
+      const composited = await addPagePaint(page.image, layer);
       let blob: Blob;
       try {
         blob = await pictureBlob(composited);
       } finally {
         releaseCanvas(composited);
       }
+      if (!entry.isConnected) return undefined;
+      if (layer !== page.clean) return ensureCleanUrl();
+      if (cleanUrl && cleanUrlLayer === layer) return cleanUrl;
       if (cleanUrl) releaseUrl(cleanUrl);
       cleanUrl = useUrl(blob);
-      cleanUrlKey = page.cleanKey;
+      cleanUrlLayer = layer;
       return cleanUrl;
     }
     const applyChapterStyle = (style: EntryStyle, targetFont: string): number => {
@@ -993,7 +999,11 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     const compare = setupCompareView(editor.frame, rawUrl);
     let peeking = false;
     const paint = setupPagePaint(image, editor.frame, page.image, notify, saveChanges, () => emitViewChange());
-    const mask = setupMaskEditor(image, editor.frame, page.image, notify, () => emitViewChange(), saveChanges);
+    const mask = setupMaskEditor(image, editor.frame, page.image, notify, emitViewChange, () => {
+      // The live mask cache takes over from the imported snapshot, including an explicit clear.
+      page.mask = null;
+      saveChanges();
+    });
     /** The strokes that undo or redo would take next, if it is their turn. */
     function strokes(name: 'undo' | 'redo'): Pick<typeof paint, 'undo' | 'redo'> | undefined {
       const painting = tool === 'brush' || tool === 'erase' || tool === 'clone';
@@ -1003,7 +1013,20 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
     function travel(name: 'undo' | 'redo'): boolean {
       return strokes(name)?.[name]() ?? panel.action(name);
     }
-    const cleanHistory: Array<{ clean: Blob | null; baseClean?: Blob | null; scene?: PageState['scene'] }> = [];
+    const cleanHistory: Array<{ clean: Blob | null; baseClean?: Blob | null; retouch?: Blob; applied: Blob }> = [];
+    function lastRepair() {
+      // Scene undo/redo can also move between repairs. Never rewind unrelated block edits.
+      return page.scene ? cleanHistory.find(item => item.applied === page.scene?.retouch) : cleanHistory.at(-1);
+    }
+    async function refreshRepair(): Promise<void> {
+      if (!page.scene) {
+        const keepEffects = page.sfxMode === 'keep' && page.cleanupMode !== 'typeset';
+        const cleanEffects = !keepEffects && page.ocr === true && !page.cleanupMode;
+        page.cleanKey = redrawPlan(panel.entries, page.cleanupMode, cleanEffects, keepEffects).key;
+      }
+      previewFonts = -1;
+      await page.flush?.();
+    }
     if (!page.entries.length) {
       notify(
         page.cleanupMode === 'all'
@@ -1089,7 +1112,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         return mask.canRedo;
       },
       get canUndoClean() {
-        return cleanHistory.length > 0;
+        return Boolean(lastRepair());
       },
       refresh: () => paint.refresh().catch(error => notify(error instanceof Error ? error.message : String(error), true)),
       travel,
@@ -1145,14 +1168,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       async selectTool(next, settings) {
         if (next === 'room') {
           mask.mode(undefined);
-          if (viewMode === 'original' || viewMode === 'split' || viewMode === 'mask') applySyncView('rendered');
+          if (viewMode === 'mask') applySyncView(maskBackground);
+          else if (viewMode === 'original' || viewMode === 'split') applySyncView('rendered');
           // With no line selected and the boxes hidden the tool would show nothing to edit.
           if (panel.selected < 0) editor.setBoxesVisible(true);
           await editor.activate();
           if (!panel.entries.length) notify('Kéo trên ảnh để tạo vùng chữ.');
         } else if (next === 'mask-add' || next === 'mask-erase' || next === 'mask-rect') {
-          editor.deactivate();
-          await paint.mode(undefined);
           if (viewMode !== 'mask') await setViewMode('mask');
           mask.mode(next, settings?.size);
           useTool(next);
@@ -1160,7 +1182,8 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           editor.deactivate();
           mask.mode(undefined);
           if (next) {
-            if (viewMode === 'original' || viewMode === 'split' || viewMode === 'mask') applySyncView('rendered');
+            if (viewMode === 'mask') applySyncView(maskBackground);
+            else if (viewMode === 'original' || viewMode === 'split') applySyncView('rendered');
             await paint.refresh();
           }
           await paint.mode(
@@ -1174,7 +1197,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       async autoDetectMask() {
         notify(t('dyn.session.maskDetecting', 'Đang quét chữ để tạo Mask…'));
         const { mask: detectedBlob } = await detectKoharuMask(page.image, message => notify(message));
-        await mask.setMaskBlob(detectedBlob);
+        await mask.setMaskBlob(detectedBlob, 'add');
         await setViewMode('mask');
         notify(t('dyn.session.maskReady', 'Đã tạo Mask chữ. Dùng Cọ / Tẩy Mask để chỉnh rồi bấm Xóa vùng Mask.'));
       },
@@ -1209,40 +1232,17 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
         return ok;
       },
       async undoCleanLayer() {
-        const prev = cleanHistory.pop();
+        await page.flush?.();
+        const prev = lastRepair();
         if (!prev) return false;
-        page.clean = prev.clean;
-        page.baseClean = prev.baseClean;
-        page.scene = prev.scene;
-        const keepEffects = page.sfxMode === 'keep' && page.cleanupMode !== 'typeset';
-        const cleanEffects = !keepEffects && page.ocr === true && !page.cleanupMode;
-        page.cleanKey = redrawPlan(panel.entries, page.cleanupMode, cleanEffects, keepEffects).key;
-        if (cleanUrl) {
-          releaseUrl(cleanUrl);
-          cleanUrl = undefined;
-          cleanUrlKey = undefined;
-        }
-        await renderInspectorPage(panel.entries, panel.font);
-        await saveChanges();
-        if (entry.isConnected && page.output) {
-          const nextUrl = useUrl(page.output);
-          const nextImage = new Image();
-          nextImage.src = nextUrl;
-          if (nextImage.decode) await nextImage.decode().catch(() => {});
-          if (entry.isConnected) {
-            const previous = previewUrl;
-            previewUrl = nextUrl;
-            releaseUrl(previous);
-          } else {
-            releaseUrl(nextUrl);
-          }
-        }
-        if (viewMode === 'clean') {
-          if (page.clean) await setViewMode('clean');
-          else await setViewMode('rendered');
+        if (page.scene) {
+          page.scene = { ...replaceScene(page.scene, page.scene.blocks, t('studio.maskUndoClean', 'Hoàn tác xóa nền')), retouch: prev.retouch };
         } else {
-          emitViewChange();
+          cleanHistory.pop();
+          page.clean = prev.clean;
+          page.baseClean = prev.baseClean;
         }
+        await refreshRepair();
         notify(t('dyn.session.maskCleanUndone', 'Đã khôi phục lớp nền trước khi xóa Mask.'));
         return true;
       },
@@ -1255,6 +1255,7 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           notify(t('dyn.session.maskNeedBrush', 'Hãy Tự động quét hoặc tô Mask vùng chữ cần xóa trước.'), true);
           return;
         }
+        await page.flush?.();
         notify(t('dyn.session.maskInpainting', 'Đang xóa vùng Mask bằng LaMa…'));
         const result = await inpaintKoharuMask(page.image, maskBlob, message => notify(message), {
           baseClean: page.clean,
@@ -1262,8 +1263,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           patchOnly: !!page.scene,
           cpuOnly: runsOnProcessor(page.cleanupStrategy),
         });
-        cleanHistory.push({ clean: page.clean, baseClean: page.baseClean, scene: page.scene });
-        if (cleanHistory.length > 10) cleanHistory.shift();
+        // Let pending inspector renders finish before publishing the patch, as for scene edits.
+        await page.flush?.();
+        if (!entry.isConnected) return;
+        const previous = page.scene ? { clean: null, retouch: page.scene.retouch } : { clean: page.clean, baseClean: page.baseClean };
         if (page.scene) {
           let retouch = result.overlay;
           if (page.scene.retouch) {
@@ -1275,32 +1278,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           page.clean = result.overlay;
           page.baseClean = result.overlay;
         }
-        const keepEffects = page.sfxMode === 'keep' && page.cleanupMode !== 'typeset';
-        const cleanEffects = !keepEffects && page.ocr === true && !page.cleanupMode;
-        page.cleanKey = redrawPlan(panel.entries, page.cleanupMode, cleanEffects, keepEffects).key;
-        if (cleanUrl) {
-          releaseUrl(cleanUrl);
-          cleanUrl = undefined;
-          cleanUrlKey = undefined;
-        }
-        await renderInspectorPage(panel.entries, panel.font);
-        await saveChanges();
-        if (entry.isConnected && page.output) {
-          const nextUrl = useUrl(page.output);
-          const nextImage = new Image();
-          nextImage.src = nextUrl;
-          if (nextImage.decode) await nextImage.decode().catch(() => {});
-          if (entry.isConnected) {
-            const previous = previewUrl;
-            previewUrl = nextUrl;
-            releaseUrl(previous);
-          } else {
-            releaseUrl(nextUrl);
-          }
-        }
-        mask.mode(undefined);
-        if (tool === 'mask-add' || tool === 'mask-erase' || tool === 'mask-rect') useTool(undefined);
-        await setViewMode(panel.entries.some(item => item.translation.trim()) ? 'rendered' : 'clean');
+        cleanHistory.push({ ...previous, applied: page.scene?.retouch ?? result.overlay });
+        if (cleanHistory.length > 10) cleanHistory.shift();
+        await refreshRepair();
+        if (viewMode === 'mask') await setViewMode(maskBackground);
         const instantCount = (result.fastFilled ?? 0) + (result.screentoneFilled ?? 0) + (result.teleaFilled ?? 0);
         notify(
           instantCount && !result.lamaInpainted
@@ -1359,9 +1340,10 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       applySyncView(next ? 'split' : 'rendered');
     });
 
-    function applySyncView(next: 'rendered' | 'original' | 'split' | 'mask', nextCleanSrc?: string): void {
+    function applySyncView(next: PageViewMode): void {
+      if (next === 'mask' && viewMode !== 'mask') maskBackground = viewMode === 'clean' ? 'clean' : 'rendered';
       viewMode = next;
-      const isRaw = next === 'original' || next === 'mask';
+      const isRaw = next === 'original';
       const isSplit = next === 'split';
       const isMask = next === 'mask';
       setSplitCompare(isSplit);
@@ -1374,9 +1356,9 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       original.textContent = next === 'original'
         ? t('dyn.session.viewTypeset', 'Xem ảnh đã dàn chữ')
         : t('dyn.session.viewOriginal', 'Xem ảnh gốc');
-      const source = isRaw ? rawUrl : nextCleanSrc ?? previewUrl;
+      const source = isRaw ? rawUrl : showingClean() && cleanUrl ? cleanUrl : previewUrl;
       if (image.src !== source) image.src = source;
-      editor.block(isRaw || isSplit);
+      editor.block(isRaw || isMask || isSplit);
       paint.showOriginal(isRaw);
       emitViewChange();
     }
@@ -1388,24 +1370,13 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
           notify(t('dyn.session.viewCleanUnavailable', 'Trang này chưa có lớp ảnh đã xóa chữ.'), true);
           return;
         }
-        setSplitCompare(false);
-        mask.setVisible(false);
-        if (tool === 'mask-add' || tool === 'mask-erase' || tool === 'mask-rect') {
-          mask.mode(undefined);
-          useTool(undefined);
-        }
-        viewMode = 'clean';
-        original.setAttribute('aria-pressed', 'false');
-        original.textContent = t('dyn.session.viewOriginal', 'Xem ảnh gốc');
-        if (image.src !== cleanSrc) image.src = cleanSrc;
-        editor.block(false);
-        paint.showOriginal(false);
-        emitViewChange();
+        applySyncView('clean');
         return;
       }
       if (next === 'mask') {
         editor.deactivate();
         await paint.mode(undefined);
+        await mask.ready;
         applySyncView('mask');
         return;
       }
@@ -1507,19 +1478,20 @@ export function createTypesetSession(sessionOptions?: TypesetSessionOptions): Ty
       }
       const previous = previewUrl;
       previewUrl = nextUrl;
-      if (cleanUrl && cleanUrlKey !== page.cleanKey) {
+      if (cleanUrl && cleanUrlLayer !== page.clean) {
         releaseUrl(cleanUrl);
         cleanUrl = undefined;
-        cleanUrlKey = undefined;
+        cleanUrlLayer = undefined;
       }
-      if (viewMode === 'clean') {
+      if (showingClean()) {
         const cleanSrc = await ensureCleanUrl();
-        if (viewMode === 'clean' && cleanSrc && image.src !== cleanSrc) image.src = cleanSrc;
-      } else if (viewMode === 'rendered' || viewMode === 'split') {
-        // A pending lettering render can finish after the user opens Mask.
-        // Only refresh views that actually display the rendered preview.
-        applySyncView(viewMode);
+        if (!cleanSrc && showingClean()) {
+          maskBackground = 'rendered';
+          if (viewMode === 'clean') viewMode = 'rendered';
+        }
       }
+      // A lettering render or undo may finish while the user is drawing a mask.
+      if (entry.isConnected && viewMode !== 'original') applySyncView(viewMode);
       releaseUrl(previous);
       editor.draw();
       emitViewChange();
