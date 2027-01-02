@@ -8,15 +8,34 @@ fn valid(data: &[u8], w: usize, h: usize) -> bool {
     w != 0 && h != 0 && w.checked_mul(h).and_then(|n| n.checked_mul(4)) == Some(data.len())
 }
 
-/// Previous row `d` is now at the top. Reject uncertain shifts: an overlay
-/// aligned to the wrong speech bubble is worse than another OCR pass.
-pub fn displacement(old: &[u8], new: &[u8], w: usize, h: usize) -> Option<i32> {
+/// How far a page was scrolled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shift {
+    /// This row of the old picture is the top one now; negative when the page moved down.
+    pub rows: i32,
+    /// The pictures match in this many columns from the left. The scroll bar at the right is
+    /// part of the picture and does not move with the page.
+    pub columns: usize,
+}
+
+/// At most this wide is a scroll bar, even on a screen that shows everything twice as large.
+const SCROLL_BAR: usize = 40;
+/// Rows at the top and bottom that may differ: Chrome draws a line over the first row of a page.
+const EDGE: usize = 4;
+
+/// Reject uncertain shifts: an overlay aligned to the wrong speech bubble is worse than
+/// another OCR pass.
+pub fn displacement(old: &[u8], new: &[u8], w: usize, h: usize) -> Option<Shift> {
     if !valid(old, w, h) || old.len() != new.len() || w < 48 || !(96..=16384).contains(&h) {
         return None;
     }
     if old == new {
-        return Some(0);
+        return Some(Shift {
+            rows: 0,
+            columns: w,
+        });
     }
+    let page = w - SCROLL_BAR.min(w / 4);
     // Use sampled rows to rule out most offsets before verifying the full
     // overlap. Restrict reuse to at least one third of the window.
     let sample = |data: &[u8]| {
@@ -24,7 +43,7 @@ pub fn displacement(old: &[u8], new: &[u8], w: usize, h: usize) -> Option<i32> {
             .map(|row| {
                 let mut hash = 0u32;
                 let mut range = (255, 0);
-                for x in (w / 32..w - w / 32).step_by(w / 32) {
+                for x in (w / 32..page.min(w - w / 32)).step_by(w / 32) {
                     let green = row[4 * x + 1];
                     range = (range.0.min(green), range.1.max(green));
                     hash = hash.wrapping_mul(16777619) ^ u32::from(green);
@@ -40,22 +59,88 @@ pub fn displacement(old: &[u8], new: &[u8], w: usize, h: usize) -> Option<i32> {
         let (start, dest) = (d.max(0) as usize, (-d).max(0) as usize);
         let len = h - start - dest;
         let mut detail = 0;
-        let agree = (0..len).step_by((len / 80).max(1)).all(|i| {
+        let agree = (EDGE..len - EDGE).step_by((len / 80).max(1)).all(|i| {
             detail += usize::from(a[start + i].1);
             a[start + i].0 == b[dest + i].0
         });
         if !agree || detail < 5 {
             continue;
         }
-        let rows = |y| y * (4 * w)..(y + len) * (4 * w);
-        if old[rows(start)] == new[rows(dest)] {
+        let columns = (EDGE..len - EDGE).try_fold(w, |columns, i| {
+            let row = |y: usize| y * w * 4..(y * w + columns) * 4;
+            let (was, is) = (&old[row(start + i)], &new[row(dest + i)]);
+            if was == is {
+                return Some(columns);
+            }
+            let first = was.iter().zip(is).position(|(a, b)| a != b)? / 4;
+            (first >= page).then_some(first)
+        });
+        if let Some(columns) = columns {
             if matched.is_some() {
                 return None;
             }
-            matched = Some(d);
+            matched = Some(Shift { rows: d, columns });
         }
     }
     matched
+}
+
+/// Side of the squares in which `carry` looks for what was drawn.
+const SQUARE: usize = 16;
+
+/// The new picture with the translations that were shown over the old one, where they are now.
+/// Lettering that reached the side where the page goes on is left out: its balloon was cut there
+/// and shows more of itself now. None when nothing remains.
+pub fn carry(
+    old: &[u8],
+    shown: &[u8],
+    new: &[u8],
+    w: usize,
+    h: usize,
+    shift: Shift,
+) -> Option<Vec<u8>> {
+    let sized = [old, shown, new].iter().all(|data| valid(data, w, h));
+    if !sized || shift.columns > w || shift.rows.unsigned_abs() as usize >= h {
+        return None;
+    }
+    let (across, down) = (w.div_ceil(SQUARE), h.div_ceil(SQUARE));
+    let rows = |at: usize| {
+        let (left, top) = (at % across * SQUARE, at / across * SQUARE);
+        let right = (left + SQUARE).min(shift.columns).max(left);
+        (top..(top + SQUARE).min(h)).map(move |y| (y, left, right))
+    };
+    let drawn: Vec<bool> = (0..across * down)
+        .map(|at| {
+            rows(at).any(|(y, left, right)| {
+                let row = (y * w + left) * 4..(y * w + right) * 4;
+                old[row.clone()] != shown[row]
+            })
+        })
+        .collect();
+    let cut = match shift.rows {
+        0 => None,
+        1.. => Some(down - 1),
+        _ => Some(0),
+    };
+    let mut out = new.to_vec();
+    let mut any = false;
+    for part in parts(&drawn, across, down, true) {
+        if part.iter().any(|at| Some(at / across) == cut) {
+            continue;
+        }
+        for (y, left, right) in part.into_iter().flat_map(rows) {
+            let Some(to) = y
+                .checked_add_signed(-shift.rows as isize)
+                .filter(|&to| to < h)
+            else {
+                continue;
+            };
+            out[(to * w + left) * 4..(to * w + right) * 4]
+                .copy_from_slice(&shown[(y * w + left) * 4..(y * w + right) * 4]);
+            any = true;
+        }
+    }
+    any.then_some(out)
 }
 
 /// A line that is still there this far outside the box is no part of its
@@ -384,6 +469,7 @@ mod tests {
     use super::*;
     #[test]
     fn reuse_requires_an_unambiguous_pixel_match_in_both_directions() {
+        let shifted = |rows| Some(Shift { rows, columns: 80 });
         let row = 80 * 4;
         let mut data = vec![0u8; 200 * row];
         for (i, pixel) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -391,9 +477,9 @@ mod tests {
         }
         let a = &data[..160 * row];
         let b = &data[40 * row..];
-        assert_eq!(displacement(a, b, 80, 160), Some(40));
-        assert_eq!(displacement(b, a, 80, 160), Some(-40));
-        assert_eq!(displacement(a, a, 80, 160), Some(0));
+        assert_eq!(displacement(a, b, 80, 160), shifted(40));
+        assert_eq!(displacement(b, a, 80, 160), shifted(-40));
+        assert_eq!(displacement(a, a, 80, 160), shifted(0));
         let mut edited = b.to_vec();
         edited[50 * row + 4] ^= 1;
         assert_eq!(displacement(a, &edited, 80, 160), None);
@@ -404,6 +490,65 @@ mod tests {
         );
         assert_eq!(displacement(a, b, 0, 160), None);
     }
+    /// 160 rows from `top` of a page 120 wide, with a scroll bar in the last 15 columns and the
+    /// line of a browser in the first row.
+    fn view(top: usize) -> Vec<u8> {
+        (0..160 * 120)
+            .flat_map(|i| {
+                let (x, y) = (i % 120, i / 120 + top);
+                let bar = x >= 105 && (y - top).abs_diff(top / 2 + 20) < 20;
+                if y == top {
+                    return [90; 4];
+                }
+                [0, if bar { 9 } else { (x * 7 + y * y % 251) as u8 }, 0, 255]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn what_the_browser_draws_does_not_hide_that_the_page_was_scrolled() {
+        let shift = displacement(&view(0), &view(40), 120, 160).unwrap();
+        assert_eq!(shift.rows, 40);
+        assert!((100..=105).contains(&shift.columns), "{shift:?}");
+        let mut other = view(40);
+        other[(70 * 120 + 60) * 4 + 1] ^= 1;
+        assert_eq!(displacement(&view(0), &other, 120, 160), None);
+    }
+
+    #[test]
+    fn translations_go_with_the_page_unless_their_balloon_was_cut() {
+        let (old, new) = (view(40), view(80));
+        let mut shown = old.clone();
+        let mut letter = |left: usize, top: usize| {
+            for at in (top..top + 8).flat_map(|y| (left..left + 8).map(move |x| y * 120 + x)) {
+                shown[at * 4] = 200;
+            }
+        };
+        letter(20, 60); // stays
+        letter(60, 10); // leaves
+        letter(20, 150); // was cut below
+        let forth = displacement(&old, &new, 120, 160).unwrap();
+        let carried = carry(&old, &shown, &new, 120, 160, forth).unwrap();
+        let drawn = |data: &[u8]| -> Vec<usize> {
+            (0..120 * 160).filter(|at| data[at * 4] == 200).collect()
+        };
+        let expected: Vec<usize> = (20..28)
+            .flat_map(|y| (20..28).map(move |x| y * 120 + x))
+            .collect();
+        assert_eq!(drawn(&carried), expected);
+        // Apart from that it is the new picture, with its own scroll bar.
+        let mut rest = carried;
+        for at in expected {
+            rest[at * 4] = 0;
+        }
+        assert!(rest == new);
+        // The other way the one above was cut.
+        let back = displacement(&old, &view(0), 120, 160).unwrap();
+        let carried = carry(&old, &shown, &view(0), 120, 160, back).unwrap();
+        assert!(drawn(&carried).iter().all(|at| at / 120 >= 100));
+        assert_eq!(carry(&old, &old, &new, 120, 160, forth), None);
+    }
+
     #[test]
     fn fast_paper_preserves_unselected_pixels_and_samples_colour() {
         let mut src = [244, 180, 120, 255].repeat(100);

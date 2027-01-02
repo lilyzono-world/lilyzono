@@ -3,7 +3,7 @@
 
 use image::RgbaImage;
 use softbuffer::{Context, Surface};
-use std::{error::Error, num::NonZeroU32, ptr, rc::Rc};
+use std::{error::Error, num::NonZeroU32, ptr, rc::Rc, sync::Arc};
 use tao::{
     event_loop::EventLoopWindowTarget,
     platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
@@ -22,7 +22,7 @@ pub struct Place {
 
 #[derive(Debug)]
 pub enum Change {
-    Show(RgbaImage),
+    Show(Arc<RgbaImage>),
     /// Where the area is now, or nowhere while it is covered or minimized.
     Place(Option<Place>),
     Hide,
@@ -33,7 +33,7 @@ pub enum Change {
 pub struct Overlay {
     window: Rc<Window>,
     surface: Surface<Rc<Window>, Rc<Window>>,
-    picture: Option<RgbaImage>,
+    picture: Option<Arc<RgbaImage>>,
     place: Option<Place>,
     original: bool,
     /// The companion's window, which stays in front.
@@ -102,7 +102,7 @@ impl Overlay {
             unsafe { SetWindowPos(hwnd, ptr::null_mut(), 0, 0, 0, 0, flags) };
             return Ok(());
         };
-        let (width, height) = self.picture.as_ref().map_or((0, 0), RgbaImage::dimensions);
+        let (width, height) = self.picture.as_ref().map_or((0, 0), |p| p.dimensions());
         let flags = SWP_SHOWWINDOW | SWP_NOACTIVATE;
         // Right behind the companion, which is itself in front of all windows.
         // SAFETY: as above. tao's own calls would activate the window.

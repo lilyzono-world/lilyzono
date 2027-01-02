@@ -9,20 +9,24 @@ export type PreviousFrame = { frame: ImageData; result: LiveResult };
 type Strip = {
   previous: LiveResult;
   shift: number;
+  columns: number;
   top: number;
   height: number;
 };
 
+/** Rows at the top and bottom that the browser may draw over, EDGE of window_frames/live.rs. */
+const EDGE = 4;
+
 /** Leave room to read balloons that were clipped at the old viewport edge. */
 export async function freshStrip(previous: PreviousFrame | undefined, frame: ImageData): Promise<Strip | undefined> {
   if (!previous || previous.frame.width !== frame.width || previous.frame.height !== frame.height) return;
-  const shift = await shiftedFrame(previous.frame, frame).catch(() => null);
+  const { rows: shift, columns } = await shiftedFrame(previous.frame, frame).catch(() => null) ?? { rows: 0, columns: 0 };
   // A zero shift with a different digest might be a changed subtitle or panel.
   if (!shift || !Number.isInteger(shift)) return;
   const padding = Math.max(96, Math.min(320, Math.ceil(frame.height / 4)));
   const height = Math.abs(shift) + padding;
   if (height >= frame.height) return;
-  return { previous: previous.result, shift, top: shift > 0 ? frame.height - height : 0, height };
+  return { previous: previous.result, shift, columns, top: shift > 0 ? frame.height - height : 0, height };
 }
 
 function band(entry: DetectedLayoutEntry, height: number, offset: number): Band {
@@ -64,7 +68,7 @@ export function composeFrame(
 ): LiveResult {
   if (!join) return { pixels, bands: visible.map(entry => band(entry, frame.height, 0)) };
   const { strip, seam, retained } = join;
-  const { shift, previous, top, height } = strip;
+  const { shift, columns, previous, top, height } = strip;
   const added = visible.map(entry => band(entry, height, top));
   const bands = shift > 0 ? [...retained, ...added] : [...added, ...retained];
   if (!bands.length) return { pixels: null, bands };
@@ -73,8 +77,8 @@ export function composeFrame(
   const context = canvas.getContext('2d')!;
   try {
     // The old viewport moves by -shift. A blank strip must still reveal the new original.
-    if (retained.length && previous.pixels) context.putImageData(previous.pixels, 0, -shift);
-    else context.putImageData(frame, 0, 0);
+    context.putImageData(frame, 0, 0);
+    if (retained.length && previous.pixels) context.putImageData(previous.pixels, 0, -shift, 0, EDGE, columns, frame.height - 2 * EDGE);
     const start = shift > 0 ? seam : 0;
     const rows = shift > 0 ? frame.height - seam : seam;
     const offset = pixels ? top : 0;

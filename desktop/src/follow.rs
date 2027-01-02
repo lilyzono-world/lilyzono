@@ -11,14 +11,18 @@
 //! Live pictures stay in memory. Chapter scans spool PNGs to temporary
 //! files until Studio imports or discards them.
 
+mod camera;
 mod reader;
 mod scan;
+use camera::Camera;
 use scan::{Mode, Options};
 
 use crate::overlay::{Change, Place};
 use image::{GenericImageView, RgbaImage, imageops};
 use lilyzono_engine::{ALLOWED_ORIGINS, ahead::Picture};
-use lilyzono_pipeline::window_frames::{WindowFrames, changes, luma_grid, window_selection};
+use lilyzono_pipeline::window_frames::{
+    CHANGE_THRESHOLD, WindowFrames, changes, frame_difference, live, luma_grid, window_selection,
+};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -45,6 +49,10 @@ pub const ORIGIN: &str = "https://lilyzono-windows.localhost";
 const PERIOD: Duration = Duration::from_millis(100);
 /// The same while the area has changed and is about to be read.
 const SETTLING: Duration = Duration::from_millis(30);
+/// The least time between two looks at a window that tells of each change.
+const GLANCE: Duration = Duration::from_millis(16);
+/// Looks in a row after which the two ways to take a picture count as different.
+const DOUBTS: u32 = 50;
 /// How long a request for the next step stays open without one.
 const WAIT: Duration = Duration::from_secs(20);
 /// Failures in a row before the window counts as gone.
@@ -75,8 +83,12 @@ struct State {
     frame: Option<(u32, Arc<Picture>)>,
     /// The engine was told of a picture since the area moved.
     expected: bool,
+    /// The area was seen to stand still since it moved.
+    still: bool,
     /// The frame being translated.
     working: Option<u32>,
+    /// The last frame that was translated or carried along, and what was shown over it.
+    shown: Option<(Arc<Picture>, Arc<RgbaImage>)>,
 }
 
 /// What the companion shows.
@@ -143,6 +155,7 @@ impl State {
         if step.moved {
             self.frame = None;
             self.expected = false;
+            self.still = false;
             self.working = None;
             self.step.moved = true;
             match self.step.start.take() {
@@ -161,17 +174,122 @@ impl State {
 
     /// Ends a job. Returns the picture to show, the frame with these changes, unless the area
     /// moved meanwhile.
-    fn finish(&mut self, job: u32, changes: &[u8]) -> Option<RgbaImage> {
+    fn finish(&mut self, job: u32, changes: &[u8]) -> Option<Arc<RgbaImage>> {
         self.frames.finish(job);
         let (_, frame) = self.frame.as_ref().filter(|(sent, _)| *sent == job)?;
+        let frame = Arc::clone(frame);
         let (width, height) = (frame.width, frame.height);
         if changes.is_empty() {
             return None;
         }
         let mut pixels = frame.rgba.clone();
-        changes::apply(&mut pixels, width, height, changes)
-            .then(|| RgbaImage::from_raw(width as u32, height as u32, pixels))
-            .flatten()
+        if !changes::apply(&mut pixels, width, height, changes) {
+            return None;
+        }
+        let image = RgbaImage::from_raw(width as u32, height as u32, pixels).map(Arc::new)?;
+        self.shown = Some((frame, Arc::clone(&image)));
+        Some(image)
+    }
+}
+
+/// What was shown over the page, where it is after the page was scrolled. The reader has it back
+/// at once, before the lines that came into view are read.
+fn carried(frame: &Picture, shown: &RgbaImage, now: &Picture) -> Option<RgbaImage> {
+    let (w, h) = (now.width, now.height);
+    if (frame.width, frame.height) != (w, h) {
+        return None;
+    }
+    let shift = live::displacement(&frame.rgba, &now.rgba, w, h)?;
+    let pixels = live::carry(&frame.rgba, shown.as_raw(), &now.rgba, w, h, shift)?;
+    RgbaImage::from_raw(w as u32, h as u32, pixels)
+}
+
+/// Luma of a picture, or a part of it, on the grid that frames are compared on.
+fn grid_of<I: GenericImageView<Pixel = image::Rgba<u8>>>(part: &I) -> Vec<u8> {
+    let small = imageops::thumbnail(part, GRID, GRID);
+    luma_grid(&small, f64::from(GRID), f64::from(GRID))
+}
+
+/// Looks at the followed window.
+struct Eye<'a> {
+    window: &'a Window,
+    /// Tells when the window has changed. None where Windows cannot do so without a yellow frame.
+    camera: Option<Camera>,
+    /// The camera once showed the same as a picture that was asked for. It may not where
+    /// the screen has other colours, as with HDR.
+    trusted: bool,
+    doubts: u32,
+    /// The newest picture of the camera before it is trusted.
+    seen: Option<RgbaImage>,
+    page: RgbaImage,
+    looked: Instant,
+}
+
+impl<'a> Eye<'a> {
+    fn new(window: &'a Window, id: u32) -> Self {
+        Self {
+            window,
+            camera: Camera::open(id).ok(),
+            trusted: false,
+            doubts: 0,
+            seen: None,
+            page: RgbaImage::default(),
+            looked: Instant::now(),
+        }
+    }
+
+    /// Waits until it is time to look again, at most a [`PERIOD`].
+    fn rest(&self, settling: bool) {
+        match &self.camera {
+            _ if settling => thread::sleep(SETTLING),
+            Some(camera) if self.trusted => {
+                camera.wait(PERIOD);
+                thread::sleep(GLANCE.saturating_sub(self.looked.elapsed()));
+            }
+            _ => thread::sleep(PERIOD),
+        }
+    }
+
+    /// Takes the picture that `page` holds then. None when that failed, or else whether it may be
+    /// another one than before.
+    fn look(&mut self) -> Option<bool> {
+        self.looked = Instant::now();
+        // A camera keeps quiet about a window that was closed.
+        self.window.width().ok()?;
+        let latest = self.camera.as_mut().map(Camera::picture);
+        match latest {
+            Some(Ok(None)) if self.trusted => return Some(false),
+            Some(Ok(Some(page))) if self.trusted => {
+                self.page = page;
+                return Some(true);
+            }
+            Some(Ok(page)) => self.seen = page.or(self.seen.take()),
+            Some(Err(_)) => self.distrust(),
+            None => {}
+        }
+        self.page = self.window.capture_image().ok()?;
+        if self.camera.is_some() {
+            let same = self.seen.as_ref().is_some_and(|seen| {
+                seen.dimensions() == self.page.dimensions()
+                    && frame_difference(&grid_of(seen), &grid_of(&self.page)) <= CHANGE_THRESHOLD
+            });
+            if let Some(seen) = self.seen.take_if(|_| same) {
+                self.page = seen;
+                self.trusted = true;
+            } else {
+                self.doubts += 1;
+                if self.doubts >= DOUBTS {
+                    self.distrust();
+                }
+            }
+        }
+        Some(true)
+    }
+
+    fn distrust(&mut self) {
+        self.camera = None;
+        self.seen = None;
+        self.trusted = false;
     }
 }
 
@@ -419,9 +537,16 @@ impl Follower {
     fn watch(&self, session: u32, window: &Window, id: u32, from: (f64, f64), to: (f64, f64)) {
         let clock = Instant::now();
         let mut failures = 0;
+        let mut eye = Eye::new(window, id);
+        // Where the area was in the last picture, and how it looked.
+        let mut last = ((0, 0, 0, 0), Vec::new());
         while failures < RETRIES {
             let settling = failures == 0 && self.lock().frames.settling();
-            thread::sleep(if settling { SETTLING } else { PERIOD });
+            if failures == 0 {
+                eye.rest(settling);
+            } else {
+                thread::sleep(PERIOD);
+            }
             if self.lock().session != session {
                 return;
             }
@@ -434,11 +559,12 @@ impl Follower {
                 self.mood(|mood| mood.away = true);
                 continue;
             }
-            let Ok(page) = window.capture_image() else {
+            let Some(news) = eye.look() else {
                 failures += 1;
                 continue;
             };
             failures = 0;
+            let page = &eye.page;
             let (width, height) = page.dimensions();
             // Of a whole browser window only the page: its tabs and address are
             // no comic. Looked up each time, as a bar may appear or go.
@@ -455,8 +581,9 @@ impl Follower {
                 continue;
             }
             let part = page.view(x, y, w, h);
-            let small = imageops::thumbnail(&*part, GRID, GRID);
-            let grid = luma_grid(&small, f64::from(GRID), f64::from(GRID));
+            if news || last.0 != (x, y, w, h) {
+                last = ((x, y, w, h), grid_of(&*part));
+            }
             let left = window.x().unwrap_or(0) + x as i32;
             let top = window.y().unwrap_or(0) + y as i32;
             let companion = self.companion.load(Ordering::Relaxed);
@@ -470,14 +597,24 @@ impl Follower {
             // A page that is turned looks at once as it will stay. While it goes on moving, there is
             // no use in reading it before it rests.
             let rested = !state.frames.settling();
-            let moved = state.sample(|| held(part.to_image()), &grid, now);
+            let moved = state.sample(|| held(part.to_image()), &last.1, now);
             if moved {
                 self.show(Change::Hide);
                 self.feel("scroll", String::new());
             }
-            if state.frames.settling() && !state.expected && (rested || !moved) {
+            let expect = state.frames.settling() && !state.expected && (rested || !moved);
+            let stopped = !moved && !std::mem::replace(&mut state.still, true);
+            let now = (expect || stopped).then(|| held(part.to_image()));
+            if let Some(now) = now.as_ref().filter(|_| expect) {
                 state.expected = !moved;
-                (self.tell)(News::Expect(held(part.to_image())));
+                (self.tell)(News::Expect(Arc::clone(now)));
+            }
+            if let Some(now) = now.filter(|_| stopped)
+                && let Some((frame, shown)) = &state.shown
+                && let Some(image) = carried(frame, shown, &now).map(Arc::new)
+            {
+                self.show(Change::Show(Arc::clone(&image)));
+                state.shown = Some((now, image));
             }
             if let (Some(job), Some((_, frame))) = (state.step.start, &state.frame) {
                 (self.tell)(News::Hold(format!("{session}-{job}"), Arc::clone(frame)));
@@ -676,6 +813,11 @@ impl Follower {
                     && state.working.take_if(|working| *working == job).is_some()
                 {
                     let name = if body.is_empty() { "empty" } else { "done" };
+                    if body.is_empty() {
+                        // Nor is there anything to carry along then.
+                        state.shown = None;
+                        self.show(Change::Hide);
+                    }
                     self.mood(|mood| {
                         mood.name = name;
                         mood.note.clear();
@@ -790,7 +932,7 @@ mod tests {
         assert!(!state.sample(area, &STILL, 300.0));
         let job = std::mem::take(&mut state.step).start.unwrap();
         let shown = state.finish(job, &changed(&[7; 8]));
-        assert_eq!(shown.unwrap().into_raw(), [7; 8]);
+        assert_eq!(shown.unwrap().as_raw(), &[7; 8]);
 
         state.sample(area, &SCROLLED, 400.0);
         state.sample(area, &SCROLLED, 700.0);

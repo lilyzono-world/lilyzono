@@ -70,7 +70,8 @@ function load(overrides = {}) {
     './live-pixels.js': {
       async shiftedFrame(...args) {
         calls.push(['shift', ...args]);
-        return overrides.shift?.(...args) ?? null;
+        const rows = overrides.shift?.(...args) ?? null;
+        return rows === null ? null : { rows, columns: 785 };
       },
       async frameFile({ width, height }, _top = 0, rows = height) {
         return overrides.file?.(width, rows) ?? image;
@@ -266,7 +267,9 @@ for (const shift of [100, -100]) {
     assert.deepEqual(ui.named('render').map(([, options]) => options.image.height), [600, 250]);
     assert.deepEqual(ui.named('api').map(([, entries]) => Array.from(entries, e => e.ja)), [['안녕'], ['지금']]);
     assert.deepEqual(Array.from(ui.named('api')[1][2].companion.context), ['안녕 → EN:안녕']);
-    assert.deepEqual(ui.writes.at(-2), [first, 0, -shift]);
+    // The scroll bar at the right and the line of the browser above are those of the new frame.
+    assert.deepEqual(ui.writes.at(-3).slice(1), [0, 0]);
+    assert.deepEqual(ui.writes.at(-2), [first, 0, -shift, 0, 4, 785, 592]);
     assert.deepEqual(ui.writes.at(-1).slice(1), shift > 0 ? [0, 350, 0, 150, 800, 100] : [0, 0, 0, 0, 800, 100]);
     assert.deepEqual(ui.stats.map(s => s.reused), [0, 1, 1]);
     assert.equal(ui.stats[2].input, null);

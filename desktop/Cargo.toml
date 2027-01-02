@@ -39,6 +39,8 @@ lilyzono-engine = { path = "../crates/engine" }
 lilyzono-pipeline = { path = "../crates/pipeline" }
 # Pictures of another window, and the translation drawn over it.
 xcap = "0.11"
+# The version xcap uses, for pictures that Windows hands out when a window has changed.
+windows = { version = "0.101", features = ["Foundation_Metadata", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Security_Authorization_AppCapabilityAccess", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 tempfile = "3"
 softbuffer = { version = "0.4", default-features = false }

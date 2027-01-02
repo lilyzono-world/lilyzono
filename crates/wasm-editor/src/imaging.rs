@@ -1,7 +1,7 @@
 use lilyzono_pipeline::cleanup::patch;
 use lilyzono_pipeline::strip::{self, Strip};
-use lilyzono_pipeline::window_frames::{changes, picture};
-use std::cell::RefCell;
+use lilyzono_pipeline::window_frames::{changes, live, picture};
+use std::cell::{Cell, RefCell};
 
 #[derive(Default)]
 struct Tile {
@@ -11,6 +11,7 @@ struct Tile {
 }
 thread_local! {
     static TILE: RefCell<Tile> = RefCell::default();
+    static COLUMNS: Cell<usize> = const { Cell::new(0) };
 }
 
 pub(crate) fn with_rgba<T>(read: impl FnOnce(&[u8]) -> T) -> T {
@@ -32,9 +33,16 @@ pub(crate) fn with_rgba_and_mask_mut<T>(run: impl FnOnce(&mut [u8], &mut Vec<u8>
 #[unsafe(no_mangle)]
 pub extern "C" fn live_displacement(w: usize, h: usize) -> i32 {
     with_page_and_mask(|previous, current| {
-        lilyzono_pipeline::window_frames::live::displacement(previous, current, w, h)
-            .unwrap_or(i32::MIN)
+        let shift = live::displacement(previous, current, w, h);
+        COLUMNS.set(shift.map_or(0, |shift| shift.columns));
+        shift.map_or(i32::MIN, |shift| shift.rows)
     })
+}
+
+/// In how many columns from the left the pictures of the last `live_displacement` match.
+#[unsafe(no_mangle)]
+pub extern "C" fn live_columns() -> usize {
+    COLUMNS.get()
 }
 
 /// What changed from the picture in `prepare_rgba` to the one in `prepare_image_mask`, for the app.

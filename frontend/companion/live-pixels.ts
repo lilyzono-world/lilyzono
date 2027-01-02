@@ -4,15 +4,19 @@ import { editorCore } from '../core/wasm.js';
 import { pixelBox } from '../core/geometry.js';
 import { t } from '../i18n.js';
 
+/** How far the page was scrolled, and in how many columns from the left the frames match:
+ * the scroll bar does not move with the page. */
+export type Shift = { rows: number; columns: number };
+
 // Both uploads and the operation must be synchronous: the tile is shared.
-export async function shiftedFrame(previous: ImageData, current: ImageData): Promise<number | null> {
+export async function shiftedFrame(previous: ImageData, current: ImageData): Promise<Shift | null> {
   const { width, height } = current;
   if (previous.width !== width || previous.height !== height) return null;
   const core = await editorCore();
   wasmU8(core, core.prepare_rgba(width * height), previous.data.length).set(previous.data);
   wasmU8(core, core.prepare_image_mask(width * height), current.data.length).set(current.data);
-  const offset = core.live_displacement(width, height);
-  return offset === -2147483648 ? null : offset;
+  const rows = core.live_displacement(width, height);
+  return rows === -2147483648 ? null : { rows, columns: core.live_columns() };
 }
 
 /** The parts of the frame that differ now, as the app takes them (window_frames/changes.rs). */
