@@ -9,6 +9,7 @@
   <a href="https://github.com/lilyzono-world/lilyzono/releases"><img src="https://img.shields.io/github/v/release/lilyzono-world/lilyzono" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
   <img src="https://visitor-badge.laobi.icu/badge?page_id=lilyzono-world.lilyzono&amp;left_text=views" alt="Page views">
+  <a href="https://github.com/lilyzono-world/lilyzono/releases"><img src="https://img.shields.io/github/downloads/lilyzono-world/lilyzono/total?label=downloads&amp;color=blue" alt="Downloads"></a>
 </p>
 
 <p align="center"><a href="https://github.com/lilyzono-world/lilyzono/releases/latest/download/Lilyzono-Windows-x64.zip"><img src="docs/brand/download-windows.svg" alt="Download for Windows"></a></p>
@@ -225,6 +226,7 @@ Thanks to everyone who has contributed code to Lilyzono:
 <a href="https://github.com/jay23606"><img src="https://avatars.githubusercontent.com/u/4602056?s=128&amp;v=4" width="64" height="64" alt="jay23606" title="jay23606"></a>
 <a href="https://github.com/Beehtrix"><img src="https://avatars.githubusercontent.com/u/26940511?s=128&amp;v=4" width="64" height="64" alt="Beehtrix" title="Beehtrix"></a>
 <a href="https://github.com/MUHAMMADUSAMA64874"><img src="https://avatars.githubusercontent.com/u/141457800?s=128&amp;v=4" width="64" height="64" alt="MUHAMMADUSAMA64874" title="MUHAMMADUSAMA64874"></a>
+<a href="https://github.com/S0CloseYetS0Far"><img src="https://avatars.githubusercontent.com/u/261806419?s=128&amp;v=4" width="64" height="64" alt="S0CloseYetS0Far" title="S0CloseYetS0Far"></a>
 </p>
 
 ## License
