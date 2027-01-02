@@ -161,9 +161,10 @@ export function setupDropzone(
   async function importFiles(archives: File[], images: File[], chapter: boolean): Promise<void> {
     setProcessing(true);
     try {
-      const collected = chapter ? [...images] : sortByFileName(images);
+      if (!chapter) [images, archives] = [images, archives].map(sortByFileName);
+      const collected = [...images];
       const warnings: string[] = [];
-      for (const archive of sortByFileName(archives)) {
+      for (const archive of archives) {
         const remaining = STUDIO_PAGE_LIMIT - (chapter ? 0 : state.files.length) - collected.length;
         if (remaining <= 0) {
           throw new Error(tooManyPages());

@@ -194,6 +194,10 @@ test('pages of several chapters added together stay in chapter order', async () 
   const loose = name => new File([picture(name)], name, { type: 'image/png' });
   await accept([loose('10.png'), await archive('ch1.cbz', ['001.png']), loose('2.png')]);
   assert.deepEqual(await open(), ['2.png', '10.png', 'ch1.cbz/001.png']);
+
+  // A whole chapter keeps the order it is given in, in archives as in loose images.
+  await accept([await archive('b.cbz', ['001.png']), await archive('a.cbz', ['001.png'])], true);
+  assert.deepEqual(await open(), ['b.cbz/001.png', 'a.cbz/001.png']);
 });
 
 test('pages of a PDF that cannot be read are named when the others are added', async () => {
